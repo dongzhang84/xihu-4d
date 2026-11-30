@@ -7,6 +7,7 @@ import { loadTerrain, createOuterGround } from './scene/terrain';
 import { createCauseway } from './scene/causeway';
 import { createVegetation, createDeadTree, createLeafMaterial } from './scene/vegetation';
 import { loadTiled, slabTexture, setMaxAnisotropy } from './scene/textures';
+import { Navigator, type Landmark } from './scene/navigation';
 import { createArchBridge, headingToRotationY, type ArchBridgeParams } from './generators/archBridge';
 import { createStelePavilion } from './generators/pavilion';
 import { createPagoda } from './generators/pagoda';
@@ -131,6 +132,8 @@ async function build() {
   bridge.rotation.y = headingToRotationY(duanqiao.placement.heading);
   scene.add(bridge);
   const bt = duanqiao.children[0];
+  const pavPos = new THREE.Vector3();
+  let pav: THREE.Object3D | null = null;
   {
     // 碑亭在桥东北（[推测]）。数据里的位置可能落在水里：沿桥轴往东北找第一块陆地，放在堤的北侧
     const hd = THREE.MathUtils.degToRad(duanqiao.placement.heading);
@@ -145,10 +148,11 @@ async function build() {
       }
     }
     const ground = terrain.heightAt(px, pz);
-    const pav = createStelePavilion(bt.states[0].params.size, bt.states[0].params.height, ground - 0.5, ground + 0.6);
+    pav = createStelePavilion(bt.states[0].params.size, bt.states[0].params.height, ground - 0.5, ground + 0.6);
     pav.position.set(px, 0, pz);
     pav.rotation.y = bridge.rotation.y;
     scene.add(pav);
+    pavPos.set(px, ground, pz);
   }
 
   // 锦带桥：断桥生成器，参数见 docs/research/锦带桥.md（全部 [推测]）
@@ -240,6 +244,8 @@ async function build() {
   const side = new THREE.Vector3(Math.cos(h), 0, Math.sin(h)); // 指向东南
   camera.position.copy(ax.clone().multiplyScalar(70).add(side.multiplyScalar(80))).setY(4);
   controls.target.set(-60 * Math.sin(h), 4, 60 * Math.cos(h));
+  // 断桥的预设视角就是这个默认机位；要在 ?cam= 覆盖之前记下来
+  const homeView = { position: camera.position.clone(), target: controls.target.clone() };
   // 调试用：?cam=x,y,z,tx,ty,tz 指定机位和目标点
   const cam = query.get('cam')?.split(',').map(Number);
   if (cam && cam.length === 6 && cam.every(Number.isFinite)) {
@@ -248,11 +254,50 @@ async function build() {
   }
   controls.update();
 
+  // 双击导航：景点飞到预设视角，别处以点为中心拉近，天空回全景
+  const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+  const hj = THREE.MathUtils.degToRad(jd.heading);
+  const jdAx = V(Math.sin(hj), 0, -Math.cos(hj)), jdSide = V(Math.cos(hj), 0, Math.sin(hj));
+  const pg = pagoda.position;
+  const GUSHAN = { x: -889, z: 742 }; // OSM 孤山岛屿节点
+  const landmarks: Landmark[] = [
+    { name: '碑亭', x: pavPos.x, z: pavPos.z, radius: 10, nearOnly: true,
+      view: { position: pavPos.clone().add(V(14, 4, 12)), target: pavPos.clone().add(V(0, 2, 0)) } },
+    { name: '锦带桥', x: jd.x, z: jd.z, radius: 22,
+      view: { position: V(jd.x, 0, jd.z).add(jdSide.clone().multiplyScalar(45)).add(jdAx.clone().multiplyScalar(18)).setY(6), target: V(jd.x, 3, jd.z) } },
+    { name: '断桥', x: 0, z: 0, radius: 35, view: homeView },
+    { name: '保俶塔', x: pg.x, z: pg.z, radius: 70,
+      view: { position: V(pg.x + 45, pg.y + 18, pg.z + 110), target: V(pg.x, pg.y + 20, pg.z) } },
+    { name: '孤山', x: GUSHAN.x, z: GUSHAN.z, radius: 420,
+      view: { position: V(GUSHAN.x + 430, 230, GUSHAN.z + 430), target: V(GUSHAN.x, 15, GUSHAN.z) } },
+  ];
+  const toast = document.getElementById('toast')!;
+  let toastTimer = 0;
+  const nav = new Navigator({
+    camera, controls, dom: renderer.domElement,
+    heightAt: terrain.heightAt,
+    pickables: [bridge, jdb, pagoda, ...(pav ? [pav] : [])],
+    landmarks,
+    overview: { position: V(700, 2200, 3000), target: V(-600, 0, 1300) },
+    bounds: {
+      x0: terrain.meta.x0, x1: terrain.meta.x0 + terrain.meta.cell * (terrain.meta.nx - 1),
+      z0: terrain.meta.z0, z1: terrain.meta.z0 + terrain.meta.cell * (terrain.meta.nz - 1),
+    },
+    onArrive(name) {
+      if (!name) return;
+      toast.textContent = name;
+      toast.style.opacity = '1';
+      clearTimeout(toastTimer);
+      toastTimer = window.setTimeout(() => (toast.style.opacity = '0'), 1800);
+    },
+  });
+
   const clock = new THREE.Clock();
   renderer.setAnimationLoop(() => {
     const t = clock.getElapsedTime();
     water.update(t);
     atmo.update(t);
+    nav.update(performance.now());
     controls.update();
     csm.update();
     renderer.render(scene, camera);
