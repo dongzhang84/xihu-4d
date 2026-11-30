@@ -21,11 +21,11 @@ export function createPagoda(totalHeight = 45): THREE.Group {
   prof.splice(1, 0, new THREE.Vector2(baseR * 1.05, -3));
   const body = new THREE.Mesh(
     new THREE.LatheGeometry(prof, 6),
-    new THREE.MeshLambertMaterial({ color: '#6f6559', flatShading: true }),
+    new THREE.MeshStandardMaterial({ roughness: 0.92, color: '#6f6559', flatShading: true }),
   );
   g.add(body);
 
-  const iron = new THREE.MeshLambertMaterial({ color: '#2f2d2b' });
+  const iron = new THREE.MeshStandardMaterial({ roughness: 0.92, color: '#2f2d2b' });
   const spireH = totalHeight - bodyH;
   const spire = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.3, spireH, 6), iron);
   spire.position.y = bodyH + spireH / 2;

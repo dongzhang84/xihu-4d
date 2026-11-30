@@ -70,7 +70,7 @@ export async function loadTerrain(base: string): Promise<Terrain> {
   geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
   geo.setIndex(new THREE.BufferAttribute(index, 1));
   geo.computeVertexNormals();
-  const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true }));
+  const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ roughness: 0.92, vertexColors: true }));
 
   function heightAt(x: number, z: number): number {
     const fx = THREE.MathUtils.clamp((x - x0) / cell, 0, nx - 1.001);
@@ -90,7 +90,7 @@ function fract(v: number) {
 
 /** 高度场范围以外的平地，一直铺到雾里，免得看见地形的边。中间挖掉高度场那一块。 */
 export function createOuterGround(meta: TerrainMeta, color: THREE.Color): THREE.Mesh {
-  const W = 40000;
+  const W = 60000;
   const x1 = meta.x0 + meta.cell * (meta.nx - 1);
   const z1 = meta.z0 + meta.cell * (meta.nz - 1);
   const shape = new THREE.Shape([
@@ -103,7 +103,7 @@ export function createOuterGround(meta: TerrainMeta, color: THREE.Color): THREE.
   ]));
   const geo = new THREE.ShapeGeometry(shape);
   geo.rotateX(-Math.PI / 2);
-  const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color }));
+  const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ roughness: 0.92, color }));
   mesh.position.y = 0.8;
   return mesh;
 }

@@ -56,14 +56,14 @@ export function createArchBridge(p: ArchBridgeParams): THREE.Group {
 
   const geo = new THREE.ExtrudeGeometry(shape, { depth: p.deckWidth, bevelEnabled: false, curveSegments: 24 });
   geo.translate(0, 0, -p.deckWidth / 2);
-  const stone = new THREE.MeshLambertMaterial({ color: '#9a978c' });
+  const stone = new THREE.MeshStandardMaterial({ roughness: 0.92, color: '#86837a' });
   const group = new THREE.Group();
   group.add(new THREE.Mesh(geo, stone));
 
   // 矮墙残基：拱顶平台两侧各一段
   const g = p.gateRemnants;
   if (g && g.count > 0) {
-    const wallMat = new THREE.MeshLambertMaterial({ color: '#7d7a70' });
+    const wallMat = new THREE.MeshStandardMaterial({ roughness: 0.92, color: '#7d7a70' });
     for (const side of [-1, 1].slice(0, g.count)) {
       const wall = new THREE.Mesh(new THREE.BoxGeometry(p.span * 0.6, g.height, 0.5), wallMat);
       wall.position.set(0, p.crownHeight + g.height / 2, side * (p.deckWidth / 2 - 0.25));

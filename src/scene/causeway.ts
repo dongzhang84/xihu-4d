@@ -41,8 +41,8 @@ export function createCauseway(o: CausewayOptions): THREE.Group {
   }
   if (cur.length > 1) runs.push(cur);
 
-  const bodyMat = new THREE.MeshLambertMaterial({ color: '#7c7560', side: THREE.DoubleSide });
-  const pathMat = new THREE.MeshLambertMaterial({ color: '#a8a59a', side: THREE.DoubleSide });
+  const bodyMat = new THREE.MeshStandardMaterial({ roughness: 0.92, color: '#7c7560', side: THREE.DoubleSide });
+  const pathMat = new THREE.MeshStandardMaterial({ roughness: 0.92, color: '#a8a59a', side: THREE.DoubleSide });
   for (const run of runs) {
     group.add(new THREE.Mesh(loft(run.map((q) => q.p), [
       [-o.bottomWidth / 2, -1.5], [-o.topWidth / 2, o.height], [o.topWidth / 2, o.height], [o.bottomWidth / 2, -1.5],

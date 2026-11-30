@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { createSky } from './scene/sky';
+import { CSM } from 'three/addons/csm/CSM.js';
+import { createAtmosphere, DEFAULT_ATMOSPHERE } from './scene/atmosphere';
 import { createWater } from './scene/water';
 import { loadTerrain, createOuterGround } from './scene/terrain';
 import { createCauseway } from './scene/causeway';
@@ -11,11 +12,8 @@ import duanqiao from '../data/features/duanqiao.json';
 
 const BASE = import.meta.env.BASE_URL;
 
-// 配色：阴天、偏灰，和老照片的调子接近
-const HORIZON = new THREE.Color('#c9d1d3');
-const ZENITH = new THREE.Color('#93a5b0');
-const WATER = new THREE.Color('#56676b');
-const FOG_DENSITY = 0.00022;
+const WATER = new THREE.Color('#3b4a42');
+const FOG_DENSITY = 0.00024;
 
 interface Geo {
   lake: { outer: [number, number][][]; inner: [number, number][][] };
@@ -28,19 +26,47 @@ const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 0.42;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 document.body.appendChild(renderer.domElement);
 
-const scene = new THREE.Scene();
-scene.background = HORIZON;
-scene.fog = new THREE.FogExp2(HORIZON, FOG_DENSITY);
-scene.add(new THREE.HemisphereLight(0xdde6ea, 0x4a5a50, 1.3));
-const sun = new THREE.DirectionalLight(0xfff4e0, 1.6);
-sun.position.set(-300, 400, 200); // 下午偏西南的阳光
-scene.add(sun);
-scene.add(createSky(ZENITH, HORIZON));
+// 调试用：?sun=高度角,方位角,云量  ?sky=浑浊度,瑞利,米氏
+const query = new URLSearchParams(location.search);
+const sunArg = query.get('sun')?.split(',').map(Number);
+const atmoOpts = { ...DEFAULT_ATMOSPHERE };
+if (sunArg && sunArg.every(Number.isFinite)) {
+  [atmoOpts.elevation, atmoOpts.azimuth] = sunArg;
+  if (sunArg.length > 2) atmoOpts.clouds = sunArg[2];
+}
 
-const camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.5, 30000);
+const skyArg = query.get('sky')?.split(',').map(Number);
+if (skyArg && skyArg.length === 3 && skyArg.every(Number.isFinite)) {
+  [atmoOpts.turbidity, atmoOpts.rayleigh, atmoOpts.mie] = skyArg;
+}
+
+const scene = new THREE.Scene();
+const atmo = createAtmosphere(renderer, scene, atmoOpts);
+scene.fog = new THREE.FogExp2(atmo.fogColor, FOG_DENSITY);
+
+const camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.5, 60000);
 const controls = new OrbitControls(camera, renderer.domElement);
+
+// 级联阴影：近处的桥和塔要清楚的阴影，远处的山也要有影子
+const csm = new CSM({
+  camera,
+  parent: scene,
+  cascades: 4,
+  maxFar: 6000,
+  shadowMapSize: 2048,
+  lightDirection: atmo.sunDir.clone().negate(),
+  lightIntensity: 2.8,
+  lightMargin: 600,
+  lightFar: 8000,
+  shadowBias: -0.0002,
+});
+csm.fade = true;
+for (const l of csm.lights) l.color.set(0xfff1dc);
 controls.enableDamping = true;
 controls.maxPolarAngle = Math.PI / 2 - 0.02;
 controls.minDistance = 5;
@@ -53,15 +79,18 @@ async function build() {
   ]);
   scene.add(terrain.mesh);
   scene.add(createOuterGround(terrain.meta, new THREE.Color('#7d8669')));
+  terrain.mesh.receiveShadow = true;
+  terrain.mesh.castShadow = true;
 
   // 湖面只铺在湖的外接矩形里，岸上被地形盖住
   let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
   for (const ring of geo.lake.outer) for (const [x, z] of ring) {
     minX = Math.min(minX, x); maxX = Math.max(maxX, x); minZ = Math.min(minZ, z); maxZ = Math.max(maxZ, z);
   }
+  const normals = await new THREE.TextureLoader().loadAsync(`${BASE}textures/waternormals.jpg`);
   const water = createWater({
     width: maxX - minX + 400, depth: maxZ - minZ + 400,
-    waterColor: WATER, fogColor: HORIZON, fogDensity: FOG_DENSITY,
+    normals, sunDir: atmo.sunDir, waterColor: WATER,
   });
   water.mesh.position.set((minX + maxX) / 2, 0, (minZ + maxZ) / 2);
   scene.add(water.mesh);
@@ -113,6 +142,16 @@ async function build() {
   pagoda.position.set(geo.baochuta.x, terrain.heightAt(geo.baochuta.x, geo.baochuta.z), geo.baochuta.z);
   scene.add(pagoda);
 
+  // 所有 PBR 材质接上级联阴影；桥、塔、亭、堤都投影和受影
+  const done = new Set<THREE.Material>();
+  scene.traverse((o) => {
+    if (!(o instanceof THREE.Mesh) || o === water.mesh || o === atmo.sky) return;
+    if (o !== terrain.mesh) { o.castShadow = true; o.receiveShadow = true; }
+    for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
+      if (m instanceof THREE.MeshStandardMaterial && !done.has(m)) { csm.setupMaterial(m); done.add(m); }
+    }
+  });
+
   // 初始视角：大致是 1911 年《断桥残雪》的机位，站在桥的东南、外湖岸边往西北看
   const h = THREE.MathUtils.degToRad(duanqiao.placement.heading);
   const ax = new THREE.Vector3(Math.sin(h), 0, -Math.cos(h)); // 桥轴，指向东北
@@ -120,7 +159,7 @@ async function build() {
   camera.position.copy(ax.clone().multiplyScalar(70).add(side.multiplyScalar(80))).setY(4);
   controls.target.set(-60 * Math.sin(h), 4, 60 * Math.cos(h));
   // 调试用：?cam=x,y,z,tx,ty,tz 指定机位和目标点
-  const cam = new URLSearchParams(location.search).get('cam')?.split(',').map(Number);
+  const cam = query.get('cam')?.split(',').map(Number);
   if (cam && cam.length === 6 && cam.every(Number.isFinite)) {
     camera.position.set(cam[0], cam[1], cam[2]);
     controls.target.set(cam[3], cam[4], cam[5]);
@@ -129,8 +168,11 @@ async function build() {
 
   const clock = new THREE.Clock();
   renderer.setAnimationLoop(() => {
-    water.update(clock.getElapsedTime());
+    const t = clock.getElapsedTime();
+    water.update(t);
+    atmo.update(t);
     controls.update();
+    csm.update();
     renderer.render(scene, camera);
   });
 }
