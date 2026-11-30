@@ -19,20 +19,20 @@ interface Placement {
 
 const VARIANTS = 3;
 
-export interface VegetationInput {
-  heightAt(x: number, z: number): number;
-  baidi: [number, number][];
-  /** 白堤上不种树的区间（沿中线距离），即桥的位置 */
-  gaps: [number, number][];
-  /** 断桥西桥脚在白堤中线上的距离 */
-  duanqiaoWestFoot: number;
-  causewayHeight: number;
+let leafMat: THREE.MeshStandardMaterial | null = null;
+let leafTex: THREE.Texture | null = null;
+
+/** 叶片卡片的共用材质（树、灌木） */
+export function leafMaterial(): THREE.MeshStandardMaterial {
+  return (leafMat ??= createLeafMaterial());
 }
 
-export function createVegetation(o: VegetationInput): THREE.Group {
-  const group = new THREE.Group();
+/** 新建一份叶片材质；color 用来整体调色（藤蔓比树叶暗） */
+export function createLeafMaterial(color: THREE.ColorRepresentation = 0xffffff): THREE.MeshStandardMaterial {
+  leafTex ??= leafTexture();
   const leafMat = new THREE.MeshStandardMaterial({
-    map: leafTexture(),
+    color,
+    map: leafTex,
     alphaTest: 0.35,
     alphaToCoverage: true,
     side: THREE.DoubleSide,
@@ -60,6 +60,22 @@ export function createVegetation(o: VegetationInput): THREE.Group {
     );
   };
   leafMat.customProgramCacheKey = () => 'leaf-cards';
+  return leafMat;
+}
+
+export interface VegetationInput {
+  heightAt(x: number, z: number): number;
+  baidi: [number, number][];
+  /** 白堤上不种树的区间（沿中线距离），即桥的位置 */
+  gaps: [number, number][];
+  /** 断桥西桥脚在白堤中线上的距离 */
+  duanqiaoWestFoot: number;
+  causewayHeight: number;
+}
+
+export function createVegetation(o: VegetationInput): THREE.Group {
+  const group = new THREE.Group();
+  const leafMat = leafMaterial();
   const barkMat = new THREE.MeshStandardMaterial({ color: '#4a3f35', roughness: 0.95, metalness: 0 });
 
   const r = rng(2026);

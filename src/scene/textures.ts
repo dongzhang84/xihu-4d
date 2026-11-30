@@ -34,7 +34,7 @@ export function slabTexture(): THREE.CanvasTexture {
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   while (y < H) {
     const len = 90 + rnd() * 60;
-    const shade = 120 + rnd() * 30;
+    const shade = 92 + rnd() * 26;
     g.fillStyle = `rgb(${shade},${shade - 3},${shade - 10})`;
     g.fillRect(4, y + 3, W - 8, Math.min(len, H - y) - 6);
     // 表面斑驳

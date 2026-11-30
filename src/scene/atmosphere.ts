@@ -70,8 +70,8 @@ export function createAtmosphere(renderer: THREE.WebGLRenderer, scene: THREE.Sce
   envScene.add(makeSky(o, sunDir));
   const pmrem = new THREE.PMREMGenerator(renderer);
   scene.environment = pmrem.fromScene(envScene, 0, 1, 30000).texture;
-  // 天光约为直射阳光的一成多；天空本身的辐亮度很高，所以系数要小
-  scene.environmentIntensity = 0.14;
+  // 天光约为直射阳光的两成；天空本身的辐亮度很高，所以系数要小（太小背光面会死黑）
+  scene.environmentIntensity = 0.24;
   pmrem.dispose();
 
   // 雾色：把天空画到画布上，读地平线一圈的平均颜色

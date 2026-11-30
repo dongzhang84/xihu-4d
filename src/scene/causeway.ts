@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 export interface CausewayTextures {
   grass: THREE.Texture;
-  mud: THREE.Texture;
+  dirt: THREE.Texture;
   revetment: THREE.Texture;
   revetmentNormal: THREE.Texture;
   slab: THREE.Texture;
@@ -53,7 +53,7 @@ export function createCauseway(o: CausewayOptions): THREE.Group {
     new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0, side: THREE.DoubleSide, ...p });
   const revetMat = std({ map: o.tex.revetment, normalMap: o.tex.revetmentNormal, color: '#b9b4a8' });
   const grassMat = std({ map: o.tex.grass });
-  const dirtMat = std({ map: o.tex.mud, color: '#c8b9a0' });
+  const dirtMat = std({ map: o.tex.dirt, color: '#a89a82' });
   const slabMat = std({ map: o.tex.slab, roughness: 0.85 });
 
   const H = o.height, tw = o.topWidth / 2, bw = o.bottomWidth / 2;

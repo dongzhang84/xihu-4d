@@ -5,7 +5,7 @@ import { createAtmosphere, DEFAULT_ATMOSPHERE } from './scene/atmosphere';
 import { createWater } from './scene/water';
 import { loadTerrain, createOuterGround } from './scene/terrain';
 import { createCauseway } from './scene/causeway';
-import { createVegetation, createDeadTree } from './scene/vegetation';
+import { createVegetation, createDeadTree, createLeafMaterial } from './scene/vegetation';
 import { loadTiled, slabTexture, setMaxAnisotropy } from './scene/textures';
 import { createArchBridge, headingToRotationY, type ArchBridgeParams } from './generators/archBridge';
 import { createStelePavilion } from './generators/pavilion';
@@ -84,6 +84,20 @@ async function build() {
     loadTiled('textures/ground/revetment.jpg', 2.5),
     loadTiled('textures/ground/revetment_nor.jpg', 2.5, false),
   ]);
+  const [wallTex, wallNor, deckTex, deckNor] = await Promise.all([
+    loadTiled('textures/stone/wall.jpg', 3),
+    loadTiled('textures/stone/wall_nor.jpg', 3, false),
+    loadTiled('textures/stone/deck.jpg', 2.5),
+    loadTiled('textures/stone/deck_nor.jpg', 2.5, false),
+  ]);
+  const stoneStd = { roughness: 0.92, metalness: 0 };
+  const bridgeMats = {
+    // 侧墙：条石，风化发暗，带点青苔色
+    wall: new THREE.MeshStandardMaterial({ ...stoneStd, map: wallTex, normalMap: wallNor, color: '#a9a89a' }),
+    deck: new THREE.MeshStandardMaterial({ ...stoneStd, map: deckTex, normalMap: deckNor, color: '#b5b1a6' }),
+    ring: new THREE.MeshStandardMaterial({ ...stoneStd, map: wallTex, normalMap: wallNor, color: '#c9c5b8' }),
+    vine: createLeafMaterial('#5d6a45'),
+  };
   const [geo, terrain]: [Geo, Awaited<ReturnType<typeof loadTerrain>>] = await Promise.all([
     fetch(`${BASE}data/geo.json`).then((r) => r.json()),
     loadTerrain(BASE, { grass, forest, rock, mud }),
@@ -110,21 +124,36 @@ async function build() {
   const st = duanqiao.states[0].params;
   const params: ArchBridgeParams = {
     span: st.span, crownHeight: st.crownHeight, length: st.length, deckWidth: st.deckWidth,
-    gateRemnants: st.gateRemnants,
+    steps: st.eastSteps, gateRemnants: st.gateRemnants, vines: 1,
   };
-  const bridge = createArchBridge(params);
+  const bridge = createArchBridge(params, bridgeMats, 3);
   bridge.position.set(duanqiao.placement.x, 0, duanqiao.placement.z);
   bridge.rotation.y = headingToRotationY(duanqiao.placement.heading);
   scene.add(bridge);
   const bt = duanqiao.children[0];
-  const pav = createStelePavilion(bt.states[0].params.size, bt.states[0].params.height);
-  pav.position.set(bt.placement.x, 0, bt.placement.z);
-  pav.rotation.y = bridge.rotation.y;
-  scene.add(pav);
+  {
+    // 碑亭在桥东北（[推测]）。数据里的位置可能落在水里：沿桥轴往东北找第一块陆地，放在堤的北侧
+    const hd = THREE.MathUtils.degToRad(duanqiao.placement.heading);
+    const ax = [Math.sin(hd), -Math.cos(hd)], nw = [-Math.cos(hd), -Math.sin(hd)];
+    let px = bt.placement.x, pz = bt.placement.z;
+    search: for (let a = st.length / 2 + 4; a < 140; a += 2) {
+      for (const l of [9, 12, 15]) {
+        const x = ax[0] * a + nw[0] * l, z = ax[1] * a + nw[1] * l;
+        let ok = true;
+        for (const [dx, dz] of [[-3, -3], [3, -3], [-3, 3], [3, 3], [0, 0]]) if (terrain.heightAt(x + dx, z + dz) < 0.7) ok = false;
+        if (ok) { px = x; pz = z; break search; }
+      }
+    }
+    const ground = terrain.heightAt(px, pz);
+    const pav = createStelePavilion(bt.states[0].params.size, bt.states[0].params.height, ground - 0.5, ground + 0.6);
+    pav.position.set(px, 0, pz);
+    pav.rotation.y = bridge.rotation.y;
+    scene.add(pav);
+  }
 
   // 锦带桥：断桥生成器，参数见 docs/research/锦带桥.md（全部 [推测]）
   const jd = geo.bridges.jindaiqiao;
-  const jdb = createArchBridge({ span: 4, crownHeight: 4, length: 25, deckWidth: 5 });
+  const jdb = createArchBridge({ span: 4, crownHeight: 4, length: 25, deckWidth: 5, steps: 12, vines: 0.5 }, bridgeMats, 5);
   jdb.position.set(jd.x, 0, jd.z);
   jdb.rotation.y = headingToRotationY(jd.heading);
   scene.add(jdb);
@@ -146,7 +175,7 @@ async function build() {
   // 地形着色器自己按米缩放；白堤的贴图用 repeat 缩放，所以克隆一份
   const tiled = (t: THREE.Texture, m: number) => { const c = t.clone(); c.repeat.set(1 / m, 1 / m); return c; };
   scene.add(createCauseway({
-    tex: { grass: tiled(grass, 4), mud: tiled(mud, 3), revetment, revetmentNormal, slab: slabTexture() },
+    tex: { grass: tiled(grass, 4), dirt: await loadTiled('textures/ground/dirt.jpg', 3), revetment, revetmentNormal, slab: slabTexture() },
     line: geo.baidi, topWidth: 8, bottomWidth: 12, height: 0.8,
     gaps: [[sDq - st.length / 2 + 1, sDq + st.length / 2 - 1], [sJd - 11.5, sJd + 11.5]],
   }));
