@@ -1,0 +1,193 @@
+import * as THREE from 'three';
+import { buildTree, buildDeadTree, leafTexture, rng, SHAPES, type TreeShape } from '../generators/tree';
+
+/**
+ * 植被（1910 年代）。依据见 docs/research/白堤.md 和老照片：
+ * - 山上大多是草和矮灌木，零星小树（1911《断桥残雪》里的宝石山、1918 甘博葛岭照片），不是今天的满山林子；
+ * - 孤山、沿岸、村落有成片的大树；
+ * - 白堤两侧各一排稀疏的小树，夹几棵大树；西桥脚北侧一棵大枯树。
+ * 树的具体位置都是 [推测]，以后靠照片对齐逐棵校准。
+ */
+
+interface Placement {
+  x: number;
+  y: number;
+  z: number;
+  scale: number;
+  rot: number;
+}
+
+const VARIANTS = 3;
+
+export interface VegetationInput {
+  heightAt(x: number, z: number): number;
+  baidi: [number, number][];
+  /** 白堤上不种树的区间（沿中线距离），即桥的位置 */
+  gaps: [number, number][];
+  /** 断桥西桥脚在白堤中线上的距离 */
+  duanqiaoWestFoot: number;
+  causewayHeight: number;
+}
+
+export function createVegetation(o: VegetationInput): THREE.Group {
+  const group = new THREE.Group();
+  const leafMat = new THREE.MeshStandardMaterial({
+    map: leafTexture(),
+    alphaTest: 0.35,
+    alphaToCoverage: true,
+    side: THREE.DoubleSide,
+    roughness: 1,
+    // 叶片暗，天空的镜面反射会把它冲成灰白色；压低环境反射
+    envMapIntensity: 0.5,
+    metalness: 0,
+  });
+  // 双面材质默认会把背面的法线翻过来，树冠就一半亮一半黑；叶片卡片不要翻
+  leafMat.onBeforeCompile = (sh) => {
+    // 远处贴图用的是缩小的 mip 层，透明度被平均掉，叶子会被剪光、整棵树消失。
+    // 按 mip 层级把透明度放大回来（Ben Golus 的做法），远近都能保住树冠的轮廓。
+    sh.fragmentShader = sh.fragmentShader.replace(
+      '#include <alphatest_fragment>',
+      `{
+  vec2 tx = vMapUv * 256.0;
+  float lod = max(0.0, 0.5 * log2(max(dot(dFdx(tx), dFdx(tx)), dot(dFdy(tx), dFdy(tx)))));
+  diffuseColor.a *= 1.0 + lod * 0.35;
+}
+#include <alphatest_fragment>`,
+    );
+    sh.fragmentShader = sh.fragmentShader.replace(
+      '#include <normal_fragment_begin>',
+      '#include <normal_fragment_begin>\n#ifdef DOUBLE_SIDED\n normal *= faceDirection;\n#endif',
+    );
+  };
+  leafMat.customProgramCacheKey = () => 'leaf-cards';
+  const barkMat = new THREE.MeshStandardMaterial({ color: '#4a3f35', roughness: 0.95, metalness: 0 });
+
+  const r = rng(2026);
+  const slope = (x: number, z: number) =>
+    Math.hypot(o.heightAt(x + 4, z) - o.heightAt(x - 4, z), o.heightAt(x, z + 4) - o.heightAt(x, z - 4)) / 8;
+  // 成片的林子和空地：几百米尺度的斑块
+  const grove = (x: number, z: number) =>
+    0.5 + 0.5 * Math.sin(x / 210 + Math.sin(z / 170) * 1.7) * Math.cos(z / 190 + Math.sin(x / 260) * 1.3);
+
+  const lists: Record<string, Placement[]> = { young: [], mid: [], big: [], shrub: [], shrubFar: [] };
+
+  // ---- 白堤：两排，间距 30–55 米，约六分之一是大树
+  {
+    const pts = o.baidi.map(([x, z]) => new THREE.Vector2(x, z));
+    const cum = [0];
+    for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + pts[i].distanceTo(pts[i - 1]));
+    const at = (s: number) => {
+      let i = 1;
+      while (i < cum.length - 1 && cum[i] < s) i++;
+      const t = (s - cum[i - 1]) / (cum[i] - cum[i - 1]);
+      const p = pts[i - 1].clone().lerp(pts[i], t);
+      const d = pts[i].clone().sub(pts[i - 1]).normalize();
+      return { p, side: new THREE.Vector2(-d.y, d.x) };
+    };
+    const start = o.duanqiaoWestFoot + 12;
+    for (const lateral of [-3, 3]) {
+      for (let s = start + r() * 20; s < cum[cum.length - 1] - 10; s += 30 + r() * 25) {
+        if (o.gaps.some(([a, b]) => s > a - 4 && s < b + 4)) continue;
+        const { p, side } = at(s);
+        const big = r() < 0.17;
+        lists[big ? 'big' : 'young'].push({
+          x: p.x + side.x * lateral, y: o.causewayHeight, z: p.y + side.y * lateral,
+          scale: big ? 0.6 + r() * 0.3 : 0.8 + r() * 0.4, rot: r() * Math.PI * 2,
+        });
+      }
+    }
+  }
+
+  // ---- 低地（孤山、沿岸、村落）：成片的大树和中等树，城里（湖东）少
+  // 孤山（OSM 岛屿节点）：老照片里林木茂密，整座山都按成片的林子种
+  const GUSHAN = { x: -889, z: 742, r: 420 };
+  for (let x = -2200; x < 1500; x += 16) {
+    for (let z = -1200; z < 2600; z += 16) {
+      const px = x + r() * 16, pz = z + r() * 16;
+      const y = o.heightAt(px, pz);
+      const onGushan = Math.hypot(px - GUSHAN.x, pz - GUSHAN.z) < GUSHAN.r;
+      if (y < 1.0 || (y > 12 && !onGushan)) continue;
+      let p = onGushan ? 0.55 : 0.4 * Math.pow(grove(px, pz), 2);
+      if (px > 350) p *= 0.25; // 湖东是杭州城
+      if (r() > p) continue;
+      const big = r() < 0.4;
+      lists[big ? 'big' : 'mid'].push({ x: px, y: y - 0.2, z: pz, scale: 0.75 + r() * 0.5, rot: r() * Math.PI * 2 });
+    }
+  }
+
+  // ---- 山上：近处（2.5 公里内）灌木密、零星小树；远处灌木放大、稀疏，只负责远看的质感
+  for (let x = -2800; x < 2000; x += 8) {
+    for (let z = -2000; z < 2800; z += 8) {
+      const px = x + r() * 8, pz = z + r() * 8;
+      const y = o.heightAt(px, pz);
+      if (y < 10 || Math.hypot(px - GUSHAN.x, pz - GUSHAN.z) < GUSHAN.r) continue;
+      const sl = slope(px, pz);
+      if (sl > 0.9) continue; // 陡处露岩
+      const u = r();
+      if (u < 0.012 * (1 - sl)) {
+        lists.mid.push({ x: px, y: y - 0.3, z: pz, scale: 0.5 + r() * 0.4, rot: r() * Math.PI * 2 });
+      } else if (u < 0.3 * (0.4 + 0.6 * grove(px, pz)) * (1 - sl * 0.7)) {
+        lists.shrub.push({ x: px, y: y - 0.3, z: pz, scale: 0.7 + r() * 0.8, rot: r() * Math.PI * 2 });
+      }
+    }
+  }
+  for (let x = -7000; x < 3000; x += 22) {
+    for (let z = -3000; z < 8000; z += 22) {
+      if (x > -2800 && x < 2000 && z > -2000 && z < 2800) continue;
+      const px = x + r() * 22, pz = z + r() * 22;
+      const y = o.heightAt(px, pz);
+      if (y < 10 || slope(px, pz) > 0.9) continue;
+      if (r() > 0.35 * (0.3 + 0.7 * grove(px, pz))) continue;
+      lists.shrubFar.push({ x: px, y: y - 0.5, z: pz, scale: 2 + r() * 1.5, rot: r() * Math.PI * 2 });
+    }
+  }
+
+  const add = (shape: TreeShape, list: Placement[], seedBase: number, castShadow: boolean, tint: () => THREE.Color) => {
+    const buckets: Placement[][] = Array.from({ length: VARIANTS }, () => []);
+    list.forEach((p, i) => buckets[i % VARIANTS].push(p));
+    buckets.forEach((items, vi) => {
+      if (!items.length) return;
+      const { trunk, leaves } = buildTree(shape, seedBase + vi * 101);
+      const leafMesh = new THREE.InstancedMesh(leaves, leafMat, items.length);
+      const trunkMesh = trunk ? new THREE.InstancedMesh(trunk, barkMat, items.length) : null;
+      const m = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), pos = new THREE.Vector3();
+      items.forEach((p, i) => {
+        q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), p.rot);
+        sc.setScalar(p.scale);
+        m.compose(pos.set(p.x, p.y, p.z), q, sc);
+        leafMesh.setMatrixAt(i, m);
+        leafMesh.setColorAt(i, tint());
+        trunkMesh?.setMatrixAt(i, m);
+      });
+      for (const mesh of [leafMesh, trunkMesh]) {
+        if (!mesh) continue;
+        mesh.castShadow = castShadow;
+        mesh.receiveShadow = true;
+        mesh.computeBoundingSphere();
+        group.add(mesh);
+      }
+    });
+  };
+
+  const green = () => new THREE.Color().setHSL(0.22 + r() * 0.06, 0.3 + r() * 0.2, 0.75 + r() * 0.2);
+  const olive = () => new THREE.Color().setHSL(0.14 + r() * 0.06, 0.2 + r() * 0.15, 0.55 + r() * 0.2);
+  add(SHAPES.young, lists.young, 11, true, green);
+  add(SHAPES.big, lists.big, 23, true, green);
+  add(SHAPES.mid, lists.mid, 37, true, green);
+  add(SHAPES.shrub, lists.shrub, 51, true, olive);
+  add(SHAPES.shrub, lists.shrubFar, 67, false, olive);
+
+  console.info('[植被]', Object.fromEntries(Object.entries(lists).map(([k, v]) => [k, v.length])));
+  return group;
+}
+
+/** 西桥脚北侧的大枯树（1911 年两张照片里都有）。位置 [推测] */
+export function createDeadTree(): THREE.Mesh {
+  const mesh = new THREE.Mesh(
+    buildDeadTree(13, 7),
+    new THREE.MeshStandardMaterial({ color: '#4d4540', roughness: 0.95, metalness: 0 }),
+  );
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  return mesh;
+}

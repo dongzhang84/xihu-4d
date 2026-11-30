@@ -133,7 +133,7 @@ vec3 twoScale(sampler2D t, vec2 p, float near, float far) {
 vec2 gp = vGroundPos.xz;
 vec4 w = vSplat / max(vSplat.x + vSplat.y + vSplat.z + vSplat.w, 1e-3);
 vec3 ground = twoScale(tGrass, gp, 5.0, 41.0) * vec3(0.8, 0.8, 0.72) * w.x
-            + twoScale(tForest, gp, 6.0, 47.0) * vec3(0.55, 0.64, 0.48) * w.y
+            + twoScale(tForest, gp, 6.0, 47.0) * vec3(0.62, 0.62, 0.46) * w.y
             + twoScale(tRock, gp, 7.0, 53.0) * vec3(0.75) * w.z
             + twoScale(tMud, gp, 4.0, 29.0) * w.w;
 diffuseColor.rgb *= ground;`);

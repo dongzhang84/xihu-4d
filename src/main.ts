@@ -5,6 +5,7 @@ import { createAtmosphere, DEFAULT_ATMOSPHERE } from './scene/atmosphere';
 import { createWater } from './scene/water';
 import { loadTerrain, createOuterGround } from './scene/terrain';
 import { createCauseway } from './scene/causeway';
+import { createVegetation, createDeadTree } from './scene/vegetation';
 import { loadTiled, slabTexture, setMaxAnisotropy } from './scene/textures';
 import { createArchBridge, headingToRotationY, type ArchBridgeParams } from './generators/archBridge';
 import { createStelePavilion } from './generators/pavilion';
@@ -149,6 +150,33 @@ async function build() {
     line: geo.baidi, topWidth: 8, bottomWidth: 12, height: 0.8,
     gaps: [[sDq - st.length / 2 + 1, sDq + st.length / 2 - 1], [sJd - 11.5, sJd + 11.5]],
   }));
+
+
+  // 植被
+  const gaps: [number, number][] = [[sDq - st.length / 2 + 1, sDq + st.length / 2 - 1], [sJd - 11.5, sJd + 11.5]];
+  scene.add(createVegetation({
+    heightAt: terrain.heightAt, baidi: geo.baidi, gaps,
+    duanqiaoWestFoot: sDq + st.length / 2, causewayHeight: 0.8,
+  }));
+  {
+    // 枯树：西桥脚往西 6 米，堤的北侧（北里湖一侧）
+    const s0 = sDq + st.length / 2 + 6;
+    let acc = 0;
+    for (let i = 0; i < geo.baidi.length - 1; i++) {
+      const [ax, az] = geo.baidi[i], [bx, bz] = geo.baidi[i + 1];
+      const len = Math.hypot(bx - ax, bz - az);
+      if (acc + len >= s0) {
+        const t = (s0 - acc) / len, dx = (bx - ax) / len, dz = (bz - az) / len;
+        let sx = -dz, sz = dx;
+        if (sz > 0) { sx = -sx; sz = -sz; } // 取偏北的一侧
+        const dead = createDeadTree();
+        dead.position.set(ax + t * (bx - ax) + sx * 3, 0.8, az + t * (bz - az) + sz * 3);
+        scene.add(dead);
+        break;
+      }
+      acc += len;
+    }
+  }
 
   // 保俶塔
   const pagoda = createPagoda(45);
