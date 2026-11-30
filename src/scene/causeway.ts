@@ -1,5 +1,13 @@
 import * as THREE from 'three';
 
+export interface CausewayTextures {
+  grass: THREE.Texture;
+  mud: THREE.Texture;
+  revetment: THREE.Texture;
+  revetmentNormal: THREE.Texture;
+  slab: THREE.Texture;
+}
+
 export interface CausewayOptions {
   /** 中线（本地坐标 [x, z]） */
   line: [number, number][];
@@ -9,14 +17,15 @@ export interface CausewayOptions {
   height: number;
   /** 这些区间（沿中线的距离）不铺堤身，留给桥 */
   gaps: [number, number][];
+  tex: CausewayTextures;
 }
 
 /**
- * 白堤：沿中线放样一个梯形断面的堤身，堤面土色，正中一条石板路。
+ * 白堤（1910 年代）：窄土堤。横断面从外到里：
+ * 块石护坡 → 堤面两侧的草 → 中间踩出来的土路 → 正中一条石板路。
  */
 export function createCauseway(o: CausewayOptions): THREE.Group {
   const group = new THREE.Group();
-  // 沿中线按 2 米重采样，记录累计距离
   const pts: { p: THREE.Vector2; s: number }[] = [];
   let s = 0;
   for (let i = 0; i < o.line.length - 1; i++) {
@@ -30,7 +39,6 @@ export function createCauseway(o: CausewayOptions): THREE.Group {
   pts.push({ p: new THREE.Vector2(...o.line[o.line.length - 1]), s });
 
   const inGap = (d: number) => o.gaps.some(([a, b]) => d > a && d < b);
-  // 断开成若干段
   const runs: typeof pts[] = [];
   let cur: typeof pts = [];
   for (const q of pts) {
@@ -41,29 +49,52 @@ export function createCauseway(o: CausewayOptions): THREE.Group {
   }
   if (cur.length > 1) runs.push(cur);
 
-  const bodyMat = new THREE.MeshStandardMaterial({ roughness: 0.92, color: '#7c7560', side: THREE.DoubleSide });
-  const pathMat = new THREE.MeshStandardMaterial({ roughness: 0.92, color: '#a8a59a', side: THREE.DoubleSide });
+  const std = (p: THREE.MeshStandardMaterialParameters) =>
+    new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0, side: THREE.DoubleSide, ...p });
+  const revetMat = std({ map: o.tex.revetment, normalMap: o.tex.revetmentNormal, color: '#b9b4a8' });
+  const grassMat = std({ map: o.tex.grass });
+  const dirtMat = std({ map: o.tex.mud, color: '#c8b9a0' });
+  const slabMat = std({ map: o.tex.slab, roughness: 0.85 });
+
+  const H = o.height, tw = o.topWidth / 2, bw = o.bottomWidth / 2;
+  const worn = 1.6; // 土路半宽
   for (const run of runs) {
-    group.add(new THREE.Mesh(loft(run.map((q) => q.p), [
-      [-o.bottomWidth / 2, -1.5], [-o.topWidth / 2, o.height], [o.topWidth / 2, o.height], [o.bottomWidth / 2, -1.5],
-    ]), bodyMat));
-    group.add(new THREE.Mesh(loft(run.map((q) => q.p), [[-0.3, o.height + 0.03], [0.3, o.height + 0.03]]), pathMat));
+    const line = run.map((q) => q.p);
+    const dist = run.map((q) => q.s);
+    // 护坡（两侧斜面），v 方向用斜面上的长度
+    group.add(new THREE.Mesh(loft(line, dist, [[-bw, -1.5], [-tw, H]]), revetMat));
+    group.add(new THREE.Mesh(loft(line, dist, [[tw, H], [bw, -1.5]]), revetMat));
+    // 堤面
+    group.add(new THREE.Mesh(loft(line, dist, [[-tw, H], [-worn, H]]), grassMat));
+    group.add(new THREE.Mesh(loft(line, dist, [[worn, H], [tw, H]]), grassMat));
+    group.add(new THREE.Mesh(loft(line, dist, [[-worn, H + 0.01], [worn, H + 0.01]]), dirtMat));
+    group.add(new THREE.Mesh(loft(line, dist, [[-0.3, H + 0.04], [0.3, H + 0.04]], -0.3), slabMat));
   }
   return group;
 }
 
-/** 沿折线放样一个横断面（[横向偏移, 高度]，从左到右），返回三角网 */
-function loft(line: THREE.Vector2[], profile: [number, number][]): THREE.BufferGeometry {
+/**
+ * 沿折线放样一条断面（[横向偏移, 高度]，从左到右）。
+ * UV 以米为单位：u = 横向（或斜面）位置，v = 沿中线的距离。uOrigin 让石板贴图从路的左边缘开始。
+ */
+function loft(line: THREE.Vector2[], dist: number[], profile: [number, number][], uOrigin = 0): THREE.BufferGeometry {
   const pos: number[] = [];
+  const uv: number[] = [];
   const idx: number[] = [];
   const m = profile.length;
+  // 断面上的累计长度
+  const along = [0];
+  for (let k = 1; k < m; k++) {
+    along.push(along[k - 1] + Math.hypot(profile[k][0] - profile[k - 1][0], profile[k][1] - profile[k - 1][1]));
+  }
   for (let i = 0; i < line.length; i++) {
     const prev = line[Math.max(i - 1, 0)], next = line[Math.min(i + 1, line.length - 1)];
     const dir = next.clone().sub(prev).normalize();
-    const right = new THREE.Vector2(-dir.y, dir.x); // xz 平面里朝右（x 东 z 南）
-    for (const [off, y] of profile) {
+    const right = new THREE.Vector2(-dir.y, dir.x);
+    profile.forEach(([off, y], k) => {
       pos.push(line[i].x + right.x * off, y, line[i].y + right.y * off);
-    }
+      uv.push(profile[0][0] - uOrigin + along[k], dist[i]);
+    });
     if (i > 0) {
       for (let k = 0; k < m - 1; k++) {
         const a = (i - 1) * m + k, b = a + 1, c = i * m + k, d = c + 1;
@@ -73,6 +104,7 @@ function loft(line: THREE.Vector2[], profile: [number, number][]): THREE.BufferG
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   geo.setIndex(idx);
   geo.computeVertexNormals();
   return geo;

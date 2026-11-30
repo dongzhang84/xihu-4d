@@ -5,6 +5,7 @@ import { createAtmosphere, DEFAULT_ATMOSPHERE } from './scene/atmosphere';
 import { createWater } from './scene/water';
 import { loadTerrain, createOuterGround } from './scene/terrain';
 import { createCauseway } from './scene/causeway';
+import { loadTiled, slabTexture, setMaxAnisotropy } from './scene/textures';
 import { createArchBridge, headingToRotationY, type ArchBridgeParams } from './generators/archBridge';
 import { createStelePavilion } from './generators/pavilion';
 import { createPagoda } from './generators/pagoda';
@@ -73,9 +74,18 @@ controls.minDistance = 5;
 controls.maxDistance = 8000;
 
 async function build() {
+  setMaxAnisotropy(renderer.capabilities.getMaxAnisotropy());
+  const [grass, forest, rock, mud, revetment, revetmentNormal] = await Promise.all([
+    loadTiled('textures/ground/grass.jpg', 1),
+    loadTiled('textures/ground/forest.jpg', 1),
+    loadTiled('textures/ground/rock.jpg', 1),
+    loadTiled('textures/ground/mud.jpg', 1),
+    loadTiled('textures/ground/revetment.jpg', 2.5),
+    loadTiled('textures/ground/revetment_nor.jpg', 2.5, false),
+  ]);
   const [geo, terrain]: [Geo, Awaited<ReturnType<typeof loadTerrain>>] = await Promise.all([
     fetch(`${BASE}data/geo.json`).then((r) => r.json()),
-    loadTerrain(BASE),
+    loadTerrain(BASE, { grass, forest, rock, mud }),
   ]);
   scene.add(terrain.mesh);
   scene.add(createOuterGround(terrain.meta, new THREE.Color('#7d8669')));
@@ -132,7 +142,10 @@ async function build() {
     return at;
   };
   const sDq = along(duanqiao.placement), sJd = along(jd);
+  // 地形着色器自己按米缩放；白堤的贴图用 repeat 缩放，所以克隆一份
+  const tiled = (t: THREE.Texture, m: number) => { const c = t.clone(); c.repeat.set(1 / m, 1 / m); return c; };
   scene.add(createCauseway({
+    tex: { grass: tiled(grass, 4), mud: tiled(mud, 3), revetment, revetmentNormal, slab: slabTexture() },
     line: geo.baidi, topWidth: 8, bottomWidth: 12, height: 0.8,
     gaps: [[sDq - st.length / 2 + 1, sDq + st.length / 2 - 1], [sJd - 11.5, sJd + 11.5]],
   }));
@@ -148,7 +161,16 @@ async function build() {
     if (!(o instanceof THREE.Mesh) || o === water.mesh || o === atmo.sky) return;
     if (o !== terrain.mesh) { o.castShadow = true; o.receiveShadow = true; }
     for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
-      if (m instanceof THREE.MeshStandardMaterial && !done.has(m)) { csm.setupMaterial(m); done.add(m); }
+      if (m instanceof THREE.MeshStandardMaterial && !done.has(m)) {
+        // CSM 会覆盖 onBeforeCompile；地形材质原来的（混合贴图）要接在后面
+        const own = m.onBeforeCompile;
+        csm.setupMaterial(m);
+        const csmHook = m.onBeforeCompile;
+        if (own !== THREE.Material.prototype.onBeforeCompile) {
+          m.onBeforeCompile = (sh, r) => { csmHook.call(m, sh, r); own.call(m, sh, r); };
+        }
+        done.add(m);
+      }
     }
   });
 

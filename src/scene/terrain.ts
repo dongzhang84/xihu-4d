@@ -16,14 +16,15 @@ export interface Terrain {
   heightAt(x: number, z: number): number;
 }
 
-// 配色：低饱和，接近手工上色的老照片
-const C_SHORE = new THREE.Color('#77745f');
-const C_FIELD = new THREE.Color('#7d8669');
-const C_FOREST = new THREE.Color('#56644d');
-const C_HIGH = new THREE.Color('#5d6655');
-const C_ROCK = new THREE.Color('#7a756a');
+/** 四种地面：草地（低地）、林地（山坡）、岩石（陡坡）、泥滩（水边） */
+export interface GroundTextures {
+  grass: THREE.Texture;
+  forest: THREE.Texture;
+  rock: THREE.Texture;
+  mud: THREE.Texture;
+}
 
-export async function loadTerrain(base: string): Promise<Terrain> {
+export async function loadTerrain(base: string, tex: GroundTextures): Promise<Terrain> {
   const meta: TerrainMeta = await (await fetch(`${base}data/terrain.json`)).json();
   const buf = await (await fetch(`${base}data/terrain.bin`)).arrayBuffer();
   const raw = new Int16Array(buf);
@@ -33,7 +34,8 @@ export async function loadTerrain(base: string): Promise<Terrain> {
 
   const pos = new Float32Array(nx * nz * 3);
   const col = new Float32Array(nx * nz * 3);
-  const c = new THREE.Color();
+  const splat = new Float32Array(nx * nz * 4);
+  const ss = THREE.MathUtils.smoothstep;
   for (let j = 0; j < nz; j++) {
     for (let i = 0; i < nx; i++) {
       const k = j * nx + i;
@@ -41,19 +43,21 @@ export async function loadTerrain(base: string): Promise<Terrain> {
       pos[3 * k] = x0 + i * cell;
       pos[3 * k + 1] = y;
       pos[3 * k + 2] = z0 + j * cell;
-      // 坡度
       const hx = h[j * nx + Math.min(i + 1, nx - 1)] - h[j * nx + Math.max(i - 1, 0)];
       const hz = h[Math.min(j + 1, nz - 1) * nx + i] - h[Math.max(j - 1, 0) * nx + i];
       const slope = Math.hypot(hx, hz) / (2 * cell);
-      if (y < 0.6) c.copy(C_SHORE);
-      else if (y < 12) c.copy(C_FIELD).lerp(C_FOREST, THREE.MathUtils.smoothstep(y, 4, 12) * 0.5);
-      else c.copy(C_FOREST).lerp(C_HIGH, THREE.MathUtils.smoothstep(y, 60, 250));
-      c.lerp(C_ROCK, THREE.MathUtils.smoothstep(slope, 0.5, 1.0) * 0.6);
-      // 一点随机明暗，避免大片死板
-      const n = 0.94 + 0.12 * fract(Math.sin(i * 12.9898 + j * 78.233) * 43758.5453);
-      col[3 * k] = c.r * n;
-      col[3 * k + 1] = c.g * n;
-      col[3 * k + 2] = c.b * n;
+      // 权重：水边泥滩 → 低地草 → 山坡林地，陡处露岩
+      const mud = 1 - ss(y, 0.4, 1.1);
+      const rock = ss(slope, 0.45, 0.85) * (1 - mud);
+      const forest = ss(y, 6, 18) * (1 - rock) * (1 - mud);
+      const grass = Math.max(0, 1 - mud - rock - forest);
+      splat.set([grass, forest, rock, mud], 4 * k);
+      // 宏观明暗：几十米到几百米尺度的斑块，打破贴图的重复感
+      const n = 0.82 + 0.18 * valueNoise(pos[3 * k] / 180, pos[3 * k + 2] / 180)
+        + 0.1 * (valueNoise(pos[3 * k] / 40, pos[3 * k + 2] / 40) - 0.5);
+      col[3 * k] = n;
+      col[3 * k + 1] = n;
+      col[3 * k + 2] = n;
     }
   }
   const index = new Uint32Array((nx - 1) * (nz - 1) * 6);
@@ -68,9 +72,10 @@ export async function loadTerrain(base: string): Promise<Terrain> {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  geo.setAttribute('splat', new THREE.BufferAttribute(splat, 4));
   geo.setIndex(new THREE.BufferAttribute(index, 1));
   geo.computeVertexNormals();
-  const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ roughness: 0.92, vertexColors: true }));
+  const mesh = new THREE.Mesh(geo, createSplatMaterial(tex));
 
   function heightAt(x: number, z: number): number {
     const fx = THREE.MathUtils.clamp((x - x0) / cell, 0, nx - 1.001);
@@ -84,8 +89,57 @@ export async function loadTerrain(base: string): Promise<Terrain> {
   return { mesh, meta, heightAt };
 }
 
-function fract(v: number) {
+function hash2(i: number, j: number) {
+  const v = Math.sin(i * 127.1 + j * 311.7) * 43758.5453;
   return v - Math.floor(v);
+}
+
+function valueNoise(x: number, y: number) {
+  const i = Math.floor(x), j = Math.floor(y);
+  const u = x - i, v = y - j;
+  const a = hash2(i, j), b = hash2(i + 1, j), c = hash2(i, j + 1), d = hash2(i + 1, j + 1);
+  const su = u * u * (3 - 2 * u), sv = v * v * (3 - 2 * v);
+  return a + (b - a) * su + (c - a) * sv + (a - b - c + d) * su * sv;
+}
+
+/**
+ * 地形材质：PBR 标准材质，把贴图那一步换成四种地面按权重混合。
+ * 贴图按世界坐标（米）铺，每种取两个尺度（近处细节 + 远一点的大纹理），减少重复感。
+ */
+function createSplatMaterial(tex: GroundTextures): THREE.MeshStandardMaterial {
+  const mat = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0, vertexColors: true });
+  const uniforms = {
+    tGrass: { value: tex.grass },
+    tForest: { value: tex.forest },
+    tRock: { value: tex.rock },
+    tMud: { value: tex.mud },
+  };
+  mat.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, uniforms);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec4 splat;\nvarying vec4 vSplat;\nvarying vec3 vGroundPos;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSplat = splat;\nvGroundPos = (modelMatrix * vec4(position, 1.0)).xyz;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+uniform sampler2D tGrass, tForest, tRock, tMud;
+varying vec4 vSplat;
+varying vec3 vGroundPos;
+vec3 twoScale(sampler2D t, vec2 p, float near, float far) {
+  // 远尺度的贴图转一个角度，两层的格子错开
+  vec2 q = mat2(0.8, -0.6, 0.6, 0.8) * p;
+  return mix(texture2D(t, p / near).rgb, texture2D(t, q / far).rgb, 0.45);
+}`)
+      .replace('#include <map_fragment>', `
+vec2 gp = vGroundPos.xz;
+vec4 w = vSplat / max(vSplat.x + vSplat.y + vSplat.z + vSplat.w, 1e-3);
+vec3 ground = twoScale(tGrass, gp, 5.0, 41.0) * vec3(0.8, 0.8, 0.72) * w.x
+            + twoScale(tForest, gp, 6.0, 47.0) * vec3(0.55, 0.64, 0.48) * w.y
+            + twoScale(tRock, gp, 7.0, 53.0) * vec3(0.75) * w.z
+            + twoScale(tMud, gp, 4.0, 29.0) * w.w;
+diffuseColor.rgb *= ground;`);
+  };
+  mat.customProgramCacheKey = () => 'terrain-splat';
+  return mat;
 }
 
 /** 高度场范围以外的平地，一直铺到雾里，免得看见地形的边。中间挖掉高度场那一块。 */
