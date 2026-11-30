@@ -2,7 +2,10 @@
   "id": "duanqiao",
   "name": "断桥",
   "type": "arch-bridge",
-  "exists": { "from": null, "to": null },
+  "exists": {
+    "from": null,
+    "to": null
+  },
   "states": [
     {
       "from": 1911,
@@ -14,7 +17,10 @@
         "deckWidth": 6,
         "symmetric": true,
         "eastSteps": 20,
-        "gateRemnants": { "count": 2, "height": 1 },
+        "gateRemnants": {
+          "count": 2,
+          "height": 1
+        },
         "railing": false,
         "material": "条石，长满藤蔓"
       },
@@ -24,27 +30,41 @@
         "pictures/duke-gamble/从葛岭远眺杭州城_1918_2.jpg"
       ],
       "confidence": "low",
-      "notes": "尺寸全部 [推测]，以后靠照片对齐校准。单位：米。crownHeight 为拱顶桥面离水面高度；length 含两侧坡道。1921 年改为平坡。见 docs/research/断桥.md"
+      "notes": "尺寸全部 [推测]，以后靠照片对齐校准。单位：米。crownHeight 为拱顶桥面离水面高度；length 含两侧坡道。1921 年改为平坡。见 docs/research/断桥.md。placement.heading 为桥轴方位角（度，北起顺时针），取自 OSM 断桥段"
     }
   ],
-  "placement": { "x": 0, "z": 0, "rotation": 0 },
+  "placement": {
+    "x": 0,
+    "z": 0,
+    "heading": 36.6
+  },
   "children": [
     {
       "id": "duanqiao-beiting",
       "name": "断桥残雪碑亭",
       "type": "stele-pavilion",
-      "exists": { "from": 1702, "to": 1929 },
+      "exists": {
+        "from": 1702,
+        "to": 1929
+      },
       "states": [
         {
           "from": 1702,
           "to": 1929,
-          "params": { "size": 4, "height": 5 },
+          "params": {
+            "size": 4,
+            "height": 5
+          },
           "evidence": [],
           "confidence": "low",
-          "notes": "位置（桥东北）有文献；大小和样子 [推测]，照片里还没认出来"
+          "notes": "位置（桥北面偏东）有文献；具体位置、大小和样子 [推测]，照片里还没认出来。placement 为本地坐标"
         }
       ],
-      "placement": { "x": 25, "z": -10, "rotation": 0 }
+      "placement": {
+        "x": 7.5,
+        "z": -27,
+        "rotation": 0
+      }
     }
   ]
 }

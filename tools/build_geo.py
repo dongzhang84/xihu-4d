@@ -1,0 +1,315 @@
+"""把 OpenStreetMap 和公开高程数据加工成场景用的数据。
+
+输入：
+  data/geo/osm-raw.json   Overpass 查询结果（西湖水面、白堤、几座桥、保俶塔）
+  高程瓦片                AWS Terrain Tiles（terrarium 格式，底层主要是 SRTM），缓存在 tools/.cache/
+输出：
+  public/data/geo.json     本地坐标下的湖面轮廓、白堤中线、桥和塔的位置
+  public/data/terrain.bin  地形高度场，Int16 小端，单位 0.1 米，相对湖面
+  public/data/terrain.json 高度场的尺寸和范围
+
+本地坐标：以断桥（OSM 桥段中点）为原点，单位米，x 向东，z 向南，y 向上。
+用法：python3 tools/build_geo.py [--fetch-osm]
+"""
+import io, json, math, subprocess, sys
+from pathlib import Path
+
+import numpy as np
+from PIL import Image
+
+ROOT = Path(__file__).resolve().parent.parent
+CACHE = ROOT / "tools" / ".cache"
+OUT = ROOT / "public" / "data"
+UA = {"User-Agent": "xihu-4d-build/0.1"}
+
+# 断桥：OSM way 28538289 两端点的中点
+ORIGIN_LAT, ORIGIN_LON = 30.2609005, 120.1470305
+R = 6378137.0
+COSLAT = math.cos(math.radians(ORIGIN_LAT))
+
+# 高度场范围（本地坐标，米）和格距
+X0, X1 = -7000.0, 3000.0
+Z0, Z1 = -3000.0, 8000.0
+CELL = 12.5
+DEM_ZOOM = 14
+
+OSM_QUERY = """[out:json][timeout:90];(
+relation(2308774);
+way(1466925249);way(1466925248);way(1466919540);
+way(28538289);way(28538285);way(28538286);way(29416781);way(28538290);way(4326974);
+node(5312284654);node(5580634142);
+way["natural"="water"](30.225,120.125,30.27,120.16);
+relation["natural"="water"](30.225,120.125,30.27,120.16);
+);out geom;"""
+
+
+def to_local(lat, lon):
+    x = math.radians(lon - ORIGIN_LON) * R * COSLAT
+    z = -math.radians(lat - ORIGIN_LAT) * R
+    return x, z
+
+
+def from_local(x, z):
+    lat = ORIGIN_LAT - math.degrees(z / R)
+    lon = ORIGIN_LON + math.degrees(x / (R * COSLAT))
+    return lat, lon
+
+
+def stitch(ways):
+    """把多段 way 首尾相接拼成闭合环。"""
+    segs = [list(w) for w in ways if len(w) >= 2]
+    rings = []
+    while segs:
+        ring = segs.pop(0)
+        changed = True
+        while ring[0] != ring[-1] and changed:
+            changed = False
+            for i, s in enumerate(segs):
+                if s[0] == ring[-1]:
+                    ring += s[1:]
+                elif s[-1] == ring[-1]:
+                    ring += s[::-1][1:]
+                elif s[-1] == ring[0]:
+                    ring = s[:-1] + ring
+                elif s[0] == ring[0]:
+                    ring = s[::-1][:-1] + ring
+                else:
+                    continue
+                segs.pop(i)
+                changed = True
+                break
+        if ring[0] == ring[-1] and len(ring) >= 4:
+            rings.append(ring)
+        else:
+            print(f"  警告：有一段没能闭合（{len(ring)} 个点），已丢弃", file=sys.stderr)
+    return rings
+
+
+def simplify(pts, tol):
+    """Douglas–Peucker"""
+    if len(pts) < 3:
+        return pts
+    a, b = np.array(pts[0]), np.array(pts[-1])
+    ab = b - a
+    n = np.hypot(*ab)
+    P = np.array(pts[1:-1])
+    if n == 0:
+        d = np.hypot(*(P - a).T)
+    else:
+        d = np.abs(ab[0] * (P[:, 1] - a[1]) - ab[1] * (P[:, 0] - a[0])) / n
+    i = int(np.argmax(d))
+    if d[i] > tol:
+        return simplify(pts[: i + 2], tol)[:-1] + simplify(pts[i + 1 :], tol)
+    return [pts[0], pts[-1]]
+
+
+def fetch(url, path):
+    if not path.exists():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        # 用 curl 下载：部分 Python 安装没有配置根证书
+        subprocess.run(["curl", "-sfL", "-A", UA["User-Agent"], "-o", str(path), url], check=True)
+    return path.read_bytes()
+
+
+def tile_xy(lat, lon, z):
+    n = 2 ** z
+    x = (lon + 180) / 360 * n
+    y = (1 - np.arcsinh(np.tan(np.radians(lat))) / np.pi) / 2 * n
+    return x, y
+
+
+def load_dem():
+    """拼接覆盖范围的 terrarium 瓦片，返回采样函数 (lat, lon) -> 海拔（米）。"""
+    lat_n, lon_w = from_local(X0, Z0)
+    lat_s, lon_e = from_local(X1, Z1)
+    tx0, ty0 = (int(v) for v in tile_xy(lat_n, lon_w, DEM_ZOOM))
+    tx1, ty1 = (int(v) for v in tile_xy(lat_s, lon_e, DEM_ZOOM))
+    W, H = (tx1 - tx0 + 1) * 256, (ty1 - ty0 + 1) * 256
+    mosaic = np.zeros((H, W), np.float32)
+    for tx in range(tx0, tx1 + 1):
+        for ty in range(ty0, ty1 + 1):
+            url = f"https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{DEM_ZOOM}/{tx}/{ty}.png"
+            raw = fetch(url, CACHE / f"terrarium_{DEM_ZOOM}_{tx}_{ty}.png")
+            a = np.asarray(Image.open(io.BytesIO(raw)).convert("RGB")).astype(np.float32)
+            e = a[..., 0] * 256 + a[..., 1] + a[..., 2] / 256 - 32768
+            mosaic[(ty - ty0) * 256 : (ty - ty0 + 1) * 256, (tx - tx0) * 256 : (tx - tx0 + 1) * 256] = e
+    print(f"  高程瓦片 {tx1 - tx0 + 1}×{ty1 - ty0 + 1} 张")
+
+    def sample(lat, lon):
+        px, py = tile_xy(lat, lon, DEM_ZOOM)
+        px = (px - tx0) * 256 - 0.5
+        py = (py - ty0) * 256 - 0.5
+        x0 = np.clip(np.floor(px).astype(int), 0, W - 2)
+        y0 = np.clip(np.floor(py).astype(int), 0, H - 2)
+        fx, fy = px - x0, py - y0
+        return (mosaic[y0, x0] * (1 - fx) * (1 - fy) + mosaic[y0, x0 + 1] * fx * (1 - fy)
+                + mosaic[y0 + 1, x0] * (1 - fx) * fy + mosaic[y0 + 1, x0 + 1] * fx * fy)
+
+    return sample
+
+
+def rasterize(rings, xs, zs):
+    """偶奇规则：点在奇数个环里即为水面（外环加内环的岛）。"""
+    X, Z = np.meshgrid(xs, zs)
+    inside = np.zeros(X.shape, bool)
+    for ring in rings:
+        P = np.array(ring)
+        x1, z1 = P[:-1, 0], P[:-1, 1]
+        x2, z2 = P[1:, 0], P[1:, 1]
+        for i in range(len(x1)):
+            if z1[i] == z2[i]:
+                continue
+            c = ((z1[i] > Z) != (z2[i] > Z))
+            xi = x1[i] + (Z - z1[i]) * (x2[i] - x1[i]) / (z2[i] - z1[i])
+            inside ^= c & (X < xi)
+    return inside
+
+
+def dist_to_polyline(line, xs, zs):
+    X, Z = np.meshgrid(xs, zs)
+    d = np.full(X.shape, np.inf)
+    for (ax, az), (bx, bz) in zip(line[:-1], line[1:]):
+        vx, vz = bx - ax, bz - az
+        t = np.clip(((X - ax) * vx + (Z - az) * vz) / (vx * vx + vz * vz), 0, 1)
+        d = np.minimum(d, np.hypot(X - ax - t * vx, Z - az - t * vz))
+    return d
+
+
+def box_blur(a, r):
+    k = 2 * r + 1
+    p = np.pad(a, r, mode="edge")
+    c = np.cumsum(np.cumsum(p, 0), 1)
+    c = np.pad(c, ((1, 0), (1, 0)))
+    return (c[k:, k:] - c[:-k, k:] - c[k:, :-k] + c[:-k, :-k]) / (k * k)
+
+
+def main():
+    raw_path = ROOT / "data" / "geo" / "osm-raw.json"
+    if "--fetch-osm" in sys.argv:
+        subprocess.run(["curl", "-sf", "-A", UA["User-Agent"], "--data-urlencode", "data=" + OSM_QUERY,
+                        "-o", str(raw_path), "https://overpass-api.de/api/interpreter"], check=True)
+    osm = json.loads(raw_path.read_text())
+    byid = {(e["type"], e["id"]): e for e in osm["elements"]}
+
+    def way_pts(wid):
+        return [to_local(p["lat"], p["lon"]) for p in byid[("way", wid)]["geometry"]]
+
+    # 湖面：西湖关系的外环和内环（岛）
+    lake = byid[("relation", 2308774)]
+    rings = {"outer": [], "inner": []}
+    rings0 = []
+    for role in rings:
+        ways = [[to_local(p["lat"], p["lon"]) for p in m["geometry"]]
+                for m in lake["members"] if m["role"] == role and m["type"] == "way"]
+        full = stitch(ways)
+        rings0 += full
+        rings[role] = [simplify(r, 1.0) for r in full]
+    print(f"  湖面：外环 {len(rings['outer'])} 个，内环 {len(rings['inner'])} 个")
+
+    # 白堤中线：断桥东头 → 断桥 → 锦带桥 → 孤山
+    baidi = way_pts(28538290)[::-1]  # 从岸上（东北）往断桥走
+    for wid in (28538289, 28538286, 28538285, 29416781, 4326974):
+        pts = way_pts(wid)
+        if baidi and np.hypot(*np.subtract(baidi[-1], pts[0])) > np.hypot(*np.subtract(baidi[-1], pts[-1])):
+            pts = pts[::-1]
+        baidi += pts[1:]
+
+    def bridge(wid):
+        a, b = way_pts(wid)[0], way_pts(wid)[-1]
+        return {"x": (a[0] + b[0]) / 2, "z": (a[1] + b[1]) / 2,
+                "length": float(np.hypot(b[0] - a[0], b[1] - a[1])),
+                "heading": math.degrees(math.atan2(b[0] - a[0], -(b[1] - a[1])))}
+
+    def node(nid):
+        n = byid[("node", nid)]
+        x, z = to_local(n["lat"], n["lon"])
+        return {"x": x, "z": z}
+
+    # 高度场
+    xs = np.arange(X0, X1 + 1e-6, CELL)
+    zs = np.arange(Z0, Z1 + 1e-6, CELL)
+    X, Z = np.meshgrid(xs, zs)
+    lat = ORIGIN_LAT - np.degrees(Z / R)
+    lon = ORIGIN_LON + np.degrees(X / (R * COSLAT))
+    dem = load_dem()(lat, lon)
+
+    other_polys = []
+    for e in osm["elements"]:
+        if e.get("tags", {}).get("natural") != "water" or e["id"] == 2308774:
+            continue
+        if e["type"] == "way":
+            polys = [[to_local(p["lat"], p["lon"]) for p in e["geometry"]]]
+        else:
+            polys = stitch([[to_local(p["lat"], p["lon"]) for p in m["geometry"]]
+                            for m in e["members"] if m["type"] == "way" and m.get("geometry")])
+        polys = [r for r in polys if len(r) >= 4 and r[0] == r[-1]]
+        if not polys:
+            continue
+        P = np.array(polys[0])
+        area = 0.5 * abs(np.dot(P[:-1, 0], P[1:, 1]) - np.dot(P[1:, 0], P[:-1, 1]))
+        if area < 3000:  # 太小的池塘不要
+            continue
+        other_polys.append(polys)
+        rings["outer"].append(simplify(polys[0], 1.0))
+        rings["inner"] += [simplify(r, 1.0) for r in polys[1:]]
+    print(f"  另加水面多边形 {len(other_polys)} 个（北里湖、西里湖等在 OSM 里是单独的多边形）")
+    baidi_cut = baidi[len(way_pts(28538290)) - 1:]
+
+    def water_mask(xs_, zs_):
+        w = rasterize(rings0, xs_, zs_)
+        for polys in other_polys:
+            w |= rasterize(polys, xs_, zs_)
+        # 白堤两侧 20 米内也算水面：1915 年的白堤比今天窄，堤身单独建模
+        return w | (dist_to_polyline(baidi_cut, xs_, zs_) < 20)
+
+    frac = np.zeros(X.shape)
+    for ox in (-1 / 3, 0, 1 / 3):
+        for oz in (-1 / 3, 0, 1 / 3):
+            frac += water_mask(xs + ox * CELL, zs + oz * CELL)
+    frac /= 9
+    water = frac > 0.5
+    level = float(np.median(dem[water]))
+    print(f"  湖面海拔（高程数据在湖内的中位数）：{level:.1f} 米")
+
+    h = box_blur(dem - level, 2)  # 平滑掉城区建筑造成的噪声
+    # 岸上至少高出水面 0.8 米；离岸越近越接近这个高度，免得岸边出现假坡
+    # 按水面比例在岸高 0.8 米和水下 -2.5 米之间插值，y=0 的等高线（岸线）就落在格子内部，不再是锯齿
+    # 高程数据在湖边偏高（城区的房子和树也算进去了），湖岸会变成几米高的陡坎。
+    # 离水越近，地面上限越低：岸边 0.8 米，每离开 1 米最多升高 0.1 米。np.roll 在边缘会绕回，但湖离边缘很远，没有影响。
+    d = np.where(water, 0.0, np.inf)
+    for k in range(1, 14):
+        grown = np.zeros_like(water)
+        for dj in (-1, 0, 1):
+            for di in (-1, 0, 1):
+                grown |= np.roll(np.roll(d < np.inf, dj, 0), di, 1)
+        d = np.where((d == np.inf) & grown, k * CELL, d)
+    # 上限只在离岸 150 米以内起作用，60–150 米之间逐渐放开，免得在边界上出现台阶
+    w = np.clip((d - 60) / 90, 0, 1)
+    w = w * w * (3 - 2 * w)
+    h = np.minimum(h, 0.8 + 0.1 * np.where(np.isinf(d), 1e4, d)) * (1 - w) + h * w
+    h = np.maximum(h, 0.8) * (1 - frac) + (-2.5) * frac
+
+    OUT.mkdir(parents=True, exist_ok=True)
+    (OUT / "terrain.bin").write_bytes(np.round(h * 10).astype("<i2").tobytes())
+    (OUT / "terrain.json").write_text(json.dumps({
+        "nx": len(xs), "nz": len(zs), "x0": X0, "z0": Z0, "cell": CELL, "unit": 0.1,
+        "lakeLevel": round(level, 2),
+        "source": "AWS Terrain Tiles (terrarium, SRTM 等) + OpenStreetMap 湖面轮廓",
+    }, ensure_ascii=False, indent=1))
+
+    rnd = lambda pts: [[round(x, 1), round(z, 1)] for x, z in pts]
+    geo = {
+        "origin": {"lat": ORIGIN_LAT, "lon": ORIGIN_LON},
+        "attribution": "© OpenStreetMap contributors (ODbL)",
+        "lake": {"outer": [rnd(r) for r in rings["outer"]], "inner": [rnd(r) for r in rings["inner"]]},
+        "baidi": rnd(baidi),
+        "bridges": {"duanqiao": bridge(28538289), "jindaiqiao": bridge(28538285)},
+        "baochuta": node(5312284654),
+        "baoshishan": node(5580634142),
+    }
+    (OUT / "geo.json").write_text(json.dumps(geo, ensure_ascii=False))
+    print(f"  高度场 {len(xs)}×{len(zs)}，格距 {CELL} 米；断桥 {geo['bridges']['duanqiao']}")
+
+
+if __name__ == "__main__":
+    main()

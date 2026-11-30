@@ -11,12 +11,13 @@ export interface Water {
  * 西湖水面平静，倒影要清楚，所以扰动很弱。
  */
 export function createWater(opts: {
-  size: number;
+  width: number;
+  depth: number;
   waterColor: THREE.Color;
   fogColor: THREE.Color;
   fogDensity: number;
 }): Water {
-  const geometry = new THREE.PlaneGeometry(opts.size, opts.size);
+  const geometry = new THREE.PlaneGeometry(opts.width, opts.depth);
   const shader = {
     name: 'LakeShader',
     uniforms: {

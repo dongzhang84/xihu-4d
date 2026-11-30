@@ -1,0 +1,10 @@
+{
+ "nx": 801,
+ "nz": 881,
+ "x0": -7000.0,
+ "z0": -3000.0,
+ "cell": 12.5,
+ "unit": 0.1,
+ "lakeLevel": 10.0,
+ "source": "AWS Terrain Tiles (terrarium, SRTM 等) + OpenStreetMap 湖面轮廓"
+}
