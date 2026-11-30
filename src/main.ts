@@ -177,7 +177,10 @@ async function build() {
   scene.add(createCauseway({
     tex: { grass: tiled(grass, 4), dirt: await loadTiled('textures/ground/dirt.jpg', 3), revetment, revetmentNormal, slab: slabTexture() },
     line: geo.baidi, topWidth: 8, bottomWidth: 12, height: 0.8,
-    gaps: [[sDq - st.length / 2 + 1, sDq + st.length / 2 - 1], [sJd - 11.5, sJd + 11.5]],
+    // 堤身一直伸到拱洞边，桥的坡道压在堤面上；只在拱洞处断开
+    gaps: [[sDq - st.span / 2 - 0.3, sDq + st.span / 2 + 0.3], [sJd - 2.3, sJd + 2.3]],
+    bridgeHalfWidth: 2.3, // 比两座桥（断桥 6 米、锦带桥 5 米）的半宽都小，收窄后整个藏进桥身
+    taper: 12,
   }));
 
 

@@ -84,11 +84,12 @@ export function createArchBridge(p: ArchBridgeParams, mats: BridgeMaterials, see
 
   // 拱洞：半圆拱下面接直墙，拱顶离桥面一个拱圈厚度
   const spring = p.crownHeight - ring - r;
+  // 外轮廓是顺时针，洞必须逆时针，否则拱底（拱洞内壁）的法线朝里，从拱洞里看是透明的
   const hole = new THREE.Path();
   hole.moveTo(-r, base + 0.3);
-  hole.lineTo(-r, spring);
-  hole.absarc(0, spring, r, Math.PI, 0, true);
   hole.lineTo(r, base + 0.3);
+  hole.lineTo(r, spring);
+  hole.absarc(0, spring, r, 0, Math.PI, false);
   hole.lineTo(-r, base + 0.3);
   shape.holes.push(hole);
 
