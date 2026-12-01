@@ -43,6 +43,26 @@ export const DEFAULT_PAVILION: PavilionParams = {
   baseHeight: 0.6,
 };
 
+/** 屋面底板：一根根椽子（圆木）排在望板下面，用代码画 */
+function rafterTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 64;
+  c.height = 64;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#6e5444'; // 望板
+  g.fillRect(0, 0, 64, 64);
+  const grad = g.createLinearGradient(16, 0, 48, 0);
+  grad.addColorStop(0, '#4a3528');
+  grad.addColorStop(0.5, '#a07e64');
+  grad.addColorStop(1, '#4a3528');
+  g.fillStyle = grad; // 椽子
+  g.fillRect(16, 0, 32, 64);
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
 /** 小青瓦：顺着坡往下一垄一垄，用代码画 */
 function tileTexture(): THREE.CanvasTexture {
   const c = document.createElement('canvas');
@@ -148,10 +168,11 @@ export function createStelePavilion(
   tex?: { stone: THREE.Texture; stoneNormal?: THREE.Texture },
 ): THREE.Group {
   const grp = new THREE.Group();
-  const stone = new THREE.MeshStandardMaterial({ color: '#a7a397', roughness: 0.9, metalness: 0, map: tex?.stone ?? null, normalMap: tex?.stoneNormal ?? null });
-  const darkStone = new THREE.MeshStandardMaterial({ color: '#8a867b', roughness: 0.9, metalness: 0, map: tex?.stone ?? null });
-  const wood = new THREE.MeshStandardMaterial({ color: '#5b3a2a', roughness: 0.8, metalness: 0 });
-  const tiles = new THREE.MeshStandardMaterial({ map: tileTexture(), roughness: 0.85, metalness: 0, side: THREE.DoubleSide });
+  const stone = new THREE.MeshStandardMaterial({ color: '#c4c0b4', roughness: 0.9, metalness: 0, map: tex?.stone ?? null, normalMap: tex?.stoneNormal ?? null });
+  const darkStone = new THREE.MeshStandardMaterial({ color: '#aaa69b', roughness: 0.9, metalness: 0, map: tex?.stone ?? null });
+  const wood = new THREE.MeshStandardMaterial({ color: '#5e4033', roughness: 0.8, metalness: 0 });
+  const rafterMat = new THREE.MeshStandardMaterial({ map: rafterTexture(), color: '#9a7a62', roughness: 0.85, metalness: 0, side: THREE.BackSide });
+  const tiles = new THREE.MeshStandardMaterial({ map: tileTexture(), roughness: 0.85, metalness: 0, side: THREE.FrontSide });
   const ridgeMat = new THREE.MeshStandardMaterial({ color: '#3a3c3d', roughness: 0.8, metalness: 0 });
 
   const n = p.sides ?? 4;
@@ -194,12 +215,37 @@ export function createStelePavilion(
     g.translate((a.x + b.x) / 2, beamY, (a.y + b.y) / 2);
     beamParts.push(g);
   }
+  // 檐檩：柱顶一圈，托住屋面底板
+  const eaveBeamY = top + p.columnHeight + 0.02;
+  for (let k = 0; k < n; k++) {
+    const a = cols[k].clone().multiplyScalar(1.02), b = cols[(k + 1) % n].clone().multiplyScalar(1.02);
+    const g = new THREE.BoxGeometry(a.distanceTo(b) + 0.4, 0.22, 0.26);
+    g.rotateY(-Math.atan2(b.y - a.y, b.x - a.x));
+    g.translate((a.x + b.x) / 2, eaveBeamY, (a.y + b.y) / 2);
+    beamParts.push(g);
+  }
+  // 斜撑：每根柱头往外斜伸，托住翼角下面的屋檐
+  for (const c of cols) {
+    const dir = c.clone().normalize();
+    const reach = p.overhang * 0.75;
+    const from = new THREE.Vector3(c.x, top + p.columnHeight - 0.9, c.y);
+    const to = new THREE.Vector3(c.x + dir.x * reach, eaveBeamY + 0.15, c.y + dir.y * reach);
+    const len = from.distanceTo(to);
+    const g = new THREE.BoxGeometry(0.14, len, 0.14);
+    g.translate(0, len / 2, 0);
+    g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), to.clone().sub(from).normalize()));
+    g.translate(from.x, from.y, from.z);
+    beamParts.push(g);
+  }
   grp.add(new THREE.Mesh(mergeGeometries(beamParts), wood));
 
   // 屋面、檐口
   const eaveY = top + p.columnHeight + 0.15;
   const roofA = colA + p.overhang;
   grp.add(new THREE.Mesh(roofGeometry(n, roofA, p.roofHeight, eaveY), tiles));
+  // 屋面底板：椽子和望板。同一个屋面形状往下挪 0.22 米（屋面厚度），只画背面，从亭子里往上看是一根根放射的椽子
+  const under = roofGeometry(n, roofA * 0.995, p.roofHeight, eaveY - 0.22);
+  grp.add(new THREE.Mesh(under, rafterMat));
   grp.add(new THREE.Mesh(eaveRim(n, roofA, eaveY), new THREE.MeshStandardMaterial({ color: '#2f2b28', roughness: 0.85, side: THREE.DoubleSide })));
 
   // 垂脊：从顶点到每个翼角，末端随翼角上翘
@@ -234,7 +280,7 @@ export function createStelePavilion(
     const dome = new THREE.SphereGeometry(r * 1.01, 40, 16, 0, Math.PI * 2, 0, Math.PI / 2);
     dome.scale(1, 0.55, 1);
     dome.translate(0, top + 0.95, 0);
-    grp.add(new THREE.Mesh(dome, new THREE.MeshStandardMaterial({ color: '#8d897f', roughness: 0.95, metalness: 0 })));
+    grp.add(new THREE.Mesh(dome, new THREE.MeshStandardMaterial({ color: '#77746c', roughness: 0.95, metalness: 0 })));
   } else {
     // 御碑：碑座、碑身、碑首（圆角，象征双龙碑首）
     const steleParts = [

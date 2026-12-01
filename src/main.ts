@@ -138,12 +138,25 @@ async function build() {
   bridge.rotation.y = headingToRotationY(duanqiao.placement.heading);
   scene.add(bridge);
   const bt = duanqiao.children[0];
+  /** 以 (x, z) 为中心、半径 r 的一圈地面高度范围 */
+  const groundRange = (x: number, z: number, r: number) => {
+    let min = Infinity, max = -Infinity;
+    for (let k = 0; k <= 12; k++) {
+      const a = (k / 12) * Math.PI * 2;
+      for (const f of [0, 0.5, 1]) {
+        const h = terrain.heightAt(x + Math.cos(a) * r * f, z + Math.sin(a) * r * f);
+        min = Math.min(min, h);
+        max = Math.max(max, h);
+      }
+    }
+    return { min, max };
+  };
   const pavPos = new THREE.Vector3();
   let pav: THREE.Object3D | null = null;
   {
     // 碑亭：位置取数据（按用户提供的老照片，东桥脚旁的岸边，[推测]）
     const px = bt.placement.x, pz = bt.placement.z;
-    const ground = Math.max(terrain.heightAt(px, pz), 0.3);
+    const ground = Math.max(groundRange(px, pz, 4).max, 0.3);
     // 台基、石柱、碑用条石贴图（方块每个面的 UV 是 0–1，贴图按 1.5 米一块缩放）
     const pStone = wallTex.clone(); pStone.repeat.set(1.5, 1.5);
     pav = createStelePavilion(bt.states[0].params as PavilionParams, -1.5, ground, { stone: pStone });
@@ -173,8 +186,10 @@ async function build() {
 
   // 苏小小墓（慕才亭）：西泠桥西北桥头，六角亭罩着圆墓（data/features/suxiaoxiaomu.json，尺寸 [推测]）
   const sx = suxiaoxiaomu.placement;
-  const sxGround = Math.max(terrain.heightAt(sx.x, sx.z), 0.5);
-  const tomb = createStelePavilion(suxiaoxiaomu.states[0].params as PavilionParams, sxGround - 1.2, sxGround, { stone: wallTex });
+  // 台基：台面取亭子一圈地面的最高处，台基底取最低处再往下，斜坡上不陷进地里、也不悬空
+  const sxR = groundRange(sx.x, sx.z, 4);
+  const sxGround = Math.max(sxR.max, 0.5);
+  const tomb = createStelePavilion(suxiaoxiaomu.states[0].params as PavilionParams, Math.min(sxR.min, 0) - 0.8, sxGround, { stone: wallTex });
   tomb.position.set(sx.x, 0, sx.z);
   tomb.rotation.y = xlb.rotation.y;
   scene.add(tomb);
