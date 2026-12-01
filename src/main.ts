@@ -134,9 +134,11 @@ async function build() {
     // 侧墙：条石，风化发暗，带点青苔色
     // 断桥、锦带桥、苏堤六桥：风化发暗的条石。2026-12-01 用户：白堤两座桥太白，按老照片调暗
     // （老照片里条石中灰偏暗，和树干差不多）——墙 0.2 → 0.12、拱石 0.24 → 0.14、桥面 0.25 → 0.15
-    wall: new THREE.MeshStandardMaterial({ ...stoneStd, map: wallTex, normalMap: wallNor, color: lin(0.12 / WALL_ALBEDO, 0.12 / WALL_ALBEDO, 0.112 / WALL_ALBEDO) }),
-    deck: new THREE.MeshStandardMaterial({ ...stoneStd, map: deckTex, normalMap: deckNor, color: lin(0.15 / DECK_ALBEDO, 0.147 / DECK_ALBEDO, 0.14 / DECK_ALBEDO) }),
-    ring: new THREE.MeshStandardMaterial({ ...stoneStd, map: wallTex, normalMap: wallNor, color: lin(0.14 / WALL_ALBEDO, 0.137 / WALL_ALBEDO, 0.13 / WALL_ALBEDO) }),
+    // 第二次（用户：向阳面还是很白）：实测锦带桥向阳侧墙 168、阳光下草地 179，几乎一样亮；老照片里向阳条石明显比周围暗。
+    // 再降到墙 0.075、拱石 0.085、桥面 0.095，向阳面约 125 的中灰
+    wall: new THREE.MeshStandardMaterial({ ...stoneStd, map: wallTex, normalMap: wallNor, color: lin(0.075 / WALL_ALBEDO, 0.075 / WALL_ALBEDO, 0.07 / WALL_ALBEDO) }),
+    deck: new THREE.MeshStandardMaterial({ ...stoneStd, map: deckTex, normalMap: deckNor, color: lin(0.095 / DECK_ALBEDO, 0.093 / DECK_ALBEDO, 0.088 / DECK_ALBEDO) }),
+    ring: new THREE.MeshStandardMaterial({ ...stoneStd, map: wallTex, normalMap: wallNor, color: lin(0.085 / WALL_ALBEDO, 0.083 / WALL_ALBEDO, 0.079 / WALL_ALBEDO) }),
     vine: createLeafMaterial('#5d6a45'),
   };
   const [geo, terrain]: [Geo, Awaited<ReturnType<typeof loadTerrain>>] = await Promise.all([
