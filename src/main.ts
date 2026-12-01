@@ -10,7 +10,7 @@ import { createWeeds } from './scene/weeds';
 import { loadTiled, setMaxAnisotropy } from './scene/textures';
 import { Navigator, type Landmark } from './scene/navigation';
 import { createArchBridge, headingToRotationY, type ArchBridgeParams } from './generators/archBridge';
-import { createStelePavilion } from './generators/pavilion';
+import { createStelePavilion, type PavilionParams } from './generators/pavilion';
 import { createPagoda } from './generators/pagoda';
 import duanqiao from '../data/features/duanqiao.json';
 import jindaiqiao from '../data/features/jindaiqiao.json';
@@ -140,7 +140,9 @@ async function build() {
     // 碑亭：位置取数据（按用户提供的老照片，东桥脚旁的岸边，[推测]）
     const px = bt.placement.x, pz = bt.placement.z;
     const ground = Math.max(terrain.heightAt(px, pz), 0.3);
-    pav = createStelePavilion(bt.states[0].params.size, bt.states[0].params.height, -1.5, ground + 0.6);
+    // 台基、石柱、碑用条石贴图（方块每个面的 UV 是 0–1，贴图按 1.5 米一块缩放）
+    const pStone = wallTex.clone(); pStone.repeat.set(1.5, 1.5);
+    pav = createStelePavilion(bt.states[0].params as PavilionParams, -1.5, ground, { stone: pStone });
     pav.position.set(px, 0, pz);
     pav.rotation.y = bridge.rotation.y;
     scene.add(pav);
