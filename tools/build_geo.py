@@ -165,13 +165,18 @@ def rasterize(rings, xs, zs):
     return inside
 
 
-def dist_to_polyline(line, xs, zs):
+def dist_to_polyline(line, xs, zs, flat_start=False):
+    """到折线的距离。flat_start：起点是平头（起点以外不算），免得在岸上挖出一个半圆。"""
     X, Z = np.meshgrid(xs, zs)
     d = np.full(X.shape, np.inf)
-    for (ax, az), (bx, bz) in zip(line[:-1], line[1:]):
+    for k, ((ax, az), (bx, bz)) in enumerate(zip(line[:-1], line[1:])):
         vx, vz = bx - ax, bz - az
-        t = np.clip(((X - ax) * vx + (Z - az) * vz) / (vx * vx + vz * vz), 0, 1)
-        d = np.minimum(d, np.hypot(X - ax - t * vx, Z - az - t * vz))
+        t_raw = ((X - ax) * vx + (Z - az) * vz) / (vx * vx + vz * vz)
+        t = np.clip(t_raw, 0, 1)
+        dk = np.hypot(X - ax - t * vx, Z - az - t * vz)
+        if flat_start and k == 0:
+            dk = np.where(t_raw < 0, np.inf, dk)
+        d = np.minimum(d, dk)
     return d
 
 
@@ -260,7 +265,7 @@ def main():
         for polys in other_polys:
             w |= rasterize(polys, xs_, zs_)
         # 白堤两侧 20 米内也算水面：1915 年的白堤比今天窄，堤身单独建模
-        return w | (dist_to_polyline(baidi_cut, xs_, zs_) < 20)
+        return w | (dist_to_polyline(baidi_cut, xs_, zs_, flat_start=True) < 20)
 
     frac = np.zeros(X.shape)
     for ox in (-1 / 3, 0, 1 / 3):

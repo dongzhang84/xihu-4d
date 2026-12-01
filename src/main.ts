@@ -135,20 +135,10 @@ async function build() {
   const pavPos = new THREE.Vector3();
   let pav: THREE.Object3D | null = null;
   {
-    // 碑亭在桥东北（[推测]）。数据里的位置可能落在水里：沿桥轴往东北找第一块陆地，放在堤的北侧
-    const hd = THREE.MathUtils.degToRad(duanqiao.placement.heading);
-    const ax = [Math.sin(hd), -Math.cos(hd)], nw = [-Math.cos(hd), -Math.sin(hd)];
-    let px = bt.placement.x, pz = bt.placement.z;
-    search: for (let a = st.length / 2 + 4; a < 140; a += 2) {
-      for (const l of [9, 12, 15]) {
-        const x = ax[0] * a + nw[0] * l, z = ax[1] * a + nw[1] * l;
-        let ok = true;
-        for (const [dx, dz] of [[-3, -3], [3, -3], [-3, 3], [3, 3], [0, 0]]) if (terrain.heightAt(x + dx, z + dz) < 0.7) ok = false;
-        if (ok) { px = x; pz = z; break search; }
-      }
-    }
-    const ground = terrain.heightAt(px, pz);
-    pav = createStelePavilion(bt.states[0].params.size, bt.states[0].params.height, ground - 0.5, ground + 0.6);
+    // 碑亭：位置取数据（按用户提供的老照片，东桥脚旁的岸边，[推测]）
+    const px = bt.placement.x, pz = bt.placement.z;
+    const ground = Math.max(terrain.heightAt(px, pz), 0.3);
+    pav = createStelePavilion(bt.states[0].params.size, bt.states[0].params.height, -1.5, ground + 0.6);
     pav.position.set(px, 0, pz);
     pav.rotation.y = bridge.rotation.y;
     scene.add(pav);
@@ -157,7 +147,7 @@ async function build() {
 
   // 锦带桥：断桥生成器，参数见 docs/research/锦带桥.md（全部 [推测]）
   const jd = geo.bridges.jindaiqiao;
-  const jdb = createArchBridge({ span: 4, crownHeight: 4, length: 25, deckWidth: 5, steps: 12, vines: 0.5 }, bridgeMats, 5);
+  const jdb = createArchBridge({ span: 4, crownHeight: 4, length: 25, deckWidth: 8, steps: 12, vines: 0.5 }, bridgeMats, 5);
   jdb.position.set(jd.x, 0, jd.z);
   jdb.rotation.y = headingToRotationY(jd.heading);
   scene.add(jdb);
@@ -183,7 +173,7 @@ async function build() {
     line: geo.baidi, topWidth: 8, bottomWidth: 12, height: 0.8,
     // 堤身一直伸到拱洞边，桥的坡道压在堤面上；只在拱洞处断开
     gaps: [[sDq - st.span / 2 - 0.3, sDq + st.span / 2 + 0.3], [sJd - 2.3, sJd + 2.3]],
-    bridgeHalfWidth: 2.3, // 比两座桥（断桥 6 米、锦带桥 5 米）的半宽都小，收窄后整个藏进桥身
+    bridgeHalfWidth: 3.8, // 两座桥都和白堤一样宽（8 米）；进拱洞前护坡收到桥墙里面
     taper: 12,
   }));
 
@@ -242,8 +232,10 @@ async function build() {
   const h = THREE.MathUtils.degToRad(duanqiao.placement.heading);
   const ax = new THREE.Vector3(Math.sin(h), 0, -Math.cos(h)); // 桥轴，指向东北
   const side = new THREE.Vector3(Math.cos(h), 0, Math.sin(h)); // 指向东南
-  camera.position.copy(ax.clone().multiplyScalar(70).add(side.multiplyScalar(80))).setY(4);
-  controls.target.set(-60 * Math.sin(h), 4, 60 * Math.cos(h));
+  const bc = new THREE.Vector3(duanqiao.placement.x, 0, duanqiao.placement.z); // 桥心
+  camera.position.copy(bc).add(ax.clone().multiplyScalar(45)).add(side.multiplyScalar(70));
+  camera.position.y = Math.max(4, terrain.heightAt(camera.position.x, camera.position.z) + 2.5);
+  controls.target.set(bc.x - 60 * Math.sin(h), 4, bc.z + 60 * Math.cos(h));
   // 断桥的预设视角就是这个默认机位；要在 ?cam= 覆盖之前记下来
   const homeView = { position: camera.position.clone(), target: controls.target.clone() };
   // 调试用：?cam=x,y,z,tx,ty,tz 指定机位和目标点
@@ -265,7 +257,7 @@ async function build() {
       view: { position: pavPos.clone().add(V(14, 4, 12)), target: pavPos.clone().add(V(0, 2, 0)) } },
     { name: '锦带桥', x: jd.x, z: jd.z, radius: 22,
       view: { position: V(jd.x, 0, jd.z).add(jdSide.clone().multiplyScalar(45)).add(jdAx.clone().multiplyScalar(18)).setY(6), target: V(jd.x, 3, jd.z) } },
-    { name: '断桥', x: 0, z: 0, radius: 35, view: homeView },
+    { name: '断桥', x: duanqiao.placement.x, z: duanqiao.placement.z, radius: 35, view: homeView },
     { name: '保俶塔', x: pg.x, z: pg.z, radius: 70,
       view: { position: V(pg.x + 45, pg.y + 18, pg.z + 110), target: V(pg.x, pg.y + 20, pg.z) } },
     { name: '孤山', x: GUSHAN.x, z: GUSHAN.z, radius: 420,

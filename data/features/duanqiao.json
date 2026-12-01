@@ -13,8 +13,8 @@
       "params": {
         "span": 6,
         "crownHeight": 6,
-        "length": 40,
-        "deckWidth": 6,
+        "length": 50,
+        "deckWidth": 8,
         "symmetric": true,
         "eastSteps": 20,
         "gateRemnants": {
@@ -27,16 +27,18 @@
       "evidence": [
         "pictures/1911照片集/断桥残雪_1911.jpg",
         "pictures/bristol/白堤_1908-1910.jpg",
-        "pictures/duke-gamble/从葛岭远眺杭州城_1918_2.jpg"
+        "pictures/duke-gamble/从葛岭远眺杭州城_1918_2.jpg",
+        "用户提供：老照片（微信公众号“西子湖畔云梦轩”转载，桥门尚在，原始出处待查）"
       ],
       "confidence": "low",
-      "notes": "尺寸全部 [推测]，以后靠照片对齐校准。单位：米。crownHeight 为拱顶桥面离水面高度；length 含两侧坡道。1921 年改为平坡。见 docs/research/断桥.md。placement.heading 为桥轴方位角（度，北起顺时针），取自 OSM 断桥段"
+      "notes": "尺寸全部 [推测]，以后靠照片对齐校准。单位：米。crownHeight 为拱顶桥面离水面高度；length 含两侧坡道。2026-11-30 按用户提供的老照片（桥门尚在，早于 1910 年）改：桥宽与白堤相同（8 米），东坡脚直接落在北岸上（离开岸边就是断桥），总长放到 50 米。1921 年改为平坡。见 docs/research/断桥.md"
     }
   ],
   "placement": {
-    "x": 0,
-    "z": 0,
-    "heading": 36.6
+    "x": 28.0,
+    "z": -37.7,
+    "heading": 36.6,
+    "notes": "东坡脚放在桥轴上离 OSM 断桥段中点 72 米处（那里地面高出水面 0.8 米，正好接堤面），桥心再往西南退半个桥长"
   },
   "children": [
     {
@@ -55,14 +57,16 @@
             "size": 4,
             "height": 5
           },
-          "evidence": [],
+          "evidence": [
+            "用户提供：老照片（微信公众号“西子湖畔云梦轩”转载，桥门尚在）"
+          ],
           "confidence": "low",
-          "notes": "位置（桥北面偏东）有文献；具体位置、大小和样子 [推测]，照片里还没认出来。placement 为本地坐标"
+          "notes": "位置按用户提供的老照片：在东桥脚旁的岸边，从东岸看在桥的左侧（即外湖一侧）[推测]。与《湖山便览》“断桥残雪亭在断桥北”的说法方向不一致，待核。大小和样子 [推测]。"
         }
       ],
       "placement": {
-        "x": 7.5,
-        "z": -27,
+        "x": 49.0,
+        "z": -50.8,
         "rotation": 0
       }
     }
