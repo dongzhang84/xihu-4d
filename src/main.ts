@@ -97,7 +97,7 @@ const csm = new CSM({
 csm.fade = true;
 // 地面反光：阳光照亮的地面和水面往上反的光。只从下半球来（天空那一半由环境贴图负责），
 // 让背光的墙面、桥洞、檐下不至于死黑。强度按地面反照率约 0.2 估 [推测]（2026-12-01）
-const bounce = new THREE.HemisphereLight(0x000000, 0x9a967f, query.get('bounce') ? Number(query.get('bounce')) : 6);
+const bounce = new THREE.HemisphereLight(0x000000, 0x9a967f, query.get('bounce') ? Number(query.get('bounce')) : 16); // 2026-12-01 从 6 提到 16：背光的竖直墙面主要靠它（用户两次说背光面太黑）
 scene.add(bounce);
 for (const l of csm.lights) l.color.set(0xfff1dc);
 controls.enableDamping = true;

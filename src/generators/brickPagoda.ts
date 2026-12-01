@@ -213,8 +213,8 @@ export function createLeifengRuin(p: LeifengParams): THREE.Group {
   const n = 8, rot = Math.PI / 8;
   const grp = new THREE.Group();
   // 赤红的砖（“通体赤红”），风化发暗；反照率约 0.2
-  // 贴图底色加斑块后反照率只有约 0.11，背光面发黑；颜色按线性值乘约 1.5，到约 0.17（风化红砖；乘 1.9 时受光面发粉，2026-12-01）
-  const brick = new THREE.MeshStandardMaterial({ map: brickTexture('#7e5a4b', 4, 7), roughness: 0.95, metalness: 0, color: new THREE.Color().setRGB(1.55, 1.5, 1.5, THREE.LinearSRGBColorSpace) });
+  // 贴图底色加斑块后反照率只有约 0.11，背光面发黑；颜色按线性值乘约 1.7、底色偏灰褐，到约 0.19（背光面不发黑、受光面不发粉，2026-12-01）
+  const brick = new THREE.MeshStandardMaterial({ map: brickTexture('#7a6155', 4, 7), roughness: 0.95, metalness: 0, color: new THREE.Color().setRGB(1.7, 1.66, 1.66, THREE.LinearSRGBColorSpace) });
   const dark = new THREE.MeshStandardMaterial({ color: '#140e0b', roughness: 1, metalness: 0, side: THREE.DoubleSide });
   const lime = new THREE.MeshStandardMaterial({ color: '#d8d4c8', roughness: 0.95, metalness: 0 });
   const R0 = p.baseRadius;
@@ -288,9 +288,19 @@ export function createLeifengRuin(p: LeifengParams): THREE.Group {
     const r = R0 * p.taper[i];
     if (i < p.storeys.length - 1) {
       for (let j = 0; j < n; j++) {
+        const fw = 2 * r * Math.sin(Math.PI / n);
+        if (i > 0) {
+          // 每面两侧上部各一个小方窗（用户：多开窗户，2026-12-01）
+          for (const sgn of [-1, 1]) {
+            const sq = new THREE.PlaneGeometry(0.55, 0.75);
+            sq.translate(sgn * fw * 0.3, 0.375, 0);
+            holes.push(onFace(sq, n, j, rot, r * 0.98, y + h * 0.5, 0.08));
+          }
+        }
         if (j % 2) {
-          // 另一组面：二三四层各一个小一点的尖拱窗，也上下对齐（用户：窗户太少，加几个类似的）
-          if (i > 0) holes.push(onFace(archShape(0.95, h * 0.38), n, j, rot, r * 0.98, y + h * 0.3, 0.08));
+          // 另一组面：每层一个中等尖拱窗（底层是门），也上下对齐
+          const w2 = i === 0 ? 1.9 : 1.2, h2 = i === 0 ? h * 0.42 : h * 0.5;
+          holes.push(onFace(archShape(w2, h2), n, j, rot, r * 0.98, y + (i === 0 ? p.undercut + 0.2 : h * 0.15), 0.08));
           continue;
         }
         // 洞口在同一组面上，各层上下对齐成一竖列（老照片）

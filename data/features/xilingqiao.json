@@ -2,7 +2,10 @@
   "id": "xilingqiao",
   "name": "西泠桥",
   "type": "arch-bridge",
-  "exists": { "from": null, "to": null },
+  "exists": {
+    "from": null,
+    "to": null
+  },
   "states": [
     {
       "from": 1900,
@@ -10,13 +13,20 @@
       "params": {
         "span": 10,
         "crownHeight": 6.8,
-        "length": 52,
+        "length": 60,
         "deckWidth": 6,
         "ringThickness": 0.9,
-        "footHeight": 1.2,
+        "footHeight": 1.0,
         "profile": "arc",
-        "parapet": { "height": 0.65, "thickness": 0.3, "postSpacing": 3.2, "plaque": "西泠橋" },
-        "facadeBands": [8.2],
+        "parapet": {
+          "height": 0.65,
+          "thickness": 0.3,
+          "postSpacing": 3.2,
+          "plaque": "西泠橋"
+        },
+        "facadeBands": [
+          8.2
+        ],
         "vines": 0.5
       },
       "evidence": [
@@ -25,11 +35,13 @@
         "pictures/duke-gamble/透过西泠桥桥洞看保俶塔（近）_1918.jpg"
       ],
       "confidence": "low",
-      "notes": "三张甘博照片桥栏正中都有“西泠橋”石匾。单孔大拱，比半圆略高，拱脚略高出水面；桥面一道平滑的弧，看不到台阶；实心矮石栏板，隔一段立一根望柱；条石侧墙，拱旁竖条长系石，右侧藤蔓。尺寸 [推测]：以 1918 年照片桥顶两人（露出上半身，按约 0.9 米）折算，拱跨约 10 米、拱洞高约 6 米、桥顶离水约 6.5–7 米、栏板高约 0.6 米；桥宽、总长照片看不出，取 6 米、52 米（总长要让两端落到岸上）。见 docs/research/西泠桥.md"
+      "notes": "三张甘博照片桥栏正中都有“西泠橋”石匾。单孔大拱，比半圆略高，拱脚略高出水面；桥面一道平滑的弧，看不到台阶；实心矮石栏板，隔一段立一根望柱；条石侧墙，拱旁竖条长系石，右侧藤蔓。尺寸 [推测]：以 1918 年照片桥顶两人（露出上半身，按约 0.9 米）折算，拱跨约 10 米、拱洞高约 6 米、桥顶离水约 6.5–7 米、栏板高约 0.6 米；桥宽、总长照片看不出，取 6 米、52 米（总长要让两端落到岸上）。见 docs/research/西泠桥.md 2026-12-01：用户说孤山那头台阶太高，桥两头各接长 4 米（52→60）、桥脚 1.2→1.0，孤山端桥台处地面垫到 1.0 米（data/geo/pads.json），桥面平缓落地。"
     }
   ],
   "placement": {
-    "x": -1257.8, "z": 762.8, "heading": 137.3,
+    "x": -1257.8,
+    "z": 762.8,
+    "heading": 137.3,
     "notes": "OSM way 28538250（西泠桥）中点和方位：西北端接北山路（往岳坟），东南端接孤山西头"
   }
 }
