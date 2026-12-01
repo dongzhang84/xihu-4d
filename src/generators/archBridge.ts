@@ -26,6 +26,12 @@ export interface ArchBridgeParams {
   vines?: number;
   /** 桥面两侧的圆形压边石（锦带桥：1911《白堤其二》前景） */
   curb?: { radius: number };
+  /** 桥面轮廓：'stepped' = 拱顶平台 + 石阶 + 缓坡（断桥、锦带桥）；'arc' = 一道平滑的弧，不做台阶（西泠桥） */
+  profile?: 'stepped' | 'arc';
+  /** 实心矮石栏板 + 望柱，正中可嵌石匾（西泠桥：甘博 1918–1919） */
+  parapet?: { height: number; thickness: number; postSpacing: number; plaque?: string };
+  /** 侧墙上竖条形的长系石，离桥心的距离（米） */
+  facadeBands?: number[];
 }
 
 export interface BridgeMaterials {
@@ -61,20 +67,38 @@ export function createArchBridge(p: ArchBridgeParams, mats: BridgeMaterials, see
   const stairBottomY = p.crownHeight - steps * riser;
   const stairEndU = flat + steps * tread;
 
+  const arc = p.profile === 'arc';
+  /** 平滑弧形桥面：拱顶宽缓、两端渐平 */
+  const arcY = (u: number) => foot + (p.crownHeight - foot) * Math.pow(0.5 + 0.5 * Math.cos((Math.PI * Math.min(Math.abs(u), half)) / half), 0.7);
+
   /** 某一侧（u ≥ 0）的桥面轮廓点，从拱顶往外 */
-  const profileHalf: [number, number][] = [[0, p.crownHeight], [flat, p.crownHeight]];
-  for (let k = 0; k < steps; k++) {
-    const u0 = flat + k * tread;
-    const y1 = p.crownHeight - (k + 1) * riser;
-    profileHalf.push([u0, y1], [u0 + tread, y1]);
+  const profileHalf: [number, number][] = [[0, p.crownHeight]];
+  if (arc) {
+    for (let k = 1; k <= 40; k++) profileHalf.push([(half * k) / 40, arcY((half * k) / 40)]);
+  } else {
+    profileHalf.push([flat, p.crownHeight]);
+    for (let k = 0; k < steps; k++) {
+      const u0 = flat + k * tread;
+      const y1 = p.crownHeight - (k + 1) * riser;
+      profileHalf.push([u0, y1], [u0 + tread, y1]);
+    }
+    profileHalf.push([half, foot]);
   }
-  profileHalf.push([half, foot]);
 
   /** 桥面高度（用来摆藤蔓） */
   const deckY = (u: number) => {
+    if (arc) return arcY(u);
     const a = Math.abs(u);
     if (a <= flat) return p.crownHeight;
     if (a <= stairEndU) return p.crownHeight - Math.ceil((a - flat) / tread) * riser;
+    return stairBottomY + ((foot - stairBottomY) * (a - stairEndU)) / (half - stairEndU);
+  };
+  /** 顺坡的桥面高度（不跟着台阶一级级走）：压边石、栏板用 */
+  const smoothDeck = (u: number) => {
+    if (arc) return arcY(u);
+    const a = Math.abs(u);
+    if (a <= flat) return p.crownHeight;
+    if (a <= stairEndU) return p.crownHeight + ((stairBottomY - p.crownHeight) * (a - flat)) / (stairEndU - flat);
     return stairBottomY + ((foot - stairBottomY) * (a - stairEndU)) / (half - stairEndU);
   };
 
@@ -129,12 +153,7 @@ export function createArchBridge(p: ArchBridgeParams, mats: BridgeMaterials, see
   // 圆形压边石：沿桥面两侧，顺着坡度（不跟着台阶一级级走）
   if (p.curb) {
     const rr = p.curb.radius;
-    const smooth = (u: number) => {
-      const a = Math.abs(u);
-      if (a <= flat) return p.crownHeight;
-      if (a <= stairEndU) return p.crownHeight + ((stairBottomY - p.crownHeight) * (a - flat)) / (stairEndU - flat);
-      return stairBottomY + ((foot - stairBottomY) * (a - stairEndU)) / (half - stairEndU);
-    };
+    const smooth = smoothDeck;
     const parts: THREE.BufferGeometry[] = [];
     for (const side of [-1, 1]) {
       const pts: THREE.Vector3[] = [];
@@ -149,6 +168,61 @@ export function createArchBridge(p: ArchBridgeParams, mats: BridgeMaterials, see
       parts.push(tube);
     }
     group.add(new THREE.Mesh(mergeGeometries(parts), mats.deck));
+  }
+
+  // 实心栏板 + 望柱 + 石匾
+  if (p.parapet) {
+    const pp = p.parapet;
+    const parts: THREE.BufferGeometry[] = [];
+    const u0 = -half + 0.4, u1 = half - 0.4;
+    for (const side of [-1, 1]) {
+      const zc = side * (W / 2 - pp.thickness / 2);
+      parts.push(sweepWall(u0, u1, smoothDeck, zc, pp.thickness, pp.height));
+      // 望柱：从桥心往两边等距排
+      for (let u = 0; u <= u1; u += pp.postSpacing) {
+        for (const su of u === 0 ? [1] : [-1, 1]) {
+          if (u === 0 && pp.plaque) continue; // 正中是石匾，不立柱
+          const x = su * u, y = smoothDeck(x);
+          const post = meterBox(0.34, pp.height + 0.28, pp.thickness + 0.08);
+          post.translate(x, y + (pp.height + 0.28) / 2, zc);
+          parts.push(post);
+        }
+      }
+      for (const x of [u0, u1]) {
+        const post = meterBox(0.4, pp.height + 0.35, pp.thickness + 0.1);
+        post.translate(x, smoothDeck(x) + (pp.height + 0.35) / 2, zc);
+        parts.push(post);
+      }
+    }
+    group.add(new THREE.Mesh(mergeGeometries(parts), mats.ring));
+    if (pp.plaque) {
+      const tex = plaqueTexture(pp.plaque);
+      for (const side of [-1, 1]) {
+        const q = new THREE.Mesh(
+          new THREE.PlaneGeometry(1.5, 0.42),
+          new THREE.MeshStandardMaterial({ map: tex, roughness: 0.9, metalness: 0 }),
+        );
+        q.position.set(0, p.crownHeight + pp.height * 0.5, side * (W / 2 + 0.015));
+        if (side < 0) q.rotation.y = Math.PI;
+        group.add(q);
+      }
+    }
+  }
+
+  // 侧墙上的长系石：竖条，略凸出墙面
+  if (p.facadeBands?.length) {
+    const parts: THREE.BufferGeometry[] = [];
+    for (const d of p.facadeBands) {
+      for (const su of [-1, 1]) {
+        const x = su * d, topY = deckY(x) - 0.1;
+        for (const side of [-1, 1]) {
+          const band = meterBox(0.5, topY - base, 0.1);
+          band.translate(x, (topY + base) / 2, side * (W / 2 + 0.03));
+          parts.push(band);
+        }
+      }
+    }
+    group.add(new THREE.Mesh(mergeGeometries(parts), mats.ring));
   }
 
   // 矮墙残基：拱顶平台两侧各一段，两端方墩
@@ -209,6 +283,57 @@ export function createArchBridge(p: ArchBridgeParams, mats: BridgeMaterials, see
     }
   });
   return group;
+}
+
+/** 沿桥面顺坡扫出一道实心矮墙（栏板）：内侧、顶面、外侧三个面，UV 以米为单位 */
+function sweepWall(u0: number, u1: number, yAt: (u: number) => number, zc: number, t: number, h: number): THREE.BufferGeometry {
+  const N = Math.max(8, Math.ceil((u1 - u0) / 0.5));
+  const pos: number[] = [];
+  const uv: number[] = [];
+  const idx: number[] = [];
+  // 断面四个点：内下、内上、外上、外下
+  const prof: [number, number][] = [[-t / 2, 0], [-t / 2, h], [t / 2, h], [t / 2, 0]];
+  for (let i = 0; i <= N; i++) {
+    const u = u0 + ((u1 - u0) * i) / N, y = yAt(u);
+    prof.forEach(([dz, dy], k) => {
+      pos.push(u, y + dy, zc + dz);
+      uv.push(u, k === 0 || k === 3 ? 0 : k === 1 ? h : h + t);
+    });
+    if (i > 0) {
+      for (let k = 0; k < 3; k++) {
+        const a = (i - 1) * 4 + k, b = a + 1, c = i * 4 + k, d = c + 1;
+        idx.push(a, c, b, b, c, d);
+      }
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  // 和 meterBox 合并需要相同的属性（BoxGeometry 是有索引的）
+  return g;
+}
+
+/** 石匾：浅色石面上刻深色字 */
+function plaqueTexture(text: string): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 144;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#b9b4a6';
+  g.fillRect(0, 0, 512, 144);
+  g.strokeStyle = '#6d695f';
+  g.lineWidth = 6;
+  g.strokeRect(8, 8, 496, 128);
+  g.fillStyle = '#2f2c28';
+  g.font = 'bold 86px "Songti SC", "STSong", "SimSun", serif';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText(text, 256, 76);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
 }
 
 /** 方块的 UV 改成以米为单位，贴图才会和墙面一样大小（默认每个面都是 0–1） */

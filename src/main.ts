@@ -14,6 +14,7 @@ import { createStelePavilion, type PavilionParams } from './generators/pavilion'
 import { createPagoda } from './generators/pagoda';
 import duanqiao from '../data/features/duanqiao.json';
 import jindaiqiao from '../data/features/jindaiqiao.json';
+import xilingqiao from '../data/features/xilingqiao.json';
 
 const BASE = import.meta.env.BASE_URL;
 
@@ -160,6 +161,13 @@ async function build() {
   jdb.rotation.y = headingToRotationY(jd.heading);
   scene.add(jdb);
 
+  // 西泠桥：孤山西头到北山路，平滑弧形桥面 + 栏板望柱 + “西泠橋”石匾（data/features/xilingqiao.json，尺寸 [推测]）
+  const xp = xilingqiao.states[0].params;
+  const xlb = createArchBridge({ ...xp, profile: 'arc' as const }, bridgeMats, 9);
+  xlb.position.set(xilingqiao.placement.x, 0, xilingqiao.placement.z);
+  xlb.rotation.y = headingToRotationY(xilingqiao.placement.heading);
+  scene.add(xlb);
+
   // 白堤：1915 年的窄堤，桥的位置留空
   const along = (pt: { x: number; z: number }) => {
     let s = 0, best = Infinity, at = 0;
@@ -284,6 +292,13 @@ async function build() {
     { name: '锦带桥', x: jd.x, z: jd.z, radius: 22,
       view: { position: V(jd.x, 0, jd.z).add(jdSide.clone().multiplyScalar(45)).add(jdAx.clone().multiplyScalar(18)).setY(6), target: V(jd.x, 3, jd.z) } },
     { name: '断桥', x: duanqiao.placement.x, z: duanqiao.placement.z, radius: 35, view: homeView },
+    { name: '西泠桥', x: xilingqiao.placement.x, z: xilingqiao.placement.z, radius: 35,
+      // 和甘博 1918 年那张同一侧：从桥的西南面（岳湖一侧）水上看，透过桥洞看宝石山和保俶塔
+      view: (() => {
+        const hx = THREE.MathUtils.degToRad(xilingqiao.placement.heading);
+        const sw = V(Math.cos(hx), 0, Math.sin(hx)); // 垂直于桥轴、朝西南
+        return { position: V(xilingqiao.placement.x, 2.2, xilingqiao.placement.z).add(sw.multiplyScalar(45)), target: V(xilingqiao.placement.x, 4, xilingqiao.placement.z) };
+      })() },
     { name: '保俶塔', x: pg.x, z: pg.z, radius: 70,
       view: { position: V(pg.x + 45, pg.y + 18, pg.z + 110), target: V(pg.x, pg.y + 20, pg.z) } },
     { name: '孤山', x: GUSHAN.x, z: GUSHAN.z, radius: 420,
@@ -294,7 +309,7 @@ async function build() {
   const nav = new Navigator({
     camera, controls, dom: renderer.domElement,
     heightAt: terrain.heightAt,
-    pickables: [bridge, jdb, pagoda, ...(pav ? [pav] : [])],
+    pickables: [bridge, jdb, xlb, pagoda, ...(pav ? [pav] : [])],
     landmarks,
     overview: { position: V(700, 2200, 3000), target: V(-600, 0, 1300) },
     bounds: {
