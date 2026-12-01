@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export interface CausewayTextures {
+  grass: THREE.Texture;
   dirt: THREE.Texture;
   revetment: THREE.Texture;
   revetmentNormal: THREE.Texture;
@@ -25,7 +26,7 @@ export interface CausewayOptions {
 }
 
 /**
- * 白堤（1910 年代）：窄土堤。横断面：块石护坡 → 整个堤面是泥地 → 正中一条石径小道（条石铺，略高出泥地）。
+ * 白堤（1910 年代）：窄土堤。横断面从外到里：块石护坡 → 堤面两侧的草 → 中间踩出来的泥地 → 正中一条石径小道（条石逐块铺，略高出泥地）。
  * 依据：1911《白堤其一》《白堤其二》、YMCA 1913–1925 白堤近景。
  */
 export function createCauseway(o: CausewayOptions): THREE.Group {
@@ -56,6 +57,7 @@ export function createCauseway(o: CausewayOptions): THREE.Group {
   const std = (p: THREE.MeshStandardMaterialParameters) =>
     new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0, side: THREE.DoubleSide, ...p });
   const revetMat = std({ map: o.tex.revetment, normalMap: o.tex.revetmentNormal, color: '#b9b4a8' });
+  const grassMat = std({ map: o.tex.grass });
   const dirtMat = std({ map: o.tex.dirt, color: '#857868' }); // 泥地偏暗，不要沙黄
   const slabMat = std({ map: o.tex.slab, roughness: 0.85, color: '#d6d0c2' });
 
@@ -77,8 +79,11 @@ export function createCauseway(o: CausewayOptions): THREE.Group {
     // 护坡（两侧斜面），v 方向用斜面上的长度
     group.add(new THREE.Mesh(loft(line, dist, (i) => [[-bw(i), -1.5], [-tw(i), H]]), revetMat));
     group.add(new THREE.Mesh(loft(line, dist, (i) => [[tw(i), H], [bw(i), -1.5]]), revetMat));
-    // 堤面：整片泥地
-    group.add(new THREE.Mesh(loft(line, dist, (i) => [[-tw(i), H], [tw(i), H]]), dirtMat));
+    // 堤面：两侧草，中间泥地
+    const worn = (i: number) => Math.min(1.8, tw(i) - 0.3);
+    group.add(new THREE.Mesh(loft(line, dist, (i) => [[-tw(i), H], [-worn(i), H]]), grassMat));
+    group.add(new THREE.Mesh(loft(line, dist, (i) => [[worn(i), H], [tw(i), H]]), grassMat));
+    group.add(new THREE.Mesh(loft(line, dist, (i) => [[-worn(i), H + 0.005], [worn(i), H + 0.005]]), dirtMat));
     // 石径小道：一块块条石，宽 0.7 米、长 0.9–1.4 米，缝 2–3 厘米，高低和角度略有不同
     group.add(new THREE.Mesh(slabPath(line, dist, H), slabMat));
   }
