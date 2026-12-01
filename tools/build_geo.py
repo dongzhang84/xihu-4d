@@ -2,6 +2,7 @@
 
 输入：
   data/geo/osm-raw.json   Overpass 查询结果（西湖水面、白堤、几座桥、保俶塔）
+  data/geo/shore-1937-land.json  1937 年是陆地、今天是水面的区域（西湖西进等），从水面里扣掉
   高程                    Copernicus DEM GLO-30（2011–2015 测，30 米），北纬 30 东经 120 一格，缓存在 tools/.cache/
   土地覆盖                ESA WorldCover 2021（10 米），用来找林地和建成区，扣掉树冠和房屋高度
   （读 GeoTIFF 需要 tifffile 和 imagecodecs：pip install tifffile imagecodecs）
@@ -369,10 +370,15 @@ def main():
     BAIDI_MEETS_GUSHAN = 13
     baidi_cut = baidi[len(way_pts(28538290)) - 1:BAIDI_MEETS_GUSHAN + 1]
 
+    # 1937 年是陆地的区域（西湖西进等后来挖出的水面），见 data/geo/shore-1937-land.json
+    land1937 = json.loads((ROOT / "data" / "geo" / "shore-1937-land.json").read_text())["rings"]
+    print(f"  1937 年是陆地、今天是水面的区域：{len(land1937)} 个环")
+
     def water_mask(xs_, zs_):
         w = rasterize(rings0, xs_, zs_)
         for polys in other_polys:
             w |= rasterize(polys, xs_, zs_)
+        w &= ~rasterize(land1937, xs_, zs_)
         # 白堤两侧 20 米内也算水面：1915 年的白堤比今天窄，堤身单独建模
         return w | (dist_to_polyline(baidi_cut, xs_, zs_, flat_start=True, flat_end=True) < 20)
 
@@ -403,6 +409,9 @@ def main():
     w = w * w * (3 - 2 * w)
     h = np.minimum(h, 0.8 + 0.3 * np.where(np.isinf(d), 1e4, d)) * (1 - w) + h * w
     h = np.maximum(h, 0.8) * (1 - frac) + (-2.5) * frac
+    # 1937 年是陆地的区域（多是田、塘）：今天那里是水，高程只有湖面高，垫到 1.5 米 [推测]，免得渲染成岸边泥滩
+    was_land = box_blur(rasterize(land1937, xs, zs).astype(float), 1)
+    h = np.where(frac < 0.5, np.maximum(h, 0.8 + 0.7 * was_land), h)
 
     OUT.mkdir(parents=True, exist_ok=True)
     (OUT / "terrain.bin").write_bytes(np.round(h * 10).astype("<i2").tobytes())
