@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export interface CausewayTextures {
   grass: THREE.Texture;
@@ -30,8 +30,9 @@ export interface CausewayOptions {
 }
 
 /**
- * 白堤（1910 年代）：窄土堤。横断面从外到里：块石护坡 → 堤面两侧的草 → 中间踩出来的泥地 → 正中一条石径小道（条石逐块铺，略高出泥地）。
- * 依据：1911《白堤其一》《白堤其二》、YMCA 1913–1925 白堤近景。
+ * 白堤（1910 年代）：窄土堤。横断面从外到里：
+ * 水边一线零散的块石 → 草坡斜下到水边（堤顶边缘圆滑）→ 堤面两侧的草 → 中间踩出来的泥地 → 正中一条石径小道。
+ * 依据：1911《白堤其一》《白堤其二》、YMCA 1913–1925 白堤近景、布里斯托 1908–1910 白堤（考证见 docs/research/白堤.md）。
  */
 export function createCauseway(o: CausewayOptions): THREE.Group {
   const group = new THREE.Group();
@@ -60,7 +61,7 @@ export function createCauseway(o: CausewayOptions): THREE.Group {
 
   const std = (p: THREE.MeshStandardMaterialParameters) =>
     new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0, side: THREE.DoubleSide, ...p });
-  const revetMat = std({ map: o.tex.revetment, normalMap: o.tex.revetmentNormal, color: '#b9b4a8' });
+  const revetMat = std({ map: o.tex.revetment, normalMap: o.tex.revetmentNormal, color: '#aaa598' }); // 水边块石
   const topMat = causewayTopMaterial(o.tex);
   const slabMat = std({ map: o.tex.slab, roughness: 0.85, color: '#d6d0c2' });
 
@@ -79,11 +80,22 @@ export function createCauseway(o: CausewayOptions): THREE.Group {
     const w = dist.map(shrink);
     const tw = (i: number) => bh + (o.topWidth / 2 - bh) * w[i];
     const bw = (i: number) => bh + 0.2 + (o.bottomWidth / 2 - bh - 0.2) * w[i];
-    // 护坡（两侧斜面），v 方向用斜面上的长度
-    group.add(new THREE.Mesh(loft(line, dist, (i) => [[-bw(i), -1.5], [-tw(i), H]]), revetMat));
-    group.add(new THREE.Mesh(loft(line, dist, (i) => [[tw(i), H], [bw(i), -1.5]]), revetMat));
-    // 堤面：一整片，在着色器里按离中线的距离分出泥路和草地，边缘参差
-    group.add(new THREE.Mesh(loft(line, dist, (i) => [[-tw(i), H], [0, H], [tw(i), H]]), topMat));
+    // 堤面 + 两侧草坡：一整片，圆滑的堤顶边缘，草坡斜下到水边、再没入水下。
+    // UV 的 x 用水平距离，着色器按它分泥路和草地（坡上全是草）
+    const side = (i: number, k: number): [number, number][] => {
+      const t = tw(i), sw = bw(i) - t;
+      return [
+        [k * (t - 0.35), H], [k * (t - 0.1), H - 0.04], [k * (t + 0.15), H - 0.15],
+        [k * (t + 0.45 * sw), H * 0.42], [k * (t + 0.78 * sw), -0.05], [k * bw(i), -1.5],
+      ];
+    };
+    group.add(new THREE.Mesh(
+      loft(line, dist, (i) => [...side(i, -1).reverse(), [0, H], ...side(i, 1)], 0, true),
+      topMat,
+    ));
+    // 水边一线零散的块石（收窄进桥的地方不放）
+    const rocks = waterlineRocks(line, dist, w, tw, bw, revetMat);
+    if (rocks) group.add(rocks);
     // 石径小道：一块块条石，宽 0.7 米、长 0.9–1.4 米，缝 2–3 厘米，高低和角度略有不同
     group.add(new THREE.Mesh(slabPath(line, dist, H), slabMat));
   }
@@ -148,6 +160,88 @@ diffuseColor.rgb *= mix(dirt * vec3(0.95, 0.9, 0.85), grass, gMix);`)
   return mat;
 }
 
+/** 一块不规则的石头：二十面体细分一次，按噪声往外推，压扁一点 */
+function rockGeometry(seed: number): THREE.BufferGeometry {
+  let sd = seed;
+  const rnd = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+  let g: THREE.BufferGeometry = new THREE.IcosahedronGeometry(1, 1); // 细分一次，再用平面着色出棱角
+  g.deleteAttribute('normal');
+  g.deleteAttribute('uv');
+  g = mergeVertices(g);
+  const pos = g.getAttribute('position');
+  const v = new THREE.Vector3();
+  const bumps = Array.from({ length: 6 }, () => [new THREE.Vector3(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).normalize(), 0.2 + rnd() * 0.35] as const);
+  const uv: number[] = [];
+  for (let k = 0; k < pos.count; k++) {
+    v.fromBufferAttribute(pos, k).normalize();
+    let r = 0.75 + rnd() * 0.25;
+    for (const [d, a] of bumps) r += a * Math.max(0, v.dot(d)) ** 3;
+    v.multiplyScalar(r);
+    v.y *= 0.6;
+    pos.setXYZ(k, v.x, v.y, v.z);
+    uv.push(v.x * 0.6 + v.y * 0.3, v.z * 0.6 + v.y * 0.3);
+  }
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.computeVertexNormals();
+  return g;
+}
+
+/** 水边一线的块石：大小不一，一段密一段疏、有的地方断开，一半没在水里 */
+function waterlineRocks(
+  line: THREE.Vector2[], dist: number[], w: number[],
+  tw: (i: number) => number, bw: (i: number) => number, mat: THREE.Material,
+): THREE.Group | null {
+  let sd = 4242;
+  const rnd = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+  const VARIANTS = 4;
+  const lists: THREE.Matrix4[][] = Array.from({ length: VARIANTS }, () => []);
+  const q = new THREE.Quaternion(), e = new THREE.Euler(), sc = new THREE.Vector3(), p3 = new THREE.Vector3();
+  for (let i = 0; i < line.length - 1; i++) {
+    if (w[i] < 0.98) continue;
+    const a = line[i], b = line[i + 1];
+    const seg = a.distanceTo(b);
+    const dir = b.clone().sub(a).normalize();
+    const right = new THREE.Vector2(-dir.y, dir.x);
+    for (let t = 0; t < seg; t += 0.7) {
+      const s = dist[i] + t;
+      for (const k of [-1, 1]) {
+        // 疏密：十几米到几十米一段，有的地方整段没有
+        const dens = Math.sin(s / 9 + k * 2.1) * Math.sin(s / 27 + k) + 0.25 * Math.sin(s / 4.3 + k * 5);
+        if (dens < -0.1 || rnd() > 0.1 + 0.6 * Math.max(0, dens)) continue;
+        // 一处放 1–3 块，挤在一起
+        const n = 1 + (rnd() < 0.35 ? 1 : 0) + (rnd() < 0.12 ? 1 : 0);
+        const base = tw(i) + 0.78 * (bw(i) - tw(i)) + (rnd() - 0.45) * 0.9;
+        for (let m = 0; m < n; m++) {
+          const lat = base + (rnd() - 0.5) * 0.6;
+          const c = a.clone().lerp(b, Math.min(1, (t + (rnd() - 0.5) * 0.6) / seg)).addScaledVector(right, k * lat);
+          // 大小悬殊：多数小块，少数一米左右的大块
+          const size = 0.15 + rnd() ** 3 * 0.85;
+          e.set((rnd() - 0.5) * 0.8, rnd() * Math.PI * 2, (rnd() - 0.5) * 0.8);
+          // 越往坡上越高（偶尔有一块在坡上）
+          const y = -0.15 + Math.max(0, (bw(i) - lat) / (bw(i) - tw(i)) - 0.22) * 0.9 + rnd() * 0.1;
+          lists[Math.floor(rnd() * VARIANTS)].push(new THREE.Matrix4().compose(
+            p3.set(c.x, y, c.y), q.setFromEuler(e),
+            sc.set(size * (0.7 + rnd() * 0.8), size * (0.45 + rnd() * 0.45), size * (0.7 + rnd() * 0.8)),
+          ));
+        }
+      }
+    }
+  }
+  const group = new THREE.Group();
+  const rockMat = (mat as THREE.MeshStandardMaterial).clone();
+  rockMat.flatShading = true; // 有棱角的乱石，不是鹅卵石
+  lists.forEach((ms, vi) => {
+    if (!ms.length) return;
+    const mesh = new THREE.InstancedMesh(rockGeometry(101 + vi * 37), rockMat, ms.length);
+    ms.forEach((m, j) => mesh.setMatrixAt(j, m));
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    mesh.computeBoundingSphere();
+    group.add(mesh);
+  });
+  return group.children.length ? group : null;
+}
+
 /** 沿中线逐块铺条石 */
 function slabPath(line: THREE.Vector2[], dist: number[], H: number): THREE.BufferGeometry {
   let seed = 97;
@@ -186,6 +280,8 @@ function loft(
   dist: number[],
   profileAt: (i: number) => [number, number][],
   uOrigin = 0,
+  /** UV 的 u 用水平偏移（而不是沿断面的长度），堤面着色器靠它算离中线多远 */
+  uHorizontal = false,
 ): THREE.BufferGeometry {
   const pos: number[] = [];
   const uv: number[] = [];
@@ -203,7 +299,7 @@ function loft(
     const right = new THREE.Vector2(-dir.y, dir.x);
     profile.forEach(([off, y], k) => {
       pos.push(line[i].x + right.x * off, y, line[i].y + right.y * off);
-      uv.push(profile[0][0] - uOrigin + along[k], dist[i]);
+      uv.push(uHorizontal ? off - uOrigin : profile[0][0] - uOrigin + along[k], dist[i]);
     });
     if (i > 0) {
       for (let k = 0; k < m - 1; k++) {
