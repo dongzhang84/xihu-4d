@@ -2,20 +2,63 @@
   "id": "sudi",
   "name": "苏堤与六桥",
   "type": "causeway",
-  "exists": { "from": 1090, "to": null },
-  "placement": { "notes": "中线、六桥位置和方位取 OSM（data/geo/sudi-osm.json：8 段苏堤 + 6 座桥），build_geo.py 拼成 geo.json 的 sudi / sudiBridges" },
+  "exists": {
+    "from": 1090,
+    "to": null
+  },
+  "placement": {
+    "notes": "中线、六桥位置和方位取 OSM（data/geo/sudi-osm.json：8 段苏堤 + 6 座桥），build_geo.py 拼成 geo.json 的 sudi / sudiBridges"
+  },
   "states": [
     {
       "from": 1912,
       "to": 1920,
       "params": {
-        "causeway": { "topWidth": 10, "bottomWidth": 15, "height": 0.8 },
-        "bridge": {
-          "span": 7.5, "crownHeight": 6.0, "length": 38, "deckWidth": 6, "ringThickness": 0.75, "footHeight": 1.0,
-          "profile": "arc", "parapet": { "height": 0.5, "thickness": 0.28, "postSpacing": 3.0 }, "vines": 0.6
+        "causeway": {
+          "topWidth": 10,
+          "bottomWidth": 15,
+          "height": 0.8
         },
-        "trees": { "rowSpacing": [6, 9], "lateral": 3.9, "kind": "young-mulberry" },
-        "stelePavilion": { "nearBridge": "压堤桥", "alongOffset": -26, "lateral": 2.6, "width": 4.6, "depth": 4.0, "wallHeight": 3.2, "roofHeight": 2.1 }
+        "bridge": {
+          "span": 7.5,
+          "crownHeight": 6.0,
+          "length": 38,
+          "deckWidth": 6,
+          "ringThickness": 0.75,
+          "footHeight": 1.0,
+          "profile": "arc",
+          "parapet": {
+            "height": 0.5,
+            "thickness": 0.28,
+            "postSpacing": 3.0
+          },
+          "vines": 0.6
+        },
+        "trees": {
+          "rowSpacing": [
+            8,
+            13
+          ],
+          "lateral": 3.9,
+          "mix": {
+            "big": 0.22,
+            "willow": 0.2,
+            "broad": 0.16,
+            "tall": 0.12,
+            "mid": 0.12,
+            "young": 0.18
+          },
+          "notes": "用户 2026-12-01：以 1915 年为准但不必太精确；做各种不同的树，小树少、大树多。桥头、碑亭旁是垂柳"
+        },
+        "stelePavilion": {
+          "nearBridge": "压堤桥",
+          "alongOffset": -26,
+          "lateral": 2.6,
+          "width": 4.6,
+          "depth": 4.0,
+          "wallHeight": 3.2,
+          "roofHeight": 2.1
+        }
       },
       "evidence": [
         "bristol/花港观鱼_1908-1910_2.jpg（Ar01-008）、1911照片集/苏堤春晓_1911.jpg、苏堤/苏堤春晓_亜東印画輯_1930s.jpg：同一座桥（推测压堤桥）+ 碑亭",
@@ -23,7 +66,7 @@
         "文献：1912 年伐除杨柳满植桑树；1920–1922 年修环湖马路时才铺碎石；1924 年重建“苏堤春晓”碑亭；1927–1937 年加宽（杭州网等，见 docs/research/苏堤.md）"
       ],
       "confidence": "low",
-      "notes": "1915 年：窄土堤（顶宽 10 米 [推测]，比白堤 8 米略宽）、土路；两侧各一行种了两三年的小桑树，桥边和碑亭旁几棵大柳树。六座桥都按照片里那一座做：单孔高拱（拱圈近整圆）、长缓引坡、低石栏 [推测：其他五座无照片]。碑亭：单间歇山顶小屋，白墙、正面花格门窗，在压堤桥南 [推测：哪一侧不确定]。"
+      "notes": "1915 年：窄土堤（顶宽 10 米 [推测]，比白堤 8 米略宽）、土路；两侧各一行树，各种树混种、大树为主（用户要求；不再死扣 1912 年改种桑树），桥边和碑亭旁是垂柳。六座桥都按照片里那一座做：单孔高拱（拱圈近整圆）、长缓引坡、低石栏 [推测：其他五座无照片]。碑亭：单间歇山顶小屋，白墙、正面花格门窗，在压堤桥南 [推测：哪一侧不确定]。"
     }
   ]
 }

@@ -89,7 +89,7 @@ export function createVegetation(o: VegetationInput): THREE.Group {
   const grove = (x: number, z: number) =>
     0.5 + 0.5 * Math.sin(x / 210 + Math.sin(z / 170) * 1.7) * Math.cos(z / 190 + Math.sin(x / 260) * 1.3);
 
-  const lists: Record<string, Placement[]> = { young: [], mid: [], big: [], shrub: [], shrubFar: [] };
+  const lists: Record<string, Placement[]> = { young: [], mid: [], big: [], broad: [], tall: [], willow: [], shrub: [], shrubFar: [] };
 
   // ---- 白堤：两排，间距 20–38 米（2026-11-30 用户要求加密一点），约六分之一是大树
   {
@@ -130,16 +130,27 @@ export function createVegetation(o: VegetationInput): THREE.Group {
       const d = pts[i].clone().sub(pts[i - 1]).normalize();
       return { p: pts[i - 1].clone().lerp(pts[i], t), side: new THREE.Vector2(-d.y, d.x) };
     };
+    // 各种树混种，大树多、小树少（用户 2026-12-01：做各种不同的树，小树少一点、大树多一点）；间距 8–13 米
+    const pick = (): [string, number] => {
+      const u = r();
+      if (u < 0.22) return ['big', 0.75 + r() * 0.35];
+      if (u < 0.42) return ['willow', 0.8 + r() * 0.35];
+      if (u < 0.58) return ['broad', 0.75 + r() * 0.35];
+      if (u < 0.7) return ['tall', 0.8 + r() * 0.3];
+      if (u < 0.82) return ['mid', 0.8 + r() * 0.3];
+      return ['young', 0.6 + r() * 0.3];
+    };
     for (const lateral of [-3.9, 3.9]) {
-      for (let s = 10 + r() * 6; s < cum[cum.length - 1] - 10; s += 6 + r() * 3) {
+      for (let s = 10 + r() * 6; s < cum[cum.length - 1] - 10; s += 8 + r() * 5) {
         if (o.sudi.gaps.some(([a, b]) => s > a - 2 && s < b + 2)) continue;
-        if (r() < 0.08) continue; // 偶尔缺一棵
+        if (r() < 0.1) continue; // 偶尔缺一棵
         const { p, side } = at(s);
-        const l = lateral + (r() - 0.5) * 0.6;
-        lists.young.push({ x: p.x + side.x * l, y: o.sudi.height - 0.05, z: p.y + side.y * l, scale: 0.5 + r() * 0.25, rot: r() * Math.PI * 2 });
+        const l = lateral + (r() - 0.5) * 0.8;
+        const [kind, scale] = pick();
+        lists[kind].push({ x: p.x + side.x * l, y: o.sudi.height - 0.05, z: p.y + side.y * l, scale, rot: r() * Math.PI * 2 });
       }
     }
-    for (const b of o.sudi.big) lists.big.push({ x: b.x, y: o.sudi.height - 0.1, z: b.z, scale: 0.85 + r() * 0.3, rot: r() * Math.PI * 2 });
+    for (const b of o.sudi.big) lists.willow.push({ x: b.x, y: o.sudi.height - 0.1, z: b.z, scale: 0.85 + r() * 0.3, rot: r() * Math.PI * 2 });
   }
 
   // ---- 低地（孤山、沿岸、村落）：成片的大树和中等树，城里（湖东）少
@@ -222,6 +233,9 @@ export function createVegetation(o: VegetationInput): THREE.Group {
   add(SHAPES.young, lists.young, 11, true, green);
   add(SHAPES.big, lists.big, 23, true, green);
   add(SHAPES.mid, lists.mid, 37, true, green);
+  add(SHAPES.broad, lists.broad, 79, true, green);
+  add(SHAPES.tall, lists.tall, 83, true, () => new THREE.Color().setHSL(0.24 + r() * 0.05, 0.25 + r() * 0.15, 0.7 + r() * 0.15));
+  add(SHAPES.willow, lists.willow, 97, true, () => new THREE.Color().setHSL(0.2 + r() * 0.04, 0.45 + r() * 0.2, 0.8 + r() * 0.15));
   add(SHAPES.shrub, lists.shrub, 51, true, olive);
   add(SHAPES.shrub, lists.shrubFar, 67, false, olive);
 

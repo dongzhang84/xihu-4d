@@ -57,6 +57,8 @@ export interface TreeShape {
   cards: number;
   cardSize: number;
   branches: number;
+  /** 垂枝（柳树）：0–1，树冠外层的叶片拉成竖长条往下挂 */
+  droop?: number;
 }
 
 export const SHAPES: Record<string, TreeShape> = {
@@ -66,6 +68,12 @@ export const SHAPES: Record<string, TreeShape> = {
   big: { height: 12, crownCenter: 0.62, crownRadius: 4.5, crownSquash: 0.85, trunkRadius: 0.3, cards: 110, cardSize: 2.3, branches: 6 },
   // 中等树：山脚、村落
   mid: { height: 8, crownCenter: 0.64, crownRadius: 3, crownSquash: 0.9, trunkRadius: 0.18, cards: 70, cardSize: 1.7, branches: 5 },
+  // 宽冠矮树（桑、构一类）
+  broad: { height: 8, crownCenter: 0.6, crownRadius: 4.2, crownSquash: 0.65, trunkRadius: 0.28, cards: 95, cardSize: 2.1, branches: 6 },
+  // 高瘦树（杨树一类）
+  tall: { height: 15, crownCenter: 0.66, crownRadius: 2.6, crownSquash: 1.6, trunkRadius: 0.26, cards: 85, cardSize: 1.8, branches: 5 },
+  // 垂柳
+  willow: { height: 10, crownCenter: 0.64, crownRadius: 4, crownSquash: 0.85, trunkRadius: 0.3, cards: 130, cardSize: 1.5, branches: 6, droop: 0.8 },
   // 山上的灌木
   shrub: { height: 1.8, crownCenter: 0.5, crownRadius: 1.2, crownSquash: 0.7, trunkRadius: 0, cards: 16, cardSize: 1.2, branches: 0 },
 };
@@ -114,10 +122,20 @@ export function buildTree(shape: TreeShape, seed: number): { trunk: THREE.Buffer
     } while (v.lengthSq() > 1 || v.lengthSq() < 0.25);
     const p = cc.clone().add(new THREE.Vector3(v.x * R, v.y * Ry, v.z * R));
     const s = shape.cardSize * (0.7 + r() * 0.6);
-    const q = new THREE.PlaneGeometry(s, s);
-    q.rotateZ(r() * Math.PI);
-    q.rotateY(r() * Math.PI);
-    q.rotateX((r() - 0.5) * 1.2);
+    const dr = shape.droop ?? 0;
+    const hang = dr > 0 && v.lengthSq() > 0.45;
+    const q = hang ? new THREE.PlaneGeometry(s * 0.55, s * (1.4 + dr * 1.4)) : new THREE.PlaneGeometry(s, s);
+    if (hang) {
+      // 柳条：竖着挂，往下拖
+      q.translate(0, -s * (0.6 + dr * 0.6), 0);
+      q.rotateY(r() * Math.PI);
+      q.rotateX((r() - 0.5) * 0.25);
+      p.y -= dr * Ry * 0.35 * r();
+    } else {
+      q.rotateZ(r() * Math.PI);
+      q.rotateY(r() * Math.PI);
+      q.rotateX((r() - 0.5) * 1.2);
+    }
     q.translate(p.x, p.y, p.z);
     const out = p.clone().sub(cc).normalize().lerp(new THREE.Vector3(0, 1, 0), 0.3).normalize();
     const n = q.getAttribute('normal');
