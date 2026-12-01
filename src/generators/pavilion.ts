@@ -168,8 +168,12 @@ export function createStelePavilion(
   tex?: { stone: THREE.Texture; stoneNormal?: THREE.Texture },
 ): THREE.Group {
   const grp = new THREE.Group();
-  const stone = new THREE.MeshStandardMaterial({ color: '#c4c0b4', roughness: 0.9, metalness: 0, map: tex?.stone ?? null, normalMap: tex?.stoneNormal ?? null });
-  const darkStone = new THREE.MeshStandardMaterial({ color: '#aaa69b', roughness: 0.9, metalness: 0, map: tex?.stone ?? null });
+  // 用石墙贴图时（反照率只有 0.09），颜色按线性值乘回到 0.28 / 0.22（见 main.ts 里断桥材质的说明）
+  const k = tex?.stone ? 1 / 0.092 : 1;
+  const stoneCol = tex?.stone ? new THREE.Color().setRGB(0.28 * k, 0.275 * k, 0.26 * k, THREE.LinearSRGBColorSpace) : new THREE.Color('#c4c0b4');
+  const darkCol = tex?.stone ? new THREE.Color().setRGB(0.22 * k, 0.215 * k, 0.2 * k, THREE.LinearSRGBColorSpace) : new THREE.Color('#aaa69b');
+  const stone = new THREE.MeshStandardMaterial({ color: stoneCol, roughness: 0.9, metalness: 0, map: tex?.stone ?? null, normalMap: tex?.stoneNormal ?? null });
+  const darkStone = new THREE.MeshStandardMaterial({ color: darkCol, roughness: 0.9, metalness: 0, map: tex?.stone ?? null });
   const wood = new THREE.MeshStandardMaterial({ color: '#5e4033', roughness: 0.8, metalness: 0 });
   const rafterMat = new THREE.MeshStandardMaterial({ map: rafterTexture(), color: '#9a7a62', roughness: 0.85, metalness: 0, side: THREE.BackSide });
   const tiles = new THREE.MeshStandardMaterial({ map: tileTexture(), roughness: 0.85, metalness: 0, side: THREE.FrontSide });

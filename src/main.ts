@@ -6,7 +6,7 @@ import { createAtmosphere, DEFAULT_ATMOSPHERE } from './scene/atmosphere';
 import { createWater } from './scene/water';
 import { loadTerrain, createOuterGround } from './scene/terrain';
 import { createCauseway } from './scene/causeway';
-import { createVegetation, createDeadTree, createLeafMaterial } from './scene/vegetation';
+import { createVegetation, createLeafMaterial } from './scene/vegetation';
 import { createWeeds } from './scene/weeds';
 import { buildTree, SHAPES } from './generators/tree';
 import { leafMaterial } from './scene/vegetation';
@@ -93,6 +93,10 @@ const csm = new CSM({
   shadowBias: -0.0002,
 });
 csm.fade = true;
+// 地面反光：阳光照亮的地面和水面往上反的光。只从下半球来（天空那一半由环境贴图负责），
+// 让背光的墙面、桥洞、檐下不至于死黑。强度按地面反照率约 0.2 估 [推测]（2026-12-01）
+const bounce = new THREE.HemisphereLight(0x000000, 0x9a967f, query.get('bounce') ? Number(query.get('bounce')) : 6);
+scene.add(bounce);
 for (const l of csm.lights) l.color.set(0xfff1dc);
 controls.enableDamping = true;
 controls.maxPolarAngle = Math.PI / 2 - 0.02;
@@ -116,11 +120,16 @@ async function build() {
     loadTiled('textures/stone/deck_nor.jpg', 2.5, false),
   ]);
   const stoneStd = { roughness: 0.92, metalness: 0 };
+  // 贴图反照率偏低（2026-12-01 实测：stone/wall.jpg 平均线性反照率只有 0.09，deck.jpg 0.23）。
+  // 真实石头 0.2–0.35，背光面会塌成黑色，所以材质颜色按线性值乘回来：颜色 = 目标反照率 / 贴图反照率
+  const lin = (r: number, g: number, b: number) => new THREE.Color().setRGB(r, g, b, THREE.LinearSRGBColorSpace);
+  const WALL_ALBEDO = 0.092, DECK_ALBEDO = 0.231;
   const bridgeMats = {
     // 侧墙：条石，风化发暗，带点青苔色
-    wall: new THREE.MeshStandardMaterial({ ...stoneStd, map: wallTex, normalMap: wallNor, color: '#a9a89a' }),
-    deck: new THREE.MeshStandardMaterial({ ...stoneStd, map: deckTex, normalMap: deckNor, color: '#b5b1a6' }),
-    ring: new THREE.MeshStandardMaterial({ ...stoneStd, map: wallTex, normalMap: wallNor, color: '#c9c5b8' }),
+    // 断桥：风化发暗的条石，反照率约 0.2；拱石略浅 0.24；桥面 0.25
+    wall: new THREE.MeshStandardMaterial({ ...stoneStd, map: wallTex, normalMap: wallNor, color: lin(0.2 / WALL_ALBEDO, 0.2 / WALL_ALBEDO, 0.185 / WALL_ALBEDO) }),
+    deck: new THREE.MeshStandardMaterial({ ...stoneStd, map: deckTex, normalMap: deckNor, color: lin(0.25 / DECK_ALBEDO, 0.245 / DECK_ALBEDO, 0.235 / DECK_ALBEDO) }),
+    ring: new THREE.MeshStandardMaterial({ ...stoneStd, map: wallTex, normalMap: wallNor, color: lin(0.24 / WALL_ALBEDO, 0.235 / WALL_ALBEDO, 0.22 / WALL_ALBEDO) }),
     vine: createLeafMaterial('#5d6a45'),
   };
   const [geo, terrain]: [Geo, Awaited<ReturnType<typeof loadTerrain>>] = await Promise.all([
@@ -197,7 +206,18 @@ async function build() {
 
   // 西泠桥：孤山西头到北山路，平滑弧形桥面 + 栏板望柱 + “西泠橋”石匾（data/features/xilingqiao.json，尺寸 [推测]）
   const xp = xilingqiao.states[0].params;
-  const xlb = createArchBridge({ ...xp, profile: 'arc' as const }, bridgeMats, 9);
+  // 老照片里西泠桥的石头是浅灰色，比断桥亮；材质单独一套
+  const xlMats = {
+    ...bridgeMats,
+    wall: bridgeMats.wall.clone(),
+    deck: bridgeMats.deck.clone(),
+    ring: bridgeMats.ring.clone(),
+  };
+  // 浅灰花岗石：墙 0.32、拱石 0.35、桥面 0.3
+  xlMats.wall.color.copy(lin(0.32 / WALL_ALBEDO, 0.32 / WALL_ALBEDO, 0.30 / WALL_ALBEDO));
+  xlMats.ring.color.copy(lin(0.35 / WALL_ALBEDO, 0.345 / WALL_ALBEDO, 0.33 / WALL_ALBEDO));
+  xlMats.deck.color.copy(lin(0.3 / DECK_ALBEDO, 0.295 / DECK_ALBEDO, 0.285 / DECK_ALBEDO));
+  const xlb = createArchBridge({ ...xp, profile: 'arc' as const }, xlMats, 9);
   xlb.position.set(xilingqiao.placement.x, 0, xilingqiao.placement.z);
   xlb.rotation.y = headingToRotationY(xilingqiao.placement.heading);
   scene.add(xlb);
@@ -274,7 +294,7 @@ async function build() {
     duanqiaoWestFoot: sDq + st.length / 2, causewayHeight: 0.8,
   }));
   {
-    // 枯树：西桥脚往西 6 米，堤的北侧（北里湖一侧）
+    // 西桥脚往西 6 米、堤北侧的大树。1911 年两张（冬天的）照片里是一棵枯树；场景是春天，改成长叶子的树（2026-12-01）
     const s0 = sDq + st.length / 2 + 6;
     let acc = 0;
     for (let i = 0; i < geo.baidi.length - 1; i++) {
@@ -284,9 +304,12 @@ async function build() {
         const t = (s0 - acc) / len, dx = (bx - ax) / len, dz = (bz - az) / len;
         let sx = -dz, sz = dx;
         if (sz > 0) { sx = -sx; sz = -sz; } // 取偏北的一侧
-        const dead = createDeadTree();
-        dead.position.set(ax + t * (bx - ax) + sx * 3, 0.8, az + t * (bz - az) + sz * 3);
-        scene.add(dead);
+        const { trunk, leaves } = buildTree({ ...SHAPES.big, height: 11, crownRadius: 4.5 }, 31);
+        const tree = new THREE.Group();
+        if (trunk) tree.add(new THREE.Mesh(trunk, new THREE.MeshStandardMaterial({ color: '#4a3f35', roughness: 0.95 })));
+        tree.add(new THREE.Mesh(leaves, leafMaterial()));
+        tree.position.set(ax + t * (bx - ax) + sx * 3, 0.8, az + t * (bz - az) + sz * 3);
+        scene.add(tree);
         break;
       }
       acc += len;
