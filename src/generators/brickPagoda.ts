@@ -213,7 +213,8 @@ export function createLeifengRuin(p: LeifengParams): THREE.Group {
   const n = 8, rot = Math.PI / 8;
   const grp = new THREE.Group();
   // 赤红的砖（“通体赤红”），风化发暗；反照率约 0.2
-  const brick = new THREE.MeshStandardMaterial({ map: brickTexture('#86594a', 4, 7), roughness: 0.95, metalness: 0 });
+  // 贴图底色加斑块后反照率只有约 0.11，背光面发黑；颜色按线性值乘约 1.5，到约 0.17（风化红砖；乘 1.9 时受光面发粉，2026-12-01）
+  const brick = new THREE.MeshStandardMaterial({ map: brickTexture('#7e5a4b', 4, 7), roughness: 0.95, metalness: 0, color: new THREE.Color().setRGB(1.55, 1.5, 1.5, THREE.LinearSRGBColorSpace) });
   const dark = new THREE.MeshStandardMaterial({ color: '#140e0b', roughness: 1, metalness: 0, side: THREE.DoubleSide });
   const lime = new THREE.MeshStandardMaterial({ color: '#d8d4c8', roughness: 0.95, metalness: 0 });
   const R0 = p.baseRadius;
@@ -287,13 +288,24 @@ export function createLeifengRuin(p: LeifengParams): THREE.Group {
     const r = R0 * p.taper[i];
     if (i < p.storeys.length - 1) {
       for (let j = 0; j < n; j++) {
-        if (j % 2) continue; // 洞口在同一组面上，各层上下对齐成一竖列（老照片）
+        if (j % 2) {
+          // 另一组面：二三四层各一个小一点的尖拱窗，也上下对齐（用户：窗户太少，加几个类似的）
+          if (i > 0) holes.push(onFace(archShape(0.95, h * 0.38), n, j, rot, r * 0.98, y + h * 0.3, 0.08));
+          continue;
+        }
+        // 洞口在同一组面上，各层上下对齐成一竖列（老照片）
         // 照片：底层是门；二三层的洞又高又窄，几乎通高一层
         const w = i === 0 ? 2.4 : 1.5 + 0.35 * ((j * 7 + i * 3) % 3) / 2;
         const hh = i === 0 ? h * 0.5 : h * 0.75;
         const base = i === 0 ? p.undercut + 0.2 : 0.5;
         holes.push(onFace(archShape(w, hh), n, j, rot, r * 0.98, y + base, 0.08));
       }
+    }
+    if (i === p.storeys.length - 1) {
+      // 残顶层：每面一个小拱龛（老照片顶上那几个）
+      for (let j = 0; j < n; j++) holes.push(onFace(archShape(0.8, 1.7, false), n, j, rot, r * 0.95, y + 1.2, 0.08));
+    }
+    if (i < p.storeys.length - 1) {
       // 梁孔：叠涩下面一排方孔
       for (let j = 0; j < n; j++) {
         const fw = 2 * r * Math.sin(Math.PI / n);
@@ -437,20 +449,7 @@ export function createBaochuPagoda(p: BaochuParams): THREE.Group {
   add(new THREE.ConeGeometry(0.09, s * 0.3, 6), base + s * 0.85);
   grp.add(new THREE.Mesh(mergeGeometries(parts), iron));
 
-  // 上面几层长出的小树和草（1919 年照片：第六、七层一侧伸出小树）
-  const spots: { x: number; y: number; z: number; h: number }[] = [];
-  let sd = 5;
-  const rnd = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
-  y = p.plinth + 0.4;
-  p.storeys.forEach((h, i) => {
-    y += h;
-    if (i < N - 3) return;
-    for (let k = 0; k < 2; k++) {
-      const t = rnd() * Math.PI * 2, rr = rAt(i) * 1.02;
-      spots.push({ x: rr * Math.cos(t), y: y - 0.25, z: rr * Math.sin(t), h: i === N - 2 && k === 0 ? 4.5 : 1.1 + rnd() * 0.8 });
-    }
-  });
-  grp.add(plants(spots, 900));
+  // 塔上的草木：用户要求去掉（2026-12-01）
 
   grp.traverse((o) => {
     if (o instanceof THREE.Mesh) {
