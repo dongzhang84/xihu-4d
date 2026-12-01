@@ -24,6 +24,8 @@ export interface ArchBridgeParams {
   gateRemnants?: { count: number; height: number };
   /** 侧墙上的藤蔓（0–1） */
   vines?: number;
+  /** 桥面两侧的圆形压边石（锦带桥：1911《白堤其二》前景） */
+  curb?: { radius: number };
 }
 
 export interface BridgeMaterials {
@@ -122,6 +124,31 @@ export function createArchBridge(p: ArchBridgeParams, mats: BridgeMaterials, see
       }
     }
     group.add(new THREE.Mesh(mergeGeometries(parts), mats.ring));
+  }
+
+  // 圆形压边石：沿桥面两侧，顺着坡度（不跟着台阶一级级走）
+  if (p.curb) {
+    const rr = p.curb.radius;
+    const smooth = (u: number) => {
+      const a = Math.abs(u);
+      if (a <= flat) return p.crownHeight;
+      if (a <= stairEndU) return p.crownHeight + ((stairBottomY - p.crownHeight) * (a - flat)) / (stairEndU - flat);
+      return stairBottomY + ((foot - stairBottomY) * (a - stairEndU)) / (half - stairEndU);
+    };
+    const parts: THREE.BufferGeometry[] = [];
+    for (const side of [-1, 1]) {
+      const pts: THREE.Vector3[] = [];
+      for (let i = 0; i <= 60; i++) {
+        const u = -half + 0.5 + ((p.length - 1) * i) / 60;
+        pts.push(new THREE.Vector3(u, smooth(u) + rr * 0.6, side * (W / 2 - rr)));
+      }
+      const tube = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 120, rr, 8, false);
+      // UV 换成米：u 沿长度，v 沿周长
+      const uv = tube.getAttribute('uv');
+      for (let k = 0; k < uv.count; k++) uv.setXY(k, uv.getX(k) * p.length, uv.getY(k) * 2 * Math.PI * rr);
+      parts.push(tube);
+    }
+    group.add(new THREE.Mesh(mergeGeometries(parts), mats.deck));
   }
 
   // 矮墙残基：拱顶平台两侧各一段，两端方墩

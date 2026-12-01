@@ -1,0 +1,33 @@
+{
+  "id": "jindaiqiao",
+  "name": "锦带桥",
+  "type": "arch-bridge",
+  "exists": { "from": null, "to": null },
+  "states": [
+    {
+      "from": 1730,
+      "to": 1925,
+      "params": {
+        "span": 4.5,
+        "crownHeight": 3.6,
+        "length": 30,
+        "deckWidth": 8,
+        "steps": 10,
+        "riser": 0.2,
+        "tread": 0.5,
+        "curb": { "radius": 0.22 },
+        "railing": false,
+        "material": "条石"
+      },
+      "evidence": [
+        "pictures/1911照片集/白堤其一_1911.jpg",
+        "pictures/1911照片集/白堤其二_1911.jpg",
+        "pictures/duke-gamble/从葛岭远眺杭州城_1918.jpg",
+        "清《西湖志纂》卷三“錦帶橋”：在白沙隄中，中开港通舟；雍正八年改为石砌"
+      ],
+      "confidence": "low",
+      "notes": "尺寸全部 [推测]，单位米。雍正八年（1730）改石砌 [文献]，之后到民国改建前按这个形制。依据：1911《白堤其一》前景是桥面——横铺大条石、低矮宽踏步，往下约 8–10 级接堤面，比断桥矮得多，桥面与堤同宽；《白堤其二》前景左侧一根粗圆条石顺坡而下，推测是桥面边缘的圆形压边石；1918 甘博俯拍只拍到半座，驼峰形、坡道和断桥差不多长、拱顶比断桥低。见 docs/research/锦带桥.md"
+    }
+  ],
+  "placement": { "fromOSM": "way 28538285 中点", "notes": "位置和方位取 OSM 锦带桥段（public/data/geo.json 的 bridges.jindaiqiao）" }
+}

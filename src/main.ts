@@ -12,6 +12,7 @@ import { createArchBridge, headingToRotationY, type ArchBridgeParams } from './g
 import { createStelePavilion } from './generators/pavilion';
 import { createPagoda } from './generators/pagoda';
 import duanqiao from '../data/features/duanqiao.json';
+import jindaiqiao from '../data/features/jindaiqiao.json';
 
 const BASE = import.meta.env.BASE_URL;
 
@@ -145,9 +146,13 @@ async function build() {
     pavPos.set(px, ground, pz);
   }
 
-  // 锦带桥：断桥生成器，参数见 docs/research/锦带桥.md（全部 [推测]）
+  // 锦带桥：同一个拱桥生成器，参数取自 data/features/jindaiqiao.json（全部 [推测]）；位置取 OSM
   const jd = geo.bridges.jindaiqiao;
-  const jdb = createArchBridge({ span: 4, crownHeight: 4, length: 25, deckWidth: 8, steps: 12, vines: 0.5 }, bridgeMats, 5);
+  const jp = jindaiqiao.states[0].params;
+  const jdb = createArchBridge({
+    span: jp.span, crownHeight: jp.crownHeight, length: jp.length, deckWidth: jp.deckWidth,
+    steps: jp.steps, riser: jp.riser, tread: jp.tread, curb: jp.curb, vines: 0.4,
+  }, bridgeMats, 5);
   jdb.position.set(jd.x, 0, jd.z);
   jdb.rotation.y = headingToRotationY(jd.heading);
   scene.add(jdb);
@@ -172,14 +177,14 @@ async function build() {
     tex: { grass: tiled(grass, 4), dirt: await loadTiled('textures/ground/dirt.jpg', 3), revetment, revetmentNormal, slab: slabTexture() },
     line: geo.baidi, topWidth: 8, bottomWidth: 12, height: 0.8,
     // 堤身一直伸到拱洞边，桥的坡道压在堤面上；只在拱洞处断开
-    gaps: [[sDq - st.span / 2 - 0.3, sDq + st.span / 2 + 0.3], [sJd - 2.3, sJd + 2.3]],
+    gaps: [[sDq - st.span / 2 - 0.3, sDq + st.span / 2 + 0.3], [sJd - jp.span / 2 - 0.3, sJd + jp.span / 2 + 0.3]],
     bridgeHalfWidth: 3.8, // 两座桥都和白堤一样宽（8 米）；进拱洞前护坡收到桥墙里面
     taper: 12,
   }));
 
 
   // 植被
-  const gaps: [number, number][] = [[sDq - st.length / 2 + 1, sDq + st.length / 2 - 1], [sJd - 11.5, sJd + 11.5]];
+  const gaps: [number, number][] = [[sDq - st.length / 2 + 1, sDq + st.length / 2 - 1], [sJd - jp.length / 2 + 1, sJd + jp.length / 2 - 1]];
   scene.add(createVegetation({
     heightAt: terrain.heightAt, baidi: geo.baidi, gaps,
     duanqiaoWestFoot: sDq + st.length / 2, causewayHeight: 0.8,
