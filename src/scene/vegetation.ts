@@ -71,6 +71,8 @@ export interface VegetationInput {
   /** 断桥西桥脚在白堤中线上的距离 */
   duanqiaoWestFoot: number;
   causewayHeight: number;
+  /** 不种树的空地（圆）：比如西泠桥和苏小小墓之间 */
+  clearings?: { x: number; z: number; r: number }[];
 }
 
 export function createVegetation(o: VegetationInput): THREE.Group {
@@ -156,6 +158,10 @@ export function createVegetation(o: VegetationInput): THREE.Group {
       if (r() > 0.35 * (0.3 + 0.7 * grove(px, pz))) continue;
       lists.shrubFar.push({ x: px, y: y - 0.5, z: pz, scale: 2 + r() * 1.5, rot: r() * Math.PI * 2 });
     }
+  }
+
+  for (const k of Object.keys(lists)) {
+    lists[k] = lists[k].filter((p) => !(o.clearings ?? []).some((c) => Math.hypot(p.x - c.x, p.z - c.z) < c.r));
   }
 
   const add = (shape: TreeShape, list: Placement[], seedBase: number, castShadow: boolean, tint: () => THREE.Color) => {

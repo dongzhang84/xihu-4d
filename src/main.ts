@@ -223,6 +223,36 @@ async function build() {
   xlb.position.set(xilingqiao.placement.x, 0, xilingqiao.placement.z);
   xlb.rotation.y = headingToRotationY(xilingqiao.placement.heading);
   scene.add(xlb);
+  {
+    // 西泠桥两头的石板路：从桥面末端顺着地形铺 6 米落地（2026-12-01，用户：桥不要突兀地结束）
+    const hx = THREE.MathUtils.degToRad(xilingqiao.placement.heading);
+    const ax = new THREE.Vector2(Math.sin(hx), -Math.cos(hx)), side = new THREE.Vector2(Math.cos(hx), Math.sin(hx));
+    const half = xp.length / 2, W = xp.deckWidth;
+    const pos: number[] = [], uv: number[] = [];
+    for (const sgn of [-1, 1]) {
+      const N = 8, M = 4; // 沿桥轴 N 段、横向 M 段：横向也要贴地，中间的地面常常鼓起
+      const P = (k: number, m: number) => {
+        const s = sgn * (half - 0.3 + (k * 6.3) / N), l = -W / 2 + (m * W) / M;
+        const x = xilingqiao.placement.x + ax.x * s + side.x * l, z = xilingqiao.placement.z + ax.y * s + side.y * l;
+        const ground = Math.max(terrain.heightAt(x, z) + 0.15, 0.9);
+        return [x, k === 0 ? Math.max(xp.footHeight + 0.02, ground) : ground, z, l, s];
+      };
+      for (let k = 0; k < N; k++) {
+        for (let m = 0; m < M; m++) {
+          const q = [P(k, m), P(k, m + 1), P(k + 1, m + 1), P(k + 1, m)];
+          const order = sgn > 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]; // 法线朝上
+          for (const t of order) { pos.push(q[t][0], q[t][1], q[t][2]); uv.push(q[t][3] / 2.5, q[t][4] / 2.5); }
+        }
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.computeVertexNormals();
+    const apron = new THREE.Mesh(g, xlMats.deck);
+    apron.receiveShadow = true;
+    scene.add(apron);
+  }
 
   // 苏小小墓（慕才亭）：西泠桥西北桥头，六角亭罩着圆墓（data/features/suxiaoxiaomu.json，尺寸 [推测]）
   const sx = suxiaoxiaomu.placement;
@@ -294,6 +324,8 @@ async function build() {
   scene.add(createVegetation({
     heightAt: terrain.heightAt, baidi: geo.baidi, gaps,
     duanqiaoWestFoot: sDq + st.length / 2, causewayHeight: 0.8,
+    // 西泠桥北头到苏小小墓一带不种树（用户：只在墓边留一棵，那棵单独放）；西泠桥孤山端桥头留空
+    clearings: [{ x: -1280, z: 746, r: 34 }, { x: -1236, z: 786, r: 10 }],
   }));
   {
     // 西桥脚往西 6 米、堤北侧的大树。1911 年两张（冬天的）照片里是一棵枯树；场景是春天，改成长叶子的树（2026-12-01）
