@@ -6,7 +6,7 @@ import { createWater } from './scene/water';
 import { loadTerrain, createOuterGround } from './scene/terrain';
 import { createCauseway } from './scene/causeway';
 import { createVegetation, createDeadTree, createLeafMaterial } from './scene/vegetation';
-import { loadTiled, slabTexture, setMaxAnisotropy } from './scene/textures';
+import { loadTiled, setMaxAnisotropy } from './scene/textures';
 import { Navigator, type Landmark } from './scene/navigation';
 import { createArchBridge, headingToRotationY, type ArchBridgeParams } from './generators/archBridge';
 import { createStelePavilion } from './generators/pavilion';
@@ -171,10 +171,9 @@ async function build() {
     return at;
   };
   const sDq = along(duanqiao.placement), sJd = along(jd);
-  // 地形着色器自己按米缩放；白堤的贴图用 repeat 缩放，所以克隆一份
-  const tiled = (t: THREE.Texture, m: number) => { const c = t.clone(); c.repeat.set(1 / m, 1 / m); return c; };
   scene.add(createCauseway({
-    tex: { grass: tiled(grass, 4), dirt: await loadTiled('textures/ground/dirt.jpg', 3), revetment, revetmentNormal, slab: slabTexture() },
+    // 石径用桥面的条石贴图，按原尺度铺（一块约 0.6 米），接缝看得见
+    tex: { dirt: await loadTiled('textures/ground/dirt.jpg', 3), revetment, revetmentNormal, slab: deckTex },
     line: geo.baidi, topWidth: 8, bottomWidth: 12, height: 0.8,
     // 堤身一直伸到拱洞边，桥的坡道压在堤面上；只在拱洞处断开
     gaps: [[sDq - st.span / 2 - 0.3, sDq + st.span / 2 + 0.3], [sJd - jp.span / 2 - 0.3, sJd + jp.span / 2 + 0.3]],

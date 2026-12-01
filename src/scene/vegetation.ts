@@ -87,7 +87,7 @@ export function createVegetation(o: VegetationInput): THREE.Group {
 
   const lists: Record<string, Placement[]> = { young: [], mid: [], big: [], shrub: [], shrubFar: [] };
 
-  // ---- 白堤：两排，间距 30–55 米，约六分之一是大树
+  // ---- 白堤：两排，间距 20–38 米（2026-11-30 用户要求加密一点），约六分之一是大树
   {
     const pts = o.baidi.map(([x, z]) => new THREE.Vector2(x, z));
     const cum = [0];
@@ -102,7 +102,7 @@ export function createVegetation(o: VegetationInput): THREE.Group {
     };
     const start = o.duanqiaoWestFoot + 12;
     for (const lateral of [-3, 3]) {
-      for (let s = start + r() * 20; s < cum[cum.length - 1] - 10; s += 30 + r() * 25) {
+      for (let s = start + r() * 15; s < cum[cum.length - 1] - 10; s += 20 + r() * 18) {
         if (o.gaps.some(([a, b]) => s > a - 4 && s < b + 4)) continue;
         const { p, side } = at(s);
         const big = r() < 0.17;

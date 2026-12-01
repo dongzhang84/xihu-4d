@@ -1,7 +1,7 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export interface CausewayTextures {
-  grass: THREE.Texture;
   dirt: THREE.Texture;
   revetment: THREE.Texture;
   revetmentNormal: THREE.Texture;
@@ -25,8 +25,8 @@ export interface CausewayOptions {
 }
 
 /**
- * 白堤（1910 年代）：窄土堤。横断面从外到里：
- * 块石护坡 → 堤面两侧的草 → 中间踩出来的土路 → 正中一条石板路。
+ * 白堤（1910 年代）：窄土堤。横断面：块石护坡 → 整个堤面是泥地 → 正中一条石径小道（条石铺，略高出泥地）。
+ * 依据：1911《白堤其一》《白堤其二》、YMCA 1913–1925 白堤近景。
  */
 export function createCauseway(o: CausewayOptions): THREE.Group {
   const group = new THREE.Group();
@@ -56,9 +56,8 @@ export function createCauseway(o: CausewayOptions): THREE.Group {
   const std = (p: THREE.MeshStandardMaterialParameters) =>
     new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0, side: THREE.DoubleSide, ...p });
   const revetMat = std({ map: o.tex.revetment, normalMap: o.tex.revetmentNormal, color: '#b9b4a8' });
-  const grassMat = std({ map: o.tex.grass });
-  const dirtMat = std({ map: o.tex.dirt, color: '#a89a82' });
-  const slabMat = std({ map: o.tex.slab, roughness: 0.85 });
+  const dirtMat = std({ map: o.tex.dirt, color: '#857868' }); // 泥地偏暗，不要沙黄
+  const slabMat = std({ map: o.tex.slab, roughness: 0.85, color: '#d6d0c2' });
 
   const H = o.height;
   const bh = o.bridgeHalfWidth ?? 2.8, taper = o.taper ?? 10;
@@ -75,17 +74,44 @@ export function createCauseway(o: CausewayOptions): THREE.Group {
     const w = dist.map(shrink);
     const tw = (i: number) => bh + (o.topWidth / 2 - bh) * w[i];
     const bw = (i: number) => bh + 0.2 + (o.bottomWidth / 2 - bh - 0.2) * w[i];
-    const worn = (i: number) => Math.min(1.6, tw(i) - 0.3);
     // 护坡（两侧斜面），v 方向用斜面上的长度
     group.add(new THREE.Mesh(loft(line, dist, (i) => [[-bw(i), -1.5], [-tw(i), H]]), revetMat));
     group.add(new THREE.Mesh(loft(line, dist, (i) => [[tw(i), H], [bw(i), -1.5]]), revetMat));
-    // 堤面
-    group.add(new THREE.Mesh(loft(line, dist, (i) => [[-tw(i), H], [-worn(i), H]]), grassMat));
-    group.add(new THREE.Mesh(loft(line, dist, (i) => [[worn(i), H], [tw(i), H]]), grassMat));
-    group.add(new THREE.Mesh(loft(line, dist, (i) => [[-worn(i), H + 0.01], [worn(i), H + 0.01]]), dirtMat));
-    group.add(new THREE.Mesh(loft(line, dist, () => [[-0.3, H + 0.04], [0.3, H + 0.04]], -0.3), slabMat));
+    // 堤面：整片泥地
+    group.add(new THREE.Mesh(loft(line, dist, (i) => [[-tw(i), H], [tw(i), H]]), dirtMat));
+    // 石径小道：一块块条石，宽 0.7 米、长 0.9–1.4 米，缝 2–3 厘米，高低和角度略有不同
+    group.add(new THREE.Mesh(slabPath(line, dist, H), slabMat));
   }
   return group;
+}
+
+/** 沿中线逐块铺条石 */
+function slabPath(line: THREE.Vector2[], dist: number[], H: number): THREE.BufferGeometry {
+  let seed = 97;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const total = dist[dist.length - 1] - dist[0];
+  const at = (d: number) => {
+    let i = 1;
+    while (i < dist.length - 1 && dist[i] - dist[0] < d) i++;
+    const t = (d - (dist[i - 1] - dist[0])) / (dist[i] - dist[i - 1] || 1);
+    return { p: line[i - 1].clone().lerp(line[i], t), dir: line[i].clone().sub(line[i - 1]).normalize() };
+  };
+  const parts: THREE.BufferGeometry[] = [];
+  for (let d = 0.2; d < total - 0.6; ) {
+    const len = 0.9 + rnd() * 0.5;
+    const { p, dir } = at(d + len / 2);
+    const g = new THREE.BoxGeometry(len - 0.03, 0.1, 0.7 - rnd() * 0.06);
+    // UV 换成米（顶面），贴图里的石纹就是这块石头的大小
+    const uv = g.getAttribute('uv');
+    for (let k = 0; k < uv.count; k++) uv.setXY(k, uv.getX(k) * len + rnd() * 3, uv.getY(k) * 0.7);
+    g.rotateZ((rnd() - 0.5) * 0.02);
+    g.rotateX((rnd() - 0.5) * 0.02);
+    g.rotateY(-Math.atan2(dir.y, dir.x));
+    g.translate(p.x, H + 0.01 + rnd() * 0.025, p.y);
+    parts.push(g);
+    d += len;
+  }
+  return mergeGeometries(parts);
 }
 
 /**
