@@ -3,7 +3,11 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export interface CausewayTextures {
   grass: THREE.Texture;
+  /** 泥路：颜色、法线（UV 以米为单位） */
   dirt: THREE.Texture;
+  dirtNormal: THREE.Texture;
+  /** 石径两旁踩得最多的一带：更深、有脚印坑 */
+  worn: THREE.Texture;
   revetment: THREE.Texture;
   revetmentNormal: THREE.Texture;
   slab: THREE.Texture;
@@ -57,8 +61,7 @@ export function createCauseway(o: CausewayOptions): THREE.Group {
   const std = (p: THREE.MeshStandardMaterialParameters) =>
     new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0, side: THREE.DoubleSide, ...p });
   const revetMat = std({ map: o.tex.revetment, normalMap: o.tex.revetmentNormal, color: '#b9b4a8' });
-  const grassMat = std({ map: o.tex.grass });
-  const dirtMat = std({ map: o.tex.dirt, color: '#857868' }); // 泥地偏暗，不要沙黄
+  const topMat = causewayTopMaterial(o.tex);
   const slabMat = std({ map: o.tex.slab, roughness: 0.85, color: '#d6d0c2' });
 
   const H = o.height;
@@ -79,15 +82,70 @@ export function createCauseway(o: CausewayOptions): THREE.Group {
     // 护坡（两侧斜面），v 方向用斜面上的长度
     group.add(new THREE.Mesh(loft(line, dist, (i) => [[-bw(i), -1.5], [-tw(i), H]]), revetMat));
     group.add(new THREE.Mesh(loft(line, dist, (i) => [[tw(i), H], [bw(i), -1.5]]), revetMat));
-    // 堤面：两侧草，中间泥地
-    const worn = (i: number) => Math.min(1.8, tw(i) - 0.3);
-    group.add(new THREE.Mesh(loft(line, dist, (i) => [[-tw(i), H], [-worn(i), H]]), grassMat));
-    group.add(new THREE.Mesh(loft(line, dist, (i) => [[worn(i), H], [tw(i), H]]), grassMat));
-    group.add(new THREE.Mesh(loft(line, dist, (i) => [[-worn(i), H + 0.005], [worn(i), H + 0.005]]), dirtMat));
+    // 堤面：一整片，在着色器里按离中线的距离分出泥路和草地，边缘参差
+    group.add(new THREE.Mesh(loft(line, dist, (i) => [[-tw(i), H], [0, H], [tw(i), H]]), topMat));
     // 石径小道：一块块条石，宽 0.7 米、长 0.9–1.4 米，缝 2–3 厘米，高低和角度略有不同
     group.add(new THREE.Mesh(slabPath(line, dist, H), slabMat));
   }
   return group;
+}
+
+/**
+ * 堤面材质：石径两边是泥路，泥路外侧是草地。
+ * UV 的 x 就是离中线的距离（米），y 是沿中线的距离（米）。
+ * - 泥路半宽约 1.6 米，沿堤缓慢变宽变窄，边缘用噪声打乱：草丛伸进泥里、泥踩进草里；
+ * - 紧挨石径的一带踩得最多，颜色更深、有脚印坑；
+ * - 泥路中间零星几簇草；
+ * - 法线贴图（土粒、碎石的起伏）只在泥路上起作用，草地上压平。
+ */
+function causewayTopMaterial(tex: CausewayTextures): THREE.MeshStandardMaterial {
+  const DIRT_TILE = 2.5;
+  for (const t of [tex.dirt, tex.dirtNormal]) t.repeat.set(1 / DIRT_TILE, 1 / DIRT_TILE);
+  const mat = new THREE.MeshStandardMaterial({
+    map: tex.dirt,
+    normalMap: tex.dirtNormal,
+    normalScale: new THREE.Vector2(1.2, 1.2),
+    // 不用粗糙度贴图：它让平视时的泥地反光发白，像湿水泥
+    roughness: 1,
+    metalness: 0,
+    side: THREE.DoubleSide,
+  });
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.tGrass = { value: tex.grass };
+    sh.uniforms.tWorn = { value: tex.worn };
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>
+uniform sampler2D tGrass, tWorn;
+float gMix;
+float h21(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float vn(vec2 p) {
+  vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(h21(i), h21(i + vec2(1, 0)), u.x), mix(h21(i + vec2(0, 1)), h21(i + vec2(1, 1)), u.x), u.y);
+}`)
+      .replace('#include <map_fragment>', `
+vec2 m = vMapUv * ${DIRT_TILE.toFixed(1)};   // 米：x 横向（离中线），y 沿堤
+float lat = abs(m.x);
+float n1 = vn(vec2(m.y * 0.08, 3.1));
+float n2 = vn(m * 1.3 + 7.0);
+float n3 = vn(m * 5.0);
+// 泥路边缘：沿堤缓慢变化 ± 细碎的参差
+float edge = 1.6 + 0.45 * n1 + 0.4 * (n2 - 0.5) + 0.15 * (n3 - 0.5);
+float toGrass = smoothstep(edge - 0.18, edge + 0.18, lat);
+// 紧挨石径、踩得最多的一带
+float wornW = 1.0 - smoothstep(0.5, 1.0, lat + 0.35 * (n2 - 0.5));
+vec3 dirt = texture2D(map, vMapUv).rgb;
+dirt = mix(dirt, texture2D(tWorn, m / 2.0).rgb * 1.15, wornW * 0.55);
+// 深浅斑块：干的地方浅、潮的地方深
+dirt *= 0.82 + 0.3 * vn(m * 0.45 + 11.0);
+// 泥路中间零星的草簇
+float tuft = smoothstep(0.8, 0.9, vn(m * 2.2 + 3.0)) * (1.0 - wornW);
+gMix = max(toGrass, tuft * 0.85);
+vec3 grass = texture2D(tGrass, m / 4.0).rgb;
+diffuseColor.rgb *= mix(dirt * vec3(0.95, 0.9, 0.85), grass, gMix);`)
+      .replace('mapN.xy *= normalScale;', 'mapN.xy *= normalScale * (1.0 - 0.85 * gMix);');
+  };
+  mat.customProgramCacheKey = () => 'causeway-top';
+  return mat;
 }
 
 /** 沿中线逐块铺条石 */

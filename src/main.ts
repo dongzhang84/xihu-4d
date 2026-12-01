@@ -174,8 +174,11 @@ async function build() {
   scene.add(createCauseway({
     // 石径用桥面的条石贴图，按原尺度铺（一块约 0.6 米），接缝看得见
     tex: {
-      grass: (() => { const t = grass.clone(); t.repeat.set(1 / 4, 1 / 4); return t; })(),
-      dirt: await loadTiled('textures/ground/dirt.jpg', 3), revetment, revetmentNormal, slab: deckTex,
+      grass,
+      dirt: await loadTiled('textures/ground/path.jpg', 1),
+      dirtNormal: await loadTiled('textures/ground/path_nor.jpg', 1, false),
+      worn: await loadTiled('textures/ground/path_worn.jpg', 1),
+      revetment, revetmentNormal, slab: deckTex,
     },
     line: geo.baidi, topWidth: 8, bottomWidth: 12, height: 0.8,
     // 堤身一直伸到拱洞边，桥的坡道压在堤面上；只在拱洞处断开
