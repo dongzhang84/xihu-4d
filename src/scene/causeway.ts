@@ -152,7 +152,7 @@ dirt *= 0.82 + 0.3 * vn(m * 0.45 + 11.0);
 // 泥路中间零星的草簇
 float tuft = smoothstep(0.8, 0.9, vn(m * 2.2 + 3.0)) * (1.0 - wornW);
 gMix = max(toGrass, tuft * 0.85);
-vec3 grass = texture2D(tGrass, m / 4.0).rgb;
+vec3 grass = texture2D(tGrass, m / 4.0).rgb * vec3(0.8, 0.98, 0.66);
 diffuseColor.rgb *= mix(dirt * vec3(0.95, 0.9, 0.85), grass, gMix);`)
       .replace('mapN.xy *= normalScale;', 'mapN.xy *= normalScale * (1.0 - 0.85 * gMix);');
   };

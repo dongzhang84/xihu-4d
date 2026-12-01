@@ -25,8 +25,9 @@ export interface Atmosphere {
 }
 
 export const DEFAULT_ATMOSPHERE: AtmosphereOptions = {
-  elevation: 30,
-  azimuth: 150, // 上午，太阳在东南偏南，从默认机位看是顺光
+  // 太阳位置实际由 sun.ts 按日期时刻算（默认 1915 年春天上午 10 点），这里只是占位
+  elevation: 50,
+  azimuth: 125,
   // 江南的薄雾天：天空灰白，水面灰蓝。四组参数对比后选定
   turbidity: 10,
   rayleigh: 3,
@@ -66,12 +67,16 @@ export function createAtmosphere(renderer: THREE.WebGLRenderer, scene: THREE.Sce
   scene.add(sky);
 
   // 环境光：天空 → PMREM
+  // 环境贴图里不要太阳圆盘：圆盘亮得惊人，等于多了一个不投影的太阳，把真正的影子冲淡到看不见（2026-12-01 查出）
   const envScene = new THREE.Scene();
-  envScene.add(makeSky(o, sunDir));
+  const envSky = makeSky(o, sunDir);
+  (envSky.material as THREE.ShaderMaterial).uniforms.showSunDisc.value = 0;
+  envScene.add(envSky);
   const pmrem = new THREE.PMREMGenerator(renderer);
   scene.environment = pmrem.fromScene(envScene, 0, 1, 30000).texture;
-  // 天光约为直射阳光的两成；天空本身的辐亮度很高，所以系数要小（太小背光面会死黑）
-  scene.environmentIntensity = 0.24;
+  // 天光：薄雾晴天，水平面上约为直射阳光的六成（影子里约为阳光下的 0.37）。
+  // 2026-12-01 前是 0.24、直射 2.8：天光比阳光强 6 倍，影子被冲得看不见、画面发平偏蓝
+  scene.environmentIntensity = 0.11;
   pmrem.dispose();
 
   // 雾色：把天空画到画布上，读地平线一圈的平均颜色

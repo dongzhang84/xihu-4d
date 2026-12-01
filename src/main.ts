@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { DEFAULT_TIME, parseLocalTime, sunPosition } from './scene/sun';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSM } from 'three/addons/csm/CSM.js';
 import { createAtmosphere, DEFAULT_ATMOSPHERE } from './scene/atmosphere';
@@ -40,12 +41,25 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 document.body.appendChild(renderer.domElement);
 
-// 调试用：?sun=高度角,方位角,云量  ?sky=浑浊度,瑞利,米氏
+// 太阳：按日期时刻算（默认 1915 年春天上午 10 点）。?t=1915-04-15T10:00（东八区）改时刻
+// 调试用：?sun=高度角,方位角,云量（直接指定，优先于 ?t）  ?sky=浑浊度,瑞利,米氏
 const query = new URLSearchParams(location.search);
-const sunArg = query.get('sun')?.split(',').map(Number);
 const atmoOpts = { ...DEFAULT_ATMOSPHERE };
+const timeStr = query.get('t') ?? DEFAULT_TIME;
+const sunAt = sunPosition(parseLocalTime(timeStr) ?? parseLocalTime(DEFAULT_TIME)!);
+atmoOpts.elevation = sunAt.elevation;
+atmoOpts.azimuth = sunAt.azimuth;
+{
+  const [d, hm] = (parseLocalTime(timeStr) ? timeStr : DEFAULT_TIME).split('T');
+  const [y, mo, dd] = d.split('-').map(Number);
+  const el = document.getElementById('hud-time');
+  if (el) el.textContent = `${y} 年 ${mo} 月 ${dd} 日 ${hm}（太阳高 ${sunAt.elevation.toFixed(0)}°，方位 ${sunAt.azimuth.toFixed(0)}°）`;
+}
+const sunArg = query.get('sun')?.split(',').map(Number);
 if (sunArg && sunArg.every(Number.isFinite)) {
   [atmoOpts.elevation, atmoOpts.azimuth] = sunArg;
+  const el = document.getElementById('hud-time');
+  if (el) el.textContent = `太阳高 ${sunArg[0]}°，方位 ${sunArg[1]}°（调试）`;
   if (sunArg.length > 2) atmoOpts.clouds = sunArg[2];
 }
 
@@ -56,6 +70,9 @@ if (skyArg && skyArg.length === 3 && skyArg.every(Number.isFinite)) {
 
 const scene = new THREE.Scene();
 const atmo = createAtmosphere(renderer, scene, atmoOpts);
+// 调试：?linear&exp=0.1 换成线性色调映射，按线性值测亮度；?env=天光强度 ?sunI=直射光强度；?shadowtest 在 ?cam 目标处放红方块和白板看影子
+if (query.has('linear')) { renderer.toneMapping = THREE.LinearToneMapping; renderer.toneMappingExposure = Number(query.get('exp') ?? 0.1); }
+if (query.get('env')) scene.environmentIntensity = Number(query.get('env'));
 scene.fog = new THREE.FogExp2(atmo.fogColor, FOG_DENSITY);
 
 const camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.5, 60000);
@@ -69,7 +86,8 @@ const csm = new CSM({
   maxFar: 6000,
   shadowMapSize: 2048,
   lightDirection: atmo.sunDir.clone().negate(),
-  lightIntensity: 2.8,
+  // 直射光和天光按薄雾晴天配：水平面上影子里约为阳光下的 1/3（2026-12-01 实测：直射 13 → 0.30，天光 0.11 → 0.18）
+  lightIntensity: query.get('sunI') ? Number(query.get('sunI')) : 13,
   lightMargin: 600,
   lightFar: 8000,
   shadowBias: -0.0002,
@@ -279,6 +297,19 @@ async function build() {
   const pagoda = createPagoda(45);
   pagoda.position.set(geo.baochuta.x, terrain.heightAt(geo.baochuta.x, geo.baochuta.z), geo.baochuta.z);
   scene.add(pagoda);
+
+  // 调试：?shadowtest 在相机目标处放一个红方块（投影）和一块普通白板（受影）
+  if (query.has('shadowtest')) {
+    const cq = query.get('cam')?.split(',').map(Number);
+    const tx = cq ? cq[3] : 0, tz = cq ? cq[5] : 0, ty = terrain.heightAt(tx, tz);
+    const box = new THREE.Mesh(new THREE.BoxGeometry(4, 10, 4), new THREE.MeshStandardMaterial({ color: '#c03030' }));
+    box.position.set(tx, ty + 5, tz);
+    const plate = new THREE.Mesh(new THREE.PlaneGeometry(30, 30), new THREE.MeshStandardMaterial({ color: '#ffffff' }));
+    plate.rotation.x = -Math.PI / 2;
+    const sh = new THREE.Vector3(-atmo.sunDir.x, 0, -atmo.sunDir.z).normalize(); // 影子朝向
+    plate.position.set(tx + sh.x * 12, ty + 0.6, tz + sh.z * 12);
+    scene.add(box, plate);
+  }
 
   // 所有 PBR 材质接上级联阴影；桥、塔、亭、堤都投影和受影
   const done = new Set<THREE.Material>();
