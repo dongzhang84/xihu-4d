@@ -23,6 +23,8 @@ import xilingqiao from '../data/features/xilingqiao.json';
 import sudiData from '../data/features/sudi.json';
 import { createSmallHall } from './generators/smallHall';
 import suxiaoxiaomu from '../data/features/suxiaoxiaomu.json';
+import pinghu from '../data/features/pinghuqiuyue.json';
+import { createPinghuQiuyue, createWalledCourt, type PinghuParams } from './generators/pinghuQiuyue';
 
 const BASE = import.meta.env.BASE_URL;
 
@@ -435,7 +437,7 @@ async function build() {
     heightAt: terrain.heightAt, baidi: geo.baidi, gaps,
     duanqiaoWestFoot: sDq + st.length / 2, causewayHeight: 0.8,
     // 西泠桥北头到苏小小墓一带不种树（用户：只在墓边留一棵，那棵单独放）；西泠桥孤山端桥头留空
-    clearings: [{ x: -1280, z: 746, r: 34 }, { x: -1236, z: 786, r: 10 }],
+    clearings: [{ x: -1280, z: 746, r: 34 }, { x: -1236, z: 786, r: 10 }, { x: pinghu.placement.x, z: pinghu.placement.z, r: pinghu.clearing.r }],
     sudi: { line: sudiLine, gaps: sudiS.map((s) => [s - bp.length / 2, s + bp.length / 2] as [number, number]), big: sudiBig, height: sdp.causeway.height },
   }));
   {
@@ -459,6 +461,46 @@ async function build() {
       }
       acc += len;
     }
+  }
+
+  // 平湖秋月（1915 年前后；data/features/pinghuqiuyue.json、docs/research/平湖秋月.md）
+  {
+    const pq = pinghu.placement, rotY = (pq.headingDeg * Math.PI) / 180;
+    const cosR = Math.cos(rotY), sinR = Math.sin(rotY);
+    const toWorld = (lx: number, lz: number) => ({ x: pq.x + lx * cosR + lz * sinR, z: pq.z - lx * sinR + lz * cosR });
+    const grp = createPinghuQiuyue(pinghu as unknown as PinghuParams, { stoneWall: bridgeMats.wall, stoneDeck: bridgeMats.deck });
+    grp.position.set(pq.x, 0, pq.z);
+    grp.rotation.y = rotY;
+    scene.add(grp);
+    const top = pinghu.platform.top;
+    // 御碑亭：白墙围院里的小方亭（宝顶）
+    const sp = pinghu.stelePavilion;
+    const court = createWalledCourt(sp.court, sp.wall);
+    court.position.set(sp.x, top, sp.z);
+    grp.add(court);
+    const pav = createStelePavilion({ sides: 4, span: sp.span, columnHeight: 2.8, overhang: 1.0, roofHeight: 2.0, baseHeight: 0.35, steps: false, content: 'stele' }, top, top, { stone: wallTex });
+    pav.position.set(sp.x, 0, sp.z);
+    grp.add(pav);
+    // 楼后长屋（落在孤山地面上）
+    const bh = pinghu.backHouse, bw = toWorld(0, bh.z);
+    const back = createSmallHall({ width: bh.width, depth: bh.depth, wallHeight: bh.wallHeight, roofHeight: bh.roofHeight });
+    back.position.set(0, 0, bh.z);
+    back.position.y = Math.max(top, terrain.heightAt(bw.x, bw.z));
+    grp.add(back);
+    // 平台尖上的柳树和大树
+    pinghu.trees.forEach((t, i) => {
+      const { trunk, leaves } = buildTree(SHAPES[t.shape], 70 + i);
+      const tree = new THREE.Group();
+      if (trunk) tree.add(new THREE.Mesh(trunk, new THREE.MeshStandardMaterial({ color: '#4a3f35', roughness: 0.95 })));
+      const lm = leafMaterial();
+      tree.add(new THREE.Mesh(leaves, lm));
+      const w = toWorld(t.x, t.z);
+      tree.position.set(t.x, Math.max(top, terrain.heightAt(w.x, w.z)) - 0.1, t.z);
+      tree.scale.setScalar(t.scale);
+      tree.rotation.y = i * 1.7;
+      tree.traverse((o) => { if (o instanceof THREE.Mesh) { o.castShadow = true; o.receiveShadow = true; } });
+      grp.add(tree);
+    });
   }
 
   // 保俶塔（1933 年重修以前；data/features/baochuta.json）
@@ -551,6 +593,9 @@ async function build() {
       // 压堤桥和碑亭：从外湖（东边）水上看，和二我轩、1911 年那两张差不多的方向
       // 和三张老照片同方向：从西里湖水上往东看，桥在左、碑亭在右
       view: { position: V(hallAt.x - hallAt.sx * 75 - 15, 4, hallAt.z - hallAt.sz * 75 - 5), target: V((hallAt.x + geo.sudiBridges[yadiI].x) / 2, 3, (hallAt.z + geo.sudiBridges[yadiI].z) / 2) } },
+    { name: '平湖秋月', x: pinghu.placement.x, z: pinghu.placement.z, radius: 25,
+      // 从外湖东南水上往西北看，和二我轩 1911 那张差不多的方向
+      view: { position: V(pinghu.placement.x + 36, 4, pinghu.placement.z + 34), target: V(pinghu.placement.x - 2, 5, pinghu.placement.z - 2) } },
     { name: '孤山', x: GUSHAN.x, z: GUSHAN.z, radius: 420,
       view: { position: V(GUSHAN.x + 430, 230, GUSHAN.z + 430), target: V(GUSHAN.x, 15, GUSHAN.z) } },
   ];

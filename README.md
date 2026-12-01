@@ -15,6 +15,7 @@ West Lake in Hangzhou as a 4D model: 3D space plus time. v1 rebuilds the 1910s B
 - **锦带桥**：低驼峰、宽踏步、圆形压边石。
 - **西泠桥**：平滑弧形桥面、栏板望柱、“西泠橋”石匾；桥头的苏小小墓（慕才亭）。
 - **苏堤**（第一版）：1915 年的窄土堤，六座单孔高拱桥（映波、锁澜、望山、压堤、东浦、跨虹），两侧各种树混种（垂柳、杨树、宽冠树），压堤桥南的“苏堤春晓”碑亭。
+- **平湖秋月**（第一版）：孤山东南角临水石台上的二层重檐御书楼（翼角高翘）、回纹矮栏、白墙围院的御碑亭、平台尖的柳树。
 - **两座塔**：宝石山顶的旧保俶塔（1933 年重修前：六面七层、铁刹、塔上长树）；夕照山顶的雷峰塔残塔芯（1924 年倒塌前：八角五层、赤红砖、塔脚被掏空）。
 - **周边**：湖面（湖岸按 1937 年地图改回）、孤山、周边群山；太阳按时刻算，物理天空、阴影、写实水面。
 
@@ -39,7 +40,7 @@ West Lake in Hangzhou as a 4D model: 3D space plus time. v1 rebuilds the 1910s B
 | [`docs/proposal-v1.md`](docs/proposal-v1.md) | v1 总提案、里程碑、进展表 |
 | [`docs/proposal-basemap.md`](docs/proposal-basemap.md) | 底图提案：1910 年代的湖形和山形 |
 | [`docs/devlog.md`](docs/devlog.md) | 开发日志：每一步做了什么、为什么、踩过的坑 |
-| [`docs/research/`](docs/research/) | 考据笔记：断桥、白堤、锦带桥、西泠桥、苏小小墓、保俶塔 |
+| [`docs/research/`](docs/research/) | 考据笔记：断桥、白堤、锦带桥、西泠桥、苏小小墓、保俶塔、雷峰塔、苏堤、平湖秋月 |
 
 ## 本地运行
 

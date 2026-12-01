@@ -64,7 +64,7 @@ function rafterTexture(): THREE.CanvasTexture {
 }
 
 /** 小青瓦：顺着坡往下一垄一垄，用代码画 */
-function tileTexture(): THREE.CanvasTexture {
+export function tileTexture(): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = 64;
   c.height = 256;

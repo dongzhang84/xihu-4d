@@ -491,7 +491,8 @@ def main():
         w = np.clip((pad["blend"] - dd) / (pad["blend"] - pad["r"]), 0, 1)
         w = w * w * (3 - 2 * w)
         # 只削平原来的陆地，不把水面抬成陆地（2026-12-01：苏小小墓那块曾把西泠桥北头桥孔下的水面变成了地）
-        w = w * np.clip(1 - frac * 2, 0, 1)
+        # 往下削照常（平湖秋月石台后面靠水的地要压下去），只有往上垫时才避开水面
+        w = np.where(h > pad["y"], w, w * np.clip(1 - frac * 2, 0, 1))
         h = h * (1 - w) + pad["y"] * w
         print(f"  台基 {pad['name']}：半径 {pad['r']} 米内取 {pad['y']} 米")
 
