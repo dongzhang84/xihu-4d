@@ -6,6 +6,7 @@ import { createWater } from './scene/water';
 import { loadTerrain, createOuterGround } from './scene/terrain';
 import { createCauseway } from './scene/causeway';
 import { createVegetation, createDeadTree, createLeafMaterial } from './scene/vegetation';
+import { createWeeds } from './scene/weeds';
 import { loadTiled, setMaxAnisotropy } from './scene/textures';
 import { Navigator, type Landmark } from './scene/navigation';
 import { createArchBridge, headingToRotationY, type ArchBridgeParams } from './generators/archBridge';
@@ -187,6 +188,12 @@ async function build() {
     taper: 12,
   }));
 
+
+  // 白堤外侧草地上的杂草（桥上不长）
+  scene.add(createWeeds({
+    line: geo.baidi, height: 0.8, halfWidth: 4,
+    gaps: [[sDq - st.length / 2, sDq + st.length / 2], [sJd - jp.length / 2, sJd + jp.length / 2]],
+  }));
 
   // 植被
   const gaps: [number, number][] = [[sDq - st.length / 2 + 1, sDq + st.length / 2 - 1], [sJd - jp.length / 2 + 1, sJd + jp.length / 2 - 1]];
