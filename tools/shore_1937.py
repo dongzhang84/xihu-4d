@@ -7,6 +7,7 @@
 输出：
   data/geo/affine-1937.json      配准（仿射，global 全部点；west 苏堤六桥 + 西泠桥）
   data/geo/shore-1937-land.json  要改成陆地的区域（build_geo.py 读）
+  data/geo/shore-1937-water.json 苏堤两侧 120 米内“1937 是水、今天是陆地”的区域（今天苏堤旁加出来的公园地块），改回水面
   --preview DIR：对照图 overlay.png（红=今天是水、1937 是陆地；蓝=反过来）和编号图 blobs.png
 
 步骤：
@@ -161,6 +162,27 @@ def main():
         "areas": sorted(set(SELECTED.values())), "hectares": round(ha, 1), "not_changed": NOT_CHANGED, "rings": rings,
     }, ensure_ascii=False))
     print(f"  写出 {len(rings)} 个环 → data/geo/shore-1937-land.json")
+
+    # 苏堤两侧：1937 是水、今天是陆地 → 水（只取苏堤 120 米内；其余地方不动）
+    sys.path.insert(0, str(ROOT / "tools"))
+    from build_geo import dist_to_polyline
+    sudi = [tuple(p) for p in geo["sudi"]]
+    near = dist_to_polyline(sudi, xs, zs) < 120
+    gain = water1937 & ~today & near
+    gain = dilate(gain, 1) & near & ~today
+    wrings = []
+    for seg in plt.contour(xs, zs, gain.astype(float), levels=[0.5]).allsegs[0]:
+        P = np.array(seg)
+        if len(P) < 4 or 0.5 * abs(np.dot(P[:-1, 0], P[1:, 1]) - np.dot(P[1:, 0], P[:-1, 1])) < 150:
+            continue
+        if not np.allclose(P[0], P[-1]):
+            P = np.vstack([P, P[:1]])
+        wrings.append(np.round(P, 1).tolist())
+    gha = float(gain.sum() * RES * RES / 1e4)
+    (GEO / "shore-1937-water.json").write_text(json.dumps({
+        "notes": "苏堤两侧 120 米内，1937 图上是水、今天（OSM）是陆地的区域——今天苏堤旁加出来的公园地块（苏堤 1927–1937 年才加宽）。build_geo.py 把它们改回水面。由 tools/shore_1937.py 生成。",
+        "date": "2026-12-01", "hectares": round(gha, 1), "rings": wrings}, ensure_ascii=False))
+    print(f"  苏堤两侧改回水面：{gha:.1f} 公顷，{len(wrings)} 个环 → data/geo/shore-1937-water.json")
 
     if "--preview" in sys.argv:
         d = Path(sys.argv[sys.argv.index("--preview") + 1])

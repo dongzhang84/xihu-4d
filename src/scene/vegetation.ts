@@ -71,6 +71,8 @@ export interface VegetationInput {
   /** 断桥西桥脚在白堤中线上的距离 */
   duanqiaoWestFoot: number;
   causewayHeight: number;
+  /** 苏堤（1915）：两侧各一行小桑树（1912 年伐柳改种），桥头、碑亭旁几棵大柳树 */
+  sudi?: { line: [number, number][]; gaps: [number, number][]; big: { x: number; z: number }[]; height: number };
   /** 不种树的空地（圆）：比如西泠桥和苏小小墓之间 */
   clearings?: { x: number; z: number; r: number }[];
 }
@@ -114,6 +116,30 @@ export function createVegetation(o: VegetationInput): THREE.Group {
         });
       }
     }
+  }
+
+  // ---- 苏堤：两侧各一行小树，间距 6–9 米；桥上不种
+  if (o.sudi) {
+    const pts = o.sudi.line.map(([x, z]) => new THREE.Vector2(x, z));
+    const cum = [0];
+    for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + pts[i].distanceTo(pts[i - 1]));
+    const at = (s: number) => {
+      let i = 1;
+      while (i < cum.length - 1 && cum[i] < s) i++;
+      const t = (s - cum[i - 1]) / (cum[i] - cum[i - 1]);
+      const d = pts[i].clone().sub(pts[i - 1]).normalize();
+      return { p: pts[i - 1].clone().lerp(pts[i], t), side: new THREE.Vector2(-d.y, d.x) };
+    };
+    for (const lateral of [-3.9, 3.9]) {
+      for (let s = 10 + r() * 6; s < cum[cum.length - 1] - 10; s += 6 + r() * 3) {
+        if (o.sudi.gaps.some(([a, b]) => s > a - 2 && s < b + 2)) continue;
+        if (r() < 0.08) continue; // 偶尔缺一棵
+        const { p, side } = at(s);
+        const l = lateral + (r() - 0.5) * 0.6;
+        lists.young.push({ x: p.x + side.x * l, y: o.sudi.height - 0.05, z: p.y + side.y * l, scale: 0.5 + r() * 0.25, rot: r() * Math.PI * 2 });
+      }
+    }
+    for (const b of o.sudi.big) lists.big.push({ x: b.x, y: o.sudi.height - 0.1, z: b.z, scale: 0.85 + r() * 0.3, rot: r() * Math.PI * 2 });
   }
 
   // ---- 低地（孤山、沿岸、村落）：成片的大树和中等树，城里（湖东）少

@@ -4,6 +4,7 @@
   data/geo/osm-raw.json   Overpass 查询结果（西湖水面、白堤、几座桥、保俶塔）
   data/geo/shore-1937-land.json  1937 年是陆地、今天是水面的区域（西湖西进等），从水面里扣掉
   data/geo/pads.json      建筑台基处把地形削平（雷峰塔等）
+  data/geo/sudi-osm.json  苏堤 8 段路 + 6 座桥（OSM），拼中线；1915 年的窄堤单独建模，这里把今天加宽的堤挖回水面
   高程                    Copernicus DEM GLO-30（2011–2015 测，30 米），北纬 30 东经 120 一格，缓存在 tools/.cache/
   土地覆盖                ESA WorldCover 2021（10 米），用来找林地和建成区，扣掉树冠和房屋高度
   （读 GeoTIFF 需要 tifffile 和 imagecodecs：pip install tifffile imagecodecs）
@@ -371,15 +372,57 @@ def main():
     BAIDI_MEETS_GUSHAN = 13
     baidi_cut = baidi[len(way_pts(28538290)) - 1:BAIDI_MEETS_GUSHAN + 1]
 
+    # 苏堤：OSM 各段首尾相接拼成一条中线（从南到北）
+    sd = json.loads((ROOT / "data" / "geo" / "sudi-osm.json").read_text())["elements"]
+    segs = [[to_local(p["lat"], p["lon"]) for p in e["geometry"]] for e in sd]
+    start = segs.pop(max(range(len(segs)), key=lambda i: max(segs[i][0][1], segs[i][-1][1])))  # 最南（z 最大）的一段
+    if start[0][1] < start[-1][1]:
+        start = start[::-1]
+    sudi = list(start)
+    while segs:
+        tail = np.array(sudi[-1])
+        k = min(range(len(segs)), key=lambda i: min(np.hypot(*(tail - segs[i][0])), np.hypot(*(tail - segs[i][-1]))))
+        s = segs.pop(k)
+        if np.hypot(*(tail - s[0])) > np.hypot(*(tail - s[-1])):
+            s = s[::-1]
+        sudi += s[1:] if np.hypot(*(tail - s[0])) < 0.5 else s
+    sudi_bridges = []
+    for e in sd:
+        if e["tags"].get("bridge"):
+            a, b = to_local(e["geometry"][0]["lat"], e["geometry"][0]["lon"]), to_local(e["geometry"][-1]["lat"], e["geometry"][-1]["lon"])
+            sudi_bridges.append({"name": e["tags"]["name"], "x": (a[0] + b[0]) / 2, "z": (a[1] + b[1]) / 2,
+                                 "heading": math.degrees(math.atan2(b[0] - a[0], -(b[1] - a[1])))})
+    # 映波桥到跨虹桥之间那一段中线（两头各外推 20 米）
+    def nearest_i(x, z):
+        return int(np.argmin([np.hypot(px - x, pz - z) for px, pz in sudi]))
+    ib = sorted(nearest_i(b["x"], b["z"]) for b in sudi_bridges)
+    sudi_mid = sudi[max(0, ib[0] - 1):ib[-1] + 2]
+    print(f"  苏堤中线 {len(sudi)} 个点，长 {sum(np.hypot(*np.subtract(q, p)) for p, q in zip(sudi, sudi[1:])):.0f} 米；桥 {len(sudi_bridges)} 座")
+
     # 1937 年是陆地的区域（西湖西进等后来挖出的水面），见 data/geo/shore-1937-land.json
     land1937 = json.loads((ROOT / "data" / "geo" / "shore-1937-land.json").read_text())["rings"]
     print(f"  1937 年是陆地、今天是水面的区域：{len(land1937)} 个环")
+    wpath = ROOT / "data" / "geo" / "shore-1937-water.json"
+    water1937 = json.loads(wpath.read_text())["rings"] if wpath.exists() else []
 
     def water_mask(xs_, zs_):
         w = rasterize(rings0, xs_, zs_)
         for polys in other_polys:
             w |= rasterize(polys, xs_, zs_)
         w &= ~rasterize(land1937, xs_, zs_)
+        if water1937:
+            w |= rasterize(water1937, xs_, zs_)
+        # 苏堤：今天的堤加宽过（1927–1937），中线 20 米内挖回水面。两头桥以外只挖原来离水 12 米以内的地方，
+        # 免得挖进岸；映波桥到跨虹桥之间整段在湖中间，离水 37 米以内都挖（有几段今天是公园，堤很宽）
+        def grow(m, n):
+            m = m.copy()
+            for _ in range(n):
+                g = m.copy()
+                g[1:] |= m[:-1]; g[:-1] |= m[1:]; g[:, 1:] |= m[:, :-1]; g[:, :-1] |= m[:, 1:]
+                m = g
+            return m
+        w = w | (dist_to_polyline(sudi, xs_, zs_, flat_start=True, flat_end=True) < 20) & grow(w, 1) \
+              | (dist_to_polyline(sudi_mid, xs_, zs_, flat_start=True, flat_end=True) < 20) & grow(w, 3)
         # 白堤两侧 20 米内也算水面：1915 年的白堤比今天窄，堤身单独建模
         return w | (dist_to_polyline(baidi_cut, xs_, zs_, flat_start=True, flat_end=True) < 20)
 
@@ -436,6 +479,8 @@ def main():
         "attribution": "© OpenStreetMap contributors (ODbL)",
         "lake": {"outer": [rnd(r) for r in rings["outer"]], "inner": [rnd(r) for r in rings["inner"]]},
         "baidi": rnd(baidi),
+        "sudi": rnd(sudi),
+        "sudiBridges": [{k: (round(v, 1) if isinstance(v, float) else v) for k, v in b.items()} for b in sudi_bridges],
         "bridges": {"duanqiao": bridge(28538289), "jindaiqiao": bridge(28538285)},
         "baochuta": node(5312284654),
         "baoshishan": node(5580634142),

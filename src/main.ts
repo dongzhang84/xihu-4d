@@ -20,6 +20,8 @@ import baochuta from '../data/features/baochuta.json';
 import duanqiao from '../data/features/duanqiao.json';
 import jindaiqiao from '../data/features/jindaiqiao.json';
 import xilingqiao from '../data/features/xilingqiao.json';
+import sudiData from '../data/features/sudi.json';
+import { createSmallHall } from './generators/smallHall';
 import suxiaoxiaomu from '../data/features/suxiaoxiaomu.json';
 
 const BASE = import.meta.env.BASE_URL;
@@ -32,6 +34,8 @@ interface Geo {
   baidi: [number, number][];
   bridges: Record<string, { x: number; z: number; length: number; heading: number }>;
   baochuta: { x: number; z: number };
+  sudi: [number, number][];
+  sudiBridges: { name: string; x: number; z: number; heading: number }[];
 }
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -289,15 +293,16 @@ async function build() {
     return at;
   };
   const sDq = along(duanqiao.placement), sJd = along(jd);
+  // 石径用桥面的条石贴图，按原尺度铺（一块约 0.6 米），接缝看得见；白堤、苏堤共用
+  const cwTex = {
+    grass,
+    dirt: await loadTiled('textures/ground/path.jpg', 1),
+    dirtNormal: await loadTiled('textures/ground/path_nor.jpg', 1, false),
+    worn: await loadTiled('textures/ground/path_worn.jpg', 1),
+    revetment, revetmentNormal, slab: deckTex,
+  };
   scene.add(createCauseway({
-    // 石径用桥面的条石贴图，按原尺度铺（一块约 0.6 米），接缝看得见
-    tex: {
-      grass,
-      dirt: await loadTiled('textures/ground/path.jpg', 1),
-      dirtNormal: await loadTiled('textures/ground/path_nor.jpg', 1, false),
-      worn: await loadTiled('textures/ground/path_worn.jpg', 1),
-      revetment, revetmentNormal, slab: deckTex,
-    },
+    tex: cwTex,
     // 西端多铺 8 米伸进孤山陆地，堤面和孤山地面接上不留缝
     line: (() => {
       const b = geo.baidi, n = b.length;
@@ -319,6 +324,83 @@ async function build() {
     gaps: [[sDq - st.length / 2, sDq + st.length / 2], [sJd - jp.length / 2, sJd + jp.length / 2]],
   }));
 
+  // ---- 苏堤（1915）：窄土堤 + 六座单孔高拱桥 + “苏堤春晓”碑亭（data/features/sudi.json，考据 docs/research/苏堤.md）
+  const sdp = sudiData.states[0].params;
+  const sudiLine = geo.sudi;
+  const sudiAt = (pt: { x: number; z: number }) => {
+    let acc = 0, best = Infinity, at = 0;
+    for (let i = 0; i < sudiLine.length - 1; i++) {
+      const [ax, az] = sudiLine[i], [bx, bz] = sudiLine[i + 1];
+      const len = Math.hypot(bx - ax, bz - az);
+      const t = THREE.MathUtils.clamp(((pt.x - ax) * (bx - ax) + (pt.z - az) * (bz - az)) / (len * len), 0, 1);
+      const d = Math.hypot(ax + t * (bx - ax) - pt.x, az + t * (bz - az) - pt.z);
+      if (d < best) { best = d; at = acc + t * len; }
+      acc += len;
+    }
+    return at;
+  };
+  const sudiPoint = (s0: number) => {
+    let acc = 0;
+    for (let i = 0; i < sudiLine.length - 1; i++) {
+      const [ax, az] = sudiLine[i], [bx, bz] = sudiLine[i + 1];
+      const len = Math.hypot(bx - ax, bz - az);
+      if (acc + len >= s0 || i === sudiLine.length - 2) {
+        const t = (s0 - acc) / len, dx = (bx - ax) / len, dz = (bz - az) / len;
+        return { x: ax + t * (bx - ax), z: az + t * (bz - az), sx: -dz, sz: dx };
+      }
+      acc += len;
+    }
+    return { x: sudiLine[0][0], z: sudiLine[0][1], sx: 1, sz: 0 };
+  };
+  const bp = sdp.bridge as ArchBridgeParams;
+  const sudiBridges = new THREE.Group();
+  const sudiS = geo.sudiBridges.map((b) => sudiAt(b));
+  geo.sudiBridges.forEach((b, i) => {
+    const br = createArchBridge({ ...bp, profile: 'arc' as const }, bridgeMats, 20 + i);
+    br.position.set(b.x, 0, b.z);
+    br.rotation.y = headingToRotationY(b.heading);
+    br.name = b.name;
+    sudiBridges.add(br);
+  });
+  scene.add(sudiBridges);
+  scene.add(createCauseway({
+    tex: cwTex,
+    // 两头各多铺 8 米伸进岸上
+    line: (() => {
+      const n = sudiLine.length;
+      const ext = (a: number[], b: number[]) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]); return [b[0] + ((b[0] - a[0]) / L) * 8, b[1] + ((b[1] - a[1]) / L) * 8] as [number, number]; };
+      return [ext(sudiLine[1], sudiLine[0]), ...sudiLine, ext(sudiLine[n - 2], sudiLine[n - 1])];
+    })(),
+    topWidth: sdp.causeway.topWidth, bottomWidth: sdp.causeway.bottomWidth, height: sdp.causeway.height,
+    gaps: sudiS.map((s) => [s + 8 - bp.span / 2 - 0.3, s + 8 + bp.span / 2 + 0.3] as [number, number]),
+    bridgeHalfWidth: bp.deckWidth / 2 - 0.2,
+    taper: 12,
+  }));
+  scene.add(createWeeds({
+    line: sudiLine, height: sdp.causeway.height, halfWidth: sdp.causeway.topWidth / 2,
+    gaps: sudiS.map((s) => [s - bp.length / 2, s + bp.length / 2] as [number, number]),
+  }));
+  // “苏堤春晓”碑亭：压堤桥南，堤的东侧，正面朝外湖 [推测]
+  const yadiI = geo.sudiBridges.findIndex((b) => b.name === '压堤桥');
+  const hp = sdp.stelePavilion;
+  const hallAt = sudiPoint(sudiS[yadiI] + hp.alongOffset);
+  const hall = createSmallHall({ width: hp.width, depth: hp.depth, wallHeight: hp.wallHeight, roofHeight: hp.roofHeight });
+  hall.position.set(hallAt.x + hallAt.sx * hp.lateral, sdp.causeway.height, hallAt.z + hallAt.sz * hp.lateral);
+  hall.rotation.y = Math.atan2(hallAt.sx, hallAt.sz);
+  scene.add(hall);
+  // 大柳树：每座桥两头各一棵（交替两侧），碑亭旁三棵
+  const sudiBig: { x: number; z: number }[] = [];
+  sudiS.forEach((s, i) => {
+    for (const [k, sg] of [[-1, i % 2 ? 1 : -1], [1, i % 2 ? -1 : 1]] as const) {
+      const q = sudiPoint(s + k * (bp.length / 2 + 4));
+      sudiBig.push({ x: q.x + q.sx * 3.8 * sg, z: q.z + q.sz * 3.8 * sg });
+    }
+  });
+  for (const k of [-7, 6, 12]) {
+    const q = sudiPoint(sudiS[yadiI] + hp.alongOffset + k);
+    sudiBig.push({ x: q.x + q.sx * (k > 0 ? 4.2 : -3.8), z: q.z + q.sz * (k > 0 ? 4.2 : -3.8) });
+  }
+
   // 植被
   const gaps: [number, number][] = [[sDq - st.length / 2 + 1, sDq + st.length / 2 - 1], [sJd - jp.length / 2 + 1, sJd + jp.length / 2 - 1]];
   scene.add(createVegetation({
@@ -326,6 +408,7 @@ async function build() {
     duanqiaoWestFoot: sDq + st.length / 2, causewayHeight: 0.8,
     // 西泠桥北头到苏小小墓一带不种树（用户：只在墓边留一棵，那棵单独放）；西泠桥孤山端桥头留空
     clearings: [{ x: -1280, z: 746, r: 34 }, { x: -1236, z: 786, r: 10 }],
+    sudi: { line: sudiLine, gaps: sudiS.map((s) => [s - bp.length / 2, s + bp.length / 2] as [number, number]), big: sudiBig, height: sdp.causeway.height },
   }));
   {
     // 西桥脚往西 6 米、堤北侧的大树。1911 年两张（冬天的）照片里是一棵枯树；场景是春天，改成长叶子的树（2026-12-01）
@@ -436,6 +519,9 @@ async function build() {
     { name: '雷峰塔', x: leifeng.position.x, z: leifeng.position.z, radius: 60,
       // 从湖上往南看，和二我轩《雷峰夕照》那张差不多的方向
       view: { position: V(leifeng.position.x - 60, 12, leifeng.position.z - 420), target: V(leifeng.position.x, leifeng.position.y + 18, leifeng.position.z) } },
+    { name: '苏堤', x: geo.sudiBridges[yadiI].x, z: geo.sudiBridges[yadiI].z, radius: 40,
+      // 压堤桥和碑亭：从外湖（东边）水上看，和二我轩、1911 年那两张差不多的方向
+      view: { position: V(hallAt.x + hallAt.sx * 70, 6, hallAt.z + hallAt.sz * 70 - 20), target: V(geo.sudiBridges[yadiI].x, 3, geo.sudiBridges[yadiI].z + 10) } },
     { name: '孤山', x: GUSHAN.x, z: GUSHAN.z, radius: 420,
       view: { position: V(GUSHAN.x + 430, 230, GUSHAN.z + 430), target: V(GUSHAN.x, 15, GUSHAN.z) } },
   ];
@@ -444,7 +530,7 @@ async function build() {
   const nav = new Navigator({
     camera, controls, dom: renderer.domElement,
     heightAt: terrain.heightAt,
-    pickables: [bridge, jdb, xlb, tomb, pagoda, leifeng, ...(pav ? [pav] : [])],
+    pickables: [bridge, jdb, xlb, tomb, pagoda, leifeng, sudiBridges, hall, ...(pav ? [pav] : [])],
     landmarks,
     overview: { position: V(700, 2200, 3000), target: V(-600, 0, 1300) },
     bounds: {
