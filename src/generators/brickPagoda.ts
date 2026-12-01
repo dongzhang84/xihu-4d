@@ -135,10 +135,11 @@ function latticeTexture(): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = c.height = 64;
   const g = c.getContext('2d')!;
-  g.fillStyle = '#6d6358';
+  g.fillStyle = '#5e554b';
   g.fillRect(0, 0, 64, 64);
-  g.fillStyle = '#120e0b';
-  for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) g.fillRect(4 + i * 15, 4 + j * 15, 11, 11);
+  g.fillStyle = '#0f0b09';
+  // 3×3 方孔，窗棂粗
+  for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) g.fillRect(6 + i * 19, 6 + j * 19, 14, 14);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   return t;
@@ -238,9 +239,9 @@ export function createLeifengRuin(p: LeifengParams): THREE.Group {
     if (last) {
       rings.push({ y: y + h, r: r * 0.92 });
     } else {
-      // 每层像一口钟：下沿略外撇，腰部收，上沿四皮叠涩挑出
-      rings.push({ y: y + 0.8, r: r * 0.985 }, { y: y + h * 0.55, r: r * 0.955 });
-      corbel(rings, y + h, r, 4, 0.32, 0.03, 0.955);
+      // 轮廓基本平直地往上收（像子弹头），层间只是浅浅一道叠涩（用户给的老照片，2026-12-01 改）
+      rings.push({ y: y + h - 1.0, r: r * 0.975 });
+      corbel(rings, y + h, r, 3, 0.3, 0.012, 0.975);
     }
     y += h;
   });
@@ -254,7 +255,9 @@ export function createLeifengRuin(p: LeifengParams): THREE.Group {
   for (let i = 0; i < cp.count; i++) {
     const x = cp.getX(i), z = cp.getZ(i), yy = cp.getY(i);
     const k = 1 + 0.07 * Math.sin(x * 1.3 + z * 0.7) * Math.cos(z * 1.1 - x * 0.4);
-    cp.setXYZ(i, x * k, topY + (yy / (topR * 0.92)) * p.crown * k, z * k);
+    // 残顶一侧尖起一个残角（老照片）
+    const peak = Math.exp(-((x - topR * 0.2) ** 2 + (z + topR * 0.1) ** 2) / (topR * topR * 0.15));
+    cp.setXYZ(i, x * k, topY + (yy / (topR * 0.92)) * p.crown * k + peak * p.crown * 0.8, z * k);
   }
   crown.computeVertexNormals();
   grp.add(new THREE.Mesh(mergeGeometries([body, crown]), brick));
@@ -284,10 +287,10 @@ export function createLeifengRuin(p: LeifengParams): THREE.Group {
     const r = R0 * p.taper[i];
     if (i < p.storeys.length - 1) {
       for (let j = 0; j < n; j++) {
-        if ((j + i) % 2) continue;
+        if (j % 2) continue; // 洞口在同一组面上，各层上下对齐成一竖列（老照片）
         // 照片：底层是门；二三层的洞又高又窄，几乎通高一层
-        const w = i === 0 ? 2.4 : 1.15 + 0.3 * ((j * 7 + i * 3) % 3) / 2;
-        const hh = i === 0 ? h * 0.5 : h * 0.72;
+        const w = i === 0 ? 2.4 : 1.5 + 0.35 * ((j * 7 + i * 3) % 3) / 2;
+        const hh = i === 0 ? h * 0.5 : h * 0.75;
         const base = i === 0 ? p.undercut + 0.2 : 0.5;
         holes.push(onFace(archShape(w, hh), n, j, rot, r * 0.98, y + base, 0.08));
       }
@@ -356,7 +359,7 @@ export function createBaochuPagoda(p: BaochuParams): THREE.Group {
   const grp = new THREE.Group();
   const brick = new THREE.MeshStandardMaterial({ map: brickTexture('#5c544b', 3, 5), roughness: 0.95, metalness: 0 });
   const lattice = new THREE.MeshStandardMaterial({ map: latticeTexture(), roughness: 1, side: THREE.DoubleSide });
-  const dark = new THREE.MeshStandardMaterial({ color: '#17120f', roughness: 1, side: THREE.DoubleSide });
+  const recess = new THREE.MeshStandardMaterial({ color: '#3a332c', roughness: 1, side: THREE.DoubleSide });
   const iron = new THREE.MeshStandardMaterial({ color: '#2c2a28', roughness: 0.7, metalness: 0.4 });
   const R0 = p.baseRadius;
   const N = p.storeys.length;
@@ -379,29 +382,33 @@ export function createBaochuPagoda(p: BaochuParams): THREE.Group {
   const domeNI = dome.toNonIndexed();
   grp.add(new THREE.Mesh(mergeGeometries([body, domeNI]), brick));
 
-  // 每层：隔一面一个方窗（格子），其余面一个小龛
+  // 每层每面正中一个方窗：凹进的窗框里 3×3 方孔（用户给的老照片：每层每面都有）；
+  // 线脚下一排砖砌小斗拱
   const marks: THREE.BufferGeometry[] = [];
   const wins: THREE.BufferGeometry[] = [];
+  const brackets: THREE.BufferGeometry[] = [];
   y = p.plinth + 0.4;
   p.storeys.forEach((h, i) => {
     const r = rAt(i);
+    const fw = 2 * r * Math.sin(Math.PI / n);
     for (let j = 0; j < n; j++) {
-      if ((j + i) % 2 === 0) {
-        // 方窗：深色窗框里一格格直棂（1919 年照片）
-        const w = Math.min(1.3, r * 0.4), hh = Math.min(1.6, h * 0.34);
-        const frame = new THREE.PlaneGeometry(w + 0.3, hh + 0.3);
-        frame.translate(0, hh / 2, 0);
-        marks.push(onFace(frame, n, j, rot, r * 0.985, y + h * 0.3, 0.04));
-        const win = new THREE.PlaneGeometry(w, hh);
-        win.translate(0, hh / 2, 0);
-        wins.push(onFace(win, n, j, rot, r * 0.985, y + h * 0.3 + 0.15, 0.06));
-      } else if (i < N - 1) {
-        marks.push(onFace(archShape(0.55, 0.9, false), n, j, rot, r * 0.985, y + h * 0.4, 0.05));
+      const w = Math.min(1.4, fw * 0.3), hh = w * 1.1;
+      const frame = new THREE.PlaneGeometry(w * 1.45, hh * 1.4);
+      frame.translate(0, hh * 0.7, 0);
+      marks.push(onFace(frame, n, j, rot, r * 0.985, y + h * 0.28 - hh * 0.2, 0.03));
+      const win = new THREE.PlaneGeometry(w, hh);
+      win.translate(0, hh / 2, 0);
+      wins.push(onFace(win, n, j, rot, r * 0.985, y + h * 0.28, 0.05));
+      for (let u = -fw / 2 + 0.45; u < fw / 2 - 0.3; u += 0.6) {
+        const bk = new THREE.BoxGeometry(0.22, 0.22, 0.3);
+        bk.translate(u, 0, 0);
+        brackets.push(onFace(bk, n, j, rot, r * 0.975, y + h - 0.7, 0.05));
       }
     }
     y += h;
   });
-  grp.add(new THREE.Mesh(mergeGeometries(marks.map((g) => (g.index ? g.toNonIndexed() : g))), dark));
+  grp.add(new THREE.Mesh(mergeGeometries(brackets.map((g) => (g.index ? g.toNonIndexed() : g))), brick));
+  grp.add(new THREE.Mesh(mergeGeometries(marks.map((g) => (g.index ? g.toNonIndexed() : g))), recess));
   grp.add(new THREE.Mesh(mergeGeometries(wins.map((g) => (g.index ? g.toNonIndexed() : g))), lattice));
 
   // 塔刹：覆钵、相轮、宝盖（带挂钩）、宝珠、针
