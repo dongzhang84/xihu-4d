@@ -296,6 +296,7 @@ async function build() {
     return at;
   };
   const sDq = along(duanqiao.placement), sJd = along(jd);
+  const gapHalf = (b: { span: number; length: number }) => Math.max(b.span / 2 + 0.3, b.length * 0.28);
   // 石径用桥面的条石贴图，按原尺度铺（一块约 0.6 米），接缝看得见；白堤、苏堤共用
   const cwTex = {
     grass,
@@ -315,7 +316,9 @@ async function build() {
     })(),
     topWidth: 8, bottomWidth: 12, height: 0.8,
     // 堤身一直伸到拱洞边，桥的坡道压在堤面上；只在拱洞处断开
-    gaps: [[sDq - st.span / 2 - 0.3, sDq + st.span / 2 + 0.3], [sJd - jp.span / 2 - 0.3, sJd + jp.span / 2 + 0.3]],
+    // 堤身在引坡底下就断开，桥的大半截立在水里（2026-12-01 用户：陆地延伸到桥孔边上，要退后，像西泠桥那样）。
+    // 断口半宽 = max(拱跨一半 + 0.3, 桥长 × 0.28)
+    gaps: [[sDq - gapHalf(st), sDq + gapHalf(st)], [sJd - gapHalf(jp), sJd + gapHalf(jp)]],
     bridgeHalfWidth: 3.8, // 两座桥都和白堤一样宽（8 米）；进拱洞前护坡收到桥墙里面
     taper: 12,
   }));
@@ -375,7 +378,7 @@ async function build() {
       return [ext(sudiLine[1], sudiLine[0]), ...sudiLine, ext(sudiLine[n - 2], sudiLine[n - 1])];
     })(),
     topWidth: sdp.causeway.topWidth, bottomWidth: sdp.causeway.bottomWidth, height: sdp.causeway.height,
-    gaps: sudiS.map((s) => [s + 8 - bp.span / 2 - 0.3, s + 8 + bp.span / 2 + 0.3] as [number, number]),
+    gaps: sudiS.map((s) => [s + 8 - gapHalf(bp), s + 8 + gapHalf(bp)] as [number, number]), // 同白堤：引坡下就断开
     bridgeHalfWidth: bp.deckWidth / 2 - 0.2,
     taper: 12,
   }));
