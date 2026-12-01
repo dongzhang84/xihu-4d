@@ -165,8 +165,8 @@ def rasterize(rings, xs, zs):
     return inside
 
 
-def dist_to_polyline(line, xs, zs, flat_start=False):
-    """到折线的距离。flat_start：起点是平头（起点以外不算），免得在岸上挖出一个半圆。"""
+def dist_to_polyline(line, xs, zs, flat_start=False, flat_end=False):
+    """到折线的距离。flat_start / flat_end：起点、终点是平头（端点以外不算），免得在岸上挖出一个半圆。"""
     X, Z = np.meshgrid(xs, zs)
     d = np.full(X.shape, np.inf)
     for k, ((ax, az), (bx, bz)) in enumerate(zip(line[:-1], line[1:])):
@@ -176,6 +176,8 @@ def dist_to_polyline(line, xs, zs, flat_start=False):
         dk = np.hypot(X - ax - t * vx, Z - az - t * vz)
         if flat_start and k == 0:
             dk = np.where(t_raw < 0, np.inf, dk)
+        if flat_end and k == len(line) - 2:
+            dk = np.where(t_raw > 1, np.inf, dk)
         d = np.minimum(d, dk)
     return d
 
@@ -258,14 +260,17 @@ def main():
         rings["outer"].append(simplify(polys[0], 1.0))
         rings["inner"] += [simplify(r, 1.0) for r in polys[1:]]
     print(f"  另加水面多边形 {len(other_polys)} 个（北里湖、西里湖等在 OSM 里是单独的多边形）")
-    baidi_cut = baidi[len(way_pts(28538290)) - 1:]
+    # 只在断桥东北端到“白堤碰到孤山”之间挖：最后约 167 米（第 13 个点以西）白堤贴着孤山东南岸并进孤山，
+    # 这里再挖就会在堤和孤山之间挖出一条假水沟
+    BAIDI_MEETS_GUSHAN = 13
+    baidi_cut = baidi[len(way_pts(28538290)) - 1:BAIDI_MEETS_GUSHAN + 1]
 
     def water_mask(xs_, zs_):
         w = rasterize(rings0, xs_, zs_)
         for polys in other_polys:
             w |= rasterize(polys, xs_, zs_)
         # 白堤两侧 20 米内也算水面：1915 年的白堤比今天窄，堤身单独建模
-        return w | (dist_to_polyline(baidi_cut, xs_, zs_, flat_start=True) < 20)
+        return w | (dist_to_polyline(baidi_cut, xs_, zs_, flat_start=True, flat_end=True) < 20)
 
     frac = np.zeros(X.shape)
     for ox in (-1 / 3, 0, 1 / 3):

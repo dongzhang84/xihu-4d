@@ -181,7 +181,14 @@ async function build() {
       worn: await loadTiled('textures/ground/path_worn.jpg', 1),
       revetment, revetmentNormal, slab: deckTex,
     },
-    line: geo.baidi, topWidth: 8, bottomWidth: 12, height: 0.8,
+    // 西端多铺 8 米伸进孤山陆地，堤面和孤山地面接上不留缝
+    line: (() => {
+      const b = geo.baidi, n = b.length;
+      const [ax, az] = b[n - 2], [ex, ez] = b[n - 1];
+      const L = Math.hypot(ex - ax, ez - az);
+      return [...b, [ex + ((ex - ax) / L) * 8, ez + ((ez - az) / L) * 8]] as [number, number][];
+    })(),
+    topWidth: 8, bottomWidth: 12, height: 0.8,
     // 堤身一直伸到拱洞边，桥的坡道压在堤面上；只在拱洞处断开
     gaps: [[sDq - st.span / 2 - 0.3, sDq + st.span / 2 + 0.3], [sJd - jp.span / 2 - 0.3, sJd + jp.span / 2 + 0.3]],
     bridgeHalfWidth: 3.8, // 两座桥都和白堤一样宽（8 米）；进拱洞前护坡收到桥墙里面
