@@ -93,7 +93,7 @@ const csm = new CSM({
   shadowMapSize: 2048,
   lightDirection: atmo.sunDir.clone().negate(),
   // 直射光和天光按薄雾晴天配：水平面上影子里约为阳光下的 1/3（2026-12-01 实测：直射 13 → 0.30，天光 0.11 → 0.18）
-  lightIntensity: query.get('sunI') ? Number(query.get('sunI')) : 10.5, // 2026-12-01 13 → 10.5：用户多次说背光面太黑，整体反差降一档（江南薄雾天）
+  lightIntensity: query.get('sunI') ? Number(query.get('sunI')) : 7.5, // 2026-12-01 13 → 10.5 → 7.5：用户多次说背光面太黑、要阳面背光面统一，全场反差降到约 1.3 倍（江南薄雾天）
   lightMargin: 600,
   lightFar: 8000,
   shadowBias: -0.0002,
@@ -101,7 +101,7 @@ const csm = new CSM({
 csm.fade = true;
 // 地面反光：阳光照亮的地面和水面往上反的光。只从下半球来（天空那一半由环境贴图负责），
 // 让背光的墙面、桥洞、檐下不至于死黑。强度按地面反照率约 0.2 估 [推测]（2026-12-01）
-const bounce = new THREE.HemisphereLight(0x000000, 0x9a967f, query.get('bounce') ? Number(query.get('bounce')) : 24); // 2026-12-01 从 6 逐步提到 24：背光的竖直墙面主要靠它（用户多次说背光面太黑）
+const bounce = new THREE.HemisphereLight(new THREE.Color(0xb4bcc4).multiplyScalar(query.get('sky') ? Number(query.get('sky')) : 0.8), 0x9a967f, query.get('bounce') ? Number(query.get('bounce')) : 26); // 天空侧补光 0.8：背光的竖直面一半来自天、一半来自地面 // 2026-12-01 从 6 逐步提到 24：背光的竖直墙面主要靠它（用户多次说背光面太黑）
 scene.add(bounce);
 for (const l of csm.lights) l.color.set(0xfff1dc);
 controls.enableDamping = true;
