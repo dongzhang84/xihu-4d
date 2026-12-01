@@ -61,7 +61,8 @@ export function createCauseway(o: CausewayOptions): THREE.Group {
 
   const std = (p: THREE.MeshStandardMaterialParameters) =>
     new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0, side: THREE.DoubleSide, ...p });
-  const revetMat = std({ map: o.tex.revetment, normalMap: o.tex.revetmentNormal, color: '#aaa598' }); // 水边块石
+  // 水边块石：贴图反照率 0.105，颜色按线性值乘到约 0.18（2026-12-01）
+  const revetMat = std({ map: o.tex.revetment, normalMap: o.tex.revetmentNormal, color: new THREE.Color().setRGB(1.75, 1.72, 1.62, THREE.LinearSRGBColorSpace) });
   const topMat = causewayTopMaterial(o.tex);
   const slabMat = std({ map: o.tex.slab, roughness: 0.85, color: '#d6d0c2' });
 
@@ -152,7 +153,7 @@ dirt *= 0.82 + 0.3 * vn(m * 0.45 + 11.0);
 // 泥路中间零星的草簇
 float tuft = smoothstep(0.8, 0.9, vn(m * 2.2 + 3.0)) * (1.0 - wornW);
 gMix = max(toGrass, tuft * 0.85);
-vec3 grass = texture2D(tGrass, m / 4.0).rgb * vec3(0.8, 0.98, 0.66);
+vec3 grass = texture2D(tGrass, m / 4.0).rgb * vec3(1.0, 1.4, 0.85); // 同地形草地，反照率约 0.16
 diffuseColor.rgb *= mix(dirt * vec3(0.95, 0.9, 0.85), grass, gMix);`)
       .replace('mapN.xy *= normalScale;', 'mapN.xy *= normalScale * (1.0 - 0.85 * gMix);');
   };

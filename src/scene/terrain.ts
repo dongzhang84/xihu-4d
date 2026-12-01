@@ -132,7 +132,8 @@ vec3 twoScale(sampler2D t, vec2 p, float near, float far) {
       .replace('#include <map_fragment>', `
 vec2 gp = vGroundPos.xz;
 vec4 w = vSplat / max(vSplat.x + vSplat.y + vSplat.z + vSplat.w, 1e-3);
-vec3 ground = twoScale(tGrass, gp, 5.0, 41.0) * vec3(0.62, 0.78, 0.50) * w.x
+// 草地贴图反照率只有 0.11，色调按线性值放大到约 0.16（春天草地 0.15–0.2，2026-12-01）
+vec3 ground = twoScale(tGrass, gp, 5.0, 41.0) * vec3(1.0, 1.4, 0.85) * w.x
             + twoScale(tForest, gp, 6.0, 47.0) * vec3(0.50, 0.62, 0.40) * w.y
             + twoScale(tRock, gp, 7.0, 53.0) * vec3(0.75) * w.z
             + twoScale(tMud, gp, 4.0, 29.0) * w.w;
