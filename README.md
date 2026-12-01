@@ -24,7 +24,7 @@ West Lake in Hangzhou as a 4D model: 3D space plus time. v1 rebuilds the 1910s B
 
 - **考据先行**：每个要素都有考据笔记，依据哪几张老照片、哪些文献，不确定的标 [推测]。尺寸多数还是推测，计划用照片对齐来校准。
 - **数据驱动**：要素参数在 `data/features/*.json`（带年代和依据），由参数化生成器（`src/generators/`）生成模型。改一座桥的拱高只改一个数字。
-- **底图**：湖面轮廓来自 OpenStreetMap，地形来自 SRTM 高程（`tools/build_geo.py` 处理）。下一步按 `docs/proposal-basemap.md` 把湖岸改回 1910 年代（按 1937 年实测地图去掉西湖西进等后来的变化），山形换成更准的 Copernicus 高程。
+- **底图**：湖面轮廓来自 OpenStreetMap，地形来自 Copernicus GLO-30 高程，按 ESA WorldCover 扣掉城区房屋高度（`tools/build_geo.py` 处理）。下一步按 `docs/proposal-basemap.md` 把湖岸改回 1910 年代（按 1937 年实测地图去掉西湖西进等后来的变化）。
 - **技术**：TypeScript、Vite、three.js，GitHub Pages 自动部署。代码由 AI 写，考据和“像不像”由人把关。
 
 ## 文档
@@ -52,7 +52,9 @@ python3 tools/build_geo.py
 
 ## 资料和授权
 
-- 地图数据 © OpenStreetMap contributors（ODbL）；地形 SRTM（AWS Terrain Tiles）。
+- 地图数据 © OpenStreetMap contributors（ODbL）。
+- 地形：Copernicus DEM GLO-30，© DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved。
+- 土地覆盖：© ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium（CC BY 4.0）。
 - 贴图来自 Poly Haven（CC0），清单见 `public/textures/README.md`。
 - 老照片：考据用的照片（三百多张）放在本地 `pictures/`，**不进 repo**，来源和授权逐张登记在 `pictures/index.csv`。其中部分照片有版权，只作建模参考。
 - 本项目代码和数据的开源许可证还没定。

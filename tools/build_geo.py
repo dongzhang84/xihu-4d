@@ -2,7 +2,9 @@
 
 输入：
   data/geo/osm-raw.json   Overpass 查询结果（西湖水面、白堤、几座桥、保俶塔）
-  高程瓦片                AWS Terrain Tiles（terrarium 格式，底层主要是 SRTM），缓存在 tools/.cache/
+  高程                    Copernicus DEM GLO-30（2011–2015 测，30 米），北纬 30 东经 120 一格，缓存在 tools/.cache/
+  土地覆盖                ESA WorldCover 2021（10 米），用来找林地和建成区，扣掉树冠和房屋高度
+  （读 GeoTIFF 需要 tifffile 和 imagecodecs：pip install tifffile imagecodecs）
 输出：
   public/data/geo.json     本地坐标下的湖面轮廓、白堤中线、桥和塔的位置
   public/data/terrain.bin  地形高度场，Int16 小端，单位 0.1 米，相对湖面
@@ -31,7 +33,19 @@ COSLAT = math.cos(math.radians(ORIGIN_LAT))
 X0, X1 = -7000.0, 3000.0
 Z0, Z1 = -3000.0, 8000.0
 CELL = 12.5
-DEM_ZOOM = 14
+DEM_ZOOM = 14  # 旧的 terrarium 瓦片（已不用，load_dem_terrarium 留作对照）
+
+COP_TILE = "Copernicus_DSM_COG_10_N30_00_E120_00_DEM"
+COP_URL = f"https://copernicus-dem-30m.s3.amazonaws.com/{COP_TILE}/{COP_TILE}.tif"
+WC_TILE = "ESA_WorldCover_10m_2021_v200_N30E120_Map"
+WC_URL = f"https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/{WC_TILE}.tif"
+# 雷达测的是表面：林地测到树冠顶，城区测到屋顶。按土地覆盖扣掉一个估计高度。
+# 林地：2026-11-30 核对，Copernicus 原始值孤山顶 38.3 米、宝石山 79.9 米，和常见说法（孤山 38、宝石山 78）
+# 差 2 米以内——山顶上树冠抬高和 30 米像元把山尖抹平大致抵消。先扣 12 米试过，孤山被压到湖面以上 18 米，
+# 不对，所以林地不扣（机制留着，以后用老照片山脊线再校）
+TREE_H = 0.0    # WorldCover 10 类（林地）
+# 建成区不按固定房高扣（试过扣 8 米，城东四成地面被压到湖面，渲染成泥滩），
+# 改成取周围约 90 米内的最低值当地面（街道、空地测到的就是地面），见 main() 里的 min_filter
 
 OSM_QUERY = """[out:json][timeout:90];(
 relation(2308774);
@@ -118,8 +132,68 @@ def tile_xy(lat, lon, z):
     return x, y
 
 
+def read_window(path, r0, r1, c0, c1):
+    """只读 GeoTIFF 里 [r0:r1, c0:c1] 这一块（按瓦片解码，不把整张图读进内存）。"""
+    import tifffile
+    with tifffile.TiffFile(path) as tf:
+        p = tf.pages[0]
+        th, tw = p.tilelength, p.tilewidth
+        ntx = (p.imagewidth + tw - 1) // tw
+        out = np.zeros((r1 - r0, c1 - c0), p.dtype)
+        fh = tf.filehandle
+        for ty in range(r0 // th, (r1 - 1) // th + 1):
+            for tx in range(c0 // tw, (c1 - 1) // tw + 1):
+                i = ty * ntx + tx
+                fh.seek(p.dataoffsets[i])
+                tile = p.decode(fh.read(p.databytecounts[i]), i)[0].reshape(th, tw)
+                y0, x0 = ty * th, tx * tw
+                ys, ye, xs, xe = max(r0, y0), min(r1, y0 + th), max(c0, x0), min(c1, x0 + tw)
+                out[ys - r0:ye - r0, xs - c0:xe - c0] = tile[ys - y0:ye - y0, xs - x0:xe - x0]
+        return out
+
+
+def grid_sampler(arr, lat_top, lon_left, res, nearest=False):
+    """规则经纬网格（第 0 行在北，像元中心在 +0.5 处）的采样函数 (lat, lon) -> 值。"""
+    H, W = arr.shape
+
+    def sample(lat, lon):
+        py = (lat_top - lat) / res - 0.5
+        px = (lon - lon_left) / res - 0.5
+        if nearest:
+            return arr[np.clip(np.round(py).astype(int), 0, H - 1), np.clip(np.round(px).astype(int), 0, W - 1)]
+        y0 = np.clip(np.floor(py).astype(int), 0, H - 2)
+        x0 = np.clip(np.floor(px).astype(int), 0, W - 2)
+        fy, fx = py - y0, px - x0
+        return (arr[y0, x0] * (1 - fx) * (1 - fy) + arr[y0, x0 + 1] * fx * (1 - fy)
+                + arr[y0 + 1, x0] * (1 - fx) * fy + arr[y0 + 1, x0 + 1] * fx * fy)
+
+    return sample
+
+
 def load_dem():
-    """拼接覆盖范围的 terrarium 瓦片，返回采样函数 (lat, lon) -> 海拔（米）。"""
+    """Copernicus GLO-30：北纬 30–31、东经 120–121 一格，3600×3600，1 角秒。"""
+    path = CACHE / f"{COP_TILE}.tif"
+    fetch(COP_URL, path)
+    import tifffile
+    a = tifffile.imread(path).astype(np.float32)
+    return grid_sampler(a, 31.0, 120.0, 1 / 3600)
+
+
+def load_landcover():
+    """ESA WorldCover：北纬 30–33、东经 120–123 一格，10 米（1/12000 度）。只读场景范围那一块。"""
+    path = CACHE / f"{WC_TILE}.tif"
+    fetch(WC_URL, path)
+    lat_n, lon_w = from_local(X0, Z0)
+    lat_s, lon_e = from_local(X1, Z1)
+    res = 1 / 12000
+    r0, r1 = int((33 - lat_n) / res) - 2, int((33 - lat_s) / res) + 2
+    c0, c1 = int((lon_w - 120) / res) - 2, int((lon_e - 120) / res) + 2
+    a = read_window(path, r0, r1, c0, c1)
+    return grid_sampler(a, 33 - r0 * res, 120 + c0 * res, res, nearest=True)
+
+
+def load_dem_terrarium():
+    """（旧）拼接覆盖范围的 terrarium 瓦片，返回采样函数 (lat, lon) -> 海拔（米）。"""
     lat_n, lon_w = from_local(X0, Z0)
     lat_s, lon_e = from_local(X1, Z1)
     tx0, ty0 = (int(v) for v in tile_xy(lat_n, lon_w, DEM_ZOOM))
@@ -182,6 +256,17 @@ def dist_to_polyline(line, xs, zs, flat_start=False, flat_end=False):
     return d
 
 
+def min_filter(a, r):
+    """(2r+1)×(2r+1) 窗口最小值"""
+    p = np.pad(a, r, mode="edge")
+    out = np.full(a.shape, np.inf, a.dtype)
+    H, W = a.shape
+    for dy in range(2 * r + 1):
+        for dx in range(2 * r + 1):
+            out = np.minimum(out, p[dy:dy + H, dx:dx + W])
+    return out
+
+
 def box_blur(a, r):
     k = 2 * r + 1
     p = np.pad(a, r, mode="edge")
@@ -239,6 +324,25 @@ def main():
     lat = ORIGIN_LAT - np.degrees(Z / R)
     lon = ORIGIN_LON + np.degrees(X / (R * COSLAT))
     dem = load_dem()(lat, lon)
+    # 扣树冠和房屋：在 12.5 米格子里按 3×3 子样本算林地、建成区比例，再平滑一下，免得林缘出台阶
+    lc_at = load_landcover()
+    tree = np.zeros(X.shape)
+    built = np.zeros(X.shape)
+    for ox in (-1 / 3, 0, 1 / 3):
+        for oz in (-1 / 3, 0, 1 / 3):
+            la = ORIGIN_LAT - np.degrees((Z + oz * CELL) / R)
+            lo = ORIGIN_LON + np.degrees((X + ox * CELL) / (R * COSLAT))
+            c = lc_at(la, lo)
+            tree += c == 10
+            built += c == 50
+    canopy = box_blur(tree * TREE_H / 9, 2)
+    built_frac = box_blur(built / 9, 3)
+    print(f"  林地 {tree.mean() / 9:.0%}，建成区 {built.mean() / 9:.0%}")
+    dem = dem - canopy
+    # 建成区：周围 7×7 格（约 90 米）的最低值当地面，按建成区比例和原值混合
+    ground = min_filter(dem, 3)
+    wb = np.clip((built_frac - 0.2) / 0.4, 0, 1)
+    dem = dem * (1 - wb) + ground * wb
 
     other_polys = []
     for e in osm["elements"]:
@@ -281,22 +385,23 @@ def main():
     level = float(np.median(dem[water]))
     print(f"  湖面海拔（高程数据在湖内的中位数）：{level:.1f} 米")
 
-    h = box_blur(dem - level, 2)  # 平滑掉城区建筑造成的噪声
-    # 岸上至少高出水面 0.8 米；离岸越近越接近这个高度，免得岸边出现假坡
-    # 按水面比例在岸高 0.8 米和水下 -2.5 米之间插值，y=0 的等高线（岸线）就落在格子内部，不再是锯齿
-    # 高程数据在湖边偏高（城区的房子和树也算进去了），湖岸会变成几米高的陡坎。
-    # 离水越近，地面上限越低：岸边 0.8 米，每离开 1 米最多升高 0.1 米。np.roll 在边缘会绕回，但湖离边缘很远，没有影响。
+    # 平滑：山区轻（r=1，Copernicus 噪声比 SRTM 小，平滑重了会把山脊磨圆），城区重（r=4，取最低值后的块状）
+    h = box_blur(dem - level, 1) * (1 - wb) + box_blur(dem - level, 4) * wb
+    # 岸上至少高出水面 0.8 米；按水面比例在岸高 0.8 米和水下 -2.5 米之间插值，岸线落在格子内部，不是锯齿。
+    # 岸边限高：高程数据在水边会被岸边的树、房子、堤岸抬高，湖岸变成几米高的假陡坎。
+    # 离水越近上限越低：岸边 0.8 米，每离开 1 米最多升 0.3 米，只在离水 50 米以内起作用（25–50 米之间逐渐放开）。
+    # 2026-11-30 以前这个上限是每米 0.1 米、管到 150 米，把孤山整个压扁了（岛上最高只有 17 米）；扣了树冠房屋之后收窄。
+    # np.roll 在边缘会绕回，但湖离边缘很远，没有影响。
     d = np.where(water, 0.0, np.inf)
-    for k in range(1, 14):
+    for k in range(1, 5):
         grown = np.zeros_like(water)
         for dj in (-1, 0, 1):
             for di in (-1, 0, 1):
                 grown |= np.roll(np.roll(d < np.inf, dj, 0), di, 1)
         d = np.where((d == np.inf) & grown, k * CELL, d)
-    # 上限只在离岸 150 米以内起作用，60–150 米之间逐渐放开，免得在边界上出现台阶
-    w = np.clip((d - 60) / 90, 0, 1)
+    w = np.clip((d - 25) / 25, 0, 1)
     w = w * w * (3 - 2 * w)
-    h = np.minimum(h, 0.8 + 0.1 * np.where(np.isinf(d), 1e4, d)) * (1 - w) + h * w
+    h = np.minimum(h, 0.8 + 0.3 * np.where(np.isinf(d), 1e4, d)) * (1 - w) + h * w
     h = np.maximum(h, 0.8) * (1 - frac) + (-2.5) * frac
 
     OUT.mkdir(parents=True, exist_ok=True)
@@ -304,7 +409,7 @@ def main():
     (OUT / "terrain.json").write_text(json.dumps({
         "nx": len(xs), "nz": len(zs), "x0": X0, "z0": Z0, "cell": CELL, "unit": 0.1,
         "lakeLevel": round(level, 2),
-        "source": "AWS Terrain Tiles (terrarium, SRTM 等) + OpenStreetMap 湖面轮廓",
+        "source": "Copernicus DEM GLO-30（扣树冠、房屋，ESA WorldCover 2021）+ OpenStreetMap 湖面轮廓",
     }, ensure_ascii=False, indent=1))
 
     rnd = lambda pts: [[round(x, 1), round(z, 1)] for x, z in pts]
