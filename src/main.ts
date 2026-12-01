@@ -93,7 +93,7 @@ const csm = new CSM({
   shadowMapSize: 2048,
   lightDirection: atmo.sunDir.clone().negate(),
   // 直射光和天光按薄雾晴天配：水平面上影子里约为阳光下的 1/3（2026-12-01 实测：直射 13 → 0.30，天光 0.11 → 0.18）
-  lightIntensity: query.get('sunI') ? Number(query.get('sunI')) : 13,
+  lightIntensity: query.get('sunI') ? Number(query.get('sunI')) : 10.5, // 2026-12-01 13 → 10.5：用户多次说背光面太黑，整体反差降一档（江南薄雾天）
   lightMargin: 600,
   lightFar: 8000,
   shadowBias: -0.0002,
@@ -101,7 +101,7 @@ const csm = new CSM({
 csm.fade = true;
 // 地面反光：阳光照亮的地面和水面往上反的光。只从下半球来（天空那一半由环境贴图负责），
 // 让背光的墙面、桥洞、檐下不至于死黑。强度按地面反照率约 0.2 估 [推测]（2026-12-01）
-const bounce = new THREE.HemisphereLight(0x000000, 0x9a967f, query.get('bounce') ? Number(query.get('bounce')) : 16); // 2026-12-01 从 6 提到 16：背光的竖直墙面主要靠它（用户两次说背光面太黑）
+const bounce = new THREE.HemisphereLight(0x000000, 0x9a967f, query.get('bounce') ? Number(query.get('bounce')) : 24); // 2026-12-01 从 6 逐步提到 24：背光的竖直墙面主要靠它（用户多次说背光面太黑）
 scene.add(bounce);
 for (const l of csm.lights) l.color.set(0xfff1dc);
 controls.enableDamping = true;
@@ -135,11 +135,11 @@ async function build() {
     // 断桥、锦带桥、苏堤六桥：风化发暗的条石。2026-12-01 用户：白堤两座桥太白，按老照片调暗
     // （老照片里条石中灰偏暗，和树干差不多）——墙 0.2 → 0.12、拱石 0.24 → 0.14、桥面 0.25 → 0.15
     // 第二次（用户：向阳面还是很白）：实测锦带桥向阳侧墙 168、阳光下草地 179，几乎一样亮；老照片里向阳条石明显比周围暗。
-    // 再降到墙 0.075、拱石 0.085、桥面 0.095，向阳面约 125 的中灰
-    wall: new THREE.MeshStandardMaterial({ ...stoneStd, map: wallTex, normalMap: wallNor, color: lin(0.075 / WALL_ALBEDO, 0.075 / WALL_ALBEDO, 0.07 / WALL_ALBEDO) }),
-    deck: new THREE.MeshStandardMaterial({ ...stoneStd, map: deckTex, normalMap: deckNor, color: lin(0.095 / DECK_ALBEDO, 0.093 / DECK_ALBEDO, 0.088 / DECK_ALBEDO) }),
-    ring: new THREE.MeshStandardMaterial({ ...stoneStd, map: wallTex, normalMap: wallNor, color: lin(0.085 / WALL_ALBEDO, 0.083 / WALL_ALBEDO, 0.079 / WALL_ALBEDO) }),
-    vine: createLeafMaterial('#5d6a45'),
+    // 再降到墙 0.075、拱石 0.085、桥面 0.095；第三次（背光太黑）整体反差降一档后回提到墙 0.09、拱石 0.1、桥面 0.11
+    wall: new THREE.MeshStandardMaterial({ ...stoneStd, map: wallTex, normalMap: wallNor, color: lin(0.09 / WALL_ALBEDO, 0.09 / WALL_ALBEDO, 0.084 / WALL_ALBEDO) }),
+    deck: new THREE.MeshStandardMaterial({ ...stoneStd, map: deckTex, normalMap: deckNor, color: lin(0.11 / DECK_ALBEDO, 0.108 / DECK_ALBEDO, 0.102 / DECK_ALBEDO) }),
+    ring: new THREE.MeshStandardMaterial({ ...stoneStd, map: wallTex, normalMap: wallNor, color: lin(0.1 / WALL_ALBEDO, 0.098 / WALL_ALBEDO, 0.093 / WALL_ALBEDO) }),
+    vine: createLeafMaterial('#7f8d5c'), // 2026-12-01 调浅：背光面上一颗颗黑点
   };
   const [geo, terrain]: [Geo, Awaited<ReturnType<typeof loadTerrain>>] = await Promise.all([
     fetch(`${BASE}data/geo.json`).then((r) => r.json()),

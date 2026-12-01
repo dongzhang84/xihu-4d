@@ -77,7 +77,7 @@ export function createAtmosphere(renderer: THREE.WebGLRenderer, scene: THREE.Sce
   // 天光：薄雾晴天，水平面上约为直射阳光的八成多（影子里约为阳光下的 0.45）。
   // 2026-12-01 从 0.11 提到 0.16：用户两次说背光面太黑（西泠桥、雷峰塔）
   // 2026-12-01 前是 0.24、直射 2.8：天光比阳光强 6 倍，影子被冲得看不见、画面发平偏蓝
-  scene.environmentIntensity = 0.16;
+  scene.environmentIntensity = 0.22; // 2026-12-01 0.16 → 0.22，直射光 13 → 10.5：整体反差降一档，背光面不再发黑
   pmrem.dispose();
 
   // 雾色：把天空画到画布上，读地平线一圈的平均颜色
