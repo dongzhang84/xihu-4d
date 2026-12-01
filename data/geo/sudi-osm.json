@@ -1,0 +1,401 @@
+{
+  "version": 0.6,
+  "generator": "Overpass API 0.7.62.11 87bfad18",
+  "osm3s": {
+    "timestamp_osm_base": "2026-12-01T19:03:54Z",
+    "copyright": "The data included in this document is from www.openstreetmap.org. The data is made available under ODbL."
+  },
+  "elements": [
+
+{
+  "type": "way",
+  "id": 4335991,
+  "bounds": {
+    "minlat": 30.2533656,
+    "minlon": 120.1308621,
+    "maxlat": 30.2539615,
+    "maxlon": 120.1310747
+  },
+  "geometry": [
+    { "lat": 30.2539615, "lon": 120.1308621 },
+    { "lat": 30.2534576, "lon": 120.1310419 },
+    { "lat": 30.2533656, "lon": 120.1310747 }
+  ],
+  "tags": {
+    "bicycle": "no",
+    "cycleway": "no",
+    "highway": "pedestrian",
+    "lanes": "1",
+    "lit": "yes",
+    "motor_vehicle": "no",
+    "name": "苏堤",
+    "name:en": "Sudi",
+    "name:zh": "苏堤",
+    "name:zh-Latn-pinyin": "Sūdī"
+  }
+},
+{
+  "type": "way",
+  "id": 30072125,
+  "bounds": {
+    "minlat": 30.2526652,
+    "minlon": 120.1312361,
+    "maxlat": 30.2528974,
+    "maxlon": 120.1313074
+  },
+  "geometry": [
+    { "lat": 30.2528974, "lon": 120.1312361 },
+    { "lat": 30.2526652, "lon": 120.1313074 }
+  ],
+  "tags": {
+    "bicycle": "no",
+    "bridge": "yes",
+    "cycleway": "no",
+    "highway": "pedestrian",
+    "lanes": "1",
+    "lit": "yes",
+    "motor_vehicle": "no",
+    "name": "跨虹桥",
+    "name:en": "Crossing the Rainbows Bridge",
+    "name:zh": "跨虹桥"
+  }
+},
+{
+  "type": "way",
+  "id": 30072127,
+  "bounds": {
+    "minlat": 30.2507598,
+    "minlon": 120.1313074,
+    "maxlat": 30.2526652,
+    "maxlon": 120.1318732
+  },
+  "geometry": [
+    { "lat": 30.2526652, "lon": 120.1313074 },
+    { "lat": 30.2507598, "lon": 120.1318732 }
+  ],
+  "tags": {
+    "bicycle": "no",
+    "cycleway": "no",
+    "highway": "pedestrian",
+    "lanes": "1",
+    "lit": "yes",
+    "motor_vehicle": "no",
+    "name": "苏堤",
+    "name:en": "Sudi",
+    "name:zh": "苏堤",
+    "name:zh-Latn-pinyin": "Sūdī",
+    "surface": "asphalt"
+  }
+},
+{
+  "type": "way",
+  "id": 30072130,
+  "bounds": {
+    "minlat": 30.2462731,
+    "minlon": 120.1333265,
+    "maxlat": 30.2464797,
+    "maxlon": 120.1333897
+  },
+  "geometry": [
+    { "lat": 30.2464797, "lon": 120.1333265 },
+    { "lat": 30.2462731, "lon": 120.1333897 }
+  ],
+  "tags": {
+    "bicycle": "no",
+    "bridge": "yes",
+    "cycleway": "no",
+    "highway": "pedestrian",
+    "lanes": "1",
+    "layer": "1",
+    "lit": "yes",
+    "motor_vehicle": "no",
+    "name": "压堤桥",
+    "name:en": "Suppressing dyke Bridge",
+    "name:zh": "压堤桥",
+    "surface": "asphalt"
+  }
+},
+{
+  "type": "way",
+  "id": 30072131,
+  "bounds": {
+    "minlat": 30.2415626,
+    "minlon": 120.1333897,
+    "maxlat": 30.2462731,
+    "maxlon": 120.1347547
+  },
+  "geometry": [
+    { "lat": 30.2462731, "lon": 120.1333897 },
+    { "lat": 30.2461521, "lon": 120.1334231 },
+    { "lat": 30.2420425, "lon": 120.1346155 },
+    { "lat": 30.2415626, "lon": 120.1347547 }
+  ],
+  "tags": {
+    "bicycle": "no",
+    "cycleway": "no",
+    "highway": "pedestrian",
+    "lanes": "1",
+    "lit": "yes",
+    "motor_vehicle": "no",
+    "name": "苏堤",
+    "name:en": "Sudi",
+    "name:zh": "苏堤",
+    "name:zh-Latn-pinyin": "Sūdī",
+    "surface": "asphalt"
+  }
+},
+{
+  "type": "way",
+  "id": 30072138,
+  "bounds": {
+    "minlat": 30.2370809,
+    "minlon": 120.1348552,
+    "maxlat": 30.2412334,
+    "maxlon": 120.1362799
+  },
+  "geometry": [
+    { "lat": 30.2412334, "lon": 120.1348552 },
+    { "lat": 30.2411096, "lon": 120.1348936 },
+    { "lat": 30.2396864, "lon": 120.1353346 },
+    { "lat": 30.2391610, "lon": 120.1354975 },
+    { "lat": 30.2390695, "lon": 120.1355258 },
+    { "lat": 30.2373223, "lon": 120.1361884 },
+    { "lat": 30.2370809, "lon": 120.1362799 }
+  ],
+  "tags": {
+    "bicycle": "no",
+    "cycleway": "no",
+    "highway": "pedestrian",
+    "lanes": "1",
+    "lit": "yes",
+    "motor_vehicle": "no",
+    "name": "苏堤",
+    "name:en": "Sudi",
+    "name:zh": "苏堤",
+    "name:zh-Latn-pinyin": "Sūdī",
+    "surface": "asphalt"
+  }
+},
+{
+  "type": "way",
+  "id": 30072139,
+  "bounds": {
+    "minlat": 30.2412334,
+    "minlon": 120.1347547,
+    "maxlat": 30.2415626,
+    "maxlon": 120.1348552
+  },
+  "geometry": [
+    { "lat": 30.2415626, "lon": 120.1347547 },
+    { "lat": 30.2412334, "lon": 120.1348552 }
+  ],
+  "tags": {
+    "bicycle": "no",
+    "bridge": "yes",
+    "cycleway": "no",
+    "highway": "pedestrian",
+    "lanes": "1",
+    "lit": "yes",
+    "motor_vehicle": "no",
+    "name": "望山桥",
+    "name:en": "Viewing hills Bridge",
+    "name:zh": "望山桥",
+    "surface": "asphalt"
+  }
+},
+{
+  "type": "way",
+  "id": 30072144,
+  "bounds": {
+    "minlat": 30.2367575,
+    "minlon": 120.1362799,
+    "maxlat": 30.2370809,
+    "maxlon": 120.1364342
+  },
+  "geometry": [
+    { "lat": 30.2370809, "lon": 120.1362799 },
+    { "lat": 30.2367575, "lon": 120.1364342 }
+  ],
+  "tags": {
+    "bicycle": "no",
+    "bridge": "yes",
+    "cycleway": "no",
+    "highway": "pedestrian",
+    "lanes": "1",
+    "lit": "yes",
+    "motor_vehicle": "no",
+    "name": "锁澜桥",
+    "name:en": "Locking waves Bridge",
+    "name:zh": "锁澜桥",
+    "surface": "asphalt"
+  }
+},
+{
+  "type": "way",
+  "id": 30072145,
+  "bounds": {
+    "minlat": 30.2330775,
+    "minlon": 120.1364342,
+    "maxlat": 30.2367575,
+    "maxlon": 120.1386288
+  },
+  "geometry": [
+    { "lat": 30.2367575, "lon": 120.1364342 },
+    { "lat": 30.2351850, "lon": 120.1373635 },
+    { "lat": 30.2349381, "lon": 120.1375265 },
+    { "lat": 30.2344147, "lon": 120.1378870 },
+    { "lat": 30.2339311, "lon": 120.1381474 },
+    { "lat": 30.2330775, "lon": 120.1386288 }
+  ],
+  "tags": {
+    "bicycle": "no",
+    "cycleway": "no",
+    "highway": "pedestrian",
+    "lanes": "1",
+    "lit": "yes",
+    "motor_vehicle": "no",
+    "name": "苏堤",
+    "name:en": "Sudi",
+    "name:zh": "苏堤",
+    "name:zh-Latn-pinyin": "Sūdī",
+    "surface": "asphalt"
+  }
+},
+{
+  "type": "way",
+  "id": 30072147,
+  "bounds": {
+    "minlat": 30.2328327,
+    "minlon": 120.1386288,
+    "maxlat": 30.2330775,
+    "maxlon": 120.1387376
+  },
+  "geometry": [
+    { "lat": 30.2330775, "lon": 120.1386288 },
+    { "lat": 30.2328327, "lon": 120.1387376 }
+  ],
+  "tags": {
+    "bicycle": "no",
+    "bridge": "yes",
+    "cycleway": "no",
+    "highway": "pedestrian",
+    "lanes": "1",
+    "lit": "yes",
+    "motor_vehicle": "no",
+    "name": "映波桥",
+    "name:zh": "映波桥"
+  }
+},
+{
+  "type": "way",
+  "id": 30072148,
+  "bounds": {
+    "minlat": 30.2309416,
+    "minlon": 120.1387376,
+    "maxlat": 30.2328327,
+    "maxlon": 120.1397001
+  },
+  "geometry": [
+    { "lat": 30.2328327, "lon": 120.1387376 },
+    { "lat": 30.2315145, "lon": 120.1394280 },
+    { "lat": 30.2309416, "lon": 120.1397001 }
+  ],
+  "tags": {
+    "bicycle": "no",
+    "cycleway": "no",
+    "highway": "pedestrian",
+    "lanes": "1",
+    "lit": "yes",
+    "motor_vehicle": "no",
+    "name": "苏堤",
+    "name:en": "Sudi",
+    "name:zh": "苏堤",
+    "name:zh-Latn-pinyin": "Sūdī"
+  }
+},
+{
+  "type": "way",
+  "id": 30075392,
+  "bounds": {
+    "minlat": 30.2504644,
+    "minlon": 120.1318732,
+    "maxlat": 30.2507598,
+    "maxlon": 120.1319633
+  },
+  "geometry": [
+    { "lat": 30.2507598, "lon": 120.1318732 },
+    { "lat": 30.2504644, "lon": 120.1319633 }
+  ],
+  "tags": {
+    "bicycle": "no",
+    "bridge": "yes",
+    "cycleway": "no",
+    "highway": "pedestrian",
+    "lanes": "1",
+    "lit": "yes",
+    "motor_vehicle": "no",
+    "name": "东浦桥",
+    "name:en": "Eastern Lakeside Bridge",
+    "name:zh": "东浦桥"
+  }
+},
+{
+  "type": "way",
+  "id": 30075393,
+  "bounds": {
+    "minlat": 30.2464797,
+    "minlon": 120.1319633,
+    "maxlat": 30.2504644,
+    "maxlon": 120.1333265
+  },
+  "geometry": [
+    { "lat": 30.2504644, "lon": 120.1319633 },
+    { "lat": 30.2503903, "lon": 120.1319856 },
+    { "lat": 30.2495160, "lon": 120.1322976 },
+    { "lat": 30.2483573, "lon": 120.1327110 },
+    { "lat": 30.2467729, "lon": 120.1332304 },
+    { "lat": 30.2464797, "lon": 120.1333265 }
+  ],
+  "tags": {
+    "bicycle": "no",
+    "cycleway": "no",
+    "highway": "pedestrian",
+    "lanes": "1",
+    "lit": "yes",
+    "motor_vehicle": "no",
+    "name": "苏堤",
+    "name:en": "Sudi",
+    "name:zh": "苏堤",
+    "name:zh-Latn-pinyin": "Sūdī",
+    "surface": "asphalt"
+  }
+},
+{
+  "type": "way",
+  "id": 975869980,
+  "bounds": {
+    "minlat": 30.2528974,
+    "minlon": 120.1310747,
+    "maxlat": 30.2533656,
+    "maxlon": 120.1312361
+  },
+  "geometry": [
+    { "lat": 30.2533656, "lon": 120.1310747 },
+    { "lat": 30.2528974, "lon": 120.1312361 }
+  ],
+  "tags": {
+    "bicycle": "no",
+    "cycleway": "no",
+    "highway": "pedestrian",
+    "lanes": "1",
+    "lit": "yes",
+    "motor_vehicle": "no",
+    "name": "苏堤",
+    "name:en": "Sudi",
+    "name:zh": "苏堤",
+    "name:zh-Latn-pinyin": "Sūdī"
+  }
+}
+
+  ]
+}

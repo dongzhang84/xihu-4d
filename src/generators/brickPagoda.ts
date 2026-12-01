@@ -249,7 +249,7 @@ export function createLeifengRuin(p: LeifengParams): THREE.Group {
   const topY = y;
   const topR = rings[rings.length - 1].r;
   // 风化：棱角倒掉三成，每个点半径起伏 ±4%（照片里残塔轮廓几乎发圆、坑坑洼洼）
-  const body = polyPrism(rings, n, rot, { chamfer: 0.28, jitter: 0.04, seed: 21 });
+  const body = polyPrism(rings, n, rot, { chamfer: 0.28, jitter: 0.025, seed: 21 });
   // 顶：圆秃的残堆，坡面不平
   const crown = new THREE.SphereGeometry(topR * 0.92, 16, 6, 0, Math.PI * 2, 0, Math.PI / 2).toNonIndexed();
   const cp = crown.getAttribute('position');
@@ -288,27 +288,14 @@ export function createLeifengRuin(p: LeifengParams): THREE.Group {
     const r = R0 * p.taper[i];
     if (i < p.storeys.length - 1) {
       for (let j = 0; j < n; j++) {
-        const fw = 2 * r * Math.sin(Math.PI / n);
-        if (i > 0) {
-          // 每面两侧上部各一个小方窗（用户：多开窗户，2026-12-01）
-          for (const sgn of [-1, 1]) {
-            const sq = new THREE.PlaneGeometry(0.55, 0.75);
-            sq.translate(sgn * fw * 0.3, 0.375, 0);
-            holes.push(onFace(sq, n, j, rot, r * 0.98, y + h * 0.5, 0.08));
-          }
-        }
-        if (j % 2) {
-          // 另一组面：每层一个中等尖拱窗（底层是门），也上下对齐
-          const w2 = i === 0 ? 1.9 : 1.2, h2 = i === 0 ? h * 0.42 : h * 0.5;
-          holes.push(onFace(archShape(w2, h2), n, j, rot, r * 0.98, y + (i === 0 ? p.undercut + 0.2 : h * 0.15), 0.08));
-          continue;
-        }
-        // 洞口在同一组面上，各层上下对齐成一竖列（老照片）
-        // 照片：底层是门；二三层的洞又高又窄，几乎通高一层
-        const w = i === 0 ? 2.4 : 1.5 + 0.35 * ((j * 7 + i * 3) % 3) / 2;
-        const hh = i === 0 ? h * 0.5 : h * 0.75;
+        // 每层每面都开一个同样大小的高窄尖拱洞，各层上下对齐（用户：新开的窗要和原来的洞差不多大，2026-12-01）；
+        // 底层一组面是门，另一组面是同样的高拱洞
+        const door = i === 0 && j % 2 === 0;
+        const w = door ? 2.4 : 1.5 + 0.35 * ((j * 7 + i * 3) % 3) / 2;
+        const hh = door ? h * 0.5 : i === 0 ? h * 0.42 : h * 0.75;
         const base = i === 0 ? p.undercut + 0.2 : 0.5;
-        holes.push(onFace(archShape(w, hh), n, j, rot, r * 0.98, y + base, 0.08));
+        // 离墙面放出 0.22 米：墙面有起伏、每层往上收，贴太近会被墙吃掉一半（2026-12-01）
+        holes.push(onFace(archShape(w, hh), n, j, rot, r, y + base, 0.22));
       }
     }
     if (i === p.storeys.length - 1) {
