@@ -14,7 +14,9 @@ import { loadTiled, setMaxAnisotropy } from './scene/textures';
 import { Navigator, type Landmark } from './scene/navigation';
 import { createArchBridge, headingToRotationY, type ArchBridgeParams } from './generators/archBridge';
 import { createStelePavilion, type PavilionParams } from './generators/pavilion';
-import { createPagoda } from './generators/pagoda';
+import { createBaochuPagoda, createLeifengRuin, type BaochuParams, type LeifengParams } from './generators/brickPagoda';
+import leifengta from '../data/features/leifengta.json';
+import baochuta from '../data/features/baochuta.json';
 import duanqiao from '../data/features/duanqiao.json';
 import jindaiqiao from '../data/features/jindaiqiao.json';
 import xilingqiao from '../data/features/xilingqiao.json';
@@ -316,10 +318,15 @@ async function build() {
     }
   }
 
-  // 保俶塔
-  const pagoda = createPagoda(45);
+  // 保俶塔（1933 年重修以前；data/features/baochuta.json）
+  const pagoda = createBaochuPagoda(baochuta.states[0].params as BaochuParams);
   pagoda.position.set(geo.baochuta.x, terrain.heightAt(geo.baochuta.x, geo.baochuta.z), geo.baochuta.z);
   scene.add(pagoda);
+
+  // 雷峰塔残塔芯（1924 年倒塌前；data/features/leifengta.json）。地形在原址削平成台（data/geo/pads.json）
+  const leifeng = createLeifengRuin(leifengta.states[0].params as LeifengParams);
+  leifeng.position.set(leifengta.placement.x, terrain.heightAt(leifengta.placement.x, leifengta.placement.z), leifengta.placement.z);
+  scene.add(leifeng);
 
   // 调试：?shadowtest 在相机目标处放一个红方块（投影）和一块普通白板（受影）
   if (query.has('shadowtest')) {
@@ -394,6 +401,9 @@ async function build() {
       })() },
     { name: '保俶塔', x: pg.x, z: pg.z, radius: 70,
       view: { position: V(pg.x + 45, pg.y + 18, pg.z + 110), target: V(pg.x, pg.y + 20, pg.z) } },
+    { name: '雷峰塔', x: leifeng.position.x, z: leifeng.position.z, radius: 60,
+      // 从湖上往南看，和二我轩《雷峰夕照》那张差不多的方向
+      view: { position: V(leifeng.position.x - 60, 12, leifeng.position.z - 420), target: V(leifeng.position.x, leifeng.position.y + 18, leifeng.position.z) } },
     { name: '孤山', x: GUSHAN.x, z: GUSHAN.z, radius: 420,
       view: { position: V(GUSHAN.x + 430, 230, GUSHAN.z + 430), target: V(GUSHAN.x, 15, GUSHAN.z) } },
   ];
@@ -402,7 +412,7 @@ async function build() {
   const nav = new Navigator({
     camera, controls, dom: renderer.domElement,
     heightAt: terrain.heightAt,
-    pickables: [bridge, jdb, xlb, tomb, pagoda, ...(pav ? [pav] : [])],
+    pickables: [bridge, jdb, xlb, tomb, pagoda, leifeng, ...(pav ? [pav] : [])],
     landmarks,
     overview: { position: V(700, 2200, 3000), target: V(-600, 0, 1300) },
     bounds: {

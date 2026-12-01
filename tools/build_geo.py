@@ -3,6 +3,7 @@
 输入：
   data/geo/osm-raw.json   Overpass 查询结果（西湖水面、白堤、几座桥、保俶塔）
   data/geo/shore-1937-land.json  1937 年是陆地、今天是水面的区域（西湖西进等），从水面里扣掉
+  data/geo/pads.json      建筑台基处把地形削平（雷峰塔等）
   高程                    Copernicus DEM GLO-30（2011–2015 测，30 米），北纬 30 东经 120 一格，缓存在 tools/.cache/
   土地覆盖                ESA WorldCover 2021（10 米），用来找林地和建成区，扣掉树冠和房屋高度
   （读 GeoTIFF 需要 tifffile 和 imagecodecs：pip install tifffile imagecodecs）
@@ -412,6 +413,14 @@ def main():
     # 1937 年是陆地的区域（多是田、塘）：今天那里是水，高程只有湖面高，垫到 1.5 米 [推测]，免得渲染成岸边泥滩
     was_land = box_blur(rasterize(land1937, xs, zs).astype(float), 1)
     h = np.where(frac < 0.5, np.maximum(h, 0.8 + 0.7 * was_land), h)
+
+    # 建筑台基：削平/垫平
+    for pad in json.loads((ROOT / "data" / "geo" / "pads.json").read_text())["pads"]:
+        dd = np.hypot(X - pad["x"], Z - pad["z"])
+        w = np.clip((pad["blend"] - dd) / (pad["blend"] - pad["r"]), 0, 1)
+        w = w * w * (3 - 2 * w)
+        h = h * (1 - w) + pad["y"] * w
+        print(f"  台基 {pad['name']}：半径 {pad['r']} 米内取 {pad['y']} 米")
 
     OUT.mkdir(parents=True, exist_ok=True)
     (OUT / "terrain.bin").write_bytes(np.round(h * 10).astype("<i2").tobytes())

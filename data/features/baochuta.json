@@ -1,0 +1,28 @@
+{
+  "id": "baochuta",
+  "name": "保俶塔（1933 年重修以前）",
+  "type": "brick-pagoda",
+  "exists": { "from": null, "to": null },
+  "placement": { "notes": "OSM node 5312284654（宝石山顶，今天的塔是原址重修）" },
+  "states": [
+    {
+      "from": 1789,
+      "to": 1933,
+      "params": {
+        "baseRadius": 4.0,
+        "storeys": [5.0, 4.8, 4.6, 4.4, 4.2, 4.0, 3.8],
+        "topTaper": 0.66,
+        "plinth": 2.0,
+        "spire": 11
+      },
+      "evidence": [
+        "duke-gamble/保俶塔_1919.jpg（gamble_138A_776，近景：六面、七层、层间薄线脚、方格窗和小龛、上部长小树、铁刹：覆钵、相轮、带挂钩的宝盖、宝珠、针）",
+        "duke-gamble/保俶塔_1918.jpg（gamble_176A_988，湖上远景）",
+        "commons/宝叔塔_1910.jpg（二我轩明信片）",
+        "bristol/保俶塔_1920s-1930s.jpg、亜東印画輯 第2冊/保俶塔_1920s.jpg"
+      ],
+      "confidence": "medium",
+      "notes": "总高约 45 米（今天 1933 年按原样重修的塔 45.3 米）；塔身高约为底宽 4.5 倍；顶层宽约为底层 0.66（1919 年照片量）；七层按 1919 年照片数线脚 [推测]；from 年份占位。见 docs/research/保俶塔.md"
+    }
+  ]
+}

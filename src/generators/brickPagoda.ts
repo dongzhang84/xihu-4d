@@ -1,0 +1,455 @@
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { buildTree, SHAPES } from './tree';
+import { leafMaterial } from '../scene/vegetation';
+
+/**
+ * 1910 年代的两座砖塔：
+ * - 雷峰塔：吴越 975 年建，明嘉靖年间木檐被焚，只剩赤红的砖砌塔芯；1924 年 9 月 25 日倒塌。
+ * - 保俶塔：宝石山顶的细高实心砖塔（1933 年重修以前的样子）。
+ * 考据见 docs/research/雷峰塔.md、保俶塔.md；参数见 data/features/leifengta.json、baochuta.json。
+ */
+
+/** 一圈截面：离地高度 y、角半径 r（中心到角） */
+export interface Ring { y: number; r: number }
+
+/**
+ * 正多边形塔身：相邻两圈之间一圈四边形，平面着色；UV 以米计（u 沿周长，v 沿高）。
+ * chamfer：棱角倒掉的比例（0–0.5，风化的塔棱角发圆）；jitter：每个点半径随机起伏的比例（风化、缺砖）。
+ */
+function polyPrism(rings: Ring[], n: number, rot = 0, opt: { chamfer?: number; jitter?: number; seed?: number } = {}): THREE.BufferGeometry {
+  const ch = opt.chamfer ?? 0, jit = opt.jitter ?? 0;
+  let sd = opt.seed ?? 1;
+  const rnd = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+  const ringPts = rings.map((rg) => {
+    const C = Array.from({ length: n }, (_, j) => {
+      const t = rot + (j / n) * Math.PI * 2;
+      return [rg.r * Math.cos(t), rg.r * Math.sin(t)];
+    });
+    let pts: number[][] = C;
+    if (ch > 0) {
+      pts = [];
+      for (let j = 0; j < n; j++) {
+        const c = C[j], pv = C[(j + n - 1) % n], nx = C[(j + 1) % n];
+        pts.push([c[0] + ch * (pv[0] - c[0]), c[1] + ch * (pv[1] - c[1])], [c[0] + ch * (nx[0] - c[0]), c[1] + ch * (nx[1] - c[1])]);
+      }
+    }
+    if (jit > 0 && rg.r > 0.05) pts = pts.map(([x, z]) => { const k = 1 + jit * (rnd() * 2 - 1); return [x * k, z * k]; });
+    return pts;
+  });
+  const m = ringPts[0].length;
+  const pos: number[] = [];
+  const uv: number[] = [];
+  let v0 = 0;
+  for (let i = 0; i < rings.length - 1; i++) {
+    const A = ringPts[i], B = ringPts[i + 1];
+    const dy = rings[i + 1].y - rings[i].y;
+    const dr = (rings[i + 1].r - rings[i].r) * Math.cos(Math.PI / n);
+    const slant = Math.hypot(dy, dr);
+    let u = 0;
+    for (let k = 0; k < m; k++) {
+      const k1 = (k + 1) % m;
+      const w = Math.hypot(A[k1][0] - A[k][0], A[k1][1] - A[k][1]);
+      const q = [[A[k][0], rings[i].y, A[k][1]], [A[k1][0], rings[i].y, A[k1][1]], [B[k1][0], rings[i + 1].y, B[k1][1]], [B[k][0], rings[i + 1].y, B[k][1]]];
+      const quv = [[u, v0], [u + w, v0], [u + w, v0 + slant], [u, v0 + slant]];
+      for (const t of [0, 2, 1, 0, 3, 2]) {
+        pos.push(...q[t]);
+        uv.push(quv[t][0], quv[t][1]);
+      }
+      u += w;
+    }
+    v0 += slant;
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.computeVertexNormals();
+  return g;
+}
+
+/** 阶梯状叠涩：从 r0 起往外挑 steps 皮，每皮高 dh、挑出 dr（都按半径比例） */
+function corbel(rings: Ring[], yTop: number, r: number, steps: number, dh: number, dr: number, from: number) {
+  let y = yTop - steps * dh, k = from;
+  rings.push({ y, r: r * k });
+  for (let s = 0; s < steps; s++) {
+    k += dr;
+    rings.push({ y, r: r * k });
+    y += dh;
+    rings.push({ y, r: r * k });
+  }
+}
+
+/** 砖面贴图（一张代表 tile×tile 米）：一皮皮的砖缝、风化的深浅斑块 */
+function brickTexture(base: string, tile: number, seed: number): THREE.CanvasTexture {
+  const S = 512;
+  const c = document.createElement('canvas');
+  c.width = c.height = S;
+  const g = c.getContext('2d')!;
+  let s = seed;
+  const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+  g.fillStyle = base;
+  g.fillRect(0, 0, S, S);
+  // 风化斑块
+  for (let k = 0; k < 120; k++) {
+    const x = rnd() * S, y = rnd() * S, r = 10 + rnd() * 50;
+    g.fillStyle = rnd() < 0.55 ? `rgba(30,22,18,${0.05 + rnd() * 0.07})` : `rgba(235,220,200,${0.03 + rnd() * 0.05})`;
+    g.beginPath();
+    g.ellipse(x, y, r, r * (0.4 + rnd() * 0.6), rnd() * 3, 0, Math.PI * 2);
+    g.fill();
+  }
+  // 竖向水渍
+  for (let k = 0; k < 40; k++) {
+    const x = rnd() * S, w = 3 + rnd() * 14, y = rnd() * S * 0.6;
+    const grd = g.createLinearGradient(0, y, 0, y + S * (0.2 + rnd() * 0.4));
+    grd.addColorStop(0, 'rgba(20,16,12,0.16)');
+    grd.addColorStop(1, 'rgba(20,16,12,0)');
+    g.fillStyle = grd;
+    g.fillRect(x, y, w, S);
+  }
+  // 砖：一皮约 0.1 米，砖长约 0.38 米
+  const course = (S / tile) * 0.1, brick = (S / tile) * 0.38;
+  for (let row = 0, y = 0; y < S; row++, y += course) {
+    g.fillStyle = 'rgba(20,14,10,0.35)';
+    g.fillRect(0, y, S, 1.5);
+    const off = (row % 2) * brick * 0.5;
+    for (let x = -off; x < S; x += brick) {
+      g.fillRect(x, y, 1.2, course);
+      if (rnd() < 0.18) {
+        // 个别砖颜色不同
+        g.fillStyle = rnd() < 0.5 ? 'rgba(25,18,12,0.18)' : 'rgba(240,225,205,0.12)';
+        g.fillRect(x + 1, y + 1.5, brick - 2, course - 2);
+        g.fillStyle = 'rgba(20,14,10,0.35)';
+      }
+    }
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(1 / tile, 1 / tile);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  return t;
+}
+
+/** 直棂窗：浅色窗格里一格格深色空当 */
+function latticeTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#6d6358';
+  g.fillRect(0, 0, 64, 64);
+  g.fillStyle = '#120e0b';
+  for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) g.fillRect(4 + i * 15, 4 + j * 15, 11, 11);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+/** 正多边形第 j 个面的中心方位角和外法线 */
+function face(n: number, j: number, rot: number) {
+  const t = rot + ((j + 0.5) / n) * Math.PI * 2;
+  return { t, nx: Math.cos(t), nz: Math.sin(t) };
+}
+
+/** 贴在面上的一块平面（洞口、梁孔、窗），shape 在面内坐标（x 沿面宽，y 向上） */
+function onFace(geo: THREE.BufferGeometry, n: number, j: number, rot: number, r: number, y: number, out = 0.04): THREE.BufferGeometry {
+  const { t } = face(n, j, rot);
+  const apothem = r * Math.cos(Math.PI / n);
+  const g = geo.clone();
+  g.rotateY(-t + Math.PI / 2); // 平面默认朝 +z，转到朝外
+  g.translate((apothem + out) * Math.cos(t), y, (apothem + out) * Math.sin(t));
+  return g;
+}
+
+/** 尖拱形洞口：矩形下段 + 尖拱 */
+function archShape(w: number, h: number, pointed = true): THREE.ShapeGeometry {
+  const s = new THREE.Shape();
+  const r = w / 2;
+  const hs = Math.max(0.1, h - r * (pointed ? 1.4 : 1));
+  s.moveTo(-r, 0);
+  s.lineTo(r, 0);
+  s.lineTo(r, hs);
+  if (pointed) s.quadraticCurveTo(r, hs + r * 1.1, 0, hs + r * 1.4);
+  else s.absarc(0, hs, r, 0, Math.PI, false);
+  if (pointed) s.quadraticCurveTo(-r, hs + r * 1.1, -r, hs);
+  s.lineTo(-r, 0);
+  return new THREE.ShapeGeometry(s, 6);
+}
+
+/** 塔上长的灌木和小树（老照片里两座塔的顶上、线脚上都有） */
+function plants(spots: { x: number; y: number; z: number; h: number }[], seed: number): THREE.Group {
+  const g = new THREE.Group();
+  const lm = leafMaterial();
+  const trunkMat = new THREE.MeshStandardMaterial({ color: '#4a3f35', roughness: 0.95 });
+  spots.forEach((p, i) => {
+    const shape = p.h > 2.5 ? { ...SHAPES.mid, height: p.h, crownRadius: p.h * 0.32, cards: 30, cardSize: 1.1 } : { ...SHAPES.shrub, height: p.h, crownRadius: p.h * 0.55, cards: 10, cardSize: 0.8 };
+    const { trunk, leaves } = buildTree(shape, seed + i * 17);
+    const t = new THREE.Group();
+    if (trunk) t.add(new THREE.Mesh(trunk, trunkMat));
+    t.add(new THREE.Mesh(leaves, lm));
+    t.position.set(p.x, p.y, p.z);
+    g.add(t);
+  });
+  return g;
+}
+
+export interface LeifengParams {
+  /** 底层角半径（米） */
+  baseRadius: number;
+  /** 各层高度，从下往上（最上一层是残层） */
+  storeys: number[];
+  /** 各层相对底层的半径比例 */
+  taper: number[];
+  /** 塔脚被掏空的高度（米） */
+  undercut: number;
+  /** 顶上残堆高度 */
+  crown: number;
+  /** 台基：对边距、高 */
+  platform: { acrossFlats: number; height: number };
+}
+
+/** 雷峰塔（1910 年代）：八角形砖砌塔芯残体 */
+export function createLeifengRuin(p: LeifengParams): THREE.Group {
+  const n = 8, rot = Math.PI / 8;
+  const grp = new THREE.Group();
+  // 赤红的砖（“通体赤红”），风化发暗；反照率约 0.2
+  const brick = new THREE.MeshStandardMaterial({ map: brickTexture('#86594a', 4, 7), roughness: 0.95, metalness: 0 });
+  const dark = new THREE.MeshStandardMaterial({ color: '#140e0b', roughness: 1, metalness: 0, side: THREE.DoubleSide });
+  const lime = new THREE.MeshStandardMaterial({ color: '#d8d4c8', roughness: 0.95, metalness: 0 });
+  const R0 = p.baseRadius;
+
+  // 台基：削平的山顶上一圈八角形石台
+  const pr = p.platform.acrossFlats / 2 / Math.cos(Math.PI / n);
+  grp.add(new THREE.Mesh(polyPrism([{ y: -3, r: pr * 1.02 }, { y: p.platform.height, r: pr }, { y: p.platform.height, r: 0.01 }], n, rot),
+    new THREE.MeshStandardMaterial({ map: brickTexture('#8a8278', 4, 3), roughness: 0.95 })));
+  const y0 = p.platform.height;
+
+  // 塔身轮廓：每层下段微收，上沿叠涩挑出，上一层再缩进
+  const rings: Ring[] = [];
+  let y = y0;
+  p.storeys.forEach((h, i) => {
+    const r = R0 * p.taper[i];
+    const last = i === p.storeys.length - 1;
+    if (i === 0) {
+      // 塔脚被掏空：先是一圈缩进的芯，掏空以上恢复
+      rings.push({ y, r: r * 0.8 }, { y: y + p.undercut, r: r * 0.8 }, { y: y + p.undercut, r });
+    } else {
+      rings.push({ y, r });
+    }
+    if (last) {
+      rings.push({ y: y + h, r: r * 0.92 });
+    } else {
+      // 每层像一口钟：下沿略外撇，腰部收，上沿四皮叠涩挑出
+      rings.push({ y: y + 0.8, r: r * 0.985 }, { y: y + h * 0.55, r: r * 0.955 });
+      corbel(rings, y + h, r, 4, 0.32, 0.03, 0.955);
+    }
+    y += h;
+  });
+  const topY = y;
+  const topR = rings[rings.length - 1].r;
+  // 风化：棱角倒掉三成，每个点半径起伏 ±4%（照片里残塔轮廓几乎发圆、坑坑洼洼）
+  const body = polyPrism(rings, n, rot, { chamfer: 0.28, jitter: 0.04, seed: 21 });
+  // 顶：圆秃的残堆，坡面不平
+  const crown = new THREE.SphereGeometry(topR * 0.92, 16, 6, 0, Math.PI * 2, 0, Math.PI / 2).toNonIndexed();
+  const cp = crown.getAttribute('position');
+  for (let i = 0; i < cp.count; i++) {
+    const x = cp.getX(i), z = cp.getZ(i), yy = cp.getY(i);
+    const k = 1 + 0.07 * Math.sin(x * 1.3 + z * 0.7) * Math.cos(z * 1.1 - x * 0.4);
+    cp.setXYZ(i, x * k, topY + (yy / (topR * 0.92)) * p.crown * k, z * k);
+  }
+  crown.computeVertexNormals();
+  grp.add(new THREE.Mesh(mergeGeometries([body, crown]), brick));
+
+  // 塔脚：面中间的砖被掏空，各角剩下砖墩接着上面的塔角；墩脚最下一截抹白（照片里很显眼）
+  const piers: THREE.BufferGeometry[] = [], feet: THREE.BufferGeometry[] = [];
+  const limeH = Math.min(1.1, p.undercut * 0.45);
+  for (let j = 0; j < n; j++) {
+    const t = rot + (j / n) * Math.PI * 2;
+    const rr = R0 * 0.9, sz = R0 * 0.3;
+    const up = new THREE.BoxGeometry(sz, p.undercut - limeH, sz);
+    up.rotateY(-t + Math.PI / 4);
+    up.translate(rr * Math.cos(t), y0 + limeH + (p.undercut - limeH) / 2, rr * Math.sin(t));
+    piers.push(up);
+    const ft = new THREE.BoxGeometry(sz * 1.08, limeH, sz * 1.08);
+    ft.rotateY(-t + Math.PI / 4);
+    ft.translate(rr * Math.cos(t), y0 + limeH / 2, rr * Math.sin(t));
+    feet.push(ft);
+  }
+  grp.add(new THREE.Mesh(mergeGeometries(piers), brick));
+  grp.add(new THREE.Mesh(mergeGeometries(feet), lime));
+
+  // 洞口：每层隔一面一个又高又窄的尖拱洞（底层是门），错层交替
+  const holes: THREE.BufferGeometry[] = [];
+  y = y0;
+  p.storeys.forEach((h, i) => {
+    const r = R0 * p.taper[i];
+    if (i < p.storeys.length - 1) {
+      for (let j = 0; j < n; j++) {
+        if ((j + i) % 2) continue;
+        // 照片：底层是门；二三层的洞又高又窄，几乎通高一层
+        const w = i === 0 ? 2.4 : 1.15 + 0.3 * ((j * 7 + i * 3) % 3) / 2;
+        const hh = i === 0 ? h * 0.5 : h * 0.72;
+        const base = i === 0 ? p.undercut + 0.2 : 0.5;
+        holes.push(onFace(archShape(w, hh), n, j, rot, r * 0.98, y + base, 0.08));
+      }
+      // 梁孔：叠涩下面一排方孔
+      for (let j = 0; j < n; j++) {
+        const fw = 2 * r * Math.sin(Math.PI / n);
+        for (let u = -fw / 2 + 0.7; u < fw / 2 - 0.5; u += 1.1) {
+          const sq = new THREE.PlaneGeometry(0.28, 0.28);
+          sq.translate(u, 0, 0);
+          holes.push(onFace(sq, n, j, rot, r * 0.96, y + h - 1.6, 0.06));
+        }
+      }
+    }
+    y += h;
+  });
+  grp.add(new THREE.Mesh(mergeGeometries(holes.map((g) => (g.index ? g.toNonIndexed() : g))), dark));
+
+  // 顶上、线脚上的灌木
+  const spots: { x: number; y: number; z: number; h: number }[] = [];
+  let sd = 11;
+  const rnd = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+  for (let k = 0; k < 7; k++) {
+    const t = rnd() * Math.PI * 2, rr = topR * (0.2 + rnd() * 0.6);
+    spots.push({ x: rr * Math.cos(t), y: topY + p.crown * (1 - (rr / topR) ** 2) * 0.8, z: rr * Math.sin(t), h: k < 3 ? 3.5 + rnd() * 1.5 : 1.8 + rnd() });
+  }
+  for (let k = 0; k < 6; k++) {
+    const t = rnd() * Math.PI * 2, rr = topR * 0.95;
+    spots.push({ x: rr * Math.cos(t), y: topY - 0.3, z: rr * Math.sin(t), h: 1.2 + rnd() });
+  }
+  y = y0;
+  p.storeys.forEach((h, i) => {
+    y += h;
+    if (i === 0 || i >= p.storeys.length - 1) return;
+    for (let k = 0; k < 4; k++) {
+      const t = rnd() * Math.PI * 2, rr = R0 * p.taper[i] * 1.05;
+      spots.push({ x: rr * Math.cos(t), y: y - 0.2, z: rr * Math.sin(t), h: 0.9 + rnd() * 0.6 });
+    }
+  });
+  grp.add(plants(spots, 300));
+
+  grp.traverse((o) => {
+    if (o instanceof THREE.Mesh) {
+      o.castShadow = true;
+      o.receiveShadow = true;
+    }
+  });
+  return grp;
+}
+
+export interface BaochuParams {
+  /** 塔身底层角半径 */
+  baseRadius: number;
+  /** 各层高度 */
+  storeys: number[];
+  /** 顶层相对底层的半径比例 */
+  topTaper: number;
+  /** 塔基（须弥座）高 */
+  plinth: number;
+  /** 塔刹高 */
+  spire: number;
+}
+
+/** 保俶塔（1933 年重修以前）：六面实心砖塔，细高如针，层间一道薄线脚，铁刹 */
+export function createBaochuPagoda(p: BaochuParams): THREE.Group {
+  const n = 6, rot = Math.PI / 6;
+  const grp = new THREE.Group();
+  const brick = new THREE.MeshStandardMaterial({ map: brickTexture('#5c544b', 3, 5), roughness: 0.95, metalness: 0 });
+  const lattice = new THREE.MeshStandardMaterial({ map: latticeTexture(), roughness: 1, side: THREE.DoubleSide });
+  const dark = new THREE.MeshStandardMaterial({ color: '#17120f', roughness: 1, side: THREE.DoubleSide });
+  const iron = new THREE.MeshStandardMaterial({ color: '#2c2a28', roughness: 0.7, metalness: 0.4 });
+  const R0 = p.baseRadius;
+  const N = p.storeys.length;
+  const rAt = (i: number) => R0 * (1 - (1 - p.topTaper) * Math.pow(i / (N - 1), 1.3));
+
+  const rings: Ring[] = [{ y: -2, r: R0 * 1.22 }, { y: p.plinth, r: R0 * 1.2 }, { y: p.plinth, r: R0 * 1.08 }, { y: p.plinth + 0.4, r: R0 * 1.08 }];
+  let y = p.plinth + 0.4;
+  p.storeys.forEach((h, i) => {
+    const r = rAt(i);
+    rings.push({ y, r }, { y: y + h * 0.6, r: r * 0.985 });
+    corbel(rings, y + h, r, 3, 0.18, 0.03, 0.975);
+    y += h;
+  });
+  const topY = y, topR = rAt(N - 1);
+  const body = polyPrism(rings, n, rot, { chamfer: 0.06, jitter: 0.01, seed: 9 });
+  // 顶：圆收（照片里顶端是圆的）
+  const dome = new THREE.SphereGeometry(topR * 0.95, n, 4, rot, Math.PI * 2, 0, Math.PI / 2);
+  dome.scale(1, 0.75, 1);
+  dome.translate(0, topY, 0);
+  const domeNI = dome.toNonIndexed();
+  grp.add(new THREE.Mesh(mergeGeometries([body, domeNI]), brick));
+
+  // 每层：隔一面一个方窗（格子），其余面一个小龛
+  const marks: THREE.BufferGeometry[] = [];
+  const wins: THREE.BufferGeometry[] = [];
+  y = p.plinth + 0.4;
+  p.storeys.forEach((h, i) => {
+    const r = rAt(i);
+    for (let j = 0; j < n; j++) {
+      if ((j + i) % 2 === 0) {
+        // 方窗：深色窗框里一格格直棂（1919 年照片）
+        const w = Math.min(1.3, r * 0.4), hh = Math.min(1.6, h * 0.34);
+        const frame = new THREE.PlaneGeometry(w + 0.3, hh + 0.3);
+        frame.translate(0, hh / 2, 0);
+        marks.push(onFace(frame, n, j, rot, r * 0.985, y + h * 0.3, 0.04));
+        const win = new THREE.PlaneGeometry(w, hh);
+        win.translate(0, hh / 2, 0);
+        wins.push(onFace(win, n, j, rot, r * 0.985, y + h * 0.3 + 0.15, 0.06));
+      } else if (i < N - 1) {
+        marks.push(onFace(archShape(0.55, 0.9, false), n, j, rot, r * 0.985, y + h * 0.4, 0.05));
+      }
+    }
+    y += h;
+  });
+  grp.add(new THREE.Mesh(mergeGeometries(marks.map((g) => (g.index ? g.toNonIndexed() : g))), dark));
+  grp.add(new THREE.Mesh(mergeGeometries(wins.map((g) => (g.index ? g.toNonIndexed() : g))), lattice));
+
+  // 塔刹：覆钵、相轮、宝盖（带挂钩）、宝珠、针
+  const s = p.spire;
+  const parts: THREE.BufferGeometry[] = [];
+  const add = (g: THREE.BufferGeometry, yy: number) => {
+    g.translate(0, yy, 0);
+    parts.push(g.index ? g.toNonIndexed() : g);
+  };
+  const base = topY + topR * 0.6;
+  add(new THREE.CylinderGeometry(0.75, 0.95, s * 0.06, 12), base + s * 0.03);
+  add(new THREE.CylinderGeometry(0.11, 0.16, s * 0.82, 8), base + s * 0.41);
+  for (let k = 0; k < 6; k++) add(new THREE.CylinderGeometry(0.62 - k * 0.05, 0.62 - k * 0.05, 0.14, 14), base + s * (0.12 + k * 0.06));
+  const gy = base + s * 0.5;
+  add(new THREE.CylinderGeometry(0.85, 0.85, 0.08, 16), gy);
+  for (let k = 0; k < 6; k++) {
+    const t = (k / 6) * Math.PI * 2;
+    const hook = new THREE.CylinderGeometry(0.03, 0.03, 0.7, 4);
+    hook.rotateZ(0.5);
+    hook.rotateY(-t);
+    hook.translate(0.95 * Math.cos(t), -0.25, 0.95 * Math.sin(t));
+    add(hook, gy);
+  }
+  add(new THREE.SphereGeometry(0.32, 10, 8), base + s * 0.6);
+  add(new THREE.SphereGeometry(0.24, 10, 8), base + s * 0.67);
+  add(new THREE.ConeGeometry(0.09, s * 0.3, 6), base + s * 0.85);
+  grp.add(new THREE.Mesh(mergeGeometries(parts), iron));
+
+  // 上面几层长出的小树和草（1919 年照片：第六、七层一侧伸出小树）
+  const spots: { x: number; y: number; z: number; h: number }[] = [];
+  let sd = 5;
+  const rnd = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+  y = p.plinth + 0.4;
+  p.storeys.forEach((h, i) => {
+    y += h;
+    if (i < N - 3) return;
+    for (let k = 0; k < 2; k++) {
+      const t = rnd() * Math.PI * 2, rr = rAt(i) * 1.02;
+      spots.push({ x: rr * Math.cos(t), y: y - 0.25, z: rr * Math.sin(t), h: i === N - 2 && k === 0 ? 4.5 : 1.1 + rnd() * 0.8 });
+    }
+  });
+  grp.add(plants(spots, 900));
+
+  grp.traverse((o) => {
+    if (o instanceof THREE.Mesh) {
+      o.castShadow = true;
+      o.receiveShadow = true;
+    }
+  });
+  return grp;
+}
