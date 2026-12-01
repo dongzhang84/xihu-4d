@@ -2,8 +2,10 @@ import * as THREE from 'three';
 import { rng } from '../generators/tree';
 
 /**
- * 白堤外侧草地上的杂草：一丛丛立体的草（交叉的草叶卡片），有疏有密，靠堤边多一些。
+ * 堤上（白堤、苏堤）外侧草地上的杂草：一丛丛立体的草（交叉的草叶卡片）。
+ * 扎堆长：沿堤每隔 2–5 米一个草丛中心，多在堤边草坡上沿和泥路边，中间少；每个中心周围长几丛，大小高矮不一。
  * 泥路以内不长（泥路半宽约 1.6 米，边缘参差，这里从 2 米以外开始种）。
+ * 2026-12-01 改：原来是均匀撒，远看像一片黑点（用户：杂草是否太多太乱）——总量减约四成、改成扎堆、颜色调浅。
  */
 export interface WeedsInput {
   line: [number, number][];
@@ -27,7 +29,7 @@ function bladeTexture(): THREE.CanvasTexture {
     const x0 = W * (0.3 + r() * 0.4);
     const len = H * (0.45 + r() * 0.5);
     const lean = (r() - 0.5) * W * 0.5;
-    const hue = 60 + r() * 45, light = 22 + r() * 22, sat = 25 + r() * 25;
+    const hue = 65 + r() * 40, light = 30 + r() * 22, sat = 25 + r() * 25; // 调浅一点，接近草地本色
     g.strokeStyle = `hsl(${hue}, ${sat}%, ${light}%)`;
     g.lineWidth = 1.5 + r() * 2.5;
     g.lineCap = 'round';
@@ -84,24 +86,31 @@ export function createWeeds(o: WeedsInput): THREE.InstancedMesh {
   };
 
   const items: { x: number; z: number; s: number; h: number; rot: number }[] = [];
-  // 成片与稀疏交替：几十米尺度的疏密
+  // 几十米尺度的疏密
   const patch = (s: number, side: number) => 0.5 + 0.5 * Math.sin(s / 23 + side * 1.7) * Math.sin(s / 61 + 0.4);
-  for (let s = 0; s < total; s += 0.35) {
-    if (o.gaps.some(([a, b]) => s > a - 3 && s < b + 3)) continue;
-    for (const side of [-1, 1]) {
-      const p = 0.35 + 0.65 * patch(s, side);
-      if (r() > p * 0.75) continue;
-      // 横向位置：2 米以外，越靠堤边越密
-      const u = Math.sqrt(r());
-      const lat = 2.0 + (o.halfWidth - 2.15) * u;
-      const { p: c, side: sd } = at(s + (r() - 0.5) * 0.3);
-      const tall = r() < 0.08;
-      items.push({
-        x: c.x + sd.x * lat * side, z: c.y + sd.y * lat * side,
-        s: (tall ? 0.7 : 0.35) + r() * 0.35,
-        h: (tall ? 0.6 : 0.22) + r() * (tall ? 0.3 : 0.25),
-        rot: r() * Math.PI,
-      });
+  for (const side of [-1, 1]) {
+    for (let s = r() * 3; s < total; s += 2 + r() * 3) {
+      if (o.gaps.some(([a, b]) => s > a - 3 && s < b + 3)) continue;
+      if (r() > 0.45 + 0.55 * patch(s, side)) continue;
+      // 草丛中心：一半在堤边草坡上沿，三成在泥路边，其余随便
+      const u = r();
+      const lat0 = u < 0.5 ? o.halfWidth - 0.4 - r() * 0.6 : u < 0.8 ? 2.1 + r() * 0.5 : 2.2 + (o.halfWidth - 2.6) * r();
+      const n = 3 + Math.floor(r() * r() * 8);
+      const rad = 0.5 + r() * 1.0;
+      for (let k = 0; k < n; k++) {
+        const ds = (r() - 0.5) * 2 * rad, dl = (r() - 0.5) * 2 * rad * 0.6;
+        const lat = Math.min(o.halfWidth - 0.15, Math.max(2.0, lat0 + dl));
+        const { p: c, side: sd } = at(Math.min(total, Math.max(0, s + ds)));
+        // 中间的大、边上的小；少数高草
+        const core = 1 - Math.min(1, Math.hypot(ds, dl) / rad);
+        const tall = r() < 0.07;
+        items.push({
+          x: c.x + sd.x * lat * side, z: c.y + sd.y * lat * side,
+          s: (tall ? 0.6 : 0.2 + 0.3 * core) + r() * 0.35,
+          h: (tall ? 0.55 : 0.12 + 0.18 * core) + r() * (tall ? 0.35 : 0.2),
+          rot: r() * Math.PI,
+        });
+      }
     }
   }
 
@@ -135,7 +144,7 @@ export function createWeeds(o: WeedsInput): THREE.InstancedMesh {
     m.compose(pos.set(it.x, o.height - 0.02, it.z), q, sc.set(it.s, it.h, it.s));
     mesh.setMatrixAt(i, m);
     // 有的青、有的发黄
-    mesh.setColorAt(i, col.setHSL(0.2 + r() * 0.08, 0.25 + r() * 0.2, 0.7 + r() * 0.25));
+    mesh.setColorAt(i, col.setHSL(0.2 + r() * 0.08, 0.25 + r() * 0.2, 0.8 + r() * 0.2));
   });
   mesh.receiveShadow = true;
   mesh.castShadow = false;
