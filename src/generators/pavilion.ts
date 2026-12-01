@@ -2,15 +2,24 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 /**
- * 方形御碑亭（断桥残雪碑亭）。形制依据（docs/research/断桥.md）：
+ * 攒尖亭（方亭、六角亭），亭内放御碑或墓。
+ *
+ * 断桥残雪碑亭（方亭，亭内御碑）。形制依据（docs/research/断桥.md）：
  * - 二我轩明信片 21 号（[推测] 是断桥东头的碑亭，1921–1929 年间）：方亭，四根方石柱、柱上刻对联，
  *   四角攒尖顶、翼角高翘、顶上宝顶，亭内立碑；
  * - 用户提供的老照片（桥门尚在）：东桥脚旁的方亭、飞檐；
  * - 今天的御碑（2014 年照片）：整块石碑，碑首双龙，碑座。
+ *
+ * 苏小小墓慕才亭（六角亭，亭内墓）。形制依据（docs/research/苏小小墓.md）：
+ * - 《亜東印画輯》“蘇小々の墓”（1920 年代）、《亜細亜大観》“名妓の名を”（1930）：六角攒尖、飞檐、宝顶，
+ *   方石柱刻对联；亭内圆鼓形石墓基，上盖半球形墓顶；
+ * - YMCA 相册（1913–1925）：同一位置，西泠桥桥头。
  * 尺寸全部 [推测]。
  */
 export interface PavilionParams {
-  /** 柱网边长（柱中到柱中） */
+  /** 边数：4 = 方亭，6 = 六角亭 */
+  sides?: number;
+  /** 柱网：方亭是柱中到柱中的边长；多角亭是对边距离（2 × 中心到边） */
   span: number;
   /** 柱高 */
   columnHeight: number;
@@ -20,6 +29,10 @@ export interface PavilionParams {
   roofHeight: number;
   /** 台基高 */
   baseHeight: number;
+  /** 台基前面有没有台阶 */
+  steps?: boolean;
+  /** 亭内：御碑或墓 */
+  content?: 'stele' | 'tomb';
 }
 
 export const DEFAULT_PAVILION: PavilionParams = {
@@ -54,24 +67,54 @@ function tileTexture(): THREE.CanvasTexture {
   return t;
 }
 
-/** 屋面边缘（r = 1）上的点，t ∈ [0, 4) 绕方形一圈；和 roofGeometry 用同一个公式 */
-function eavePoint(half: number, eaveY: number, t: number): THREE.Vector3 {
-  const side = Math.floor(t) % 4, f = t - Math.floor(t);
-  const a = f * 2 - 1;
-  const [u, v] = [[1, a], [-a, 1], [-1, -a], [a, -1]][side];
-  const flare = Math.min(Math.abs(u), Math.abs(v)) ** 2;
-  const scale = half * (1 + 0.12 * flare);
-  return new THREE.Vector3(u * scale, eaveY + 0.55 * flare, v * scale);
+/** n 边形屋面上的点：rho ∈ [0,1] 从顶到檐口，theta 从 +x 轴量起；边中点在 theta = 0、2π/n …，顶角在两边中间 */
+function roofPoint(n: number, apothem: number, height: number, eaveY: number, rho: number, theta: number): { p: THREE.Vector3; delta: number } {
+  const seg = (Math.PI * 2) / n;
+  let d = (((theta + seg / 2) % seg) + seg) % seg - seg / 2; // 离最近一条边中点的角度
+  const corner = Math.tan(Math.abs(d)) / Math.tan(seg / 2); // 边中点 0，翼角 1
+  const flare = Math.pow(rho, 3) * corner * corner;
+  const R = (apothem / Math.cos(d)) * rho * (1 + 0.12 * flare); // 翼角往外伸
+  const y = eaveY + height * Math.pow(1 - rho, 1.7) + 0.55 * flare; // 屋面下凹、翼角上翘
+  return { p: new THREE.Vector3(Math.cos(theta) * R, y, Math.sin(theta) * R), delta: d };
+}
+
+/** 攒尖屋面（下凹、翼角外伸上翘） */
+function roofGeometry(n: number, apothem: number, height: number, eaveY: number): THREE.BufferGeometry {
+  const NT = n * 20, NR = 30;
+  const pos: number[] = [];
+  const uv: number[] = [];
+  const idx: number[] = [];
+  for (let j = 0; j <= NR; j++) {
+    for (let i = 0; i <= NT; i++) {
+      const rho = j / NR, theta = (i / NT) * Math.PI * 2;
+      const { p, delta } = roofPoint(n, apothem, height, eaveY, rho, theta);
+      pos.push(p.x, p.y, p.z);
+      // 瓦垄顺坡：横向位置用沿檐边的距离
+      uv.push((rho * apothem * Math.tan(delta)) / 0.28, rho * 4);
+    }
+  }
+  for (let j = 0; j < NR; j++) {
+    for (let i = 0; i < NT; i++) {
+      const a = j * (NT + 1) + i, b = a + 1, c = a + NT + 1, d = c + 1;
+      idx.push(a, b, c, b, d, c);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
 }
 
 /** 檐口：沿屋面边缘一圈竖直的带子，让屋檐有厚度 */
-function eaveRim(half: number, eaveY: number, depth = 0.26): THREE.BufferGeometry {
-  const N = 160;
+function eaveRim(n: number, apothem: number, eaveY: number, depth = 0.26): THREE.BufferGeometry {
+  const N = n * 40;
   const pos: number[] = [];
   const idx: number[] = [];
   for (let k = 0; k <= N; k++) {
-    const pt = eavePoint(half, eaveY, (k / N) * 4);
-    pos.push(pt.x, pt.y + 0.02, pt.z, pt.x * 0.985, pt.y - depth, pt.z * 0.985);
+    const { p } = roofPoint(n, apothem, 0, eaveY, 1, (k / N) * Math.PI * 2);
+    pos.push(p.x, p.y + 0.02, p.z, p.x * 0.985, p.y - depth, p.z * 0.985);
     if (k > 0) {
       const a = (k - 1) * 2, b = a + 1, c = k * 2, d = c + 1;
       idx.push(a, b, c, b, d, c);
@@ -84,50 +127,19 @@ function eaveRim(half: number, eaveY: number, depth = 0.26): THREE.BufferGeometr
   return g;
 }
 
-/**
- * 四角攒尖屋面：在 [-1,1]² 方格上取点，r = max(|u|,|v|) 是到顶点的“方形距离”。
- * 屋面下凹（越到檐口越平），翼角处往外伸、往上翘。
- */
-function roofGeometry(half: number, height: number, eaveY: number): THREE.BufferGeometry {
-  const N = 40;
-  const pos: number[] = [];
-  const uv: number[] = [];
-  const idx: number[] = [];
-  for (let j = 0; j <= N; j++) {
-    for (let i = 0; i <= N; i++) {
-      const u = (i / N) * 2 - 1, v = (j / N) * 2 - 1;
-      const r = Math.max(Math.abs(u), Math.abs(v));
-      // 角部系数：在对角线上为 1，在每条檐边中点为 0
-      const corner = r > 1e-6 ? Math.min(Math.abs(u), Math.abs(v)) / r : 0;
-      const flare = Math.pow(r, 3) * Math.pow(corner, 2);
-      const scale = half * (1 + 0.12 * flare); // 翼角往外伸
-      const x = u * scale, z = v * scale;
-      // 下凹的屋面：顶部陡、檐口平
-      const y = eaveY + height * Math.pow(1 - r, 1.7) + 0.55 * flare; // 翼角往上翘
-      pos.push(x, y, z);
-      // 瓦垄顺坡：东西两坡沿 v 排，南北两坡沿 u 排
-      const across = Math.abs(u) > Math.abs(v) ? v : u;
-      uv.push((across * half) / 0.28, r * 4);
-    }
-  }
-  for (let j = 0; j < N; j++) {
-    for (let i = 0; i < N; i++) {
-      const a = j * (N + 1) + i, b = a + 1, c = a + N + 1, d = c + 1;
-      idx.push(a, c, b, b, c, d);
-    }
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  g.setIndex(idx);
-  g.computeVertexNormals();
-  return g;
-}
-
 function box(w: number, h: number, d: number, x: number, y: number, z: number): THREE.BufferGeometry {
   const g = new THREE.BoxGeometry(w, h, d);
   g.translate(x, y, z);
   return g;
+}
+
+/** 正 n 边形的顶点（从 +x 轴量起，顶点在两条边中点之间） */
+function polyVertices(n: number, apothem: number): THREE.Vector2[] {
+  const seg = (Math.PI * 2) / n, R = apothem / Math.cos(seg / 2);
+  return Array.from({ length: n }, (_, k) => {
+    const a = seg / 2 + k * seg;
+    return new THREE.Vector2(Math.cos(a) * R, Math.sin(a) * R);
+  });
 }
 
 /** baseBottom：台基底（落在水里时从水下起）；ground：台基外地面高度 */
@@ -142,51 +154,64 @@ export function createStelePavilion(
   const tiles = new THREE.MeshStandardMaterial({ map: tileTexture(), roughness: 0.85, metalness: 0, side: THREE.DoubleSide });
   const ridgeMat = new THREE.MeshStandardMaterial({ color: '#3a3c3d', roughness: 0.8, metalness: 0 });
 
+  const n = p.sides ?? 4;
+  const seg = (Math.PI * 2) / n;
   const top = ground + p.baseHeight;
-  const half = p.span / 2;
-  const baseHalf = half + 0.9;
+  const colA = p.span / 2; // 柱网的“中心到边”
+  const cols = polyVertices(n, colA);
 
-  // 台基 + 前面三级台阶（朝 +x）
-  const stoneParts = [box(baseHalf * 2, top - baseBottom, baseHalf * 2, 0, (top + baseBottom) / 2, 0)];
-  for (let k = 0; k < 3; k++) {
-    const h = top - ground - (k * p.baseHeight) / 3;
-    stoneParts.push(box(0.35, h, 1.8, baseHalf + 0.175 + k * 0.35, ground + h / 2, 0));
+  // 台基：正 n 边形，比柱网大一圈
+  const baseShape = new THREE.Shape(polyVertices(n, colA + 0.9).map((v) => new THREE.Vector2(v.x, -v.y)));
+  const baseGeo = new THREE.ExtrudeGeometry(baseShape, { depth: top - baseBottom, bevelEnabled: false });
+  baseGeo.rotateX(-Math.PI / 2);
+  baseGeo.translate(0, baseBottom, 0);
+  const stoneParts: THREE.BufferGeometry[] = [baseGeo.toNonIndexed()];
+  if (p.steps ?? true) {
+    const edge = colA + 0.9; // 台阶朝 +x，贴在那条边上
+    for (let k = 0; k < 3; k++) {
+      const h = top - ground - (k * p.baseHeight) / 3;
+      stoneParts.push(box(0.35, h, 1.8, edge + 0.175 + k * 0.35, ground + h / 2, 0).toNonIndexed());
+    }
   }
   grp.add(new THREE.Mesh(mergeGeometries(stoneParts), stone));
 
-  // 四根方石柱，柱础略大
+  // 方石柱，柱础略大
   const colParts: THREE.BufferGeometry[] = [];
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-    colParts.push(box(0.34, p.columnHeight, 0.34, sx * half, top + p.columnHeight / 2, sz * half));
-    colParts.push(box(0.5, 0.18, 0.5, sx * half, top + 0.09, sz * half));
+  for (const c of cols) {
+    colParts.push(box(0.34, p.columnHeight, 0.34, c.x, top + p.columnHeight / 2, c.y));
+    colParts.push(box(0.5, 0.18, 0.5, c.x, top + 0.09, c.y));
   }
   grp.add(new THREE.Mesh(mergeGeometries(colParts), stone));
 
-  // 柱头之间的额枋、檐下一圈
+  // 柱头之间的额枋
   const beamY = top + p.columnHeight - 0.15;
-  const beamParts = [
-    box(p.span + 0.4, 0.3, 0.22, 0, beamY, half), box(p.span + 0.4, 0.3, 0.22, 0, beamY, -half),
-    box(0.22, 0.3, p.span + 0.4, half, beamY, 0), box(0.22, 0.3, p.span + 0.4, -half, beamY, 0),
-  ];
+  const beamParts: THREE.BufferGeometry[] = [];
+  for (let k = 0; k < n; k++) {
+    const a = cols[k], b = cols[(k + 1) % n];
+    const len = a.distanceTo(b);
+    const g = new THREE.BoxGeometry(len + 0.3, 0.3, 0.22);
+    g.rotateY(-Math.atan2(b.y - a.y, b.x - a.x));
+    g.translate((a.x + b.x) / 2, beamY, (a.y + b.y) / 2);
+    beamParts.push(g);
+  }
   grp.add(new THREE.Mesh(mergeGeometries(beamParts), wood));
 
-  // 屋面
+  // 屋面、檐口
   const eaveY = top + p.columnHeight + 0.15;
-  const roofHalf = half + p.overhang;
-  const roof = new THREE.Mesh(roofGeometry(roofHalf, p.roofHeight, eaveY), tiles);
-  grp.add(roof);
-  const rim = new THREE.Mesh(eaveRim(roofHalf, eaveY), new THREE.MeshStandardMaterial({ color: '#2f2b28', roughness: 0.85, side: THREE.DoubleSide }));
-  grp.add(rim);
+  const roofA = colA + p.overhang;
+  grp.add(new THREE.Mesh(roofGeometry(n, roofA, p.roofHeight, eaveY), tiles));
+  grp.add(new THREE.Mesh(eaveRim(n, roofA, eaveY), new THREE.MeshStandardMaterial({ color: '#2f2b28', roughness: 0.85, side: THREE.DoubleSide })));
 
-  // 四条垂脊：从顶点沿对角线到翼角，末端随翼角上翘
+  // 垂脊：从顶点到每个翼角，末端随翼角上翘
   const ridgeParts: THREE.BufferGeometry[] = [];
-  for (const [su, sv] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+  for (let k = 0; k < n; k++) {
+    const theta = seg / 2 + k * seg;
     const pts: THREE.Vector3[] = [];
-    for (let k = 0; k <= 24; k++) {
-      const r = k / 24;
-      const flare = Math.pow(r, 3);
-      const sc = roofHalf * (1 + 0.12 * flare) * (1 + 0.04 * r);
-      pts.push(new THREE.Vector3(su * r * sc, eaveY + p.roofHeight * Math.pow(1 - r, 1.7) + 0.55 * flare + 0.12, sv * r * sc));
+    for (let m = 0; m <= 24; m++) {
+      const { p: q } = roofPoint(n, roofA * 1.0, p.roofHeight, eaveY + 0.12, m / 24, theta);
+      q.x *= 1 + 0.04 * (m / 24);
+      q.z *= 1 + 0.04 * (m / 24);
+      pts.push(q);
     }
     ridgeParts.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 32, 0.09, 6, false));
   }
@@ -200,17 +225,30 @@ export function createStelePavilion(
   ridgeParts.push(finial);
   grp.add(new THREE.Mesh(mergeGeometries(ridgeParts.map((g) => g.index ? g.toNonIndexed() : g)), ridgeMat));
 
-  // 御碑：碑座、碑身、碑首（圆角，象征双龙碑首）
-  const steleParts = [
-    box(1.3, 0.45, 0.6, 0, top + 0.225, 0),
-    box(0.95, 2.3, 0.28, 0, top + 0.45 + 1.15, 0),
-  ];
-  // 半圆碑首：在碑面所在的竖直平面里，厚度方向沿 z
-  const head = new THREE.CylinderGeometry(0.5, 0.5, 0.32, 20, 1, false, -Math.PI / 2, Math.PI);
-  head.rotateX(-Math.PI / 2);
-  head.translate(0, top + 0.45 + 2.3, 0);
-  steleParts.push(head);
-  grp.add(new THREE.Mesh(mergeGeometries(steleParts.map((g) => g.index ? g.toNonIndexed() : g)), darkStone));
+  if ((p.content ?? 'stele') === 'tomb') {
+    // 墓：圆鼓形石墓基 + 半球形墓顶（《亜東印画輯》《亜細亜大観》）
+    const r = Math.min(1.4, colA * 0.62);
+    const drum = new THREE.CylinderGeometry(r, r, 0.95, 40);
+    drum.translate(0, top + 0.475, 0);
+    grp.add(new THREE.Mesh(drum, stone));
+    const dome = new THREE.SphereGeometry(r * 1.01, 40, 16, 0, Math.PI * 2, 0, Math.PI / 2);
+    dome.scale(1, 0.55, 1);
+    dome.translate(0, top + 0.95, 0);
+    grp.add(new THREE.Mesh(dome, new THREE.MeshStandardMaterial({ color: '#8d897f', roughness: 0.95, metalness: 0 })));
+  } else {
+    // 御碑：碑座、碑身、碑首（圆角，象征双龙碑首）
+    const steleParts = [
+      box(1.3, 0.45, 0.6, 0, top + 0.225, 0),
+      box(0.95, 2.3, 0.28, 0, top + 0.45 + 1.15, 0),
+    ];
+    // 半圆碑首：在碑面所在的竖直平面里，厚度方向沿 z
+    const head = new THREE.CylinderGeometry(0.5, 0.5, 0.32, 20, 1, false, -Math.PI / 2, Math.PI);
+    head.rotateX(-Math.PI / 2);
+    head.translate(0, top + 0.45 + 2.3, 0);
+    steleParts.push(head);
+    grp.add(new THREE.Mesh(mergeGeometries(steleParts.map((g) => g.index ? g.toNonIndexed() : g)), darkStone));
+
+  }
 
   grp.traverse((o) => {
     if (o instanceof THREE.Mesh) {

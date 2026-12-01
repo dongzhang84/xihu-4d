@@ -1,0 +1,30 @@
+{
+  "id": "suxiaoxiaomu",
+  "name": "苏小小墓（慕才亭）",
+  "type": "tomb-pavilion",
+  "exists": { "from": null, "to": null },
+  "states": [
+    {
+      "from": 1900,
+      "to": 1930,
+      "params": {
+        "sides": 6,
+        "span": 4.4,
+        "columnHeight": 3.0,
+        "overhang": 1.1,
+        "roofHeight": 2.2,
+        "baseHeight": 0.25,
+        "steps": false,
+        "content": "tomb"
+      },
+      "evidence": [
+        "维基共享资源 File:Grave of Poetess S on shore of West Lake.jpg（YMCA Turner 相册，1913–1925，CC BY 4.0）",
+        "维基共享资源 File:亜東印画輯 10 161 \"蘇小々の墓（西湖）\".jpg（1920 年代，公版）",
+        "维基共享资源 File:亜細亜大観 08 025 \"名妓の名を （杭州）\".jpg（1930 年秋，公版）"
+      ],
+      "confidence": "low",
+      "notes": "六角攒尖亭、飞檐、宝顶，方石柱刻对联；亭内圆鼓形石墓基上盖半球形墓顶；旁边大柳树；紧挨西泠桥西北端桥头。形制取 1920–1930 两张日本照片（YMCA 那张分辨率低、屋顶长草，看不出几角）。尺寸全部 [推测]。见 docs/research/苏小小墓.md"
+    }
+  ],
+  "placement": { "x": -1280.3, "z": 747.8, "notes": "OSM 慕才亭（way 1466919304）/ 钱塘苏小小之墓（node 4427429084）" }
+}

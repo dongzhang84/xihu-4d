@@ -7,6 +7,8 @@ import { loadTerrain, createOuterGround } from './scene/terrain';
 import { createCauseway } from './scene/causeway';
 import { createVegetation, createDeadTree, createLeafMaterial } from './scene/vegetation';
 import { createWeeds } from './scene/weeds';
+import { buildTree, SHAPES } from './generators/tree';
+import { leafMaterial } from './scene/vegetation';
 import { loadTiled, setMaxAnisotropy } from './scene/textures';
 import { Navigator, type Landmark } from './scene/navigation';
 import { createArchBridge, headingToRotationY, type ArchBridgeParams } from './generators/archBridge';
@@ -15,6 +17,7 @@ import { createPagoda } from './generators/pagoda';
 import duanqiao from '../data/features/duanqiao.json';
 import jindaiqiao from '../data/features/jindaiqiao.json';
 import xilingqiao from '../data/features/xilingqiao.json';
+import suxiaoxiaomu from '../data/features/suxiaoxiaomu.json';
 
 const BASE = import.meta.env.BASE_URL;
 
@@ -168,6 +171,25 @@ async function build() {
   xlb.rotation.y = headingToRotationY(xilingqiao.placement.heading);
   scene.add(xlb);
 
+  // 苏小小墓（慕才亭）：西泠桥西北桥头，六角亭罩着圆墓（data/features/suxiaoxiaomu.json，尺寸 [推测]）
+  const sx = suxiaoxiaomu.placement;
+  const sxGround = Math.max(terrain.heightAt(sx.x, sx.z), 0.5);
+  const tomb = createStelePavilion(suxiaoxiaomu.states[0].params as PavilionParams, sxGround - 1.2, sxGround, { stone: wallTex });
+  tomb.position.set(sx.x, 0, sx.z);
+  tomb.rotation.y = xlb.rotation.y;
+  scene.add(tomb);
+  {
+    // 墓旁的大柳树（三张老照片里都有），放在墓的湖边一侧 [推测]
+    const { trunk, leaves } = buildTree({ ...SHAPES.big, height: 13, crownRadius: 5 }, 77);
+    const tree = new THREE.Group();
+    if (trunk) tree.add(new THREE.Mesh(trunk, new THREE.MeshStandardMaterial({ color: '#4a3f35', roughness: 0.95 })));
+    const lm = new THREE.Mesh(leaves, leafMaterial());
+    tree.add(lm);
+    tree.position.set(sx.x - 7, sxGround - 0.2, sx.z + 4);
+    tree.traverse((o) => { if (o instanceof THREE.Mesh) { o.castShadow = true; o.receiveShadow = true; } });
+    scene.add(tree);
+  }
+
   // 白堤：1915 年的窄堤，桥的位置留空
   const along = (pt: { x: number; z: number }) => {
     let s = 0, best = Infinity, at = 0;
@@ -292,6 +314,8 @@ async function build() {
     { name: '锦带桥', x: jd.x, z: jd.z, radius: 22,
       view: { position: V(jd.x, 0, jd.z).add(jdSide.clone().multiplyScalar(45)).add(jdAx.clone().multiplyScalar(18)).setY(6), target: V(jd.x, 3, jd.z) } },
     { name: '断桥', x: duanqiao.placement.x, z: duanqiao.placement.z, radius: 35, view: homeView },
+    { name: '苏小小墓', x: sx.x, z: sx.z, radius: 6, nearOnly: true,
+      view: { position: V(sx.x - 12, 3.5, sx.z + 10), target: V(sx.x, sxGround + 2, sx.z) } },
     { name: '西泠桥', x: xilingqiao.placement.x, z: xilingqiao.placement.z, radius: 35,
       // 和甘博 1918 年那张同一侧：从桥的西南面（岳湖一侧）水上看，透过桥洞看宝石山和保俶塔
       view: (() => {
@@ -309,7 +333,7 @@ async function build() {
   const nav = new Navigator({
     camera, controls, dom: renderer.domElement,
     heightAt: terrain.heightAt,
-    pickables: [bridge, jdb, xlb, pagoda, ...(pav ? [pav] : [])],
+    pickables: [bridge, jdb, xlb, tomb, pagoda, ...(pav ? [pav] : [])],
     landmarks,
     overview: { position: V(700, 2200, 3000), target: V(-600, 0, 1300) },
     bounds: {

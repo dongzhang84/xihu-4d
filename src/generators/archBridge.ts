@@ -253,7 +253,8 @@ export function createArchBridge(p: ArchBridgeParams, mats: BridgeMaterials, see
     let tries = 0;
     while (cards.length < total && tries++ < total * 20) {
       const u = (rnd() * 2 - 1) * half;
-      const top = deckY(u) + 0.4;
+      // 有栏板的桥，藤蔓只到桥面以下，不盖住栏板和石匾
+      const top = deckY(u) + (p.parapet ? -0.25 : 0.4);
       const y = rnd() * (top - 0.1) + 0.1;
       const inArch = Math.abs(u) < r + 0.25 && (y < spring || Math.hypot(u, y - spring) < r + 0.25);
       if (inArch) continue;
@@ -315,7 +316,7 @@ function sweepWall(u0: number, u1: number, yAt: (u: number) => number, zc: numbe
   return g;
 }
 
-/** 石匾：浅色石面上刻深色字 */
+/** 石匾：浅色石面上刻深色字，字从右往左排 */
 function plaqueTexture(text: string): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = 512;
@@ -330,7 +331,10 @@ function plaqueTexture(text: string): THREE.CanvasTexture {
   g.font = 'bold 86px "Songti SC", "STSong", "SimSun", serif';
   g.textAlign = 'center';
   g.textBaseline = 'middle';
-  g.fillText(text, 256, 76);
+  // 老式匾额从右往左读：第一个字放在最右边
+  const chars = [...text];
+  const step = 380 / chars.length;
+  chars.forEach((ch, i) => g.fillText(ch, 256 + 190 - step * (i + 0.5), 76));
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   return t;
