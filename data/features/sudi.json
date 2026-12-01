@@ -52,12 +52,18 @@
         },
         "stelePavilion": {
           "nearBridge": "压堤桥",
-          "alongOffset": -26,
-          "lateral": 2.6,
-          "width": 4.6,
-          "depth": 4.0,
-          "wallHeight": 3.2,
-          "roofHeight": 2.1
+          "alongOffset": -24,
+          "lateral": -7.5,
+          "width": 8.5,
+          "depth": 6,
+          "wallHeight": 4.2,
+          "roofHeight": 3.0,
+          "platform": {
+            "along": 12,
+            "out": 2.0,
+            "steps": true
+          },
+          "notes": "“苏堤春晓”御碑亭（2026-12-01 按三张照片重定）：桥南、堤西侧（西里湖一侧），紧贴水边、正面朝水，坐在伸进水里的石台上，前有下水石阶；面阔约 8.5 米（照片里约为桥拱宽 1.5–2.5 倍）、墙高约 4.2 米。方位依据：三张都从水上拍、房子在桥右边；1930s 那张背景无山（镜头朝东）、1911 那张拱里见远城、布里斯托那张左边远处有保俶塔 → 镜头朝东，右 = 南、拍摄点在西"
         }
       },
       "evidence": [

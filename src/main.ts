@@ -132,10 +132,11 @@ async function build() {
   const WALL_ALBEDO = 0.092, DECK_ALBEDO = 0.231;
   const bridgeMats = {
     // 侧墙：条石，风化发暗，带点青苔色
-    // 断桥：风化发暗的条石，反照率约 0.2；拱石略浅 0.24；桥面 0.25
-    wall: new THREE.MeshStandardMaterial({ ...stoneStd, map: wallTex, normalMap: wallNor, color: lin(0.2 / WALL_ALBEDO, 0.2 / WALL_ALBEDO, 0.185 / WALL_ALBEDO) }),
-    deck: new THREE.MeshStandardMaterial({ ...stoneStd, map: deckTex, normalMap: deckNor, color: lin(0.25 / DECK_ALBEDO, 0.245 / DECK_ALBEDO, 0.235 / DECK_ALBEDO) }),
-    ring: new THREE.MeshStandardMaterial({ ...stoneStd, map: wallTex, normalMap: wallNor, color: lin(0.24 / WALL_ALBEDO, 0.235 / WALL_ALBEDO, 0.22 / WALL_ALBEDO) }),
+    // 断桥、锦带桥、苏堤六桥：风化发暗的条石。2026-12-01 用户：白堤两座桥太白，按老照片调暗
+    // （老照片里条石中灰偏暗，和树干差不多）——墙 0.2 → 0.12、拱石 0.24 → 0.14、桥面 0.25 → 0.15
+    wall: new THREE.MeshStandardMaterial({ ...stoneStd, map: wallTex, normalMap: wallNor, color: lin(0.12 / WALL_ALBEDO, 0.12 / WALL_ALBEDO, 0.112 / WALL_ALBEDO) }),
+    deck: new THREE.MeshStandardMaterial({ ...stoneStd, map: deckTex, normalMap: deckNor, color: lin(0.15 / DECK_ALBEDO, 0.147 / DECK_ALBEDO, 0.14 / DECK_ALBEDO) }),
+    ring: new THREE.MeshStandardMaterial({ ...stoneStd, map: wallTex, normalMap: wallNor, color: lin(0.14 / WALL_ALBEDO, 0.137 / WALL_ALBEDO, 0.13 / WALL_ALBEDO) }),
     vine: createLeafMaterial('#5d6a45'),
   };
   const [geo, terrain]: [Geo, Awaited<ReturnType<typeof loadTerrain>>] = await Promise.all([
@@ -380,14 +381,35 @@ async function build() {
     line: sudiLine, height: sdp.causeway.height, halfWidth: sdp.causeway.topWidth / 2,
     gaps: sudiS.map((s) => [s - bp.length / 2, s + bp.length / 2] as [number, number]),
   }));
-  // “苏堤春晓”碑亭：压堤桥南，堤的东侧，正面朝外湖 [推测]
+  // “苏堤春晓”御碑亭：压堤桥南、堤西侧（西里湖一侧），紧贴水边、正面朝水，坐在伸进水里的石台上（三张老照片，见 sudi.json）
   const yadiI = geo.sudiBridges.findIndex((b) => b.name === '压堤桥');
   const hp = sdp.stelePavilion;
   const hallAt = sudiPoint(sudiS[yadiI] + hp.alongOffset);
   const hall = createSmallHall({ width: hp.width, depth: hp.depth, wallHeight: hp.wallHeight, roofHeight: hp.roofHeight });
+  const hsg = Math.sign(hp.lateral); // 朝外的方向（负 = 西）
   hall.position.set(hallAt.x + hallAt.sx * hp.lateral, sdp.causeway.height, hallAt.z + hallAt.sz * hp.lateral);
-  hall.rotation.y = Math.atan2(hallAt.sx, hallAt.sz);
+  hall.rotation.y = Math.atan2(hallAt.sx * hsg, hallAt.sz * hsg); // 正面朝水
   scene.add(hall);
+  {
+    // 石台：从堤边伸进水里托住碑亭，前面一段下水石阶
+    const half = sdp.causeway.topWidth / 2;
+    const inner = half - 1.5, outer = Math.abs(hp.lateral) + hp.depth / 2 + hp.platform.out - 2.5;
+    const h0 = sdp.causeway.height;
+    const plat = new THREE.Group();
+    const top = new THREE.Mesh(new THREE.BoxGeometry(hp.platform.along, h0 + 2, outer - inner), bridgeMats.wall);
+    top.position.set(0, h0 / 2 - 1 - 0.02, -((inner + outer) / 2));
+    plat.add(top);
+    for (let k = 0; k < 4; k++) {
+      const st = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.2, 0.35), bridgeMats.deck);
+      st.position.set(-hp.width / 2 + 1.5, h0 - 0.2 * (k + 1), -(outer + 0.18 + k * 0.35));
+      plat.add(st);
+    }
+    // 本地坐标：-z 朝外（水）、x 沿堤
+    plat.position.set(hallAt.x, 0, hallAt.z);
+    plat.rotation.y = Math.atan2(-hallAt.sx * hsg, -hallAt.sz * hsg);
+    plat.traverse((o) => { if (o instanceof THREE.Mesh) { o.castShadow = true; o.receiveShadow = true; } });
+    scene.add(plat);
+  }
   // 大柳树：每座桥两头各一棵（交替两侧），碑亭旁三棵
   const sudiBig: { x: number; z: number }[] = [];
   sudiS.forEach((s, i) => {
@@ -396,9 +418,10 @@ async function build() {
       sudiBig.push({ x: q.x + q.sx * 3.8 * sg, z: q.z + q.sz * 3.8 * sg });
     }
   });
-  for (const k of [-7, 6, 12]) {
+  for (const [k, l] of [[-7, -4.4], [7.5, -4.4], [12, 4.0]]) {
+    // 碑亭两侧和桥之间的大柳（照片里碑亭和桥之间隔着一两棵大树）
     const q = sudiPoint(sudiS[yadiI] + hp.alongOffset + k);
-    sudiBig.push({ x: q.x + q.sx * (k > 0 ? 4.2 : -3.8), z: q.z + q.sz * (k > 0 ? 4.2 : -3.8) });
+    sudiBig.push({ x: q.x + q.sx * l, z: q.z + q.sz * l });
   }
 
   // 植被
@@ -521,7 +544,8 @@ async function build() {
       view: { position: V(leifeng.position.x - 60, 12, leifeng.position.z - 420), target: V(leifeng.position.x, leifeng.position.y + 18, leifeng.position.z) } },
     { name: '苏堤', x: geo.sudiBridges[yadiI].x, z: geo.sudiBridges[yadiI].z, radius: 40,
       // 压堤桥和碑亭：从外湖（东边）水上看，和二我轩、1911 年那两张差不多的方向
-      view: { position: V(hallAt.x + hallAt.sx * 70, 6, hallAt.z + hallAt.sz * 70 - 20), target: V(geo.sudiBridges[yadiI].x, 3, geo.sudiBridges[yadiI].z + 10) } },
+      // 和三张老照片同方向：从西里湖水上往东看，桥在左、碑亭在右
+      view: { position: V(hallAt.x - hallAt.sx * 75 - 15, 4, hallAt.z - hallAt.sz * 75 - 5), target: V((hallAt.x + geo.sudiBridges[yadiI].x) / 2, 3, (hallAt.z + geo.sudiBridges[yadiI].z) / 2) } },
     { name: '孤山', x: GUSHAN.x, z: GUSHAN.z, radius: 420,
       view: { position: V(GUSHAN.x + 430, 230, GUSHAN.z + 430), target: V(GUSHAN.x, 15, GUSHAN.z) } },
   ];

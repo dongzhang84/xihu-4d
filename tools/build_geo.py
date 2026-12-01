@@ -431,6 +431,34 @@ def main():
         for oz in (-1 / 3, 0, 1 / 3):
             frac += water_mask(xs + ox * CELL, zs + oz * CELL)
     frac /= 9
+    # 苏堤 80 米以内孤立的小块陆地（< 0.5 公顷）改成水：今天苏堤旁的公园、码头残块，挖堤后剩下的碎片
+    #（1937 图在这些地方常被“蘇堤春曉”之类的大字盖住，识别不出水面）
+    from collections import deque
+    near_sd = dist_to_polyline(sudi, xs, zs) < 80
+    landm = (frac <= 0.5) & near_sd
+    seen = np.zeros_like(landm)
+    removed = 0
+    for i0, j0 in zip(*np.nonzero(landm)):
+        if seen[i0, j0]:
+            continue
+        comp, q = [], deque([(i0, j0)])
+        seen[i0, j0] = True
+        touches_far = False
+        while q:
+            i, j = q.popleft()
+            comp.append((i, j))
+            for a_, b_ in ((i + 1, j), (i - 1, j), (i, j + 1), (i, j - 1)):
+                if 0 <= a_ < frac.shape[0] and 0 <= b_ < frac.shape[1] and frac[a_, b_] <= 0.5:
+                    if not near_sd[a_, b_]:
+                        touches_far = True
+                    elif not seen[a_, b_]:
+                        seen[a_, b_] = True
+                        q.append((a_, b_))
+        if not touches_far and len(comp) * CELL * CELL < 5000:
+            for i, j in comp:
+                frac[i, j] = 1.0
+            removed += len(comp)
+    print(f"  苏堤旁孤立小块陆地改成水：{removed} 格（{removed * CELL * CELL / 1e4:.2f} 公顷）")
     water = frac > 0.5
     level = float(np.median(dem[water]))
     print(f"  湖面海拔（高程数据在湖内的中位数）：{level:.1f} 米")
