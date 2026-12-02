@@ -53,6 +53,7 @@ try {
   for (let i = 0; i < 600 && !ok; i++) { await sleep(500); try { ok = await ev('!!window.__xihu'); } catch {} }
   if (!ok) throw new Error('页面没有准备好（window.__xihu 不存在）');
   await ev(`for (const id of ['tabs','compass','hud','toast']) { const e = document.getElementById(id); if (e) e.style.display = 'none'; }`);
+  await ev('window.__xihuFrozen = true'); // 冻住云和湖面，几张对比图之间画面不动
 
   if (flag('global')) {
     // 全局亮度参照点：机位和像素框（1200×800）。改了灯光、天空、色调就跑这个

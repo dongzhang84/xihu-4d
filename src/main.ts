@@ -860,8 +860,11 @@ async function build() {
 
   renderer.setAnimationLoop(() => {
     const t = clock.getElapsedTime();
-    water.update(t);
-    atmo.update(t);
+    // 自查截图时冻住云和湖面（三张图之间云会飘，云边会被误当成屋顶像素）
+    if (!(window as unknown as { __xihuFrozen?: boolean }).__xihuFrozen) {
+      water.update(t);
+      atmo.update(t);
+    }
     if (demo) {
       demoPose(((performance.now() - demoStart) / 1000) % (demo.duration + 2));
     } else {
