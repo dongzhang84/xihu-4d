@@ -27,6 +27,11 @@ export interface CausewayOptions {
   /** 收窄段的长度 */
   taper?: number;
   tex: CausewayTextures;
+  /** 两头（和桥洞处）封上：块石砌的端墙从堤面一直砌到湖底。不封时断面是空的，从侧面能看见堤身底下的空隙
+   *（2026-12-02 三潭印月 R2-2 用户："陆地突然出现，下面居然还有空隙"）。默认不封，白堤、苏堤不变 */
+  caps?: boolean;
+  /** 端墙材质（不给用水边块石的材质） */
+  capMaterial?: THREE.Material;
 }
 
 /**
@@ -94,6 +99,28 @@ export function createCauseway(o: CausewayOptions): THREE.Group {
       loft(line, dist, (i) => [...side(i, -1).reverse(), [0, H], ...side(i, 1)], 0, true),
       topMat,
     ));
+    // 端墙（caps）：断面轮廓围成的面，块石贴图，砌到湖底
+    if (o.caps) {
+      for (const at of [0, line.length - 1]) {
+        const prof = [...side(at, -1).reverse(), [0, H] as [number, number], ...side(at, 1)];
+        const prev = line[Math.max(at - 1, 0)], next = line[Math.min(at + 1, line.length - 1)];
+        const dir = next.clone().sub(prev).normalize(), right = new THREE.Vector2(-dir.y, dir.x);
+        const tri = THREE.ShapeUtils.triangulateShape(prof.map(([a, b]) => new THREE.Vector2(a, b)), []);
+        const cp: number[] = [], cu: number[] = [];
+        for (const t of tri) for (const k of t) {
+          const [off, y] = prof[k];
+          cp.push(line[at].x + right.x * off, y, line[at].y + right.y * off);
+          cu.push(off / 2.5, y / 2.5);
+        }
+        const cg = new THREE.BufferGeometry();
+        cg.setAttribute('position', new THREE.Float32BufferAttribute(cp, 3));
+        cg.setAttribute('uv', new THREE.Float32BufferAttribute(cu, 2));
+        cg.computeVertexNormals();
+        const cm = new THREE.Mesh(cg, o.capMaterial ?? revetMat);
+        cm.userData.revet = true;
+        group.add(cm);
+      }
+    }
     // 水边一线零散的块石（收窄进桥的地方不放）
     const rocks = waterlineRocks(line, dist, w, tw, bw, revetMat);
     if (rocks) group.add(rocks);

@@ -31,7 +31,7 @@ import { createPinghuQiuyue, type PinghuParams } from './generators/pinghuQiuyue
 import santan from '../data/features/santanyinyue.json';
 import vegTerrainBefore from '../data/geo/veg-terrain-before.json';
 import { createStonePagoda } from './generators/stonePagoda';
-import { createFlatBridge, attachToSeat, attachToRect, seatRotation, type PavilionSeat } from './generators/flatBridge';
+import { createFlatBridge, attachToSeat, attachToRect, seatRotation, type PavilionSeat, type BridgeEndInfo } from './generators/flatBridge';
 import { createTaihuStone } from './generators/taihuStone';
 import { createCorridor } from './generators/corridor';
 import { createStonePath } from './generators/stonePath';
@@ -592,6 +592,7 @@ async function build() {
   // 三潭印月（小瀛洲）：三座石塔、曲桥平桥、亭、厅堂、九狮石、岛上的树（data/features/santanyinyue.json、docs/research/三潭印月.md）
   // 自查用：每座桥两头接没接上（[桥名, 哪头, 离接点 / 陆地的距离（米）]），check.mjs 读，> 0.1 米报错（踩坑清单 B01）
   const bridgeJoints: [string, string, number][] = [];
+  const railJoints: [string, string, number][] = [];
   /** 这一点是不是陆地（地形、堤身构件都算），三潭印月的堤身在 R1-2 里登记进来 */
   const landExtra: ((x: number, z: number) => boolean)[] = [];
   const isLand = (x: number, z: number) => terrain.heightAt(x, z) > 0.3 || landExtra.some((f) => f(x, z));
@@ -612,7 +613,7 @@ async function build() {
       gray.side = THREE.DoubleSide;
       for (const k of dd.list) {
         const line = k.line as [number, number][];
-        santanGrp.add(createCauseway({ tex: cwTex, line, topWidth: dd.topWidth, bottomWidth: dd.bottomWidth, height: k.height, gaps: [] }));
+        santanGrp.add(createCauseway({ tex: cwTex, line, topWidth: dd.topWidth, bottomWidth: dd.bottomWidth, height: k.height, gaps: [], caps: true, capMaterial: gray })); // 两头端墙砌到湖底（R2-2）
         dikeLines.push({ line, half: dd.topWidth / 2 });
         // 两边驳岸：竖直块石墙，在草坡边外 0.25 米，水下 1.2 米到堤面下 10 厘米
         const pos: number[] = [], uvs: number[] = [];
@@ -632,7 +633,10 @@ async function build() {
         g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
         g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs.map((v) => v / 3), 2));
         g.computeVertexNormals();
-        santanGrp.add(new THREE.Mesh(g, gray));
+        const wm = new THREE.Mesh(g, gray);
+        wm.userData.revet = true;
+        wm.name = k.name + '驳岸';
+        santanGrp.add(wm);
       }
       // 桥端落岸、自查用：堤面也算陆地
       landExtra.push((x, z) => dikeLines.some(({ line, half }) => line.some((_, i) => {
@@ -691,6 +695,17 @@ async function build() {
       const f = b ? (b.endAt === h.name ? b.path[0] : b.path[b.path.length - 1]) : h.facing;
       hallRot.set(h.name, Math.atan2(f[0] - h.x, f[1] - h.z));
     }
+    // 落岸用：堤面上返回堤面高，岸上返回地形高，水里返回 null
+    const groundAt = (x: number, z: number): number | null => {
+      for (const k of santan.dikes.list) for (let i = 1; i < k.line.length; i++) {
+        const [ax, az] = k.line[i - 1], [bx, bz] = k.line[i], len = Math.hypot(bx - ax, bz - az);
+        const t = Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / (len * len)));
+        if (Math.hypot(ax + t * (bx - ax) - x, az + t * (bz - az) - z) < santan.dikes.topWidth / 2) return k.height;
+      }
+      const h = terrain.heightAt(x, z);
+      return h > 0.3 ? h : null;
+    };
+    const bridgeInfo = new Map<string, BridgeEndInfo[]>();
     for (const b of bridges) {
       let path = b.path as [number, number][];
       for (const [end, name] of [['start', b.startAt], ['end', b.endAt]] as const) {
@@ -716,13 +731,18 @@ async function build() {
       for (let i = 0; i < path.length - 1; i++) {
         const [ax, az] = path[i], [bx, bz] = path[i + 1], len = Math.hypot(bx - ax, bz - az);
         for (const pv of pavs) {
+          if (pv.name === b.startAt || pv.name === b.endAt) continue; // 接在桥端的亭子：栏杆一直到基座边（R2-1）
           const st = seats.get(pv.name)!;
           const t = Math.max(0, Math.min(1, ((st.x - ax) * (bx - ax) + (st.z - az) * (bz - az)) / (len * len)));
           if (Math.hypot(ax + t * (bx - ax) - st.x, az + t * (bz - az) - st.z) < pv.span / 2 + 1.2) gaps.push([acc + t * len - pv.span / 2 - 1.2, acc + t * len + pv.span / 2 + 1.2]);
         }
         acc += len;
       }
-      const br = createFlatBridge({ path, width: b.width, deckY, railGaps: gaps, rail: b.rail as 'wood' | 'stone' }, { deck: bridgeMats.deck, pier: bridgeMats.wall });
+      // 两头接什么（R2-1、R2-2）：接亭、接厅 = 'seat'；落在别的桥上 = 'bridge'；其余落岸 = 'land'（桥台、落地平台、石阶）
+      const kindOf = (w: 'start' | 'end') => ((w === 'start' ? b.startAt : b.endAt) ? 'seat' : onBridge(...(w === 'start' ? path[0] : path[path.length - 1]), b.name) ? 'bridge' : 'land') as 'seat' | 'land' | 'bridge';
+      const br = createFlatBridge({ path, width: b.width, deckY, railGaps: gaps, rail: b.rail as 'wood' | 'stone', ends: { start: kindOf('start'), end: kindOf('end') }, landAt: groundAt },
+        { deck: bridgeMats.deck, pier: bridgeMats.wall });
+      bridgeInfo.set(b.name, br.userData.ends as BridgeEndInfo[]);
       santanGrp.add(br);
     }
     // 桥端：接亭、接厅的，量到基座边的距离；落在岸上的，桥端往前 0.3 米还得是陆地，不是就往前找多远才上岸
@@ -736,12 +756,15 @@ async function build() {
           if (st) { bridgeJoints.push([b.name, end, Math.max(0, Math.hypot(e[0] - st.x, e[1] - st.z) - st.apothem)]); continue; }
           if (name) { bridgeJoints.push([b.name, end, 0]); continue; } // 接厅的台明：attachToRect 算好的
           if (onBridge(e[0], e[1], b.name)) { bridgeJoints.push([b.name, end, 0]); continue; }
+          if (bridgeInfo.get(b.name)?.some((q) => q.end === end && q.landing)) { bridgeJoints.push([b.name, end, 0]); continue; } // 桥台砌在岸线上
           let gap = 0;
           while (gap < 15 && !isLand(e[0] + dx * (gap + 0.3), e[1] + dz * (gap + 0.3))) gap += 0.1;
           bridgeJoints.push([b.name, end, +gap.toFixed(2)]);
         }
       }
     };
+    // 栏杆两头离桥面端（接亭、落岸的一头）多远，自查 > 0.3 米报错（R2-1）
+    for (const b of bridges) for (const e of bridgeInfo.get(b.name) ?? []) if (e.kind === 'seat' || e.kind === 'land') railJoints.push([b.name, e.end, e.railGap]);
     queueMicrotask(checkJoints); // 等堤身登记完再量
     for (const pv of pavs) {
       const st = seats.get(pv.name)!;
@@ -825,12 +848,8 @@ async function build() {
         const stop = nb.dike ? Math.max(0, 1 - 0.6 / nb.d) : 1;
         links.push([[x, z], [x + (nb.p[0] - x) * stop, z + (nb.p[1] - z) * stop]]);
       };
-      for (const b of bridges) for (const [end, name] of [['start', b.startAt], ['end', b.endAt]] as const) {
-        if (name) continue;
-        const e = (end === 'start' ? b.path[0] : b.path[b.path.length - 1]) as [number, number];
-        if (onBridge(e[0], e[1], b.name)) continue;
-        link(e[0], e[1]);
-      }
+      // 桥落岸处：从落地平台外沿接到最近的路（R2-2）
+      for (const b of bridges) for (const e of bridgeInfo.get(b.name) ?? []) if (e.landing) link(e.landing[0], e.landing[2]);
       for (const h of santan.halls.list) {
         const door = (h as { door?: string }).door;
         if (!door) continue;
@@ -905,6 +924,8 @@ async function build() {
       g.computeVertexNormals();
       const m = new THREE.Mesh(g, gray);
       m.userData.kind = '临水平台';
+      m.userData.revet = true;
+      m.name = '岛岸驳岸';
       santanGrp.add(m);
     }
     const rk = createTaihuStone(santan.rock.height, 11);
@@ -1346,6 +1367,10 @@ async function build() {
       },
       /** 自查：桥端接没接上 */
       bridgeJoints: () => bridgeJoints,
+      /** 自查：栏杆两端离桥面端的距离 */
+      railJoints: () => railJoints,
+      /** 自查：驳岸、桥台、堤端墙的下沿（应低于湖面） */
+      revetBottoms: () => { const out: [string, number][] = []; const bb = new THREE.Box3(); scene.traverse((o) => { if (o instanceof THREE.Mesh && o.userData.revet) { bb.setFromObject(o); out.push([o.parent?.name || o.name || '驳岸', +bb.min.y.toFixed(2)]); } }); return out; },
       /** 调试：(x, z) 附近 r 米内的树叶网格（普通网格的位置、缩放；实例化网格的实例） */
       leavesNear(x: number, z: number, r: number) {
         const out: unknown[] = [];

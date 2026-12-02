@@ -139,6 +139,14 @@ def landmark(dirp: Path, name: str) -> int:
     for nm, end, gap in sc.get('bridgeJoints', []):
         if gap > 0.1:
             problems.append(f'桥端没接上：{nm}（{"起点" if end == "start" else "终点"}）离亭子基座 / 陆地 {gap} 米')
+    # 栏杆两头离桥面端（接亭、落岸的一头）≤ 0.3 米（踩坑清单 B02）
+    for nm, end, gap in sc.get('railJoints', []):
+        if gap > 0.3:
+            problems.append(f'栏杆没到头：{nm}（{"起点" if end == "start" else "终点"}）栏杆离桥面端 {gap} 米')
+    # 驳岸、桥台、堤端墙下沿要低于湖面（踩坑清单 G07）
+    for nm, y in sc.get('revetBottoms', []):
+        if y > -0.5:
+            problems.append(f'驳岸下沿没砌到水下：{nm} 下沿 {y} 米（应低于湖面 0.5 米以上）')
     for c in sc['treeClash']:
         hints.append(f'树冠穿进房子：房子中心 ({c[0]:.0f}, {c[1]:.0f})，树冠中心 ({c[2]}, {c[3]})、半径 {c[4]} 米')
     lines += ['', f'景点里有的构件类型：{"、".join(sc["kinds"]) or "（无）"}']
