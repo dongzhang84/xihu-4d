@@ -25,7 +25,7 @@ const PORT = 9400 + Math.floor(Math.random() * 400);
 if (!name && !flag('global')) { console.log('用法：node tools/check.mjs <景点名> | --global [--update-baseline] [--gpu]'); process.exit(1); }
 
 const profile = mkdtempSync(join(tmpdir(), 'xihu-check-chrome-'));
-const gpuArgs = flag('gpu') ? ['--use-angle=metal'] : ['--headless=new', '--enable-unsafe-swiftshader', '--use-angle=swiftshader'];
+const gpuArgs = flag('gpu') ? ['--use-angle=metal', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling'] : ['--headless=new', '--enable-unsafe-swiftshader', '--use-angle=swiftshader'];
 const chrome = spawn(CHROME, [...gpuArgs, `--remote-debugging-port=${PORT}`, `--user-data-dir=${profile}`, `--window-size=${W},${H}`, '--hide-scrollbars', '--no-first-run', 'about:blank'], { stdio: 'ignore' });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const cleanup = () => { chrome.kill(); try { rmSync(profile, { recursive: true, force: true }); } catch {} };
