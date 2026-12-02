@@ -678,6 +678,14 @@ async function build() {
     atmo.update(t);
     nav.update(performance.now());
     controls.update();
+    // 不许钻到地下：相机至少在地面（或水面）以上 1.5 米，目标点不低于地面。
+    // 否则往下一拖就进了山体，从背面看山是透明的，只剩树浮在空中（用户 2026-12-01）
+    {
+      const gC = Math.max(terrain.heightAt(camera.position.x, camera.position.z), 0) + 1.5;
+      if (camera.position.y < gC) camera.position.y = gC;
+      const gT = Math.max(terrain.heightAt(controls.target.x, controls.target.z), 0);
+      if (controls.target.y < gT) controls.target.y = gT;
+    }
     compass.update();
     csm.update();
     renderer.render(scene, camera);
