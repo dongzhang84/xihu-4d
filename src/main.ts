@@ -12,6 +12,7 @@ import { buildTree, SHAPES } from './generators/tree';
 import { leafMaterial } from './scene/vegetation';
 import { loadTiled, setMaxAnisotropy } from './scene/textures';
 import { Navigator, type Landmark } from './scene/navigation';
+import { createTabBar, createCompass } from './scene/ui';
 import { createArchBridge, headingToRotationY, type ArchBridgeParams } from './generators/archBridge';
 import { createStelePavilion, type PavilionParams } from './generators/pavilion';
 import { createBaochuPagoda, createLeifengRuin, type BaochuParams, type LeifengParams } from './generators/brickPagoda';
@@ -606,6 +607,14 @@ async function build() {
     { name: '平湖秋月', x: pinghu.placement.x, z: pinghu.placement.z, radius: 25,
       // 从外湖东南水上往西北看，和二我轩 1911 那张差不多的方向
       view: { position: V(pinghu.placement.x + 36, 4, pinghu.placement.z + 34), target: V(pinghu.placement.x - 2, 5, pinghu.placement.z - 2) } },
+    // 白堤：从外湖南边水上往北看堤的中段，背后宝石山和保俶塔（标签栏用；2026-12-01）
+    (() => {
+      const a = geo.baidi[0], b = { x: jd.x, z: jd.z };
+      const mx = (a[0] + b.x) / 2, mz = (a[1] + b.z) / 2, L = Math.hypot(b.x - a[0], b.z - a[1]);
+      let px = -(b.z - a[1]) / L, pz = (b.x - a[0]) / L;
+      if (pz < 0) { px = -px; pz = -pz; } // 取朝南（外湖）的一侧
+      return { name: '白堤', x: mx, z: mz, radius: 30, view: { position: V(mx + px * 230, 28, mz + pz * 230), target: V(mx, 4, mz - 40) } };
+    })(),
     { name: '孤山', x: GUSHAN.x, z: GUSHAN.z, radius: 420,
       view: { position: V(GUSHAN.x + 430, 230, GUSHAN.z + 430), target: V(GUSHAN.x, 15, GUSHAN.z) } },
   ];
@@ -616,12 +625,13 @@ async function build() {
     heightAt: terrain.heightAt,
     pickables: [bridge, jdb, xlb, tomb, pagoda, leifeng, sudiBridges, hall, ...(pav ? [pav] : [])],
     landmarks,
-    overview: { position: V(700, 2200, 3000), target: V(-600, 0, 1300) },
+    overview: { position: V(700, 2200, 3000), target: V(-600, 0, 1300) }, // 和标签栏“全景”同一个
     bounds: {
       x0: terrain.meta.x0, x1: terrain.meta.x0 + terrain.meta.cell * (terrain.meta.nx - 1),
       z0: terrain.meta.z0, z1: terrain.meta.z0 + terrain.meta.cell * (terrain.meta.nz - 1),
     },
     onArrive(name) {
+      tabs.setActive(name);
       if (!name) return;
       toast.textContent = name;
       toast.style.opacity = '1';
@@ -629,6 +639,25 @@ async function build() {
       toastTimer = window.setTimeout(() => (toast.style.opacity = '0'), 1800);
     },
   });
+
+  // 景点标签栏：用户定的 9 个，一排平铺，按游湖路线排（东 → 西 → 南）
+  const TAB_ORDER = ['全景', '断桥', '白堤', '锦带桥', '平湖秋月', '西泠桥', '苏堤', '雷峰塔', '保俶塔'];
+  const overview = { position: V(700, 2200, 3000), target: V(-600, 0, 1300) };
+  const goTo = (name: string) => {
+    if (name === '全景') return nav.flyTo(overview.position, overview.target, '全景');
+    const l = landmarks.find((x) => x.name === name);
+    if (l) nav.flyTo(l.view.position, l.view.target, l.name);
+  };
+  const tabs = createTabBar(TAB_ORDER.map((name) => ({ name, go: () => goTo(name) })));
+  tabs.setActive(query.get('cam') ? null : '断桥');
+  const compass = createCompass(camera, () => controls.target, (p, t) => nav.flyTo(p, t, null));
+  // ?go=平湖秋月：打开网页直接到这个景点（方便分享）
+  const goParam = query.get('go');
+  if (goParam) {
+    const l = landmarks.find((x) => x.name === goParam);
+    if (l) { camera.position.copy(l.view.position); controls.target.copy(l.view.target); controls.update(); tabs.setActive(l.name); }
+    else if (goParam === '全景') { camera.position.copy(overview.position); controls.target.copy(overview.target); controls.update(); tabs.setActive('全景'); }
+  }
 
   const clock = new THREE.Clock();
   // 黑瓦等材质：three.js 里没自带环境贴图的材质一律用场景天光强度，材质上的 envMapIntensity 不起作用。
@@ -649,6 +678,7 @@ async function build() {
     atmo.update(t);
     nav.update(performance.now());
     controls.update();
+    compass.update();
     csm.update();
     renderer.render(scene, camera);
   });
