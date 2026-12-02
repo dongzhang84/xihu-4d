@@ -197,13 +197,16 @@ function wallMoss(
   let tries = 0;
   while (cards.length < count && tries++ < count * 30) {
     // 下面几层多、往上少
-    const i = Math.min(storeys.length - 1, Math.floor(Math.pow(rnd(), 1.8) * storeys.length));
+    const i = Math.min(storeys.length - 1, Math.floor(Math.pow(rnd(), 1.3) * storeys.length));
     const st = storeys[i];
     const fw = 2 * st.r * Math.sin(Math.PI / n);
     const u = (rnd() * 2 - 1) * (fw / 2 - 0.25);
     if (Math.abs(u) < clearHalf) continue;
-    // 墙根（下三成）或檐口下（上两成）
-    const y = rnd() < 0.6 ? st.y + 0.1 + Math.pow(rnd(), 2) * st.h * 0.3 : st.y + st.h * (0.95 - Math.pow(rnd(), 2) * 0.2);
+    // 四成在墙根、四分之一在檐口下，其余随机散在墙面上（用户 2026-12-01：太少，再随机多分布一些）
+    const pick = rnd();
+    const y = pick < 0.4 ? st.y + 0.1 + Math.pow(rnd(), 2) * st.h * 0.3
+      : pick < 0.65 ? st.y + st.h * (0.95 - Math.pow(rnd(), 2) * 0.2)
+        : st.y + st.h * (0.1 + rnd() * 0.85);
     const sz = size[0] + rnd() * (size[1] - size[0]);
     const q = new THREE.PlaneGeometry(sz, sz);
     q.rotateZ(rnd() * Math.PI * 2);
@@ -403,7 +406,7 @@ export function createLeifengRuin(p: LeifengParams): THREE.Group {
     let yy = y0;
     // 底层塔脚被掏空（墙面缩进去），青苔只从掏空部分以上开始，不浮在空洞前面
     p.storeys.forEach((h, i) => { if (i < p.storeys.length - 1) st.push(i === 0 ? { y: yy + p.undercut + 0.3, h: h - p.undercut - 0.3, r: R0 * p.taper[i] } : { y: yy, h, r: R0 * p.taper[i] }); yy += h; });
-    const m = wallMoss(st, n, rot, 1.4, 60, [0.35, 0.85], 0.24, 77);
+    const m = wallMoss(st, n, rot, 1.4, 180, [0.35, 0.85], 0.24, 77);
     if (m) grp.add(m);
   }
 
@@ -540,7 +543,7 @@ export function createBaochuPagoda(p: BaochuParams): THREE.Group {
     const st: { y: number; h: number; r: number }[] = [];
     let yy = p.plinth + 0.4;
     p.storeys.forEach((h, i) => { st.push({ y: yy, h, r: rAt(i) }); yy += h; });
-    const m = wallMoss(st, n, rot, 0.75, 40, [0.3, 0.6], 0.06, 91);
+    const m = wallMoss(st, n, rot, 0.75, 160, [0.4, 0.8], 0.06, 91);
     if (m) grp.add(m);
   }
 
