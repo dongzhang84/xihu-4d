@@ -49,6 +49,13 @@ npm install
 npm run dev
 ```
 
+演示片出片（需要 Chrome 和 ffmpeg；先 `npm run build && npx vite preview --port 4179`）：
+
+```sh
+node videos/code/render_demo.mjs --gpu          # 用本机显卡，输出 videos/xihu-demo.mp4
+node videos/code/render_demo.mjs --stills 6,36  # 只出几张静帧检查构图
+```
+
 重新生成地形和湖面数据（需要网络下载高程瓦片）：
 
 ```sh

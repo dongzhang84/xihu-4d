@@ -776,7 +776,7 @@ async function build() {
       { text: '锦带桥', t0: 23, t1: 27.5 },
       { text: '平湖秋月', t0: 33, t1: 40 },
       { text: '苏堤', t0: 47, t1: 53 },
-      { text: '雷峰塔', t0: 58, t1: 64.5 },
+      { text: '老雷峰塔', t0: 58, t1: 64.5 },
       { text: '保俶塔', t0: 71, t1: 76 },
     ]);
     for (const id of ['tabs', 'compass', 'hud', 'toast']) {

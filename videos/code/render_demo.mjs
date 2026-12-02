@@ -1,14 +1,16 @@
 // 演示片逐帧渲染：打开 ?demo=frames，按时间逐帧调用 window.renderAt(t) 截图，ffmpeg 合成 MP4。
 // 画面完全由 t 决定（镜头、湖面、云），不依赖实时播放，不会掉帧。
 //
-// 用法（先 npm run build && npx vite preview --port 4179）：
-//   node tools/render_demo.mjs --stills 2,8,15,20,32,45,56,66      → 只出这几个时刻的 PNG（检查构图）
-//   node tools/render_demo.mjs --out demo.mp4                       → 全片（默认 1920×1080、30 帧/秒）
+// 用法（在项目根目录，先 npm run build && npx vite preview --port 4179）：
+//   node videos/code/render_demo.mjs --stills 2,8,15,20,32,45,56,66   → 只出这几个时刻的 PNG（检查构图）
+//   node videos/code/render_demo.mjs                                  → 全片，输出 videos/xihu-demo.mp4（1920×1080、30 帧/秒）
 //   --gpu      用本机显卡、开窗口渲染（快很多；无头模式只能软件渲染，每帧几秒）
 //   --url http://localhost:4179/xihu-4d/   --w 1920 --h 1080 --fps 30 --dir 帧目录
+//   --part 0/4 … 3/4   只渲染第 i 份（帧号 % n == i），几个进程并行分摊（软件渲染时用）；帧存 --dir
+//   --encode           不渲染，只把 --dir 里的帧合成 MP4（--dur 片长秒数）
 // 需要本机装有 Google Chrome 和 ffmpeg。
 import { spawn, spawnSync } from 'node:child_process';
-import { writeFileSync, mkdtempSync, rmSync, mkdirSync } from 'node:fs';
+import { writeFileSync, mkdtempSync, rmSync, mkdirSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -16,9 +18,18 @@ const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 ?
 const flag = (k) => process.argv.includes('--' + k);
 const W = +arg('w', 1920), H = +arg('h', 1080), FPS = +arg('fps', 30);
 const URL0 = arg('url', 'http://localhost:4179/xihu-4d/');
-const out = arg('out', 'demo.mp4'), stills = arg('stills', null);
+const out = arg('out', 'videos/xihu-demo.mp4'), stills = arg('stills', null);
 const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const PORT = 9400 + Math.floor(Math.random() * 400);
+
+const part = arg('part', null), encodeOnly = flag('encode');
+const encode = (dir, dur) => {
+  const r = spawnSync('ffmpeg', ['-y', '-framerate', String(FPS), '-i', join(dir, 'f%05d.png'), '-frames:v', String(Math.round(dur * FPS) + 1),
+    '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '20', '-preset', 'slow', '-movflags', '+faststart', out], { stdio: 'inherit' });
+  if (r.status !== 0) throw new Error('ffmpeg 失败');
+  console.log('输出', out);
+};
+if (encodeOnly) { encode(arg('dir', 'frames'), +arg('dur', 77)); process.exit(0); }
 
 const profile = mkdtempSync(join(tmpdir(), 'xihu-demo-chrome-'));
 const gpuArgs = flag('gpu') ? ['--use-angle=metal', '--enable-gpu-rasterization'] : ['--headless=new', '--enable-unsafe-swiftshader', '--use-angle=swiftshader'];
@@ -67,14 +78,16 @@ try {
     const dir = arg('dir', mkdtempSync(join(tmpdir(), 'xihu-demo-frames-')));
     mkdirSync(dir, { recursive: true });
     const N = Math.round(dur * FPS);
+    const [pi, pn] = part ? part.split('/').map(Number) : [0, 1];
     const t0 = Date.now();
-    for (let k = 0; k <= N; k++) {
-      await shot(k / FPS, join(dir, `f${String(k).padStart(5, '0')}.png`));
-      if (k % 30 === 0) console.log(`${k}/${N} 帧，已用 ${((Date.now() - t0) / 1000).toFixed(0)} 秒`);
+    let done = 0;
+    for (let k = pi; k <= N; k += pn) {
+      const f = join(dir, `f${String(k).padStart(5, '0')}.png`);
+      if (existsSync(f)) continue; // 断了可以接着渲
+      await shot(k / FPS, f);
+      if (++done % 20 === 0) console.log(`[${pi}/${pn}] ${k}/${N} 帧，已用 ${((Date.now() - t0) / 1000).toFixed(0)} 秒`);
     }
-    const r = spawnSync('ffmpeg', ['-y', '-framerate', String(FPS), '-i', join(dir, 'f%05d.png'), '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '18', '-movflags', '+faststart', out], { stdio: 'inherit' });
-    if (r.status !== 0) throw new Error('ffmpeg 失败');
-    console.log('输出', out);
+    if (!part) encode(dir, dur);
   }
 } finally {
   cleanup();

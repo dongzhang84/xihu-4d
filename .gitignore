@@ -3,3 +3,5 @@ node_modules/
 dist/
 pictures/
 tools/.cache/
+videos/frames/
+videos/*.mp4
