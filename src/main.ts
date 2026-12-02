@@ -1013,15 +1013,26 @@ async function build() {
   }
 
   // 花港观鱼（约 1915 年：康熙御碑亭一带的半荒小园；data/features/huagang.json、docs/research/花港观鱼.md）
-  const huagangGrp = createHuagang(huagangData as unknown as HuagangData, { heightAt: terrain.heightAt, stone: bridgeMats.deck, wallStone: bridgeMats.wall });
+  const huagangGrp = createHuagang(huagangData as unknown as HuagangData, { heightAt: terrain.heightAt, stone: bridgeMats.deck, wallStone: bridgeMats.wall,
+    // 定香桥落岸（R2-2）：苏堤堤面上返回堤面高，岸上返回地形高，水里 null
+    landAt: (x, z) => {
+      for (let i = 1; i < sudiLine.length; i++) {
+        const [ax, az] = sudiLine[i - 1], [bx, bz] = sudiLine[i], len = Math.hypot(bx - ax, bz - az);
+        const t = Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / (len * len)));
+        if (Math.hypot(ax + t * (bx - ax) - x, az + t * (bz - az) - z) < sdp.causeway.topWidth / 2) return sdp.causeway.height;
+      }
+      const h = terrain.heightAt(x, z);
+      return h > 0.3 ? h : null;
+    } });
   scene.add(huagangGrp);
   // 玉带桥（金沙堤西头的三孔石梁桥，二我轩 1912；data/features/yudaiqiao.json、docs/research/玉带桥.md）和金沙堤东段（堤身构件铺在水上，不改地形）
   const yudaiGrp = createYudai(yudaiData as unknown as YudaiData, { wall: bridgeMats.wall, deck: bridgeMats.deck, vine: bridgeMats.vine });
   scene.add(yudaiGrp);
   {
     const cw = yudaiData.causeway;
-    scene.add(createCauseway({ tex: cwTex, line: cw.line as [number, number][], topWidth: cw.topWidth, bottomWidth: cw.bottomWidth, height: cw.height, gaps: [] }));
-    scene.add(createCauseway({ tex: cwTex, line: yudaiData.causewayWest.line as [number, number][], topWidth: cw.topWidth, bottomWidth: cw.bottomWidth, height: yudaiData.causewayWest.height, gaps: [] }));
+    const cwGray = (bridgeMats.wall as THREE.MeshStandardMaterial).clone(); cwGray.side = THREE.DoubleSide; // 端墙砌到湖底（R2-2）
+    scene.add(createCauseway({ tex: cwTex, line: cw.line as [number, number][], topWidth: cw.topWidth, bottomWidth: cw.bottomWidth, height: cw.height, gaps: [], caps: true, capMaterial: cwGray }));
+    scene.add(createCauseway({ tex: cwTex, line: yudaiData.causewayWest.line as [number, number][], topWidth: cw.topWidth, bottomWidth: cw.bottomWidth, height: yudaiData.causewayWest.height, gaps: [], caps: true, capMaterial: cwGray }));
     // 堤上两排柳树（[推测]：西湖各堤都是桃柳，1912 明信片里桥头有树），间距约 10 米、交替两侧
     const line = cw.line as [number, number][];
     let k = 0;

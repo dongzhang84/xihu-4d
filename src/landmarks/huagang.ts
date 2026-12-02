@@ -30,6 +30,8 @@ export interface Ctx {
   heightAt: (x: number, z: number) => number;
   stone: THREE.Material; // 条石（台基、路）
   wallStone: THREE.Material; // 块石墙
+  /** 落岸用：陆地（地形、苏堤堤面）返回地面高，水返回 null（定香桥两头砌桥台，R2-2） */
+  landAt?: (x: number, z: number) => number | null;
 }
 
 const rot = (x: number, z: number, f: [number, number]) => Math.atan2(f[0] - x, f[1] - z); // 正面（+z）朝 f 点
@@ -139,7 +141,7 @@ export function createHuagang(d: HuagangData, c: Ctx): THREE.Group {
   // ---- 定香桥：苏堤到园子的直平桥（库里的石板平桥；形制 [推测]） ----
   {
     const q = d.dingxiang;
-    const br = createFlatBridge({ path: q.path, width: q.width, deckY: q.deckY, rail: q.rail, span: 3.2 }, { deck: c.stone, pier: c.wallStone });
+    const br = createFlatBridge({ path: q.path, width: q.width, deckY: q.deckY, rail: q.rail, span: 3.2, ...(c.landAt ? { ends: { start: 'land' as const, end: 'land' as const }, landAt: c.landAt } : {}) }, { deck: c.stone, pier: c.wallStone });
     br.name = '定香桥';
     grp.add(br);
   }
