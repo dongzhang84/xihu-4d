@@ -182,6 +182,40 @@ function archShape(w: number, h: number, pointed = true): THREE.ShapeGeometry {
  * h < 0.9 草撮（叶片小、往下垂，挂在檐口、叠涩上）；0.9–1.4 矮灌木；> 1.4 小树苗（只在雷峰塔残顶上有两棵）。
  * 2026-12-01 用户：长一些叶子草之类，不要太大的草和叶子，按老照片。
  */
+/**
+ * 墙面青苔、藤蔓：和断桥、锦带桥侧墙上的一样（同色叶片卡片贴墙），但只零星几处（用户 2026-12-01：参考桥上的，少量即可）。
+ * 每面只放在两侧靠棱角处，避开正中的门窗；多在每层墙根和檐口下（背阴积水），往上变少。
+ */
+let mossMat: THREE.MeshStandardMaterial | undefined;
+function wallMoss(
+  storeys: { y: number; h: number; r: number }[], n: number, rot: number, clearHalf: number,
+  count: number, size: [number, number], out: number, seed: number,
+): THREE.Mesh | null {
+  let sd = seed;
+  const rnd = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+  const cards: THREE.BufferGeometry[] = [];
+  let tries = 0;
+  while (cards.length < count && tries++ < count * 30) {
+    // 下面几层多、往上少
+    const i = Math.min(storeys.length - 1, Math.floor(Math.pow(rnd(), 1.8) * storeys.length));
+    const st = storeys[i];
+    const fw = 2 * st.r * Math.sin(Math.PI / n);
+    const u = (rnd() * 2 - 1) * (fw / 2 - 0.25);
+    if (Math.abs(u) < clearHalf) continue;
+    // 墙根（下三成）或檐口下（上两成）
+    const y = rnd() < 0.6 ? st.y + 0.1 + Math.pow(rnd(), 2) * st.h * 0.3 : st.y + st.h * (0.95 - Math.pow(rnd(), 2) * 0.2);
+    const sz = size[0] + rnd() * (size[1] - size[0]);
+    const q = new THREE.PlaneGeometry(sz, sz);
+    q.rotateZ(rnd() * Math.PI * 2);
+    q.translate(u, 0, rnd() * 0.08);
+    const nn = q.getAttribute('normal');
+    for (let k = 0; k < nn.count; k++) nn.setXYZ(k, 0, 0.5, 0.87);
+    cards.push(onFace(q, n, Math.floor(rnd() * n), rot, st.r, y, out));
+  }
+  if (!cards.length) return null;
+  return new THREE.Mesh(mergeGeometries(cards), (mossMat ??= createLeafMaterial('#7f8d5c')));
+}
+
 let plantMat: THREE.MeshStandardMaterial | undefined;
 function plants(spots: { x: number; y: number; z: number; h: number }[], seed: number): THREE.Group {
   const g = new THREE.Group();
@@ -363,6 +397,15 @@ export function createLeifengRuin(p: LeifengParams): THREE.Group {
     }
   });
   grp.add(plants(spots, 300));
+  // 墙面青苔（零星）：门洞半宽约 0.9–1.2 米，两侧各让 1.4 米
+  {
+    const st: { y: number; h: number; r: number }[] = [];
+    let yy = y0;
+    // 底层塔脚被掏空（墙面缩进去），青苔只从掏空部分以上开始，不浮在空洞前面
+    p.storeys.forEach((h, i) => { if (i < p.storeys.length - 1) st.push(i === 0 ? { y: yy + p.undercut + 0.3, h: h - p.undercut - 0.3, r: R0 * p.taper[i] } : { y: yy, h, r: R0 * p.taper[i] }); yy += h; });
+    const m = wallMoss(st, n, rot, 1.4, 60, [0.35, 0.85], 0.24, 77);
+    if (m) grp.add(m);
+  }
 
   grp.traverse((o) => {
     if (o instanceof THREE.Mesh) {
@@ -493,6 +536,12 @@ export function createBaochuPagoda(p: BaochuParams): THREE.Group {
     at(N - 3, 3.4, 0.6);
     at(Math.floor(N / 2), 3.0, 0.6);
     grp.add(plants(spots, 500));
+    // 墙面青苔（零星）：窗框半宽约 0.6 米，两侧各让 0.75 米
+    const st: { y: number; h: number; r: number }[] = [];
+    let yy = p.plinth + 0.4;
+    p.storeys.forEach((h, i) => { st.push({ y: yy, h, r: rAt(i) }); yy += h; });
+    const m = wallMoss(st, n, rot, 0.75, 40, [0.3, 0.6], 0.06, 91);
+    if (m) grp.add(m);
   }
 
   grp.traverse((o) => {
