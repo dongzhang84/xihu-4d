@@ -747,7 +747,7 @@ async function build() {
       const st = seats.get(pv.name)!;
       const ground = pv.inWater ? deckY : Math.max(0.8, terrain.heightAt(st.x, st.z));
       const pav = createStelePavilion({ sides: pv.sides, span: pv.span, columnHeight: 2.9, overhang: 1.0, roofHeight: 2.1, baseHeight: pv.inWater ? 0.12 : 0.35, steps: false, content: pv.content as 'stele' | 'none' },
-        pv.inWater ? -1.5 : ground - 0.6, ground, { stone: wallTex });
+        pv.inWater ? -1.5 : ground - 0.6, ground, { stone: wallTex, stoneMat: bridgeMats.deck }); // 基座、石柱和桥面同一种条石灰
       pav.position.set(st.x, 0, st.z);
       pav.rotation.y = st.rot;
       santanGrp.add(pav);
