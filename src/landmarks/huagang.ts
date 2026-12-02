@@ -240,7 +240,7 @@ export interface YudaiData {
 }
 
 /** 玉带桥：多孔石梁桥，桥轴沿 heading（度，从北顺时针） */
-export function createYudai(d: YudaiData, mats: { wall: THREE.Material; deck: THREE.Material }): THREE.Group {
+export function createYudai(d: YudaiData, mats: { wall: THREE.Material; deck: THREE.Material; vine?: THREE.Material }): THREE.Group {
   const g = createBeamBridge(d.bridge, mats);
   g.name = '玉带桥';
   g.position.set(d.x, 0, d.z);

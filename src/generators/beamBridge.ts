@@ -5,9 +5,10 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
  * 构件库：多孔石梁桥（2026-12-02 入库，玉带桥第一次用）。
  *
  * 形制（二我轩 1912 明信片《西湖玉带桥 Yutaichchaio Sihu, Hangchow》）：
- * - 三孔（可调），高大的条石桥墩立在水里，墩身略有收分；墩顶搭条石梁、铺石板桥面，桥面中间略拱起；
+ * - 三孔（可调），高大的整块方石墩立在水里，墩顶一道略宽的墩帽；墩顶搭条石梁、铺石板桥面，两墩之间几乎平、过墩后往两头缓降；
  * - 两头是长长的块石引桥（实心桥台），从堤面缓坡升到桥面，侧墙爬满藤蔓；
- * - 桥面两侧低矮石栏：方望柱（柱头略大）+ 柱间矮栏板。
+ * - 桥面两侧石栏：方望柱（柱头略大）+ 柱间栏板，偏白灰（用桥面石）；引桥侧墙可选爬藤（mats.vine）。
+ * - 2026-12-02 Y1-1：按用户给的今天玉带桥正侧面照片改（墩不收分、加墩帽、栏杆改白灰、加爬藤），只有玉带桥在用。
  *
  * 原点在湖面高度、桥正中；桥轴沿 x，桥宽沿 z。材质沿用拱桥的条石（wall 侧墙桥墩、deck 桥面）。
  */
@@ -34,6 +35,8 @@ export interface BeamBridgeParams {
 export interface BeamBridgeMaterials {
   wall: THREE.Material;
   deck: THREE.Material;
+  /** 侧墙爬藤（叶片卡片材质，`createLeafMaterial`）；不给就不爬 */
+  vine?: THREE.Material;
 }
 
 export function createBeamBridge(p: BeamBridgeParams, mats: BeamBridgeMaterials): THREE.Group {
@@ -90,16 +93,14 @@ export function createBeamBridge(p: BeamBridgeParams, mats: BeamBridgeMaterials)
   for (let i = 0; i < p.spans.length - 1; i++) {
     x += p.spans[i];
     const cx = x + p.pier / 2, top = deckY(cx) - B - 0.02;
-    const g = new THREE.CylinderGeometry(1, 1, top - BOT, 4, 1);
-    g.rotateY(Math.PI / 4);
-    // 4 边圆柱转 45° 是方柱，按比例拉成墩：沿 x 厚 pier、沿 z 比桥面宽 0.4；顶面收 8%
-    const q = g.attributes.position as THREE.BufferAttribute;
-    for (let k = 0; k < q.count; k++) {
-      const yy = q.getY(k), f = yy > 0 ? 0.92 : 1;
-      q.setXYZ(k, (q.getX(k) / Math.SQRT1_2) * (p.pier / 2) * f, yy, (q.getZ(k) / Math.SQRT1_2) * (hw + 0.2) * f);
-    }
-    g.translate(cx, (top + BOT) / 2, 0);
+    // 整块方石柱（不收分），顶上一道略宽的墩帽（Y1-1：用户给的今天玉带桥正侧面照片）
+    const capH = 0.35, colTop = top - capH;
+    const g = new THREE.BoxGeometry(p.pier, colTop - BOT, W + 0.4);
+    g.translate(cx, (colTop + BOT) / 2, 0);
     walls.push(g.toNonIndexed());
+    const cap = new THREE.BoxGeometry(p.pier + 0.3, capH, W + 0.7);
+    cap.translate(cx, colTop + capH / 2, 0);
+    walls.push(cap.toNonIndexed());
     x += p.pier;
   }
   const wallGeo = mergeGeometries(walls.map((w) => { const q = w.index ? w.toNonIndexed() : w; q.deleteAttribute('uv'); return q; }));
@@ -136,7 +137,28 @@ export function createBeamBridge(p: BeamBridgeParams, mats: BeamBridgeMaterials)
       }
     }
   }
-  grp.add(new THREE.Mesh(mergeGeometries(rail.map((g) => g.toNonIndexed())), mats.wall));
+  grp.add(new THREE.Mesh(mergeGeometries(rail.map((g) => g.toNonIndexed())), mats.deck)); // 栏杆偏白灰，用桥面石
+
+  // ---- 侧墙爬藤：两头引桥（桥台）侧墙上一片片叶子，贴墙 3 厘米（二我轩 1912：引桥侧墙爬满藤） ----
+  if (mats.vine) {
+    const leaves: THREE.BufferGeometry[] = [];
+    let sd = 7;
+    const rnd = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+    for (const s of [-1, 1]) for (const zs of [1, -1]) {
+      const n = Math.round(p.ramp * 9);
+      for (let k = 0; k < n; k++) {
+        const ax = half + rnd() * p.ramp, top = deckY(ax) - B - 0.1;
+        if (top < 0.3) continue;
+        const y = 0.05 + Math.pow(rnd(), 0.7) * (top - 0.05), sz = 0.5 + rnd() * 0.5;
+        const g = new THREE.PlaneGeometry(sz, sz * (0.8 + rnd() * 0.5));
+        g.rotateZ((rnd() - 0.5) * 0.8);
+        if (zs < 0) g.rotateY(Math.PI);
+        g.translate(s * ax, y, zs * ((W - 0.04) / 2 + 0.03));
+        leaves.push(g);
+      }
+    }
+    if (leaves.length) grp.add(new THREE.Mesh(mergeGeometries(leaves), mats.vine));
+  }
 
   grp.traverse((o) => { if (o instanceof THREE.Mesh) { o.castShadow = true; o.receiveShadow = true; } });
   grp.userData.kind = '桥';
