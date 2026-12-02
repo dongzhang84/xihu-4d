@@ -612,6 +612,7 @@ async function build() {
   const bridgeJoints: [string, string, number][] = [];
   const railJoints: [string, string, number][] = [];
   let headCheck: () => [string, string, number, number][] = () => [];
+  let yudaiCheck: () => string[] = () => [];
   /** 三潭印月十字堤：这一点在堤面上就返回堤面高（两头平切） */
   let onDike: (x: number, z: number, margin?: number) => number | null = () => null;
   /** 这一点是不是陆地（地形、堤身构件都算），三潭印月的堤身在 R1-2 里登记进来 */
@@ -1065,8 +1066,34 @@ async function build() {
   {
     const cw = yudaiData.causeway;
     const cwGray = (bridgeMats.wall as THREE.MeshStandardMaterial).clone(); cwGray.side = THREE.DoubleSide; // 端墙砌到湖底（R2-2）
-    scene.add(createCauseway({ tex: cwTex, line: cw.line as [number, number][], topWidth: cw.topWidth, bottomWidth: cw.bottomWidth, height: cw.height, gaps: [], caps: true, capMaterial: cwGray }));
-    scene.add(createCauseway({ tex: cwTex, line: yudaiData.causewayWest.line as [number, number][], topWidth: cw.topWidth, bottomWidth: cw.bottomWidth, height: yudaiData.causewayWest.height, gaps: [], caps: true, capMaterial: cwGray }));
+    const cwE = createCauseway({ tex: cwTex, line: cw.line as [number, number][], topWidth: cw.topWidth, bottomWidth: cw.bottomWidth, height: cw.height, gaps: [], caps: 'start', capMaterial: cwGray, walls: cwGray }); // Y2-1：对着桥那头不封，接雁翅驳岸
+    const cwW = createCauseway({ tex: cwTex, line: yudaiData.causewayWest.line as [number, number][], topWidth: cw.topWidth, bottomWidth: cw.bottomWidth, height: yudaiData.causewayWest.height, gaps: [], caps: 'end', capMaterial: cwGray, walls: cwGray });
+    scene.add(cwE, cwW);
+    // 自查（Y2-1）：桥脚、雁翅驳岸一带向下打点，必须先打到桥面 / 铺面 / 堤面（高于水面 0.3 米），不许有缝、露水；
+    // 雁翅墙外 0.3 米、水面下 0.4 米朝里打线，必须打到墙（砌到水下）
+    yudaiCheck = () => {
+      const rc = new THREE.Raycaster(), out: string[] = [];
+      const objs = [yudaiGrp, cwE, cwW];
+      const bp = yudaiData.bridge as unknown as { spans: number[]; pier: number; width: number; ramp: number; wings: { length: number; outerHalf: number } };
+      const total = (bp.spans.reduce((a, b) => a + b, 0) + bp.pier * (bp.spans.length - 1)) / 2 + bp.ramp, hw = bp.width / 2;
+      yudaiGrp.updateMatrixWorld(true);
+      const W = (x: number, y: number, z: number) => yudaiGrp.localToWorld(new THREE.Vector3(x, y, z));
+      for (const sx of [-1, 1]) for (let x = total - 1.75; x <= total + bp.wings.length + 1; x += 0.5) { // 错开接缝本身（两段墙在那里边对边接上）
+        const t = Math.max(0, Math.min(1, (x - total) / bp.wings.length)), half = hw + (bp.wings.outerHalf - hw) * t;
+        for (const f of [-0.85, -0.4, 0, 0.4, 0.85]) {
+          const o = W(sx * x, 6, f * (half - 0.25));
+          rc.set(o, new THREE.Vector3(0, -1, 0)); rc.far = 10;
+          const hit = rc.intersectObjects(objs, true).find((h) => !(h.object as THREE.Mesh).material || !((h.object as THREE.Mesh).material as THREE.Material).alphaTest);
+          if (!hit || hit.point.y < 0.3) out.push(`桥脚 ${sx > 0 ? '东' : '西'} ${x.toFixed(1)}：${hit ? '低 ' + hit.point.y.toFixed(2) : '空'}`);
+        }
+        if (x >= total && x <= total + bp.wings.length) for (const zs of [-1, 1]) {
+          const o = W(sx * x, -0.4, zs * (half + 0.3)), tgt = W(sx * x, -0.4, 0);
+          rc.set(o, tgt.sub(o).normalize()); rc.far = 0.6;
+          if (!rc.intersectObjects(objs, true).length) out.push(`雁翅墙 ${sx > 0 ? '东' : '西'} ${x.toFixed(1)} ${zs > 0 ? '南' : '北'}：水下没墙`);
+        }
+      }
+      return out;
+    };
     // 堤上两排柳树（[推测]：西湖各堤都是桃柳，1912 明信片里桥头有树），间距约 10 米、交替两侧
     const line = cw.line as [number, number][];
     let k = 0;
@@ -1416,6 +1443,8 @@ async function build() {
       railJoints: () => railJoints,
       /** 自查：桥头两侧驳岸砌到水下没有（返回没打到石头的点） */
       headCheck: () => headCheck(),
+      /** 自查：玉带桥桥头接岸 */
+      yudaiCheck: () => yudaiCheck(),
       /** 自查：驳岸、桥台、堤端墙的下沿（应低于湖面） */
       revetBottoms: () => { const out: [string, number][] = []; const bb = new THREE.Box3(); scene.traverse((o) => { if (o instanceof THREE.Mesh && o.userData.revet) { bb.setFromObject(o); out.push([o.parent?.name || o.name || '驳岸', +bb.min.y.toFixed(2)]); } }); return out; },
       /** 调试：(x, z) 附近 r 米内的树叶网格（普通网格的位置、缩放；实例化网格的实例） */

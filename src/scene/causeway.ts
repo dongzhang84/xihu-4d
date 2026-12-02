@@ -29,7 +29,9 @@ export interface CausewayOptions {
   tex: CausewayTextures;
   /** 两头（和桥洞处）封上：块石砌的端墙从堤面一直砌到湖底。不封时断面是空的，从侧面能看见堤身底下的空隙
    *（2026-12-02 三潭印月 R2-2 用户："陆地突然出现，下面居然还有空隙"）。默认不封，白堤、苏堤不变 */
-  caps?: boolean;
+  caps?: boolean | 'start' | 'end';
+  /** 两边砌竖直块石驳岸（在草坡外沿之外，湖底砌到堤面上 3 厘米，加压顶石；2026-12-02 Y2-1 金沙堤用）。不给就是草坡 + 水边散块石 */
+  walls?: THREE.Material;
   /** 端墙材质（不给用水边块石的材质） */
   capMaterial?: THREE.Material;
 }
@@ -101,7 +103,7 @@ export function createCauseway(o: CausewayOptions): THREE.Group {
     ));
     // 端墙（caps）：断面轮廓围成的面，块石贴图，砌到湖底
     if (o.caps) {
-      for (const at of [0, line.length - 1]) {
+      for (const at of (o.caps === 'start' ? [0] : o.caps === 'end' ? [line.length - 1] : [0, line.length - 1])) {
         const prof = [...side(at, -1).reverse(), [0, H] as [number, number], ...side(at, 1)];
         const prev = line[Math.max(at - 1, 0)], next = line[Math.min(at + 1, line.length - 1)];
         const dir = next.clone().sub(prev).normalize(), right = new THREE.Vector2(-dir.y, dir.x);
@@ -121,8 +123,33 @@ export function createCauseway(o: CausewayOptions): THREE.Group {
         group.add(cm);
       }
     }
+    // 两边竖直块石驳岸 + 压顶石（walls）
+    if (o.walls) {
+      const pos: number[] = [], uvs: number[] = [];
+      let u = 0;
+      const nrm = (q: number) => { const a0 = line[Math.max(0, q - 1)], a1 = line[Math.min(line.length - 1, q + 1)], d = a1.clone().sub(a0).normalize(); return new THREE.Vector2(-d.y, d.x); };
+      for (const sg of [-1, 1]) for (let i = 0; i < line.length - 1; i++) {
+        const a = line[i], b = line[i + 1], L = a.distanceTo(b), n0 = nrm(i), n1 = nrm(i + 1);
+        const off0 = sg * (bw(i) + 0.05), off1 = sg * (bw(i + 1) + 0.05), ci0 = sg * (tw(i) - 0.2), ci1 = sg * (tw(i + 1) - 0.2);
+        const p0 = a.clone().addScaledVector(n0, off0), p1 = b.clone().addScaledVector(n1, off1);
+        const q0 = a.clone().addScaledVector(n0, ci0), q1 = b.clone().addScaledVector(n1, ci1);
+        const T = H + 0.03, B = -1.2;
+        pos.push(p0.x, B, p0.y, p1.x, B, p1.y, p1.x, T, p1.y, p0.x, B, p0.y, p1.x, T, p1.y, p0.x, T, p0.y);
+        uvs.push(u, B, u + L, B, u + L, T, u, B, u + L, T, u, T);
+        pos.push(q0.x, T, q0.y, q1.x, T, q1.y, p1.x, T, p1.y, q0.x, T, q0.y, p1.x, T, p1.y, p0.x, T, p0.y);
+        uvs.push(u, 0, u + L, 0, u + L, 1, u, 0, u + L, 1, u, 1);
+        u += L;
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs.map((v) => v / 3), 2));
+      g.computeVertexNormals();
+      const wm = new THREE.Mesh(g, o.walls);
+      wm.userData.revet = true;
+      group.add(wm);
+    }
     // 水边一线零散的块石（收窄进桥的地方不放）
-    const rocks = waterlineRocks(line, dist, w, tw, bw, revetMat);
+    const rocks = o.walls ? null : waterlineRocks(line, dist, w, tw, bw, revetMat); // 有竖直驳岸就不放水边散块石（Y2-1：桥头那块浮在水上的石头）
     if (rocks) group.add(rocks);
     // 石径小道：一块块条石，宽 0.7 米、长 0.9–1.4 米，缝 2–3 厘米，高低和角度略有不同
     group.add(new THREE.Mesh(slabPath(line, dist, H), slabMat));

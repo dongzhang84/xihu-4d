@@ -151,6 +151,10 @@ def landmark(dirp: Path, name: str) -> int:
     hc = sc.get('headCheck', [])
     if hc:
         problems.append(f'桥头驳岸有缝或没砌到水下：{len(hc)} 个点，例如 {hc[0][0]}（{"起点" if hc[0][1] == "start" else "终点"}）({hc[0][2]}, {hc[0][3]})')
+    # 玉带桥桥头接岸（踩坑清单 B03）：桥脚一带向下打点有缝 / 露水，雁翅墙没砌到水下
+    yc = sc.get('yudaiCheck', [])
+    if yc:
+        problems.append(f'玉带桥桥头接岸有问题：{len(yc)} 处，例如 {yc[0]}')
     for c in sc['treeClash']:
         hints.append(f'树冠穿进房子：房子中心 ({c[0]:.0f}, {c[1]:.0f})，树冠中心 ({c[2]}, {c[3]})、半径 {c[4]} 米')
     lines += ['', f'景点里有的构件类型：{"、".join(sc["kinds"]) or "（无）"}']

@@ -30,6 +30,12 @@ export interface BeamBridgeParams {
   /** 栏杆高、望柱间距 */
   railHeight?: number;
   postSpacing?: number;
+  /**
+   * 桥头接岸（雁翅驳岸，2026-12-02 Y2-1，照二我轩 1912《西湖玉带桥》、《曲院风荷》跨虹桥）：引桥脚往外再砌 length 米，
+   * 两道块石侧墙从桥的侧墙面接出去、往外张开到 outerHalf（接堤的驳岸墙），墙顶从 footY 降到 outerTop（堤面高），
+   * 墙脚砌到湖底；两墙之间填实，顶面条石铺到堤面。侧墙上的藤一直爬到这段墙。拱桥、梁桥都能用（只要给桥轴、半宽、桥脚高）
+   */
+  wings?: { length: number; outerHalf: number; outerTop: number };
 }
 
 export interface BeamBridgeMaterials {
@@ -143,6 +149,46 @@ export function createBeamBridge(p: BeamBridgeParams, mats: BeamBridgeMaterials)
   }
   grp.add(new THREE.Mesh(mergeGeometries(rail.map((g) => g.toNonIndexed())), mats.deck)); // 栏杆偏白灰，用桥面石
 
+  // ---- 桥头接岸（雁翅驳岸）：见 BeamBridgeParams.wings ----
+  const wingWalls: { s: number; zs: number; x0: number; x1: number; h0: number; h1: number; y0: number; y1: number }[] = [];
+  if (p.wings) {
+    const wg = p.wings, n = 10, BOTW = -1.5;
+    const wpos: number[] = [], wuvs: number[] = [], tpos: number[] = [], tuv: number[] = [];
+    for (const s of [-1, 1]) {
+      const half_ = (t: number) => hw + 0.03 + (wg.outerHalf - hw - 0.03) * t;
+      const topAt = (t: number) => p.footY + (wg.outerTop - p.footY) * t;
+      for (let k = 0; k < n; k++) {
+        const t0 = k / n, t1 = (k + 1) / n, x0 = s * (total + wg.length * t0), x1 = s * (total + wg.length * t1);
+        for (const zs of [1, -1]) {
+          const z0 = zs * half_(t0), z1 = zs * half_(t1), y0 = topAt(t0), y1 = topAt(t1);
+          // 外立面（法线朝外：按 s、zs 定绕向）
+          const A = [x0, BOTW, z0], Bv = [x1, BOTW, z1], Cv = [x1, y1, z1], D = [x0, y0, z0];
+          const flip = s * zs < 0; // 法线朝外
+          const tri = flip ? [A, Cv, Bv, A, D, Cv] : [A, Bv, Cv, A, Cv, D];
+          for (const v of tri) wpos.push(...v);
+          const L = Math.hypot(x1 - x0, z1 - z0), u0 = wg.length * t0;
+          const uvq = flip ? [[u0, BOTW], [u0 + L, y1], [u0 + L, BOTW], [u0, BOTW], [u0, y0], [u0 + L, y1]] : [[u0, BOTW], [u0 + L, BOTW], [u0 + L, y1], [u0, BOTW], [u0 + L, y1], [u0, y0]];
+          for (const [a, b] of uvq) wuvs.push(a / 3, b / 3);
+          wingWalls.push({ s, zs, x0, x1, h0: z0, h1: z1, y0, y1 });
+        }
+        // 顶面：两墙之间条石铺面
+        const a0 = [x0, topAt(t0), half_(t0)], a1 = [x1, topAt(t1), half_(t1)], b1 = [x1, topAt(t1), -half_(t1)], b0 = [x0, topAt(t0), -half_(t0)];
+        const up = s > 0 ? [a0, a1, b1, a0, b1, b0] : [a0, b1, a1, a0, b0, b1];
+        for (const v of up) { tpos.push(...v); tuv.push(v[0] / 2, v[2] / 2); }
+      }
+    }
+    const wgeo = new THREE.BufferGeometry();
+    wgeo.setAttribute('position', new THREE.Float32BufferAttribute(wpos, 3));
+    wgeo.setAttribute('uv', new THREE.Float32BufferAttribute(wuvs, 2));
+    wgeo.computeVertexNormals();
+    const wm = new THREE.Mesh(wgeo, mats.wall); wm.userData.revet = true; wm.name = '玉带桥桥头驳岸';
+    const tgeo = new THREE.BufferGeometry();
+    tgeo.setAttribute('position', new THREE.Float32BufferAttribute(tpos, 3));
+    tgeo.setAttribute('uv', new THREE.Float32BufferAttribute(tuv, 2));
+    tgeo.computeVertexNormals();
+    grp.add(wm, new THREE.Mesh(tgeo, mats.deck));
+  }
+
   // ---- 侧墙爬藤：两头引桥（桥台）侧墙上一片片叶子，贴墙 3 厘米（二我轩 1912：引桥侧墙爬满藤） ----
   if (mats.vine) {
     const leaves: THREE.BufferGeometry[] = [];
@@ -158,6 +204,19 @@ export function createBeamBridge(p: BeamBridgeParams, mats: BeamBridgeMaterials)
         g.rotateZ((rnd() - 0.5) * 0.8);
         if (zs < 0) g.rotateY(Math.PI);
         g.translate(s * ax, y, zs * ((W - 0.04) / 2 + 0.03));
+        leaves.push(g);
+      }
+    }
+    // 藤从引桥侧墙一直爬到桥头驳岸（Y2-1）
+    for (const w of wingWalls) {
+      const L = Math.hypot(w.x1 - w.x0, w.h1 - w.h0), cnt = Math.round(L * 7);
+      for (let k = 0; k < cnt; k++) {
+        const t = rnd(), x = w.x0 + (w.x1 - w.x0) * t, z = w.h0 + (w.h1 - w.h0) * t, top = w.y0 + (w.y1 - w.y0) * t;
+        const y = 0.05 + Math.pow(rnd(), 0.7) * (top - 0.15), sz = 0.45 + rnd() * 0.45;
+        const g = new THREE.PlaneGeometry(sz, sz * (0.8 + rnd() * 0.5));
+        g.rotateZ((rnd() - 0.5) * 0.8);
+        if (w.zs < 0) g.rotateY(Math.PI); // 叶片朝墙外（墙只张开十几度，不再细转）
+        g.translate(x, y, z + w.zs * 0.04);
         leaves.push(g);
       }
     }
