@@ -34,6 +34,40 @@ export interface CausewayOptions {
   walls?: THREE.Material;
   /** 端墙材质（不给用水边块石的材质） */
   capMaterial?: THREE.Material;
+  /** 堤头八字收口（2026-12-02 三潭印月 R4-1，用户选方案 A）：最后 length 米中线弯向 tip，末端方向 dir（往堤外、对着桥），
+   *  两边驳岸按余弦曲线收到 halfWidth（两头斜率为 0：和堤身相切、到头和桥轴平行，没有棱角） */
+  heads?: { start?: CausewayHead; end?: CausewayHead };
+}
+
+export interface CausewayHead { tip: [number, number]; dir: [number, number]; halfWidth: number; length?: number }
+
+/** 把堤头那一段换成弯向 tip 的曲线（三次贝塞尔：起点和堤身相切，终点沿 dir），返回新中线和两头收口段的长度 */
+export function headedLine(line0: [number, number][], heads?: CausewayOptions['heads']) {
+  let line = line0.map((p) => new THREE.Vector2(...p));
+  const doEnd = (pts: THREE.Vector2[], h: CausewayHead) => {
+    let rest = h.length ?? 6, i = pts.length - 1;
+    while (i > 0 && pts[i].distanceTo(pts[i - 1]) < rest) { rest -= pts[i].distanceTo(pts[i - 1]); i--; }
+    if (i === 0) return { pts, len: 0 };
+    const seg = pts[i].distanceTo(pts[i - 1]);
+    const p0 = pts[i].clone().lerp(pts[i - 1], rest / seg);
+    const d0 = pts[i].clone().sub(pts[i - 1]).normalize();
+    const T = new THREE.Vector2(...h.tip), dT = new THREE.Vector2(...h.dir).normalize();
+    const D = p0.distanceTo(T);
+    const c1 = p0.clone().addScaledVector(d0, D / 3), c2 = T.clone().addScaledVector(dT, -D / 3);
+    const out = pts.slice(0, i);
+    if (p0.distanceTo(out[out.length - 1]) > 0.05) out.push(p0);
+    let len = 0, prev = out[out.length - 1];
+    for (let k = 1; k <= 16; k++) {
+      const t = k / 16, a = (1 - t) ** 3, b = 3 * (1 - t) ** 2 * t, c = 3 * (1 - t) * t * t, d = t ** 3;
+      const q = new THREE.Vector2(a * p0.x + b * c1.x + c * c2.x + d * T.x, a * p0.y + b * c1.y + c * c2.y + d * T.y);
+      len += q.distanceTo(prev); prev = q; out.push(q);
+    }
+    return { pts: out, len };
+  };
+  let startLen = 0, endLen = 0;
+  if (heads?.end) { const r = doEnd(line, heads.end); line = r.pts; endLen = r.len; }
+  if (heads?.start) { const r = doEnd(line.slice().reverse(), heads.start); line = r.pts.reverse(); startLen = r.len; }
+  return { line, startLen, endLen };
 }
 
 /**
@@ -43,17 +77,25 @@ export interface CausewayOptions {
  */
 export function createCauseway(o: CausewayOptions): THREE.Group {
   const group = new THREE.Group();
+  const hl = headedLine(o.line, o.heads);
   const pts: { p: THREE.Vector2; s: number }[] = [];
   let s = 0;
-  for (let i = 0; i < o.line.length - 1; i++) {
-    const a = new THREE.Vector2(...o.line[i]);
-    const b = new THREE.Vector2(...o.line[i + 1]);
+  for (let i = 0; i < hl.line.length - 1; i++) {
+    const a = hl.line[i];
+    const b = hl.line[i + 1];
     const len = a.distanceTo(b);
     const n = Math.max(1, Math.ceil(len / 2));
     for (let k = 0; k < n; k++) pts.push({ p: a.clone().lerp(b, k / n), s: s + (len * k) / n });
     s += len;
   }
-  pts.push({ p: new THREE.Vector2(...o.line[o.line.length - 1]), s });
+  pts.push({ p: hl.line[hl.line.length - 1].clone(), s });
+  const S = s;
+  /** 堤头收口：0 = 收口段起点（和堤身相切），1 = 堤头；不在收口段返回 null */
+  const headAt = (d: number): { u: number; hw: number } | null => {
+    if (o.heads?.end && hl.endLen > 0 && d > S - hl.endLen) return { u: (d - (S - hl.endLen)) / hl.endLen, hw: o.heads.end.halfWidth };
+    if (o.heads?.start && hl.startLen > 0 && d < hl.startLen) return { u: (hl.startLen - d) / hl.startLen, hw: o.heads.start.halfWidth };
+    return null;
+  };
 
   const inGap = (d: number) => o.gaps.some(([a, b]) => d > a && d < b);
   const runs: typeof pts[] = [];
@@ -82,12 +124,23 @@ export function createCauseway(o: CausewayOptions): THREE.Group {
     const t = Math.min(1, near / taper);
     return t * t * (3 - 2 * t);
   };
+  const tops: { line: THREE.Vector2[]; tw: number[] }[] = [];
   for (const run of runs) {
     const line = run.map((q) => q.p);
     const dist = run.map((q) => q.s);
     const w = dist.map(shrink);
-    const tw = (i: number) => bh + (o.topWidth / 2 - bh) * w[i];
-    const bw = (i: number) => bh + 0.2 + (o.bottomWidth / 2 - bh - 0.2) * w[i];
+    const hd = dist.map(headAt);
+    const cosK = (u: number) => (1 + Math.cos(Math.PI * u)) / 2;
+    const tw = (i: number) => {
+      const v = bh + (o.topWidth / 2 - bh) * w[i], h = hd[i];
+      return h ? Math.min(v, h.hw + (o.topWidth / 2 - h.hw) * cosK(h.u)) : v;
+    };
+    const bw = (i: number) => {
+      const v = bh + 0.2 + (o.bottomWidth / 2 - bh - 0.2) * w[i], h = hd[i];
+      return h ? Math.min(v, h.hw + 0.2 + (o.bottomWidth / 2 - h.hw - 0.2) * cosK(h.u)) : v;
+    };
+    // 自查、落岸用：这一点在不在堤面上（半宽沿线插值，两头平切）
+    tops.push({ line, tw: line.map((_, i) => tw(i)) });
     // 堤面 + 两侧草坡：一整片，圆滑的堤顶边缘，草坡斜下到水边、再没入水下。
     // UV 的 x 用水平距离，着色器按它分泥路和草地（坡上全是草）
     const side = (i: number, k: number): [number, number][] => {
@@ -104,7 +157,9 @@ export function createCauseway(o: CausewayOptions): THREE.Group {
     // 端墙（caps）：断面轮廓围成的面，块石贴图，砌到湖底
     if (o.caps) {
       for (const at of (o.caps === 'start' ? [0] : o.caps === 'end' ? [line.length - 1] : [0, line.length - 1])) {
-        const prof = [...side(at, -1).reverse(), [0, H] as [number, number], ...side(at, 1)];
+        // 有竖直驳岸的：端墙是一块矩形，宽到两边驳岸外皮，湖底砌到压顶
+        const ow = bw(at) + 0.05;
+        const prof: [number, number][] = o.walls ? [[-ow, -1.2], [ow, -1.2], [ow, H + 0.03], [-ow, H + 0.03]] : [...side(at, -1).reverse(), [0, H] as [number, number], ...side(at, 1)];
         const prev = line[Math.max(at - 1, 0)], next = line[Math.min(at + 1, line.length - 1)];
         const dir = next.clone().sub(prev).normalize(), right = new THREE.Vector2(-dir.y, dir.x);
         const tri = THREE.ShapeUtils.triangulateShape(prof.map(([a, b]) => new THREE.Vector2(a, b)), []);
@@ -152,8 +207,25 @@ export function createCauseway(o: CausewayOptions): THREE.Group {
     const rocks = o.walls ? null : waterlineRocks(line, dist, w, tw, bw, revetMat); // 有竖直驳岸就不放水边散块石（Y2-1：桥头那块浮在水上的石头）
     if (rocks) group.add(rocks);
     // 石径小道：一块块条石，宽 0.7 米、长 0.9–1.4 米，缝 2–3 厘米，高低和角度略有不同
-    group.add(new THREE.Mesh(slabPath(line, dist, H), slabMat));
+    group.add(new THREE.Mesh(slabPath(line, dist, H, o.heads ? 0.05 : 0.6), slabMat)); // 有堤头收口的：石径一直铺到堤头，接桥面（R4-1）
   }
+  group.userData.onTop = (x: number, z: number, margin = 0) => {
+    for (const t of tops) {
+      // 两头平切：超出端面（第一段、最后一段的方向）的一律不算（R4-1：收口段分成很多短段，只切最后一段不够，堤头外 1 米的水也算成了堤）
+      const n = t.line.length, f0 = t.line[0], f1 = t.line[1], e0 = t.line[n - 2], e1 = t.line[n - 1];
+      if ((x - f0.x) * (f1.x - f0.x) + (z - f0.y) * (f1.y - f0.y) < 0) continue;
+      if ((x - e1.x) * (e1.x - e0.x) + (z - e1.y) * (e1.y - e0.y) > 0) continue;
+      for (let i = 1; i < n; i++) {
+      const a = t.line[i - 1], b = t.line[i], len = a.distanceTo(b);
+      if (len < 1e-6) continue;
+      const t0 = ((x - a.x) * (b.x - a.x) + (z - a.y) * (b.y - a.y)) / (len * len);
+      const tc = Math.max(0, Math.min(1, t0));
+      const half = t.tw[i - 1] + (t.tw[i] - t.tw[i - 1]) * tc;
+      if (Math.hypot(a.x + tc * (b.x - a.x) - x, a.y + tc * (b.y - a.y) - z) < half - margin) return true;
+      }
+    }
+    return false;
+  };
   return group;
 }
 
@@ -298,7 +370,7 @@ function waterlineRocks(
 }
 
 /** 沿中线逐块铺条石 */
-function slabPath(line: THREE.Vector2[], dist: number[], H: number): THREE.BufferGeometry {
+function slabPath(line: THREE.Vector2[], dist: number[], H: number, endPad = 0.6): THREE.BufferGeometry {
   let seed = 97;
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   const total = dist[dist.length - 1] - dist[0];
@@ -309,8 +381,9 @@ function slabPath(line: THREE.Vector2[], dist: number[], H: number): THREE.Buffe
     return { p: line[i - 1].clone().lerp(line[i], t), dir: line[i].clone().sub(line[i - 1]).normalize() };
   };
   const parts: THREE.BufferGeometry[] = [];
-  for (let d = 0.2; d < total - 0.6; ) {
-    const len = 0.9 + rnd() * 0.5;
+  for (let d = 0.2; d < total - endPad; ) {
+    let len = 0.9 + rnd() * 0.5;
+    if (endPad < 0.6) { len = Math.min(len, total - endPad - d); if (len < 0.3) break; } // 铺到堤头的：最后一块截短，不伸出堤头（原来的堤不变）
     const { p, dir } = at(d + len / 2);
     const g = new THREE.BoxGeometry(len - 0.03, 0.1, 0.7 - rnd() * 0.06);
     // UV 换成米（顶面），贴图里的石纹就是这块石头的大小

@@ -5,7 +5,7 @@ import { CSM } from 'three/addons/csm/CSM.js';
 import { createAtmosphere, DEFAULT_ATMOSPHERE } from './scene/atmosphere';
 import { createWater } from './scene/water';
 import { loadTerrain, createOuterGround } from './scene/terrain';
-import { createCauseway } from './scene/causeway';
+import { createCauseway, type CausewayHead } from './scene/causeway';
 import { createVegetation, createLeafMaterial } from './scene/vegetation';
 import { createWeeds } from './scene/weeds';
 import { buildTree, SHAPES } from './generators/tree';
@@ -615,6 +615,8 @@ async function build() {
   let yudaiCheck: () => string[] = () => [];
   /** 三潭印月十字堤：这一点在堤面上就返回堤面高（两头平切） */
   let onDike: (x: number, z: number, margin?: number) => number | null = () => null;
+  /** 十字堤堤头收口（R4-1）接的桥：'桥名:start|end' → 桥端点（在桥轴上、堤头里 0.5 米） */
+  const headTips = new Map<string, [number, number]>();
   /** 这一点是不是陆地（地形、堤身构件都算），三潭印月的堤身在 R1-2 里登记进来 */
   const landExtra: ((x: number, z: number) => boolean)[] = [];
   const isLand = (x: number, z: number) => islandH(x, z) > 0.3 || landExtra.some((f) => f(x, z));
@@ -628,56 +630,40 @@ async function build() {
       santanGrp.add(pg);
     }
     // 十字堤（R1-2）：堤身构件（苏堤、白堤、金沙堤同款）——堤面、条石小径、草坡；两边直的灰色块石驳岸；两边一排树（在后面种）
-    const dikeLines: { line: [number, number][]; half: number }[] = [];
     {
       const dd = santan.dikes;
       const gray = (bridgeMats.deck as THREE.MeshStandardMaterial).clone(); // R3-1：浅灰条石，和桥面同一种
       gray.side = THREE.DoubleSide;
+      const tops: ((x: number, z: number, margin?: number) => boolean)[] = [];
       for (const k of dd.list) {
         const line = k.line as [number, number][];
-        santanGrp.add(createCauseway({ tex: cwTex, line, topWidth: dd.topWidth, bottomWidth: dd.bottomWidth, height: k.height, gaps: [], caps: true, capMaterial: gray })); // 两头端墙砌到湖底（R2-2）
-        dikeLines.push({ line, half: dd.topWidth / 2 });
-        // 两边驳岸：竖直块石墙，在草坡边外 0.25 米，水下 1.2 米到堤面下 10 厘米
-        const pos: number[] = [], uvs: number[] = [];
-        let u = 0;
-        for (const sg of [-1, 1]) for (let i = 0; i < line.length - 1; i++) {
-          const [ax, az] = line[i], [bx, bz] = line[i + 1], L = Math.hypot(bx - ax, bz - az);
-          // 折点处按两段法线平均（斜接），墙不断开
-          const nrm = (q: number) => { const a0 = line[Math.max(0, q - 1)], a1 = line[Math.min(line.length - 1, q + 1)], l = Math.hypot(a1[0] - a0[0], a1[1] - a0[1]); return [-(a1[1] - a0[1]) / l, (a1[0] - a0[0]) / l]; };
-          // 墙砌在草坡最外沿之外（草坡底宽 bottomWidth / 2），整段草坡都包在墙里，墙外不露草皮立面（R2-3 补：中心岛南头、亭亭亭南桥头）
-          const t = dd.topWidth / 2, off = sg * (dd.bottomWidth / 2 + 0.05), [n0x, n0z] = nrm(i), [n1x, n1z] = nrm(i + 1);
-          const p0 = [ax + n0x * off, az + n0z * off], p1 = [bx + n1x * off, bz + n1z * off];
-          const T = k.height + 0.03, B = -1.2;
-          pos.push(p0[0], B, p0[1], p1[0], B, p1[1], p1[0], T, p1[1], p0[0], B, p0[1], p1[0], T, p1[1], p0[0], T, p0[1]);
-          uvs.push(u, B, u + L, B, u + L, T, u, B, u + L, T, u, T);
-          // 压顶石：从堤面边往外到墙顶，比堤面高 3 厘米（盖住墙和草坡之间的缝）
-          const ci = sg * (t - 0.2), q0 = [ax + n0x * ci, az + n0z * ci], q1 = [bx + n1x * ci, bz + n1z * ci];
-          pos.push(q0[0], T, q0[1], q1[0], T, q1[1], p1[0], T, p1[1], q0[0], T, q0[1], p1[0], T, p1[1], p0[0], T, p0[1]);
-          uvs.push(u, 0, u + L, 0, u + L, 1, u, 0, u + L, 1, u, 1);
-          u += L;
-        }
-        const g = new THREE.BufferGeometry();
-        g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-        g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs.map((v) => v / 3), 2));
-        g.computeVertexNormals();
-        const wm = new THREE.Mesh(g, gray);
-        wm.userData.revet = true;
-        wm.name = k.name + '驳岸';
-        santanGrp.add(wm);
-      }
-      // 桥端落岸、自查用：堤面也算陆地
-      // 堤的两头是平切的端墙（不是半圆）：超出第一段起点、最后一段终点的不算（R3-1 自查查出来：原来按半圆算，桥头找岸线早停了几米）
-      onDike = (x, z, margin = 0) => {
-        for (const k of santan.dikes.list) {
-          const line = k.line;
-          for (let i = 1; i < line.length; i++) {
-            const [ax, az] = line[i - 1], [bx, bz] = line[i], len = Math.hypot(bx - ax, bz - az);
-            const t0 = ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / (len * len);
-            if ((i === 1 && t0 < 0) || (i === line.length - 1 && t0 > 1)) continue;
-            const t = Math.max(0, Math.min(1, t0));
-            if (Math.hypot(ax + t * (bx - ax) - x, az + t * (bz - az) - z) < santan.dikes.topWidth / 2 - margin) return k.height;
+        // 堤头八字收口（R4-1，用户选方案 A）：有桥落岸的堤头（桥的落岸端离堤头 8 米内），最后 8 米两边驳岸按余弦收到桥宽 + 两边各 0.3 米，
+        // 中线弯到桥轴上、末端和桥轴平行，石径一直铺到桥面。堤头埋在岛里的不做
+        const heads: { start?: CausewayHead; end?: CausewayHead } = {};
+        for (const which of ['start', 'end'] as const) {
+          const E = which === 'start' ? line[0] : line[line.length - 1];
+          if (islandH(E[0], E[1]) > 0.3) continue;
+          for (const b of santan.bridges.list as { name: string; path: number[][]; width: number; startAt?: string; endAt?: string }[]) {
+            for (const w of ['start', 'end'] as const) {
+              if (w === 'start' ? b.startAt : b.endAt) continue;
+              const n = b.path.length, P = w === 'start' ? b.path[0] : b.path[n - 1], Q = w === 'start' ? b.path[1] : b.path[n - 2];
+              if (Math.hypot(P[0] - E[0], P[1] - E[1]) > 8) continue;
+              const L = Math.hypot(P[0] - Q[0], P[1] - Q[1]), ux = (P[0] - Q[0]) / L, uz = (P[1] - Q[1]) / L; // 水 → 岸
+              const t = (E[0] - Q[0]) * ux + (E[1] - Q[1]) * uz;
+              heads[which] = { tip: [Q[0] + ux * t, Q[1] + uz * t], dir: [-ux, -uz], halfWidth: b.width / 2 + 0.3, length: 8 };
+              headTips.set(b.name + ':' + w, [Q[0] + ux * (t + 0.5), Q[1] + uz * (t + 0.5)]); // 桥端放到堤头里 0.5 米，落岸从这里找岸线
+            }
           }
         }
+        // 两边竖直块石驳岸 + 压顶（构件的 walls，在草坡外沿之外，水下 1.2 米砌到堤面上 3 厘米）；两头端墙砌到湖底（R2-2）
+        const cw = createCauseway({ tex: cwTex, line, topWidth: dd.topWidth, bottomWidth: dd.bottomWidth, height: k.height, gaps: [], caps: true, capMaterial: gray, walls: gray, heads });
+        cw.name = k.name;
+        santanGrp.add(cw);
+        tops.push(cw.userData.onTop);
+      }
+      // 桥端落岸、自查用：堤面也算陆地（两头平切；收口段按收窄后的半宽）
+      onDike = (x, z, margin = 0) => {
+        for (let i = 0; i < tops.length; i++) if (tops[i](x, z, margin)) return santan.dikes.list[i].height;
         return null;
       };
       landExtra.push((x, z) => onDike(x, z) !== null);
@@ -740,7 +726,8 @@ async function build() {
     };
     const bridgeInfo = new Map<string, BridgeEndInfo[]>();
     for (const b of bridges) {
-      let path = b.path as [number, number][];
+      let path = (b.path as [number, number][]).slice();
+      for (const w of ['start', 'end'] as const) { const tp = headTips.get(b.name + ':' + w); if (tp) { if (w === 'start') path[0] = tp; else path[path.length - 1] = tp; } } // R4-1
       for (const [end, name] of [['start', b.startAt], ['end', b.endAt]] as const) {
         if (!name) continue;
         const st = seats.get(name);
@@ -1023,8 +1010,9 @@ async function build() {
               const x = ax + (bx - ax) * t / L + nx * (dd.topWidth / 2 - 1.1), z = az + (bz - az) * t / L + nz * (dd.topWidth / 2 - 1.1);
               if (Math.hypot(x + 601, z - 2201) < 9 || keepOut.some((c) => Math.hypot(x - c.x, z - c.z) < c.r)) continue;
               if (santan.bridges.list.some((b) => [b.path[0], b.path[b.path.length - 1]].some((e) => Math.hypot(e[0] - x, e[1] - z) < 5))) continue;
-              const u = rr();
-              addTree(u < 0.6 ? 'willow' : 'big', u < 0.6 ? 0.7 + rr() * 0.25 : 0.6 + rr() * 0.25, x, z, k.height - 0.05);
+              const u = rr(), v = rr(); // 先取随机数再跳过，别的树不变
+              if (onDike(x, z, 0.8) === null) continue; // 堤头收口段（R4-1）收窄了，树不能落到驳岸外
+              addTree(u < 0.6 ? 'willow' : 'big', u < 0.6 ? 0.7 + v * 0.25 : 0.6 + v * 0.25, x, z, k.height - 0.05);
             }
           }
         }
