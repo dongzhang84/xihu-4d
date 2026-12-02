@@ -8,6 +8,7 @@ import { buildTree, SHAPES } from '../generators/tree';
 import { leafMaterial } from '../scene/vegetation';
 import { createRoundWindow } from './roundWindow';
 import { buildIslandLand } from './santanLand';
+import { createStelePavilion } from '../generators/pavilion';
 
 /**
  * 花港观鱼（约 1915 年）和玉带桥的拼装。参数在 data/features/huagang.json、yudaiqiao.json，依据见 docs/research/花港观鱼.md、玉带桥.md。
@@ -24,6 +25,10 @@ export interface HuagangData {
   stakes: { path: [number, number][]; spacing: number; height: number; base?: number };
   trees: (XZ & { shape: string; scale: number })[];
   /** H1-1 古鱼池（OSM 轮廓）：水面高、池外平地高、压顶宽、池外平地宽 */
+  estates?: {
+    cangshan: XZ & { name: string; sides: number; span: number; rock: XZ & { height: number; seed: number } };
+    jiang: XZ & { name: string; facing: [number, number]; width: number; depth: number; hall: Omit<HallParams, 'width' | 'depth'>; wall: { path: [number, number][]; gate: [number, number][]; height: number } };
+  };
   fishPond?: { ring: [number, number][]; water: number; ground: number; coping: number; landBuffer: number };
   dingxiang: { path: [number, number][]; width: number; deckY: number; rail: 'stone' | 'wood' };
 }
@@ -118,6 +123,57 @@ export function createHuagang(d: HuagangData, c: Ctx): THREE.Group {
     grp.add(o);
   }
 
+  // ---- H1-4：藏山阁（高庄留下的亭子）、蒋庄主楼和白墙围院（1915 年已有的私家庄园，B 级轮廓对） ----
+  if (d.estates) {
+    const cs = d.estates.cangshan;
+    const g0 = Math.max(G, c.heightAt(cs.x, cs.z));
+    const pav = createStelePavilion({ sides: cs.sides, span: cs.span, columnHeight: 3.0, overhang: 1.0, roofHeight: 2.2, baseHeight: 0.45, steps: true, content: 'none' }, g0 - 0.8, g0, { stone: (c.stone as THREE.MeshStandardMaterial).map!, stoneMat: c.stone });
+    pav.position.set(cs.x, 0, cs.z);
+    pav.name = cs.name;
+    grp.add(pav);
+    const rk = createTaihuStone(cs.rock.height, cs.rock.seed);
+    rk.position.set(cs.rock.x, Math.max(G, c.heightAt(cs.rock.x, cs.rock.z)) - 0.3, cs.rock.z);
+    grp.add(rk);
+    const jg = d.estates.jiang;
+    const jr = range(jg.x, jg.z, Math.max(jg.width, jg.depth) / 2 + 1.5);
+    const hg = new THREE.Group();
+    hg.add(createHall({ width: jg.width, depth: jg.depth, ...jg.hall }));
+    hg.children[0].position.y = 0.45;
+    const dp = jr.hi - jr.lo + 0.8, ver = jg.hall.veranda ?? 0;
+    const pl = new THREE.Mesh(new THREE.BoxGeometry(jg.width + 2 * ver + 1.0, 0.45 + dp, jg.depth + 2 * ver + 1.0), c.stone);
+    pl.position.y = 0.45 - 0.02 - (0.45 + dp) / 2;
+    hg.add(pl);
+    hg.position.set(jg.x, (jr.lo + jr.hi) / 2 + 0.15, jg.z);
+    hg.rotation.y = rot(jg.x, jg.z, jg.facing);
+    hg.name = jg.name;
+    hg.userData.kind = '房屋';
+    grp.add(hg);
+    // 白墙围院：每段墙按地面高放，墙顶一道黑瓦压顶；门口留空
+    const white = new THREE.MeshStandardMaterial({ color: '#c9c4b6', roughness: 0.95 });
+    const capMat = new THREE.MeshStandardMaterial({ color: '#1b1c1d', roughness: 0.9, userData: { envScale: 0.25, roof: true } });
+    const W = jg.wall, [ga, gb] = W.gate;
+    for (let i = 0; i < W.path.length - 1; i++) {
+      const [ax, az] = W.path[i], [bx, bz] = W.path[i + 1], L = Math.hypot(bx - ax, bz - az);
+      const n = Math.max(1, Math.round(L / 4));
+      for (let k = 0; k < n; k++) {
+        const t0 = k / n, t1 = (k + 1) / n;
+        const x0 = ax + (bx - ax) * t0, z0 = az + (bz - az) * t0, x1 = ax + (bx - ax) * t1, z1 = az + (bz - az) * t1;
+        const mx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
+        // 门口：门两点之间的墙段不砌
+        const inGate = Math.abs(mx - ga[0]) < 0.6 && mz > Math.min(ga[1], gb[1]) && mz < Math.max(ga[1], gb[1]);
+        if (inGate) continue;
+        const y = Math.max(G, c.heightAt(mx, mz));
+        const seg = Math.hypot(x1 - x0, z1 - z0) + 0.02;
+        const w = new THREE.Mesh(new THREE.BoxGeometry(0.3, W.height + 0.8, seg), white);
+        w.position.set(mx, y - 0.8 + (W.height + 0.8) / 2, mz);
+        w.rotation.y = Math.atan2(x1 - x0, z1 - z0);
+        const cap = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.18, seg + 0.04), capMat);
+        cap.position.set(mx, y + W.height + 0.09, mz);
+        cap.rotation.y = w.rotation.y;
+        grp.add(w, cap);
+      }
+    }
+  }
   // ---- 古鱼池（H1-1）：按 OSM way 161451426 的轮廓和位置（碑西北，约 28 × 24 米，御碑在池子东南角）。
   //      池岸一圈条石（压顶 1 米宽，从水下砌上来），池里水面比地面低 0.2；池外一圈 8 米宽的平地（H1-2：池和西里湖之间隔一条地，
   //      12.5 米格子表现不了，同三潭印月岛面的做法：细格子距离场切出平顺边，临水的边砌块石驳岸到水下）----
