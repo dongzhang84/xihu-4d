@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { DEFAULT_TIME, parseLocalTime, sunPosition } from './scene/sun';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSM } from 'three/addons/csm/CSM.js';
@@ -484,28 +483,13 @@ async function build() {
     pav.position.set(sp.x, 0, sp.z);
     grp.add(pav);
     // 楼后长屋（落在孤山地面上）
-    const bh = pinghu.backHouse, bw = toWorld(0, bh.z);
+    const bh = pinghu.backHouse;
     // 门厅：白堤在建筑群背后登上孤山，游人从这面进来——正面转向白堤，中间一间开门（[推测]：这一面没有照片）
     const back = createSmallHall({ width: bh.width, depth: bh.depth, wallHeight: bh.wallHeight, roofHeight: bh.roofHeight, door: true });
-    const backY = Math.max(top, terrain.heightAt(bw.x, bw.z));
+    const backY = top; // 坐在门前平台上
     back.position.set(0, backY, bh.z);
     back.rotation.y = Math.PI;
     grp.add(back);
-    {
-      // 门前石板路：从门口直到白堤堤头（一块块条石，跟着地面高低）
-      const slabs: THREE.BufferGeometry[] = [];
-      const z0 = bh.z - bh.depth / 2 - 0.3, z1 = bh.pathTo;
-      for (let z = z0; z > z1; z -= 0.9) {
-        const w = toWorld(0, z - 0.45);
-        const y = Math.max(terrain.heightAt(w.x, w.z), z > z0 - 1 ? backY : -1) + 0.06;
-        const b = new THREE.BoxGeometry(bh.pathWidth, 0.3, 0.85);
-        b.translate(0, y - 0.15, z - 0.45);
-        slabs.push(b);
-      }
-      const path = new THREE.Mesh(mergeGeometries(slabs), bridgeMats.deck);
-      path.receiveShadow = true;
-      grp.add(path);
-    }
     // 平台尖上的柳树和大树
     pinghu.trees.forEach((t, i) => {
       const { trunk, leaves } = buildTree(SHAPES[t.shape], 70 + i);

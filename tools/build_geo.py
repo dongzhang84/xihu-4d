@@ -499,6 +499,13 @@ def main():
         h = h * (1 - w) + pad["y"] * w
         print(f"  台基 {pad['name']}：半径 {pad['r']} 米内取 {pad['y']} 米")
 
+    # 多边形压平：建筑自带石驳岸平台的地方（平湖秋月石台、门前平台），平台底下的格子整块压到 y（湖面以下），
+    # 外面不留一圈平地（2026-12-01 用户：平台下的陆地是多余的；圆形台基在 12.5 米格子上会留一圈绿边）
+    for fl in json.loads((ROOT / "data" / "geo" / "pads.json").read_text()).get("flats", []):
+        m = rasterize([fl["ring"]], X[0], Z[:, 0])
+        h = np.where(m, np.minimum(h, fl["y"]), h)
+        print(f"  压平 {fl['name']}：{int(m.sum())} 格取 {fl['y']} 米")
+
     OUT.mkdir(parents=True, exist_ok=True)
     (OUT / "terrain.bin").write_bytes(np.round(h * 10).astype("<i2").tobytes())
     (OUT / "terrain.json").write_text(json.dumps({

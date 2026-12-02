@@ -10,6 +10,7 @@ import { addRoofUV, tileTexture } from './pavilion';
  */
 export interface PinghuParams {
   platform: { halfX: number; z0: number; z1: number; top: number };
+  terrace: { x0: number; x1: number; z0: number; z1: number };
   mainHall: {
     z: number; width: number; depth: number; storey1: number; storey2: number; upperInset: number;
     skirtOver: number; roofOver: number; roofHeight: number; lift: number;
@@ -146,13 +147,19 @@ export function createPinghuQiuyue(p: PinghuParams, m: PinghuMaterials): THREE.G
 
   // 石台：条石驳岸，顶面略高于水
   const P = p.platform;
-  const plat = new THREE.Mesh(new THREE.BoxGeometry(P.halfX * 2, P.top + 1.6, P.z1 - P.z0), m.stoneWall);
-  plat.position.set(0, (P.top - 1.6) / 2, (P.z0 + P.z1) / 2);
-  g.add(plat);
-  const deck = new THREE.Mesh(new THREE.PlaneGeometry(P.halfX * 2 - 0.4, P.z1 - P.z0 - 0.4), m.stoneDeck);
-  deck.rotation.x = -Math.PI / 2;
-  deck.position.set(0, P.top + 0.03, (P.z0 + P.z1) / 2); // 离台面 3 厘米，免得闪
-  g.add(deck);
+  const stonePlatform = (x0: number, x1: number, z0: number, z1: number) => {
+    const plat = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, P.top + 1.6, z1 - z0), m.stoneWall);
+    plat.position.set((x0 + x1) / 2, (P.top - 1.6) / 2, (z0 + z1) / 2);
+    g.add(plat);
+    const deck = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0 - 0.4, z1 - z0 - 0.4), m.stoneDeck);
+    deck.rotation.x = -Math.PI / 2;
+    deck.position.set((x0 + x1) / 2, P.top + 0.03, (z0 + z1) / 2); // 离台面 3 厘米，免得闪
+    g.add(deck);
+  };
+  stonePlatform(-P.halfX, P.halfX, P.z0, P.z1);
+  // 门前平台：门厅坐在上面，从石台后边接到白堤堤头，四边条石驳岸（用户：连着白堤的陆地太突兀、太假）
+  const T = p.terrace;
+  stonePlatform(T.x0, T.x1, T.z0, T.z1 + 0.05);
 
   // 石栏杆：沿石台前面、两侧一整圈；后边被主楼台基占着，只围台基两边露出来的部分（用户 2026-12-01：栏杆应该围绕整个平台）
   const R = p.railing, rail: THREE.BufferGeometry[] = [];
