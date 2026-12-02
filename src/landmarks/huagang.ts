@@ -80,7 +80,7 @@ export function createHuagang(d: HuagangData, c: Ctx): THREE.Group {
     const step = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.22, 0.5), c.stone);
     step.position.set(0, 0.11 - 0.01, p.depth / 2 + 0.5 + 0.25);
     g.add(step);
-    g.position.set(p.x, gr.hi, p.z);
+    g.position.set(p.x, (gr.lo + gr.hi) / 2 + 0.15, p.z); // 坡地：按高低中间放，上坡一侧墙脚埋进地里一点，下坡一侧台基不至于像城墙（G06）
     g.rotation.y = rot(p.x, p.z, p.facing);
     g.userData.kind = '亭';
     grp.add(g);
@@ -89,7 +89,7 @@ export function createHuagang(d: HuagangData, c: Ctx): THREE.Group {
   // ---- 房子：硬山白墙（gableHouse）或厅堂 ----
   for (const h of d.houses) {
     const hr = range(h.x, h.z, Math.max(h.house?.width ?? h.hall!.width, h.house?.depth ?? h.hall!.depth) / 2);
-    const y = hr.hi;
+    const y = (hr.lo + hr.hi) / 2 + 0.15; // 同碑亭（G06）
     let o: THREE.Object3D;
     if (h.house) {
       o = createGableHouse({ ...h.house, sink: hr.hi - hr.lo + 0.8 }, c.stone);
