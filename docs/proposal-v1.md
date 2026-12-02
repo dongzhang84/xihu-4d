@@ -401,3 +401,5 @@ xihu-4d/
 ├── public/photos/         # 只放公版或 CC0 的照片（对齐时用）
 └── README.md
 ```
+
+> 2026-12-01：第一阶段完成。后面几十个景点怎么做（流程、构件库、自动检查、分级），见 [`proposal-scaleup.md`](proposal-scaleup.md)。
