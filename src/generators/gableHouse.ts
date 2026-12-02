@@ -1,0 +1,138 @@
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { addRoofUV, tileTexture } from './pavilion';
+import { latticeTexture } from './hall';
+
+/**
+ * 构件库：硬山白墙房子（2026-12-03 入库，花港观鱼第一次用）。
+ *
+ * 形制（二我轩 1911《花港观鱼》左边那栋、布里斯托 Ar01-005 左边的长屋）：
+ * - 两坡硬山顶：前后两坡到正脊，两头山墙砌到屋面以上（山墙顶比瓦面高十几厘米，压住瓦头），黑瓦、有瓦垄；
+ * - 屋面有厚度：瓦面 + 暗色底面 + 前后檐口封檐板；前后出檐，两头不出（硬山）；
+ * - 白粉墙；正面开门、格子窗（可选），背面、山墙不开或开小窗；
+ * - 正脊两头略翘（脊头）。
+ *
+ * 规矩（踩坑清单 W01、W02、W06、Z01）：瓦材质 userData.envScale + roof；墙顶压在瓦面以下 6 厘米、比底面高（藏在屋面厚度里，不留缝也不戳出）；
+ * 附着的门窗离墙面 ≥ 5 厘米。自带条石台基（`base`），原点在台基顶面（室内地面）中心，正面朝 +z，面阔沿 x。
+ */
+export interface GableHouseParams {
+  /** 面阔（沿脊，山墙外皮到外皮）、进深（前后墙外皮到外皮） */
+  width: number;
+  depth: number;
+  /** 檐墙高（室内地面到前后墙顶） */
+  wallHeight: number;
+  /** 屋面高（墙顶到脊） */
+  roofHeight: number;
+  /** 前后出檐 */
+  eave?: number;
+  /** 正面：'door' 当中一樘门；'doorWindows' 门 + 两边格子窗；'wall' 不开 */
+  front?: 'door' | 'doorWindows' | 'wall';
+  /** 背面同上 */
+  back?: 'door' | 'doorWindows' | 'wall';
+  /** 台基高（往下伸 base + sink） */
+  base?: number;
+  sink?: number;
+  /** 墙色（白粉墙，旧的偏灰） */
+  wallColor?: string;
+}
+
+export function createGableHouse(p: GableHouseParams, baseMat?: THREE.Material): THREE.Group {
+  const g = new THREE.Group();
+  const white = new THREE.MeshStandardMaterial({ color: p.wallColor ?? '#c4bfb2', roughness: 0.95 });
+  const tile = new THREE.MeshStandardMaterial({ map: tileTexture(), roughness: 0.9, side: THREE.DoubleSide, userData: { envScale: 0.25, roof: true } });
+  const soffit = new THREE.MeshStandardMaterial({ color: '#21150f', roughness: 0.95, side: THREE.DoubleSide, userData: { envScale: 0.3 } });
+  const fasciaMat = new THREE.MeshStandardMaterial({ color: '#141516', roughness: 0.9, side: THREE.DoubleSide, userData: { envScale: 0.3 } });
+  const ridgeMat = new THREE.MeshStandardMaterial({ color: '#161718', roughness: 0.85, userData: { envScale: 0.25, roof: true } });
+  const wood = new THREE.MeshStandardMaterial({ color: '#4a2a1e', roughness: 0.85 });
+  const lattice = new THREE.MeshStandardMaterial({ map: latticeTexture(), roughness: 0.9 });
+  const dark = new THREE.MeshStandardMaterial({ color: '#120c09', roughness: 1 });
+
+  const hw = p.width / 2, hd = p.depth / 2, H = p.wallHeight, R = p.roofHeight, ev = p.eave ?? 0.6;
+  const T = 0.3; // 墙厚
+  const slope = R / hd; // 屋面过前后墙外皮时正好在墙顶高度 H
+  const roofY = (z: number) => H + R - Math.abs(z) * slope;
+  const thick = 0.22;
+
+  // ---- 墙 ----
+  const walls: THREE.BufferGeometry[] = [];
+  const bx = (sx: number, sy: number, sz: number, x: number, y: number, z: number) => { const b = new THREE.BoxGeometry(sx, sy, sz); b.translate(x, y, z); return b; };
+  const wTop = H - 0.06; // 前后墙顶：比瓦面低 6 厘米，比底面（H − 0.22）高
+  walls.push(bx(p.width - 2 * T, wTop, T, 0, wTop / 2, hd - T / 2), bx(p.width - 2 * T, wTop, T, 0, wTop / 2, -hd + T / 2));
+  // 山墙：墙身到墙线，檐口那一截只在檐下 0.55 米以上（墀头）；顶边比瓦面高 0.14，压住瓦头
+  const gable = (s: number) => {
+    const ze = hd + ev, ye = roofY(ze), yb = ye - 0.55;
+    const sh = new THREE.Shape();
+    sh.moveTo(-hd, 0); sh.lineTo(hd, 0); sh.lineTo(hd, yb); sh.lineTo(ze, yb); sh.lineTo(ze, ye + 0.14); sh.lineTo(0, H + R + 0.14);
+    sh.lineTo(-ze, ye + 0.14); sh.lineTo(-ze, yb); sh.lineTo(-hd, yb); sh.closePath();
+    const e = new THREE.ExtrudeGeometry(sh, { depth: T, bevelEnabled: false });
+    e.rotateY(Math.PI / 2); // 形状 x → 世界 −z，挤出 → +x
+    e.translate(s > 0 ? hw - T : -hw, 0, 0);
+    return e.toNonIndexed();
+  };
+  g.add(new THREE.Mesh(mergeGeometries([walls[0].toNonIndexed(), walls[1].toNonIndexed(), gable(1), gable(-1)]), white));
+
+  // ---- 屋面：前后两坡，x 方向伸进山墙里（不出山墙外皮），檐口出檐 ev ----
+  const x0 = -hw + 0.08, x1 = hw - 0.08, n = 8;
+  const top: number[] = [], fas: number[] = [];
+  for (const s of [1, -1]) {
+    const ze = s * (hd + ev);
+    for (let i = 0; i < n; i++) {
+      const a = x0 + ((x1 - x0) * i) / n, b = x0 + ((x1 - x0) * (i + 1)) / n;
+      const p00 = [a, roofY(ze), ze], p10 = [b, roofY(ze), ze], p01 = [a, H + R, 0], p11 = [b, H + R, 0];
+      top.push(...p00, ...p10, ...p11, ...p00, ...p11, ...p01);
+      fas.push(...p00, a, roofY(ze) - thick, ze, b, roofY(ze) - thick, ze, ...p00, b, roofY(ze) - thick, ze, ...p10);
+    }
+  }
+  const mk = (arr: number[]) => { const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(arr, 3)); q.computeVertexNormals(); return q; };
+  const topG = addRoofUV(mk(top));
+  const under = mk(top); under.translate(0, -thick, 0);
+  g.add(new THREE.Mesh(topG, tile), new THREE.Mesh(under, soffit), new THREE.Mesh(mk(fas), fasciaMat));
+  // 正脊 + 两头脊头微翘
+  const rl = p.width - 0.2;
+  const ridge = new THREE.Mesh(new THREE.BoxGeometry(rl, 0.3, 0.3), ridgeMat);
+  ridge.position.y = H + R + 0.1;
+  g.add(ridge);
+  for (const s of [-1, 1]) {
+    const k = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.5, 0.34), ridgeMat);
+    k.position.set((s * rl) / 2, H + R + 0.28, 0);
+    k.rotation.z = -s * 0.3;
+    g.add(k);
+  }
+  // 屋里暗：门里看进去不空（离墙 ≥ 5 厘米）
+  const inner = new THREE.Mesh(new THREE.BoxGeometry(p.width - 2 * T - 0.1, H - 0.1, p.depth - 2 * T - 0.1), dark);
+  inner.position.y = (H - 0.1) / 2;
+  (inner.material as THREE.Material).side = THREE.BackSide;
+  g.add(inner);
+
+  // ---- 门窗（贴在墙外 6 厘米） ----
+  const face = (sz: 1 | -1, style: 'door' | 'doorWindows' | 'wall') => {
+    if (style === 'wall') return;
+    const zf = sz * (hd + 0.06);
+    const add = (w: number, h: number, x: number, y: number, mat: THREE.Material) => {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+      m.position.set(x, y, zf);
+      if (sz < 0) m.rotation.y = Math.PI;
+      g.add(m);
+      // 门窗框（木）
+      const fr = new THREE.Mesh(new THREE.BoxGeometry(w + 0.16, 0.1, 0.1), wood); fr.position.set(x, y + h / 2 + 0.05, zf); g.add(fr);
+    };
+    const dh = Math.min(2.3, H - 0.6);
+    add(1.4, dh, 0, dh / 2, lattice);
+    if (style === 'doorWindows') for (const s of [-1, 1]) add(1.2, 0.9, s * Math.min(2.4, hw - 1.1), 1.5, lattice);
+  };
+  face(1, p.front ?? 'door');
+  face(-1, p.back ?? 'wall');
+
+  // ---- 台基：条石，比墙宽 0.3 ----
+  const base = p.base ?? 0.3, sink = p.sink ?? 0.8;
+  if (baseMat) {
+    // 顶面比室内地面低 2 厘米（墙底不和台基顶叠在一起），往下伸 sink
+    const b = new THREE.Mesh(new THREE.BoxGeometry(p.width + 0.6, base + sink, p.depth + 0.6), baseMat);
+    b.position.y = -0.02 - (base + sink) / 2;
+    g.add(b);
+  }
+
+  g.traverse((o) => { if (o instanceof THREE.Mesh) { o.castShadow = true; o.receiveShadow = true; } });
+  g.userData.kind = '房屋';
+  return g;
+}

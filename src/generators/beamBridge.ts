@@ -1,0 +1,154 @@
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+
+/**
+ * 构件库：多孔石梁桥（2026-12-03 入库，玉带桥第一次用）。
+ *
+ * 形制（二我轩 1912 明信片《西湖玉带桥 Yutaichchaio Sihu, Hangchow》）：
+ * - 三孔（可调），高大的条石桥墩立在水里，墩身略有收分；墩顶搭条石梁、铺石板桥面，桥面中间略拱起；
+ * - 两头是长长的块石引桥（实心桥台），从堤面缓坡升到桥面，侧墙爬满藤蔓；
+ * - 桥面两侧低矮石栏：方望柱（柱头略大）+ 柱间矮栏板。
+ *
+ * 原点在湖面高度、桥正中；桥轴沿 x，桥宽沿 z。材质沿用拱桥的条石（wall 侧墙桥墩、deck 桥面）。
+ */
+export interface BeamBridgeParams {
+  /** 各孔净跨（从西到东，米） */
+  spans: number[];
+  /** 桥墩厚（沿桥轴） */
+  pier: number;
+  /** 桥面宽 */
+  width: number;
+  /** 桥两端（第一孔外沿）的桥面高、正中的桥面高（离湖面） */
+  endY: number;
+  crownY: number;
+  /** 引桥长、引桥落地处的高（接堤面） */
+  ramp: number;
+  footY: number;
+  /** 梁厚 */
+  beam?: number;
+  /** 栏杆高、望柱间距 */
+  railHeight?: number;
+  postSpacing?: number;
+}
+
+export interface BeamBridgeMaterials {
+  wall: THREE.Material;
+  deck: THREE.Material;
+}
+
+export function createBeamBridge(p: BeamBridgeParams, mats: BeamBridgeMaterials): THREE.Group {
+  const grp = new THREE.Group();
+  const B = p.beam ?? 0.55, W = p.width, hw = W / 2;
+  const openLen = p.spans.reduce((a, b) => a + b, 0) + p.pier * (p.spans.length - 1);
+  const half = openLen / 2, total = half + p.ramp;
+  // 桥面高：桥孔段是一道很缓的弧（两端 endY、正中 crownY），引桥段直线降到 footY
+  const deckY = (x: number) => {
+    const a = Math.abs(x);
+    if (a <= half) return p.endY + (p.crownY - p.endY) * (1 - (a / half) ** 2);
+    return p.endY + (p.footY - p.endY) * Math.min(1, (a - half) / p.ramp);
+  };
+  const BOT = -1.6;
+
+  // ---- 桥面板（顶、两侧、底），沿 x 切段 ----
+  const pos: number[] = [];
+  const quad = (a: number[], b: number[], c: number[], d: number[]) => pos.push(...a, ...b, ...c, ...a, ...c, ...d);
+  const N = 60;
+  const xs = Array.from({ length: N + 1 }, (_, i) => -total + (2 * total * i) / N);
+  for (let i = 0; i < N; i++) {
+    const x0 = xs[i], x1 = xs[i + 1], y0 = deckY(x0), y1 = deckY(x1);
+    quad([x0, y0, hw], [x1, y1, hw], [x1, y1, -hw], [x0, y0, -hw]); // 顶
+    quad([x0, y0 - B, -hw], [x1, y1 - B, -hw], [x1, y1 - B, hw], [x0, y0 - B, hw]); // 底
+    quad([x0, y0 - B, hw], [x1, y1 - B, hw], [x1, y1, hw], [x0, y0, hw]); // 南侧（梁的侧面）
+    quad([x1, y1 - B, -hw], [x0, y0 - B, -hw], [x0, y0, -hw], [x1, y1, -hw]); // 北侧
+  }
+  const deckGeo = new THREE.BufferGeometry();
+  deckGeo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  const uv: number[] = [];
+  for (let i = 0; i < pos.length; i += 3) uv.push(pos[i] / 2, (pos[i + 1] + pos[i + 2]) / 2);
+  deckGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  deckGeo.computeVertexNormals();
+  grp.add(new THREE.Mesh(deckGeo, mats.deck));
+
+  // ---- 桥台（实心引桥）：桥孔两头到引桥落地，侧墙块石；比桥面窄 2 厘米，顶面低于桥面底，不和桥面板叠 ----
+  const walls: THREE.BufferGeometry[] = [];
+  for (const s of [-1, 1]) {
+    const sh = new THREE.Shape();
+    const xa = half, xb = total; // 本侧引桥的范围（|x|）
+    const n = 16;
+    sh.moveTo(xa, BOT);
+    sh.lineTo(xb + 1.5, BOT);
+    sh.lineTo(xb + 1.5, deckY(xb) - B - 0.02);
+    for (let k = n; k >= 0; k--) { const x = xa + ((xb - xa) * k) / n; sh.lineTo(x, deckY(x) - B - 0.02); }
+    sh.closePath();
+    const e = new THREE.ExtrudeGeometry(sh, { depth: W - 0.04, bevelEnabled: false });
+    e.translate(0, 0, -(W - 0.04) / 2);
+    if (s < 0) e.scale(-1, 1, 1);
+    walls.push(s < 0 ? flip(e) : e.toNonIndexed());
+  }
+  // ---- 桥墩：条石方墩，略收分（底宽顶窄），两头尖一点分水 ----
+  let x = -half;
+  for (let i = 0; i < p.spans.length - 1; i++) {
+    x += p.spans[i];
+    const cx = x + p.pier / 2, top = deckY(cx) - B - 0.02;
+    const g = new THREE.CylinderGeometry(1, 1, top - BOT, 4, 1);
+    g.rotateY(Math.PI / 4);
+    // 4 边圆柱转 45° 是方柱，按比例拉成墩：沿 x 厚 pier、沿 z 比桥面宽 0.4；顶面收 8%
+    const q = g.attributes.position as THREE.BufferAttribute;
+    for (let k = 0; k < q.count; k++) {
+      const yy = q.getY(k), f = yy > 0 ? 0.92 : 1;
+      q.setXYZ(k, (q.getX(k) / Math.SQRT1_2) * (p.pier / 2) * f, yy, (q.getZ(k) / Math.SQRT1_2) * (hw + 0.2) * f);
+    }
+    g.translate(cx, (top + BOT) / 2, 0);
+    walls.push(g.toNonIndexed());
+    x += p.pier;
+  }
+  const wallGeo = mergeGeometries(walls.map((w) => { const q = w.index ? w.toNonIndexed() : w; q.deleteAttribute('uv'); return q; }));
+  // 贴图坐标：按世界米数，侧面用 x / z 和 y
+  const wp = wallGeo.attributes.position as THREE.BufferAttribute;
+  wallGeo.computeVertexNormals();
+  const wn = wallGeo.attributes.normal as THREE.BufferAttribute;
+  const wuv = new Float32Array(wp.count * 2);
+  for (let k = 0; k < wp.count; k++) {
+    const side = Math.abs(wn.getZ(k)) > Math.abs(wn.getX(k));
+    wuv[2 * k] = (side ? wp.getX(k) : wp.getZ(k)) / 3;
+    wuv[2 * k + 1] = wp.getY(k) / 3;
+  }
+  wallGeo.setAttribute('uv', new THREE.BufferAttribute(wuv, 2));
+  grp.add(new THREE.Mesh(wallGeo, mats.wall));
+
+  // ---- 石栏：方望柱 + 矮栏板，两侧；引桥落地前 1.5 米收住 ----
+  const RH = p.railHeight ?? 0.75, ps = p.postSpacing ?? 2.0;
+  const rail: THREE.BufferGeometry[] = [];
+  const end = total - 1.5;
+  const nP = Math.round((2 * end) / ps);
+  for (const z of [hw - 0.12, -hw + 0.12]) {
+    for (let k = 0; k <= nP; k++) {
+      const px = -end + (2 * end * k) / nP, y = deckY(px);
+      const post = new THREE.BoxGeometry(0.2, RH + 0.12, 0.2); post.translate(px, y + (RH + 0.12) / 2, z); rail.push(post);
+      const cap = new THREE.BoxGeometry(0.26, 0.12, 0.26); cap.translate(px, y + RH + 0.18, z); rail.push(cap);
+      if (k < nP) {
+        const nx = -end + (2 * end * (k + 1)) / nP, y1 = deckY(nx);
+        const L = Math.hypot(nx - px, y1 - y), ang = Math.atan2(y1 - y, nx - px);
+        const panel = new THREE.BoxGeometry(L - 0.2, RH * 0.55, 0.12);
+        panel.rotateZ(ang);
+        panel.translate((px + nx) / 2, (y + y1) / 2 + RH * 0.3, z);
+        rail.push(panel);
+      }
+    }
+  }
+  grp.add(new THREE.Mesh(mergeGeometries(rail.map((g) => g.toNonIndexed())), mats.wall));
+
+  grp.traverse((o) => { if (o instanceof THREE.Mesh) { o.castShadow = true; o.receiveShadow = true; } });
+  grp.userData.kind = '桥';
+  return grp;
+}
+
+/** 镜像后三角形绕向反了，翻回来 */
+function flip(g: THREE.BufferGeometry): THREE.BufferGeometry {
+  const q = g.toNonIndexed();
+  const p = q.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < p.count; i += 3) {
+    for (let c = 0; c < 3; c++) { const t = p.getComponent(i + 1, c); p.setComponent(i + 1, c, p.getComponent(i + 2, c)); p.setComponent(i + 2, c, t); }
+  }
+  return q;
+}

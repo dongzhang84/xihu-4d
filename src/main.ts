@@ -34,6 +34,9 @@ import { createStonePagoda } from './generators/stonePagoda';
 import { createFlatBridge } from './generators/flatBridge';
 import { createTaihuStone } from './generators/taihuStone';
 import { createCorridor } from './generators/corridor';
+import huagangData from '../data/features/huagang.json';
+import yudaiData from '../data/features/yudaiqiao.json';
+import { createHuagang, createYudai, type HuagangData, type YudaiData } from './landmarks/huagang';
 
 const BASE = import.meta.env.BASE_URL;
 
@@ -499,7 +502,9 @@ async function build() {
   {
     // 三潭印月：岛上房子、亭子、卍字亭周围的随机树缩成 0。不用 clearings：从列表里删树，后面所有树分到的变体都会错位，别处的树全换样子（踩坑清单 T03）
     const hideAt = [...santan.halls.list.map((h) => ({ x: h.x, z: h.z, r: Math.max(h.width, h.depth) / 2 + 8 })),
-      ...santan.pavilions.list.map((p) => ({ x: p.x, z: p.z, r: p.span / 2 + 5 })), { x: santan.wanzi.x, z: santan.wanzi.z, r: 14 }];
+      ...santan.pavilions.list.map((p) => ({ x: p.x, z: p.z, r: p.span / 2 + 5 })), { x: santan.wanzi.x, z: santan.wanzi.z, r: 14 },
+      // 花港观鱼小园、玉带桥两头（2026-12-03）：同样缩成 0，不删
+      { x: -942, z: 2958, r: 42 }, { x: yudaiData.x, z: yudaiData.z, r: 24 }];
     const m4 = new THREE.Matrix4(), zero = new THREE.Matrix4().makeScale(0, 0, 0), v = new THREE.Vector3();
     vegGroup.traverse((o) => {
       if (!(o instanceof THREE.InstancedMesh)) return;
@@ -763,6 +768,35 @@ async function build() {
     if (pond) plant(pond as [number, number][], -4, 16, () => { const u = rr(); return u < 0.35 ? ['big', 0.75 + rr() * 0.3] : u < 0.6 ? ['broad', 0.8 + rr() * 0.3] : u < 0.8 ? ['willow', 0.8 + rr() * 0.3] : ['tall', 0.8 + rr() * 0.2]; });
   }
 
+  // 花港观鱼（约 1915 年：康熙御碑亭一带的半荒小园；data/features/huagang.json、docs/research/花港观鱼.md）
+  const huagangGrp = createHuagang(huagangData as unknown as HuagangData, { heightAt: terrain.heightAt, stone: bridgeMats.deck, wallStone: bridgeMats.wall });
+  scene.add(huagangGrp);
+  // 玉带桥（金沙堤西头的三孔石梁桥，二我轩 1912；data/features/yudaiqiao.json、docs/research/玉带桥.md）和金沙堤东段（堤身构件铺在水上，不改地形）
+  const yudaiGrp = createYudai(yudaiData as unknown as YudaiData, { wall: bridgeMats.wall, deck: bridgeMats.deck });
+  scene.add(yudaiGrp);
+  {
+    const cw = yudaiData.causeway;
+    scene.add(createCauseway({ tex: cwTex, line: cw.line as [number, number][], topWidth: cw.topWidth, bottomWidth: cw.bottomWidth, height: cw.height, gaps: [] }));
+    scene.add(createCauseway({ tex: cwTex, line: yudaiData.causewayWest.line as [number, number][], topWidth: cw.topWidth, bottomWidth: cw.bottomWidth, height: cw.height + 0.3, gaps: [] }));
+    // 堤上两排柳树（[推测]：西湖各堤都是桃柳，1912 明信片里桥头有树），间距约 10 米、交替两侧
+    const line = cw.line as [number, number][];
+    let k = 0;
+    for (let i = 0; i < line.length - 1; i++) {
+      const [ax, az] = line[i], [bx, bz] = line[i + 1], L = Math.hypot(bx - ax, bz - az), nx = -(bz - az) / L, nz = (bx - ax) / L;
+      for (let s = 4; s < L; s += 10, k++) {
+        const sg = k % 2 ? 1 : -1, x = ax + ((bx - ax) * s) / L + nx * 3.2 * sg, z = az + ((bz - az) * s) / L + nz * 3.2 * sg;
+        const { trunk, leaves } = buildTree(SHAPES.willow, 620 + k);
+        const tree = new THREE.Group();
+        if (trunk) tree.add(new THREE.Mesh(trunk, new THREE.MeshStandardMaterial({ color: '#4a3f35', roughness: 0.95, userData: { vege: true } })));
+        tree.add(new THREE.Mesh(leaves, leafMaterial()));
+        tree.position.set(x, cw.height - 0.05, z);
+        tree.scale.setScalar(0.75 + (k % 3) * 0.1);
+        tree.rotation.y = k * 1.3;
+        scene.add(tree);
+      }
+    }
+  }
+
   // 保俶塔（1933 年重修以前；data/features/baochuta.json）
   const pagoda = createBaochuPagoda(baochuta.states[0].params as BaochuParams);
   pagoda.position.set(geo.baochuta.x, terrain.heightAt(geo.baochuta.x, geo.baochuta.z), geo.baochuta.z);
@@ -867,6 +901,12 @@ async function build() {
     // 三潭印月（小瀛洲）：从岛西南湖上斜着往东北看整座岛，前面是三座石塔和我心相印亭
     { name: '三潭印月', x: -630, z: 2200, radius: 180,
       view: { position: V(-760, 70, 2470), target: V(-625, 0, 2215) } },
+    // 花港观鱼：从小园西南角往东北看御碑亭，和二我轩 1911 那张差不多的方向（背后是西里湖）
+    { name: '花港观鱼', x: -940, z: 2958, radius: 45,
+      view: { position: V(-966, 12, 2988), target: V(-934, 5, 2954) } },
+    // 玉带桥：从岳湖一侧（北边）水上往南看，和二我轩 1912 明信片差不多的方向
+    { name: '玉带桥', x: yudaiData.x, z: yudaiData.z, radius: 30,
+      view: { position: V(yudaiData.x + 6, 4, yudaiData.z - 62), target: V(yudaiData.x, 2.5, yudaiData.z) } },
     { name: '孤山', x: GUSHAN.x, z: GUSHAN.z, radius: 420,
       view: { position: V(GUSHAN.x + 430, 230, GUSHAN.z + 430), target: V(GUSHAN.x, 15, GUSHAN.z) } },
   ];
@@ -875,7 +915,7 @@ async function build() {
   const nav = new Navigator({
     camera, controls, dom: renderer.domElement,
     heightAt: terrain.heightAt,
-    pickables: [bridge, jdb, xlb, tomb, pagoda, leifeng, sudiBridges, hall, santanGrp, ...(pav ? [pav] : [])],
+    pickables: [bridge, jdb, xlb, tomb, pagoda, leifeng, sudiBridges, hall, santanGrp, huagangGrp, yudaiGrp, ...(pav ? [pav] : [])],
     landmarks,
     overview: { position: V(700, 2200, 3000), target: V(-600, 0, 1300) }, // 和标签栏“全景”同一个
     bounds: {
@@ -893,7 +933,7 @@ async function build() {
   });
 
   // 景点标签栏：用户定的 9 个，一排平铺，按游湖路线排（东 → 西 → 南）
-  const TAB_ORDER = ['全景', '断桥', '白堤', '锦带桥', '平湖秋月', '西泠桥', '苏堤', '三潭印月', '雷峰塔', '保俶塔'];
+  const TAB_ORDER = ['全景', '断桥', '白堤', '锦带桥', '平湖秋月', '西泠桥', '苏堤', '三潭印月', '花港观鱼', '玉带桥', '雷峰塔', '保俶塔'];
   const overview = { position: V(700, 2200, 3000), target: V(-600, 0, 1300) };
   const goTo = (name: string) => {
     if (name === '全景') return nav.flyTo(overview.position, overview.target, '全景');
