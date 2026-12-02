@@ -135,6 +135,10 @@ def landmark(dirp: Path, name: str) -> int:
         if v['camAboveGround'] < 1.0:
             problems.append(f"{v['view']}：相机离地只有 {v['camAboveGround']} 米（在地下或贴地）")
     sc = json.loads((dirp / 'scene.json').read_text()) if (dirp / 'scene.json').exists() else {'kinds': [], 'treeClash': []}
+    # 桥端接没接上（踩坑清单 B01）：接亭的量到基座边，落岸的量到陆地；> 0.1 米报错
+    for nm, end, gap in sc.get('bridgeJoints', []):
+        if gap > 0.1:
+            problems.append(f'桥端没接上：{nm}（{"起点" if end == "start" else "终点"}）离亭子基座 / 陆地 {gap} 米')
     for c in sc['treeClash']:
         hints.append(f'树冠穿进房子：房子中心 ({c[0]:.0f}, {c[1]:.0f})，树冠中心 ({c[2]}, {c[3]})、半径 {c[4]} 米')
     lines += ['', f'景点里有的构件类型：{"、".join(sc["kinds"]) or "（无）"}']

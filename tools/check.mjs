@@ -103,8 +103,9 @@ try {
     const near = Math.max(30, lm.radius * 1.5);
     const kinds = await ev(`window.__xihu.kindsNear(${tx}, ${tz}, ${near})`);
     const clash = await ev(`window.__xihu.treeClash(${tx}, ${tz}, ${near})`);
+    const joints = await ev(`window.__xihu.bridgeJoints ? window.__xihu.bridgeJoints() : []`);
     writeFileSync(join(dir, 'views.json'), JSON.stringify(meta, null, 1));
-    writeFileSync(join(dir, 'scene.json'), JSON.stringify({ kinds, treeClash: clash }, null, 1));
+    writeFileSync(join(dir, 'scene.json'), JSON.stringify({ kinds, treeClash: clash, bridgeJoints: joints }, null, 1));
     const py = spawnSync(process.env.PYTHON || 'python3.12', ['-I', join(ROOT, 'tools', 'check_analyze.py'), 'landmark', dir, name], { stdio: 'inherit' });
     process.exitCode = py.status ?? 1;
   }

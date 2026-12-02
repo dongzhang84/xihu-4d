@@ -163,3 +163,59 @@ export function createFlatBridge(p: FlatBridgeParams, mats: FlatBridgeMaterials)
   grp.userData.kind = '桥';
   return grp;
 }
+
+/**
+ * 桥端接到亭子（2026-12-02 三潭印月 R1-3、R1-4 加）：亭子的基座是正多边形（攒尖亭 `createStelePavilion` 的台基，
+ * 边心距 = 柱网 / 2 + 0.9），桥端落在基座某条边的中点、桥最后一段垂直于这条边进去。
+ * 以前桥按 OSM 桥线放、亭按 OSM 点放，桥端离基座一两米，没接上（用户第一轮审阅）。
+ */
+export interface PavilionSeat {
+  x: number;
+  z: number;
+  /** 台基边数 */
+  sides: number;
+  /** 台基边心距（中心到边） */
+  apothem: number;
+  /** 亭子绕竖轴的转角（rotation.y） */
+  rot: number;
+}
+
+/** 让亭子的一条边正对 axis 方向（[dx, dz]）时的 rotation.y。边的外法线在本地是 k·(2π/n) 方向 */
+export function seatRotation(axis: [number, number]): number {
+  return Math.atan2(-axis[1], axis[0]);
+}
+
+/** 基座各条边外法线的世界方向 */
+function edgeNormals(s: PavilionSeat): [number, number][] {
+  const seg = (Math.PI * 2) / s.sides;
+  return Array.from({ length: s.sides }, (_, k) => [Math.cos(k * seg - s.rot), Math.sin(k * seg - s.rot)] as [number, number]);
+}
+
+/**
+ * 把桥的一头（'start' 或 'end'）接到亭子基座上：找朝着桥来向的那条边，桥端放在边中点（往基座里伸 2 厘米，接缝藏在基座里），
+ * 前面补一个引桥点（边外 approach 米），最后一段垂直进边。
+ */
+export function attachToSeat(path: [number, number][], which: 'start' | 'end', s: PavilionSeat, approach = 1.5): [number, number][] {
+  const p = which === 'end' ? path.slice() : path.slice().reverse();
+  // 桥从哪边来：用离亭子够远的那个点定方向
+  let k = p.length - 2;
+  while (k > 0 && Math.hypot(p[k][0] - s.x, p[k][1] - s.z) < s.apothem + approach + 0.5) k--;
+  const from = p[k];
+  const dx = from[0] - s.x, dz = from[1] - s.z;
+  const n = edgeNormals(s).reduce((best, q) => (q[0] * dx + q[1] * dz > best[0] * dx + best[1] * dz ? q : best));
+  const out = p.slice(0, k + 1);
+  const ap: [number, number] = [s.x + n[0] * (s.apothem + approach), s.z + n[1] * (s.apothem + approach)];
+  if (Math.hypot(ap[0] - from[0], ap[1] - from[1]) > 0.3) out.push(ap);
+  out.push([s.x + n[0] * (s.apothem - 0.02), s.z + n[1] * (s.apothem - 0.02)]);
+  return which === 'end' ? out : out.reverse();
+}
+
+/** 桥端接到长方形台基（厅堂的台明）正面中点：center、半宽 hw、半深 hd、rotation.y = rot（正面朝本地 +z） */
+export function attachToRect(path: [number, number][], which: 'start' | 'end', r: { x: number; z: number; hd: number; rot: number }, approach = 1.5): [number, number][] {
+  const p = which === 'end' ? path.slice() : path.slice().reverse();
+  const n: [number, number] = [Math.sin(r.rot), Math.cos(r.rot)]; // 正面外法线
+  const out = p.slice(0, p.length - 1);
+  out.push([r.x + n[0] * (r.hd + approach), r.z + n[1] * (r.hd + approach)]);
+  out.push([r.x + n[0] * (r.hd - 0.02), r.z + n[1] * (r.hd - 0.02)]);
+  return which === 'end' ? out : out.reverse();
+}

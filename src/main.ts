@@ -31,7 +31,7 @@ import { createPinghuQiuyue, type PinghuParams } from './generators/pinghuQiuyue
 import santan from '../data/features/santanyinyue.json';
 import vegTerrainBefore from '../data/geo/veg-terrain-before.json';
 import { createStonePagoda } from './generators/stonePagoda';
-import { createFlatBridge } from './generators/flatBridge';
+import { createFlatBridge, attachToSeat, attachToRect, seatRotation, type PavilionSeat } from './generators/flatBridge';
 import { createTaihuStone } from './generators/taihuStone';
 import { createCorridor } from './generators/corridor';
 import huagangData from '../data/features/huagang.json';
@@ -589,6 +589,11 @@ async function build() {
   }
 
   // 三潭印月（小瀛洲）：三座石塔、曲桥平桥、亭、厅堂、九狮石、岛上的树（data/features/santanyinyue.json、docs/research/三潭印月.md）
+  // 自查用：每座桥两头接没接上（[桥名, 哪头, 离接点 / 陆地的距离（米）]），check.mjs 读，> 0.1 米报错（踩坑清单 B01）
+  const bridgeJoints: [string, string, number][] = [];
+  /** 这一点是不是陆地（地形、堤身构件都算），三潭印月的堤身在 R1-2 里登记进来 */
+  const landExtra: ((x: number, z: number) => boolean)[] = [];
+  const isLand = (x: number, z: number) => terrain.heightAt(x, z) > 0.3 || landExtra.some((f) => f(x, z));
   const santanGrp = new THREE.Group();
   santanGrp.name = '三潭印月';
   {
@@ -600,34 +605,118 @@ async function build() {
     }
     const deckY = santan.bridges.deckY;
     const pavs = santan.pavilions.list;
-    for (const b of santan.bridges.list) {
+    type SBridge = { name: string; path: number[][]; width: number; rail?: string; startAt?: string; endAt?: string };
+    const bridges = santan.bridges.list as SBridge[];
+    // 桥接亭（R1-3、R1-4）：先定每座亭子的位置和转角，再把桥端接到亭子基座的边中点上
+    const farPoint = (b: SBridge, name: string) => {
+      // 桥上离亭子够远、又最近的那个点：桥从这个方向来
+      const pts = (b.endAt === name ? b.path.slice().reverse() : b.path) as [number, number][];
+      const pv = pavs.find((q) => q.name === name)!;
+      return pts.find((q) => Math.hypot(q[0] - pv.x, q[1] - pv.z) > pv.span / 2 + 3.5) ?? pts[pts.length - 1];
+    };
+    const seats = new Map<string, PavilionSeat>();
+    /** 这一点在不在别的桥的桥面上（九曲桥东支从九曲桥上分出去） */
+    const onBridge = (x: number, z: number, self: string) => bridges.some((b) => b.name !== self && b.path.some((_, i) => {
+      if (i === 0) return false;
+      const [ax, az] = b.path[i - 1], [bx, bz] = b.path[i], len = Math.hypot(bx - ax, bz - az);
+      const t = Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / (len * len)));
+      return Math.hypot(ax + t * (bx - ax) - x, az + t * (bz - az) - z) < b.width / 2 + 0.05;
+    }));
+    for (const pv of pavs) {
+      const att = bridges.filter((b) => b.startAt === pv.name || b.endAt === pv.name);
+      let x = pv.x, z = pv.z, axis: [number, number] = [1, 0];
+      if (att.length >= 2) {
+        // 两座桥对着接：亭子摆在两座桥的轴线上，边正对桥（亭亭亭、御碑亭）
+        const A = farPoint(att[0], pv.name), B = farPoint(att[1], pv.name), L = Math.hypot(B[0] - A[0], B[1] - A[1]);
+        axis = [(B[0] - A[0]) / L, (B[1] - A[1]) / L];
+        if ((pv as { onAxis?: boolean }).onAxis) { const t = (x - A[0]) * axis[0] + (z - A[1]) * axis[1]; x = A[0] + axis[0] * t; z = A[1] + axis[1] * t; }
+      } else if (att.length === 1) {
+        const A = farPoint(att[0], pv.name), L = Math.hypot(x - A[0], z - A[1]);
+        axis = [(x - A[0]) / L, (z - A[1]) / L];
+      } else {
+        // 桥从亭子当中穿过（开网亭在九曲桥折点上）：边对着最近的那段桥
+        let best = Infinity;
+        for (const b of bridges) for (let i = 0; i < b.path.length - 1; i++) {
+          const [ax, az] = b.path[i], [bx, bz] = b.path[i + 1], len = Math.hypot(bx - ax, bz - az);
+          const t = Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / (len * len)));
+          const dd = Math.hypot(ax + t * (bx - ax) - x, az + t * (bz - az) - z);
+          if (dd < best) { best = dd; axis = [(bx - ax) / len, (bz - az) / len]; }
+        }
+      }
+      seats.set(pv.name, { x, z, sides: pv.sides, apothem: pv.span / 2 + 0.9, rot: seatRotation(axis) });
+    }
+    // 厅堂：有桥接上来的，正面转向桥（九曲桥东支到水榭）
+    const hallRot = new Map<string, number>();
+    for (const h of santan.halls.list) {
+      const b = bridges.find((q) => q.endAt === h.name || q.startAt === h.name);
+      const f = b ? (b.endAt === h.name ? b.path[0] : b.path[b.path.length - 1]) : h.facing;
+      hallRot.set(h.name, Math.atan2(f[0] - h.x, f[1] - h.z));
+    }
+    for (const b of bridges) {
+      let path = b.path as [number, number][];
+      for (const [end, name] of [['start', b.startAt], ['end', b.endAt]] as const) {
+        if (!name) continue;
+        const st = seats.get(name);
+        if (st) { path = attachToSeat(path, end, st); continue; }
+        const h = santan.halls.list.find((q) => q.name === name);
+        if (h) path = attachToRect(path, end, { x: h.x, z: h.z, hd: (h.depth + 1.2) / 2, rot: hallRot.get(h.name)! });
+      }
+      // 落岸的一头：桥端往前伸到岸上 1 米（OSM 桥线常停在水边前几米，R1-4 自查查出来的）；落在别的桥上的（九曲桥东支）不动
+      for (const end of ['start', 'end'] as const) {
+        if ((end === 'start' ? b.startAt : b.endAt) || onBridge(...(end === 'start' ? path[0] : path[path.length - 1]), b.name)) continue;
+        const e = end === 'start' ? path[0] : path[path.length - 1], q = end === 'start' ? path[1] : path[path.length - 2];
+        const L = Math.hypot(e[0] - q[0], e[1] - q[1]), dx = (e[0] - q[0]) / L, dz = (e[1] - q[1]) / L;
+        let g = 0;
+        while (g < 12 && !isLand(e[0] + dx * (g + 0.3), e[1] + dz * (g + 0.3))) g += 0.1;
+        if (g < 12) { const ne: [number, number] = [e[0] + dx * (g + 1.0), e[1] + dz * (g + 1.0)]; if (end === 'start') path = [ne, ...path.slice(1)]; else path = [...path.slice(0, -1), ne]; }
+      }
+      b.path = path; // 自查、上岸接路用接好以后的桥线
       // 桥上的亭子：栏杆在亭子处断开
-      const path = b.path as [number, number][];
       const gaps: [number, number][] = [];
       let acc = 0;
       for (let i = 0; i < path.length - 1; i++) {
         const [ax, az] = path[i], [bx, bz] = path[i + 1], len = Math.hypot(bx - ax, bz - az);
         for (const pv of pavs) {
-          if (!pv.inWater) continue;
-          const t = Math.max(0, Math.min(1, ((pv.x - ax) * (bx - ax) + (pv.z - az) * (bz - az)) / (len * len)));
-          if (Math.hypot(ax + t * (bx - ax) - pv.x, az + t * (bz - az) - pv.z) < pv.span / 2 + 1.2) gaps.push([acc + t * len - pv.span / 2 - 1.2, acc + t * len + pv.span / 2 + 1.2]);
+          const st = seats.get(pv.name)!;
+          const t = Math.max(0, Math.min(1, ((st.x - ax) * (bx - ax) + (st.z - az) * (bz - az)) / (len * len)));
+          if (Math.hypot(ax + t * (bx - ax) - st.x, az + t * (bz - az) - st.z) < pv.span / 2 + 1.2) gaps.push([acc + t * len - pv.span / 2 - 1.2, acc + t * len + pv.span / 2 + 1.2]);
         }
         acc += len;
       }
       const br = createFlatBridge({ path, width: b.width, deckY, railGaps: gaps, rail: b.rail as 'wood' | 'stone' }, { deck: bridgeMats.deck, pier: bridgeMats.wall });
       santanGrp.add(br);
     }
+    // 桥端：接亭、接厅的，量到基座边的距离；落在岸上的，桥端往前 0.3 米还得是陆地，不是就往前找多远才上岸
+    const checkJoints = () => {
+      for (const b of bridges) {
+        const path = b.path as [number, number][];
+        for (const [end, name] of [['start', b.startAt], ['end', b.endAt]] as const) {
+          const e = end === 'start' ? path[0] : path[path.length - 1], q = end === 'start' ? path[1] : path[path.length - 2];
+          const L = Math.hypot(e[0] - q[0], e[1] - q[1]), dx = (e[0] - q[0]) / L, dz = (e[1] - q[1]) / L;
+          const st = name ? seats.get(name) : undefined;
+          if (st) { bridgeJoints.push([b.name, end, Math.max(0, Math.hypot(e[0] - st.x, e[1] - st.z) - st.apothem)]); continue; }
+          if (name) { bridgeJoints.push([b.name, end, 0]); continue; } // 接厅的台明：attachToRect 算好的
+          if (onBridge(e[0], e[1], b.name)) { bridgeJoints.push([b.name, end, 0]); continue; }
+          let gap = 0;
+          while (gap < 15 && !isLand(e[0] + dx * (gap + 0.3), e[1] + dz * (gap + 0.3))) gap += 0.1;
+          bridgeJoints.push([b.name, end, +gap.toFixed(2)]);
+        }
+      }
+    };
+    queueMicrotask(checkJoints); // 等堤身登记完再量
     for (const pv of pavs) {
-      const ground = pv.inWater ? deckY : Math.max(0.8, terrain.heightAt(pv.x, pv.z));
+      const st = seats.get(pv.name)!;
+      const ground = pv.inWater ? deckY : Math.max(0.8, terrain.heightAt(st.x, st.z));
       const pav = createStelePavilion({ sides: pv.sides, span: pv.span, columnHeight: 2.9, overhang: 1.0, roofHeight: 2.1, baseHeight: pv.inWater ? 0.12 : 0.35, steps: false, content: pv.content as 'stele' | 'none' },
         pv.inWater ? -1.5 : ground - 0.6, ground, { stone: wallTex });
-      pav.position.set(pv.x, 0, pv.z);
+      pav.position.set(st.x, 0, st.z);
+      pav.rotation.y = st.rot;
       santanGrp.add(pav);
     }
     for (const h of santan.halls.list) {
       const hall = createHall({ width: h.width, depth: h.depth, ...(h.hall as Omit<HallParams, 'width' | 'depth'>) });
       const g0 = Math.max(0.8, terrain.heightAt(h.x, h.z));
-      const rot = Math.atan2(h.facing[0] - h.x, h.facing[1] - h.z); // 正面（+z）朝 facing 点
+      const rot = hallRot.get(h.name)!; // 正面（+z）朝 facing 点（或接上来的桥）
       hall.position.set(h.x, g0 + 0.4, h.z);
       hall.rotation.y = rot;
       santanGrp.add(hall);
@@ -1121,6 +1210,8 @@ async function build() {
           o.visible = mode === 'all' ? v : mode === 'roof' ? v && isRoof(o) : mode === 'novege' ? v && !isVege(o) : false;
         });
       },
+      /** 自查：桥端接没接上 */
+      bridgeJoints: () => bridgeJoints,
       /** 调试：(x, z) 附近 r 米内的树叶网格（普通网格的位置、缩放；实例化网格的实例） */
       leavesNear(x: number, z: number, r: number) {
         const out: unknown[] = [];
