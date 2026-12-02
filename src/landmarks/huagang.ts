@@ -7,6 +7,7 @@ import { createFlatBridge } from '../generators/flatBridge';
 import { buildTree, SHAPES } from '../generators/tree';
 import { leafMaterial } from '../scene/vegetation';
 import { createRoundWindow } from './roundWindow';
+import { buildIslandLand } from './santanLand';
 
 /**
  * 花港观鱼（约 1915 年）和玉带桥的拼装。参数在 data/features/huagang.json、yudaiqiao.json，依据见 docs/research/花港观鱼.md、玉带桥.md。
@@ -22,7 +23,8 @@ export interface HuagangData {
   paths: { path: [number, number][]; width: number }[];
   stakes: { path: [number, number][]; spacing: number; height: number };
   trees: (XZ & { shape: string; scale: number })[];
-  pond: XZ & { w: number; d: number; facing: [number, number] };
+  /** H1-1 古鱼池（OSM 轮廓）：水面高、池外平地高、压顶宽、池外平地宽 */
+  fishPond?: { ring: [number, number][]; water: number; ground: number; coping: number; landBuffer: number };
   dingxiang: { path: [number, number][]; width: number; deckY: number; rail: 'stone' | 'wood' };
 }
 
@@ -30,6 +32,8 @@ export interface Ctx {
   heightAt: (x: number, z: number) => number;
   stone: THREE.Material; // 条石（台基、路）
   wallStone: THREE.Material; // 块石墙
+  /** 草地贴图（池外平地用） */
+  grass?: THREE.Texture;
   /** 落岸用：陆地（地形、苏堤堤面）返回地面高，水返回 null（定香桥两头砌桥台，R2-2） */
   landAt?: (x: number, z: number) => number | null;
 }
@@ -114,27 +118,27 @@ export function createHuagang(d: HuagangData, c: Ctx): THREE.Group {
     grp.add(o);
   }
 
-  // ---- 鱼池：条石池岸围一方水，池岸高出地面 0.35；池里水面在池岸顶下 0.2（坡地上按最高点，池身往下伸到最低点以下） ----
-  {
-    const q = d.pond, pr = range(q.x, q.z, Math.max(q.w, q.d) / 2 + 0.6);
-    const top = pr.hi + 0.35, bot = pr.lo - 0.6, T = 0.5;
+  // ---- 古鱼池（H1-1）：按 OSM way 161451426 的轮廓和位置（碑西北，约 28 × 24 米，御碑在池子东南角）。
+  //      池岸一圈条石（压顶 1 米宽，从水下砌上来），池里水面比地面低 0.2；池外一圈 8 米宽的平地（H1-2：池和西里湖之间隔一条地，
+  //      12.5 米格子表现不了，同三潭印月岛面的做法：细格子距离场切出平顺边，临水的边砌块石驳岸到水下）----
+  if (d.fishPond) {
+    const q = d.fishPond, ring = q.ring as [number, number][];
+    const cx = ring.reduce((a, p) => a + p[0], 0) / ring.length, cz = ring.reduce((a, p) => a + p[1], 0) / ring.length;
+    // 往外 / 往里平移（各点沿离中心的方向，池子近似凸，够用）
+    const shift = (r: [number, number][], dd: number) => r.map(([x, z]) => { const L = Math.hypot(x - cx, z - cz); return [x + ((x - cx) / L) * dd, z + ((z - cz) / L) * dd] as [number, number]; });
+    const far: [number, number][] = [[cx - 1e4, cz - 1e4], [cx - 1e4 + 1, cz - 1e4], [cx - 1e4 + 1, cz - 1e4 + 1]];
+    const grassMat = new THREE.MeshStandardMaterial({ map: c.grass ?? null, roughness: 1, color: new THREE.Color().setRGB(0.95, 1.3, 0.8, THREE.LinearSRGBColorSpace) });
+    const wallMat = (c.wallStone as THREE.MeshStandardMaterial).clone(); wallMat.side = THREE.DoubleSide;
+    // 池外平地：池轮廓往外 landBuffer 米，减去池子
+    const land = buildIslandLand({ outer: shift(ring, q.landBuffer), pond: ring, holes: [], top: q.ground, grass: grassMat, wall: wallMat });
+    // 池岸压顶：池轮廓往里 1 米的一圈条石，比平地高 3 厘米；内沿竖墙砌到水下
+    const coping = buildIslandLand({ outer: ring, pond: shift(ring, -q.coping), holes: [], top: q.ground + 0.03, grass: c.stone, wall: wallMat });
+    // 水面：池轮廓往里 1 米，深色水（池水不和湖面相连）
+    const water = buildIslandLand({ outer: shift(ring, -q.coping + 0.02), pond: far, holes: [], top: q.water, grass: new THREE.MeshStandardMaterial({ color: '#2a3a36', roughness: 0.35, metalness: 0 }), wall: wallMat, wallBottom: q.water + 0.03 });
     const pg = new THREE.Group();
-    for (const [sx, sz, lx, lz] of [[q.w + 2 * T, T, 0, q.d / 2 + T / 2], [q.w + 2 * T, T, 0, -q.d / 2 - T / 2], [T, q.d, q.w / 2 + T / 2, 0], [T, q.d, -q.w / 2 - T / 2, 0]]) {
-      const b = new THREE.Mesh(new THREE.BoxGeometry(sx, top - bot, sz), c.stone);
-      b.position.set(lx, (top + bot) / 2, lz);
-      pg.add(b);
-    }
-    const wmat = new THREE.MeshStandardMaterial({ color: '#26302a', roughness: 0.55, metalness: 0 });
-    const w = new THREE.Mesh(new THREE.PlaneGeometry(q.w, q.d), wmat);
-    w.rotation.x = -Math.PI / 2;
-    w.position.y = top - 0.2;
-    // 池身（水面下的暗色内壁和池底），比水面低 5 厘米以上，不叠面
-    const body = new THREE.Mesh(new THREE.BoxGeometry(q.w - 0.02, top - 0.25 - bot, q.d - 0.02), new THREE.MeshStandardMaterial({ color: '#1c241f', roughness: 1 }));
-    body.position.y = (top - 0.25 + bot) / 2;
-    pg.add(w, body);
-    pg.position.set(q.x, 0, q.z);
-    pg.rotation.y = rot(q.x, q.z, q.facing);
+    pg.add(land.surface, land.walls, coping.surface, coping.walls, water.surface);
     pg.userData.kind = '临水平台';
+    pg.name = '古鱼池';
     grp.add(pg);
   }
 

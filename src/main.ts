@@ -998,7 +998,7 @@ async function build() {
   }
 
   // 花港观鱼（约 1915 年：康熙御碑亭一带的半荒小园；data/features/huagang.json、docs/research/花港观鱼.md）
-  const huagangGrp = createHuagang(huagangData as unknown as HuagangData, { heightAt: terrain.heightAt, stone: bridgeMats.deck, wallStone: bridgeMats.wall,
+  const huagangGrp = createHuagang(huagangData as unknown as HuagangData, { heightAt: terrain.heightAt, stone: bridgeMats.deck, wallStone: bridgeMats.wall, grass,
     // 定香桥落岸（R2-2）：苏堤堤面上返回堤面高，岸上返回地形高，水里 null
     landAt: (x, z) => {
       for (let i = 1; i < sudiLine.length; i++) {
