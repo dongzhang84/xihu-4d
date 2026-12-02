@@ -31,10 +31,11 @@ export function createDemo(keys: DemoKey[], captions: DemoCaption[]): Demo {
   const n = keys.length, duration = keys[n - 1].t;
 
   const cap = document.createElement('div');
-  // 地名：画面最右边，竖排从上往下，大字，白底黑框（用户 2026-12-01：原来左下角的小字没人看得到）
+  // 地名：画面最右边，竖排从上往下，大字；白字、笔画外描一圈黑边，没有框和底板
+  // （用户 2026-12-01：原来左下角的小字没人看得到；"黑框白底"指白字黑描边，不是方框）
   cap.style.cssText = 'position:fixed;right:5vw;top:50%;transform:translateY(-50%);writing-mode:vertical-rl;text-orientation:upright;' +
-    'color:#111;background:#fff;border:0.35vh solid #111;padding:2.2vh 1.4vh;font:700 6.5vh/1 "Songti SC","STSong","Noto Serif CJK SC",serif;' +
-    'letter-spacing:.35em;box-shadow:0 0.4vh 1.6vh rgba(0,0,0,.25);opacity:0;pointer-events:none;z-index:9';
+    'color:#fff;font:700 7vh/1 "Songti SC","STSong","Noto Serif CJK SC",serif;letter-spacing:.3em;' +
+    '-webkit-text-stroke:0.55vh #000;paint-order:stroke fill;text-shadow:0 0 0.6vh rgba(0,0,0,.35);opacity:0;pointer-events:none;z-index:9';
   const fade = document.createElement('div');
   fade.style.cssText = 'position:fixed;inset:0;background:#000;opacity:1;pointer-events:none;z-index:10';
   document.body.append(cap, fade);
