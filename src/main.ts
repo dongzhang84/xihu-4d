@@ -13,6 +13,7 @@ import { leafMaterial } from './scene/vegetation';
 import { loadTiled, setMaxAnisotropy } from './scene/textures';
 import { Navigator, type Landmark } from './scene/navigation';
 import { createTabBar, createCompass } from './scene/ui';
+import { createDemo, type DemoKey } from './scene/demo';
 import { createArchBridge, headingToRotationY, type ArchBridgeParams } from './generators/archBridge';
 import { createStelePavilion, type PavilionParams } from './generators/pavilion';
 import { createBaochuPagoda, createLeifengRuin, type BaochuParams, type LeifengParams } from './generators/brickPagoda';
@@ -674,12 +675,135 @@ async function build() {
       }
     }
   });
+  // ---- 演示片（?demo 实时预览；?demo=frames 时由外部逐帧调用 window.renderAt(t)）----
+  // 分镜（用户 2026-12-01 定）：俯冲断桥 → 断桥环绕 → 沿白堤到锦带桥 → 锦带桥环绕 → 到平湖秋月 → 平湖秋月环绕 →
+  // 飞苏堤 → 苏堤低飞 → 飞雷峰塔、环绕 → 飞保俶塔、环绕、拉开淡出。约 70 秒
+  const demoMode = query.get('demo');
+  let demo: ReturnType<typeof createDemo> | null = null;
+  if (demoMode !== null) {
+    const view = (n: string) => landmarks.find((x) => x.name === n)!.view;
+    const keys: DemoKey[] = [];
+    const key = (t: number, pos: THREE.Vector3, target: THREE.Vector3) => keys.push({ t, pos: pos.clone(), target: target.clone() });
+    // 绕目标点转：从景点预设视角出发，水平转 sweep 度
+    const orbit = (v: { position: THREE.Vector3; target: THREE.Vector3 }, sweepDeg: number, t0: number, dur: number, steps = 4, rScale = 1) => {
+      const c = v.target, rx = v.position.x - c.x, rz = v.position.z - c.z;
+      const r = Math.hypot(rx, rz) * rScale, h = v.position.y, a0 = Math.atan2(rz, rx);
+      for (let k = 0; k <= steps; k++) {
+        const a = a0 + THREE.MathUtils.degToRad(sweepDeg) * (k / steps);
+        key(t0 + (dur * k) / steps, V(c.x + r * Math.cos(a), h, c.z + r * Math.sin(a)), c);
+      }
+    };
+    // 白堤上距东端 s 米处，往外湖（南）一侧偏 side 米、高 y；目标在前方 ahead 米
+    const baidiAt = (s: number) => {
+      let acc = 0;
+      for (let i = 0; i < geo.baidi.length - 1; i++) {
+        const [ax, az] = geo.baidi[i], [bx, bz] = geo.baidi[i + 1];
+        const len = Math.hypot(bx - ax, bz - az);
+        if (acc + len >= s || i === geo.baidi.length - 2) {
+          const t = (s - acc) / len, dx = (bx - ax) / len, dz = (bz - az) / len;
+          let sx = -dz, sz = dx;
+          if (sz < 0) { sx = -sx; sz = -sz; }
+          return { x: ax + t * (bx - ax), z: az + t * (bz - az), dx, dz, sx, sz };
+        }
+        acc += len;
+      }
+      return { x: 0, z: 0, dx: 1, dz: 0, sx: 0, sz: 1 };
+    };
+    const glideBaidi = (s: number, t: number, side = 28, y = 9, ahead = 90) => {
+      const q = baidiAt(s), f = baidiAt(s + ahead);
+      key(t, V(q.x + q.sx * side, y, q.z + q.sz * side), V(f.x, 3, f.z));
+    };
+    const glideSudi = (s: number, t: number, side = -30, y = 8, ahead = -70) => {
+      const q = sudiPoint(s), f = sudiPoint(s + ahead);
+      key(t, V(q.x + q.sx * side, y, q.z + q.sz * side), V(f.x, 3, f.z));
+    };
+    const high = (a: THREE.Vector3, b: THREE.Vector3, t: number, y: number) => {
+      const m = a.clone().lerp(b, 0.5);
+      key(t, V(m.x, y, m.z), b.clone().setY(Math.max(b.y, 0)));
+    };
+
+    // 0–4 俯冲断桥：从断桥东南半空降到断桥视角
+    const dq = view('断桥');
+    const out = dq.position.clone().sub(dq.target).setY(0).multiplyScalar(5);
+    key(0, dq.target.clone().add(out).add(V(120, 0, 160)).setY(220), dq.target);
+    // 4–10 断桥环绕 40°
+    orbit(dq, 40, 4, 6, 3);
+    // 10–18 贴着白堤南侧低飞到锦带桥
+    glideBaidi(sDq + 120, 12.5);
+    glideBaidi((sDq + sJd) / 2 + 60, 15.5);
+    const jdv = view('锦带桥');
+    // 18–23 锦带桥环绕 60°
+    orbit(jdv, 60, 18, 5, 3);
+    // 23–28 沿白堤西段到平湖秋月
+    glideBaidi(sJd + 140, 25.5, 30, 10, 120);
+    const pq = view('平湖秋月');
+    // 28–37 平湖秋月环绕 150°（从临湖一面转到白堤一侧）
+    orbit(pq, -150, 28, 9, 6, 1.15);
+    // 37–42 升高，斜穿湖面飞往苏堤
+    const yadiS = sudiS[yadiI];
+    const sd0 = sudiPoint(yadiS + 100);
+    high(keys[keys.length - 1].pos, V(sd0.x, 8, sd0.z), 39.5, 140);
+    // 42–49 苏堤低飞，经过压堤桥和碑亭（往南）
+    glideSudi(yadiS + 100, 42);
+    glideSudi(yadiS + 20, 45.5);
+    glideSudi(yadiS - 60, 49);
+    // 49–54 飞往雷峰塔；54–58 环绕 40°
+    const lf = view('雷峰塔');
+    high(keys[keys.length - 1].pos, lf.position, 51.5, 160);
+    orbit(lf, 40, 54, 4, 2);
+    // 58–64 往北横跨湖面飞到保俶塔；64–68 环绕 30°；68–70 拉开
+    // 从塔北边往南看，西湖和白堤做背景（标签栏的保俶塔视角朝北，背后是空平地和地形边缘）
+    const bc = { position: V(pg.x - 40, pg.y + 30, pg.z - 115), target: V(pg.x, pg.y + 18, pg.z) };
+    high(keys[keys.length - 1].pos, bc.position, 61, 220);
+    orbit(bc, -30, 64, 4, 2);
+    const last = keys[keys.length - 1];
+    key(70, last.target.clone().add(last.pos.clone().sub(last.target).multiplyScalar(1.6)).add(V(0, 40, 0)), last.target);
+
+    demo = createDemo(keys, [
+      { text: '断桥', t0: 3.5, t1: 9.5 },
+      { text: '白堤', t0: 11, t1: 16 },
+      { text: '锦带桥', t0: 18, t1: 22.5 },
+      { text: '平湖秋月', t0: 28, t1: 35 },
+      { text: '苏堤', t0: 42, t1: 48 },
+      { text: '雷峰塔', t0: 54, t1: 58 },
+      { text: '保俶塔', t0: 64, t1: 69 },
+    ]);
+    for (const id of ['tabs', 'compass', 'hud', 'toast']) {
+      const el = document.getElementById(id);
+      if (el) el.style.display = 'none';
+    }
+    controls.enabled = false;
+  }
+  const demoPose = (t: number) => {
+    const p = demo!.pose(t);
+    camera.position.copy(p.pos);
+    controls.target.copy(p.target);
+    camera.lookAt(p.target);
+    demo!.overlay(t);
+  };
+  // 逐帧出片：外部按时间调用，画面完全由 t 决定（湖面、云、镜头）
+  (window as unknown as { renderAt: (t: number) => void; DURATION: number }).renderAt = (t: number) => {
+    if (!demo) return;
+    water.update(t);
+    atmo.update(t);
+    demoPose(t);
+    csm.update();
+    renderer.render(scene, camera);
+  };
+  (window as unknown as { DURATION: number }).DURATION = demo ? demo.duration : 0;
+  const demoStart = performance.now();
+  if (demoMode === 'frames') return; // 逐帧模式不跑实时循环
+
   renderer.setAnimationLoop(() => {
     const t = clock.getElapsedTime();
     water.update(t);
     atmo.update(t);
-    nav.update(performance.now());
-    controls.update();
+    if (demo) {
+      demoPose(((performance.now() - demoStart) / 1000) % (demo.duration + 2));
+    } else {
+      nav.update(performance.now());
+      controls.update();
+    }
     // 不许钻到地下：相机至少在地面（或水面）以上 1.5 米，目标点不低于地面。
     // 否则往下一拖就进了山体，从背面看山是透明的，只剩树浮在空中（用户 2026-12-01）
     {
