@@ -35,6 +35,8 @@ import { createFlatBridge, attachToSeat, attachToRect, seatRotation, type Pavili
 import { createTaihuStone } from './generators/taihuStone';
 import { createCorridor } from './generators/corridor';
 import { createStonePath } from './generators/stonePath';
+import { buildIslandLand } from './landmarks/santanLand';
+import padsGeo from '../data/geo/pads.json';
 import huagangData from '../data/features/huagang.json';
 import yudaiData from '../data/features/yudaiqiao.json';
 import { createHuagang, createYudai, type HuagangData, type YudaiData } from './landmarks/huagang';
@@ -490,6 +492,19 @@ async function build() {
       return node(i, j) * (1 - u) * (1 - v) + node(i + 1, j) * u * (1 - v) + node(i, j + 1) * (1 - u) * v + node(i + 1, j + 1) * u * v;
     };
   })();
+  // 三潭印月岛面（R2-3）：岛底下地形压到水下，岛面按 OSM 外环、内湖岸线自己做，岸边平顺、驳岸贴边砌到水下（landmarks/santanLand.ts）
+  const islandLand = (() => {
+    const around = (r: number[][]) => { const xs = r.map((q) => q[0]), zs = r.map((q) => q[1]); return Math.min(...xs) < -630 && Math.max(...xs) > -630 && Math.min(...zs) < 2190 && Math.max(...zs) > 2190 && Math.max(...xs) - Math.min(...xs) < 500; };
+    const outer = geo.lake.inner.find((r) => r.length > 20 && around(r))! as [number, number][];
+    const pond = geo.lake.outer.find((r) => r.length > 20 && around(r))! as [number, number][];
+    const holes = padsGeo.flats.filter((f) => ['三潭印月东西堤下', '三潭印月南北堤下', '三潭印月御碑亭小岛'].includes(f.name)).map((f) => f.ring as [number, number][]);
+    const grassMat = new THREE.MeshStandardMaterial({ map: grass, roughness: 1, color: new THREE.Color().setRGB(0.95, 1.3, 0.8, THREE.LinearSRGBColorSpace) });
+    const wallMat = (bridgeMats.wall as THREE.MeshStandardMaterial).clone();
+    wallMat.side = THREE.DoubleSide;
+    return buildIslandLand({ outer, pond, holes, top: 0.85, grass: grassMat, wall: wallMat });
+  })();
+  /** 三潭印月一带的地面高：岛面上是岛面高，别处是地形 */
+  const islandH = (x: number, z: number) => (islandLand.inside(x, z) ? islandLand.top : terrain.heightAt(x, z));
   const vegGroup = createVegetation({
     heightAt: vegHeightAt, baidi: geo.baidi, gaps,
     duanqiaoWestFoot: sDq + st.length / 2, causewayHeight: 0.8,
@@ -513,6 +528,8 @@ async function build() {
         o.getMatrixAt(i, m4);
         v.setFromMatrixPosition(m4);
         if (hideAt.some((c) => Math.hypot(v.x - c.x, v.z - c.z) < c.r)) o.setMatrixAt(i, zero);
+        // 三潭印月：原来长在格子锯齿地上、现在落在水里的随机树（R2-3）
+        else if (v.x > -850 && v.x < -410 && v.z > 1970 && v.z < 2510 && !islandLand.inside(v.x, v.z)) o.setMatrixAt(i, zero);
       }
       o.instanceMatrix.needsUpdate = true;
     });
@@ -595,7 +612,7 @@ async function build() {
   const railJoints: [string, string, number][] = [];
   /** 这一点是不是陆地（地形、堤身构件都算），三潭印月的堤身在 R1-2 里登记进来 */
   const landExtra: ((x: number, z: number) => boolean)[] = [];
-  const isLand = (x: number, z: number) => terrain.heightAt(x, z) > 0.3 || landExtra.some((f) => f(x, z));
+  const isLand = (x: number, z: number) => islandH(x, z) > 0.3 || landExtra.some((f) => f(x, z));
   const santanGrp = new THREE.Group();
   santanGrp.name = '三潭印月';
   {
@@ -622,11 +639,16 @@ async function build() {
           const [ax, az] = line[i], [bx, bz] = line[i + 1], L = Math.hypot(bx - ax, bz - az);
           // 折点处按两段法线平均（斜接），墙不断开
           const nrm = (q: number) => { const a0 = line[Math.max(0, q - 1)], a1 = line[Math.min(line.length - 1, q + 1)], l = Math.hypot(a1[0] - a0[0], a1[1] - a0[1]); return [-(a1[1] - a0[1]) / l, (a1[0] - a0[0]) / l]; };
-          const off = sg * (dd.topWidth / 2 + 0.25), [n0x, n0z] = nrm(i), [n1x, n1z] = nrm(i + 1);
+          // 墙砌在草坡最外沿之外（草坡底宽 bottomWidth / 2），整段草坡都包在墙里，墙外不露草皮立面（R2-3 补：中心岛南头、亭亭亭南桥头）
+          const t = dd.topWidth / 2, off = sg * (dd.bottomWidth / 2 + 0.05), [n0x, n0z] = nrm(i), [n1x, n1z] = nrm(i + 1);
           const p0 = [ax + n0x * off, az + n0z * off], p1 = [bx + n1x * off, bz + n1z * off];
-          const T = k.height - 0.1, B = -1.2;
+          const T = k.height + 0.03, B = -1.2;
           pos.push(p0[0], B, p0[1], p1[0], B, p1[1], p1[0], T, p1[1], p0[0], B, p0[1], p1[0], T, p1[1], p0[0], T, p0[1]);
           uvs.push(u, B, u + L, B, u + L, T, u, B, u + L, T, u, T);
+          // 压顶石：从堤面边往外到墙顶，比堤面高 3 厘米（盖住墙和草坡之间的缝）
+          const ci = sg * (t - 0.2), q0 = [ax + n0x * ci, az + n0z * ci], q1 = [bx + n1x * ci, bz + n1z * ci];
+          pos.push(q0[0], T, q0[1], q1[0], T, q1[1], p1[0], T, p1[1], q0[0], T, q0[1], p1[0], T, p1[1], p0[0], T, p0[1]);
+          uvs.push(u, 0, u + L, 0, u + L, 1, u, 0, u + L, 1, u, 1);
           u += L;
         }
         const g = new THREE.BufferGeometry();
@@ -702,7 +724,7 @@ async function build() {
         const t = Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / (len * len)));
         if (Math.hypot(ax + t * (bx - ax) - x, az + t * (bz - az) - z) < santan.dikes.topWidth / 2) return k.height;
       }
-      const h = terrain.heightAt(x, z);
+      const h = islandH(x, z);
       return h > 0.3 ? h : null;
     };
     const bridgeInfo = new Map<string, BridgeEndInfo[]>();
@@ -768,7 +790,7 @@ async function build() {
     queueMicrotask(checkJoints); // 等堤身登记完再量
     for (const pv of pavs) {
       const st = seats.get(pv.name)!;
-      const ground = pv.inWater ? deckY : Math.max(0.8, terrain.heightAt(st.x, st.z));
+      const ground = pv.inWater ? deckY : Math.max(0.8, islandH(st.x, st.z));
       const pav = createStelePavilion({ sides: pv.sides, span: pv.span, columnHeight: 2.9, overhang: 1.0, roofHeight: 2.1, baseHeight: pv.inWater ? 0.12 : 0.35, steps: false, content: pv.content as 'stele' | 'none' },
         pv.inWater ? -1.5 : ground - 0.6, ground, { stone: wallTex, stoneMat: bridgeMats.deck }); // 基座、石柱和桥面同一种条石灰
       pav.position.set(st.x, 0, st.z);
@@ -777,7 +799,7 @@ async function build() {
     }
     for (const h of santan.halls.list) {
       const hall = createHall({ width: h.width, depth: h.depth, ...(h.hall as Omit<HallParams, 'width' | 'depth'>) });
-      const g0 = Math.max(0.8, terrain.heightAt(h.x, h.z));
+      const g0 = Math.max(0.8, islandH(h.x, h.z));
       const rot = hallRot.get(h.name)!; // 正面（+z）朝 facing 点（或接上来的桥）
       hall.position.set(h.x, g0 + 0.4, h.z);
       hall.rotation.y = rot;
@@ -790,11 +812,16 @@ async function build() {
       // 临水平台（R1-1）：正面往外伸，条石侧墙从水下 1.6 米起、石板台面；平台底下的地形低于台面，不用压
       const pf = (h as { platform?: { width: number; depth: number; drop: number } }).platform;
       if (pf) {
-        const top = g0 + 0.4 - pf.drop, nx = Math.sin(rot), nz = Math.cos(rot), off = (h.depth + 1.2) / 2 + pf.depth / 2 - 0.05;
-        const body = new THREE.Mesh(new THREE.BoxGeometry(pf.width, top + 1.6, pf.depth), bridgeMats.wall);
+        const top = g0 + 0.4 - pf.drop, nx = Math.sin(rot), nz = Math.cos(rot), front = (h.depth + 1.2) / 2;
+        // 平台伸到真正的水边（R2-3）：从台明前沿往外找岛面岸边，再伸出 0.5 米到水里
+        let reach = 0;
+        while (reach < 15 && islandLand.inside(h.x + nx * (front + reach), h.z + nz * (front + reach))) reach += 0.1;
+        const pDepth = Math.max(pf.depth, reach + 0.5), off = front + pDepth / 2 - 0.05;
+        const body = new THREE.Mesh(new THREE.BoxGeometry(pf.width, top + 1.6, pDepth), bridgeMats.wall);
         body.position.set(h.x + nx * off, (top - 1.6) / 2, h.z + nz * off);
+        body.userData.revet = true; body.name = h.name + '临水平台';
         body.rotation.y = rot;
-        const dk = new THREE.Mesh(new THREE.PlaneGeometry(pf.width - 0.4, pf.depth - 0.4), bridgeMats.deck);
+        const dk = new THREE.Mesh(new THREE.PlaneGeometry(pf.width - 0.4, pDepth - 0.4), bridgeMats.deck);
         dk.rotation.order = 'YXZ';
         dk.rotation.set(-Math.PI / 2, rot, 0);
         dk.position.set(h.x + nx * (off + 0.15), top + 0.03, h.z + nz * (off + 0.15));
@@ -823,14 +850,14 @@ async function build() {
       }) || [...seats.values()].some((st) => Math.hypot(x - st.x, z - st.z) < st.apothem);
       const mainGround = (x: number, z: number) => {
         if (inBuilding(x, z) || dikeAt(x, z, -1) !== null) return null;
-        const h = terrain.heightAt(x, z);
+        const h = islandH(x, z);
         return h > 0.3 ? h : null;
       };
       const linkGround = (x: number, z: number) => {
         if (inBuilding(x, z)) return null;
         const dk = dikeAt(x, z, 0.3);
         if (dk !== null) return dk;
-        const h = terrain.heightAt(x, z);
+        const h = islandH(x, z);
         return h > 0.3 ? h : null;
       };
       const mains = santan.paths.list.map((q) => q.path as [number, number][]);
@@ -862,7 +889,7 @@ async function build() {
     }
     // 卍字亭：当中一座方亭，四面各伸出一段曲尺形的廊，俯看成卍字（関野貞 1918《西湖卍亭》；1956 毁、2005 照原照片重建）
     {
-      const w = santan.wanzi, c = new THREE.Vector2(w.x, w.z), g0 = Math.max(0.8, terrain.heightAt(w.x, w.z));
+      const w = santan.wanzi, c = new THREE.Vector2(w.x, w.z), g0 = Math.max(0.8, islandH(w.x, w.z));
       const zg = new THREE.Group();
       const cp = createStelePavilion({ sides: 4, span: 3.0, columnHeight: 2.9, overhang: 0.9, roofHeight: 2.0, baseHeight: 0.3, steps: false, content: 'none' }, g0 - 0.6, g0, { stone: wallTex });
       zg.add(cp);
@@ -884,50 +911,8 @@ async function build() {
       zg.position.set(c.x, 0, c.y);
       santanGrp.add(zg);
     }
-    // 驳岸（R1-2 改）：沿地形真实的水边线（岸高 0.1 米的等高线）砌一圈灰色块石墙，水下 1.2 米到岸上 0.4 米。
-    // 第一版沿 OSM 岸线砌，和 12.5 米格子的地对不上，有的悬在水里、有的埋在地里，颜色偏棕像木头（用户第一轮审阅）
-    {
-      const gray = (bridgeMats.wall as THREE.MeshStandardMaterial).clone();
-      gray.side = THREE.DoubleSide;
-      const { x0, z0, cell } = terrain.meta;
-      const LV = 0.1, TOP = 0.4, BOT = -1.2;
-      const pos: number[] = [], uvs: number[] = [];
-      const node = (i: number, j: number) => terrain.heightAt(x0 + i * cell, z0 + j * cell);
-      const i0 = Math.floor((-830 - x0) / cell), i1 = Math.ceil((-430 - x0) / cell), j0 = Math.floor((1985 - z0) / cell), j1 = Math.ceil((2490 - z0) / cell);
-      let u = 0;
-      for (let i = i0; i < i1; i++) for (let j = j0; j < j1; j++) {
-        const c = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]].map(([a, b]) => ({ x: x0 + a * cell, z: z0 + b * cell, h: node(a, b) }));
-        const cuts: { x: number; z: number }[] = [];
-        for (let k = 0; k < 4; k++) {
-          const p0 = c[k], p1 = c[(k + 1) % 4];
-          if ((p0.h > LV) !== (p1.h > LV)) { const t = (LV - p0.h) / (p1.h - p0.h); cuts.push({ x: p0.x + (p1.x - p0.x) * t, z: p0.z + (p1.z - p0.z) * t }); }
-        }
-        for (let k = 0; k + 1 < cuts.length; k += 2) {
-          const A = cuts[k], B = cuts[k + 1], L = Math.hypot(B.x - A.x, B.z - A.z);
-          if (L < 0.05) continue;
-          // 朝水的一侧：线段中点往法线两边各探 1 米，低的一边是水；墙往水里挪 0.15 米
-          let nx = -(B.z - A.z) / L, nz = (B.x - A.x) / L;
-          const mx = (A.x + B.x) / 2, mz = (A.z + B.z) / 2;
-          if (terrain.heightAt(mx + nx, mz + nz) > terrain.heightAt(mx - nx, mz - nz)) { nx = -nx; nz = -nz; }
-          const ax = A.x + nx * 0.15, az = A.z + nz * 0.15, bx = B.x + nx * 0.15, bz = B.z + nz * 0.15;
-          pos.push(ax, BOT, az, bx, BOT, bz, bx, TOP, bz, ax, BOT, az, bx, TOP, bz, ax, TOP, az);
-          uvs.push(u, BOT, u + L, BOT, u + L, TOP, u, BOT, u + L, TOP, u, TOP);
-          // 墙顶压顶石：往岸上 0.4 米
-          pos.push(ax, TOP, az, bx, TOP, bz, bx - nx * 0.4, TOP, bz - nz * 0.4, ax, TOP, az, bx - nx * 0.4, TOP, bz - nz * 0.4, ax - nx * 0.4, TOP, az - nz * 0.4);
-          uvs.push(u, 0, u + L, 0, u + L, 0.4, u, 0, u + L, 0.4, u, 0.4);
-          u += L;
-        }
-      }
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-      g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs.map((v) => v / 3), 2));
-      g.computeVertexNormals();
-      const m = new THREE.Mesh(g, gray);
-      m.userData.kind = '临水平台';
-      m.userData.revet = true;
-      m.name = '岛岸驳岸';
-      santanGrp.add(m);
-    }
+    // 岛面和岸边驳岸（R2-3）：见上面 islandLand；原来沿格子水边线砌的那圈（和 OSM 对不上、漂在水里的细条）撤掉
+    santanGrp.add(islandLand.surface, islandLand.walls);
     const rk = createTaihuStone(santan.rock.height, 11);
     rk.position.set(santan.rock.x, 0, santan.rock.z);
     santanGrp.add(rk);
@@ -953,7 +938,7 @@ async function build() {
       const tree = new THREE.Group();
       if (trunk) tree.add(new THREE.Mesh(trunk, bark));
       tree.add(new THREE.Mesh(leaves, leafM));
-      tree.position.set(x, y ?? terrain.heightAt(x, z) - 0.1, z);
+      tree.position.set(x, y ?? islandH(x, z) - 0.1, z);
       tree.scale.setScalar(sc);
       tree.rotation.y = rr() * 6.28;
       scene.add(tree);
@@ -967,7 +952,7 @@ async function build() {
           let x = ax + ((bx - ax) * s) / len, z = az + ((bz - az) * s) / len;
           const dx = cx - x, dz = cz - z, dl = Math.hypot(dx, dz);
           x += (dx / dl) * inward; z += (dz / dl) * inward;
-          if (terrain.heightAt(x, z) < 0.5 || keepOut.some((c) => Math.hypot(x - c.x, z - c.z) < c.r)) continue;
+          if (islandH(x, z) < 0.5 || keepOut.some((c) => Math.hypot(x - c.x, z - c.z) < c.r)) continue;
           const [shape, sc] = pick();
           addTree(shape, sc, x, z);
         }
@@ -1002,7 +987,7 @@ async function build() {
         const x = -800 + rr() * 340, z = 2015 + rr() * 345;
         if (!isl || !inRing(isl, x, z) || (pond && inRing(pond, x, z))) continue;
         let dry = true;
-        for (const [dx, dz] of [[5, 0], [-5, 0], [0, 5], [0, -5]]) if (terrain.heightAt(x + dx, z + dz) < 0.6) dry = false;
+        for (const [dx, dz] of [[5, 0], [-5, 0], [0, 5], [0, -5]]) if (islandH(x + dx, z + dz) < 0.6) dry = false;
         if (!dry || keepOut.some((c) => Math.hypot(x - c.x, z - c.z) < c.r + 2) || Math.hypot(x - santan.wanzi.x, z - santan.wanzi.z) < 14) continue;
         if (rr() > 0.55) continue;
         const u = rr();
@@ -1021,7 +1006,7 @@ async function build() {
         const t = Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / (len * len)));
         if (Math.hypot(ax + t * (bx - ax) - x, az + t * (bz - az) - z) < sdp.causeway.topWidth / 2) return sdp.causeway.height;
       }
-      const h = terrain.heightAt(x, z);
+      const h = islandH(x, z);
       return h > 0.3 ? h : null;
     } });
   scene.add(huagangGrp);
