@@ -486,18 +486,31 @@ async function build() {
       return node(i, j) * (1 - u) * (1 - v) + node(i + 1, j) * u * (1 - v) + node(i, j + 1) * (1 - u) * v + node(i + 1, j + 1) * u * v;
     };
   })();
-  scene.add(createVegetation({
+  const vegGroup = createVegetation({
     heightAt: vegHeightAt, baidi: geo.baidi, gaps,
     duanqiaoWestFoot: sDq + st.length / 2, causewayHeight: 0.8,
     // 西泠桥北头到苏小小墓一带不种树（用户：只在墓边留一棵，那棵单独放）；西泠桥孤山端桥头留空
     clearings: [{ x: -1280, z: 746, r: 34 }, { x: -1236, z: 786, r: 10 }, { x: pinghu.placement.x, z: pinghu.placement.z, r: pinghu.clearing.r },
       // 苏堤春晓房子周围 8 米不种随机的树（桥头大柳、堤边的树伸进屋里，用户 2026-12-02：树叶穿墙）；房前两棵大树单独放
       { x: hall.position.x, z: hall.position.z, r: 8 }],
-    // 三潭印月：岛上的房子、亭子、卍字亭周围的随机树缩成 0（用 clearings 删会让别处的树全换样子）
-    hide: [...santan.halls.list.map((h) => ({ x: h.x, z: h.z, r: Math.max(h.width, h.depth) / 2 + 5 })),
-      ...santan.pavilions.list.map((p) => ({ x: p.x, z: p.z, r: p.span / 2 + 5 })), { x: santan.wanzi.x, z: santan.wanzi.z, r: 14 }],
     sudi: { line: sudiLine, gaps: sudiS.map((s) => [s - bp.length / 2, s + bp.length / 2] as [number, number]), big: sudiBig, height: sdp.causeway.height },
-  }));
+  });
+  scene.add(vegGroup);
+  {
+    // 三潭印月：岛上房子、亭子、卍字亭周围的随机树缩成 0。不用 clearings：从列表里删树，后面所有树分到的变体都会错位，别处的树全换样子（踩坑清单 T03）
+    const hideAt = [...santan.halls.list.map((h) => ({ x: h.x, z: h.z, r: Math.max(h.width, h.depth) / 2 + 8 })),
+      ...santan.pavilions.list.map((p) => ({ x: p.x, z: p.z, r: p.span / 2 + 5 })), { x: santan.wanzi.x, z: santan.wanzi.z, r: 14 }];
+    const m4 = new THREE.Matrix4(), zero = new THREE.Matrix4().makeScale(0, 0, 0), v = new THREE.Vector3();
+    vegGroup.traverse((o) => {
+      if (!(o instanceof THREE.InstancedMesh)) return;
+      for (let i = 0; i < o.count; i++) {
+        o.getMatrixAt(i, m4);
+        v.setFromMatrixPosition(m4);
+        if (hideAt.some((c) => Math.hypot(v.x - c.x, v.z - c.z) < c.r)) o.setMatrixAt(i, zero);
+      }
+      o.instanceMatrix.needsUpdate = true;
+    });
+  }
   {
     // 西桥脚往西 6 米、堤北侧的大树。1911 年两张（冬天的）照片里是一棵枯树；场景是春天，改成长叶子的树（2026-12-01）
     const s0 = sDq + st.length / 2 + 6;
@@ -697,7 +710,7 @@ async function build() {
     const around = (r: [number, number][]) => { const xs = r.map((p) => p[0]), zs = r.map((p) => p[1]); return Math.min(...xs) < -630 && Math.max(...xs) > -630 && Math.min(...zs) < 2190 && Math.max(...zs) > 2190 && Math.max(...xs) - Math.min(...xs) < 500; };
     const isl = geo.lake.inner.find((r) => r.length > 20 && around(r))!;
     const pond = geo.lake.outer.find((r) => r.length > 20 && around(r));
-    const keepOut = [...santan.halls.list.map((h) => ({ x: h.x, z: h.z, r: Math.max(h.width, h.depth) / 2 + 4 })),
+    const keepOut = [...santan.halls.list.map((h) => ({ x: h.x, z: h.z, r: Math.max(h.width, h.depth) / 2 + 7 })),
       ...santan.pavilions.list.map((p) => ({ x: p.x, z: p.z, r: p.span / 2 + 4 }))];
     const rr = (() => { let k = 7; return () => ((k = (k * 16807) % 2147483647) / 2147483647); })();
     // 几种树各做 4 个变体，几何共用
@@ -1067,6 +1080,18 @@ async function build() {
           const v = orig.get(o)!;
           o.visible = mode === 'all' ? v : mode === 'roof' ? v && isRoof(o) : mode === 'novege' ? v && !isVege(o) : false;
         });
+      },
+      /** 调试：(x, z) 附近 r 米内的树叶网格（普通网格的位置、缩放；实例化网格的实例） */
+      leavesNear(x: number, z: number, r: number) {
+        const out: unknown[] = [];
+        const m4 = new THREE.Matrix4(), p = new THREE.Vector3(), q = new THREE.Quaternion(), s = new THREE.Vector3();
+        scene.traverse((o) => {
+          if (!(o instanceof THREE.Mesh) || !isLeaf(o)) return;
+          const each = (mw: THREE.Matrix4, i: number) => { mw.decompose(p, q, s); if (Math.hypot(p.x - x, p.z - z) < r) out.push({ inst: i, x: +p.x.toFixed(1), z: +p.z.toFixed(1), y: +p.y.toFixed(1), s: +s.x.toFixed(2), parent: o.parent?.name ?? '' }); };
+          if (o instanceof THREE.InstancedMesh) for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, m4); each(m4.premultiply(o.matrixWorld), i); }
+          else each(o.matrixWorld.clone(), -1);
+        });
+        return out;
       },
       /** 景点附近（水平 r 米内）有哪几类构件（userData.kind） */
       kindsNear(x: number, z: number, r: number) {

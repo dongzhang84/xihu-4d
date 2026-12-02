@@ -75,8 +75,6 @@ export interface VegetationInput {
   sudi?: { line: [number, number][]; gaps: [number, number][]; big: { x: number; z: number }[]; height: number };
   /** 不种树的空地（圆）：比如西泠桥和苏小小墓之间 */
   clearings?: { x: number; z: number; r: number }[];
-  /** 这些圆里的树缩成 0（不从列表里删：删了以后后面所有树的变体都会错位，别的景点的树跟着变样；2026-12-02 三潭印月加） */
-  hide?: { x: number; z: number; r: number }[];
 }
 
 export function createVegetation(o: VegetationInput): THREE.Group {
@@ -201,7 +199,6 @@ export function createVegetation(o: VegetationInput): THREE.Group {
 
   for (const k of Object.keys(lists)) {
     lists[k] = lists[k].filter((p) => !(o.clearings ?? []).some((c) => Math.hypot(p.x - c.x, p.z - c.z) < c.r));
-    for (const p of lists[k]) if ((o.hide ?? []).some((c) => Math.hypot(p.x - c.x, p.z - c.z) < c.r)) p.scale = 0;
   }
 
   const add = (shape: TreeShape, list: Placement[], seedBase: number, castShadow: boolean, tint: () => THREE.Color) => {
