@@ -38,6 +38,8 @@ export interface HallParams {
   front: 'lattice' | 'window' | 'open';
   /** 背面（−z）：'lattice' 同正面；'wall' 白墙。'open'（正背面都可）：敞开，只有柱和额枋（敞轩，2026-12-02 三潭印月我心相印亭加） */
   back: 'lattice' | 'window' | 'wall' | 'open';
+  /** 两山：默认白墙；'open' 敞开，只有额枋（四面敞开的亭子，2026-12-02 花港观鱼御碑亭 H2-1；只用于单层） */
+  sides?: 'wall' | 'open';
   /** 开门的间（从左数，0 起）；不给就是正中一间 */
   doorBays?: number[];
   /** 背面开门的间；不给时：背面是 'lattice' 同正面，'window' 不开门 */
@@ -216,7 +218,8 @@ export function createHall(p: HallParams): THREE.Group {
   // 单层时墙顶就是屋檐处，屋面在墙线上的高度由下面的屋顶部分算；两层时墙伸进腰檐 0.3 米，墙顶和屋面之间不留缝
   // 构件顶面都比屋面在墙线处低一点（单层墙顶低 6 厘米、柱和额枋低 8 厘米），屋面完全盖住，不露出红线白点（用户 2026-12-02：屋檐上有杂色）
   const S1 = two ? p.storey1 + 0.3 : p.storey1 - 0.06;
-  walls.push(box(0.3, S1, p.depth, -hw + 0.15, S1 / 2, 0), box(0.3, S1, p.depth, hw - 0.15, S1 / 2, 0)); // 两山白墙
+  if (p.sides === 'open' && !two) woods.push(box(0.3, 0.4, p.depth - 0.24, -hw, p.storey1 - 0.28, 0), box(0.3, 0.4, p.depth - 0.24, hw, p.storey1 - 0.28, 0)); // 两山额枋（柱子由正背面出）
+  else walls.push(box(0.3, S1, p.depth, -hw + 0.15, S1 / 2, 0), box(0.3, S1, p.depth, hw - 0.15, S1 / 2, 0)); // 两山白墙
   // 正面、背面：柱、额枋、每间门窗
   const facade = (sz: 1 | -1, style: 'lattice' | 'window' | 'wall' | 'open', doors: number[]) => {
     const zf = sz * (hd - 0.12);
@@ -264,7 +267,7 @@ export function createHall(p: HallParams): THREE.Group {
   facade(-1, p.back, p.backDoorBays ?? (p.back === 'lattice' ? doors : []));
   woods.push(box(p.width - 0.4, 0.12, p.depth - 0.4, 0, p.storey1 + 0.02, 0)); // 天花（从门里看进去不空）
   // 室内暗面：门里看进去是暗的（单层没有外廊时）
-  if (!two && p.back !== 'open' && p.front !== 'open') {
+  if (!two && p.back !== 'open' && p.front !== 'open' && p.sides !== 'open') {
     const inner = new THREE.Mesh(new THREE.PlaneGeometry(p.width - 0.7, p.storey1), dark);
     inner.position.set(0, p.storey1 / 2, -hd + 0.32);
     hall.add(inner);
@@ -319,7 +322,7 @@ export function createHall(p: HallParams): THREE.Group {
     plq.position.set(0, uy + uH - 0.6, ud + 0.06);
     hall.add(plq);
   }
-  hall.add(new THREE.Mesh(mergeGeometries(walls), white));
+  if (walls.length) hall.add(new THREE.Mesh(mergeGeometries(walls), white)); // 四面敞开的亭子没有墙
   hall.add(new THREE.Mesh(mergeGeometries(woods.map((b) => b.toNonIndexed())), wood));
 
   // 顶层歇山顶：屋面量过墙线时落在墙顶上（按坡更缓的那面算，另一面的缝用填实块填上）

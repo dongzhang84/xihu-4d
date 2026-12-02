@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createHall, type HallParams } from '../generators/hall';
 import { createGableHouse, type GableHouseParams } from '../generators/gableHouse';
 import { createTaihuStone } from '../generators/taihuStone';
@@ -17,7 +18,7 @@ import { createStelePavilion } from '../generators/pavilion';
 type XZ = { x: number; z: number };
 export interface HuagangData {
   ground: number;
-  pavilion: XZ & { facing: [number, number]; width: number; depth: number; hall: Omit<HallParams, 'width' | 'depth'>; windowR: number; door: 'front' | 'back' };
+  pavilion: XZ & { facing: [number, number]; width: number; depth: number; hall: Omit<HallParams, 'width' | 'depth'>; windowR: number; door: 'front' | 'back'; stele?: { base: number[]; body: number[]; head: number[] } };
   houses: (XZ & { name: string; facing: [number, number]; house?: GableHouseParams; hall?: HallParams })[];
   rocks: (XZ & { height: number; seed: number })[];
   walls: { path: [number, number][]; height: number; broken?: number[] }[];
@@ -75,11 +76,27 @@ export function createHuagang(d: HuagangData, c: Ctx): THREE.Group {
     // 圆窗：两山墙外皮在 x = ±w/2，背面墙外皮在 z = −d/2（贴在外皮外 6 厘米，见 roundWindow.ts）
     const wy = 0.45 + p.hall.storey1 * 0.5;
     const winAt: [number, number, number][] = [[p.width / 2, 0, Math.PI / 2], [-p.width / 2, 0, -Math.PI / 2], [0, -p.depth / 2, Math.PI]];
-    for (const [x, z, ry] of winAt) {
+    if (p.hall.sides !== 'open') for (const [x, z, ry] of winAt) {
       const w = createRoundWindow(p.windowR);
       w.position.set(x, wy, z);
       w.rotation.y = ry;
       g.add(w);
+    }
+    // 无字碑（H2-1：亭子四面敞开，正中立碑；按惯例不刻字）：方碑座、碑身、圆头碑首，灰石，碑面朝亭子正面
+    if (p.stele) {
+      const [bw, bh, bd] = p.stele.base, [sw, sh, sd] = p.stele.body, [hw2, hh, hd2] = p.stele.head;
+      const y0 = 0.45;
+      const base = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, bd), c.stone); base.position.y = y0 + bh / 2;
+      const body = new THREE.Mesh(new THREE.BoxGeometry(sw, sh, sd), c.stone); body.position.y = y0 + bh + sh / 2;
+      // 碑首：下半截方、上面半圆（圆头碑）
+      const headShape = new THREE.Shape();
+      headShape.moveTo(-hw2 / 2, 0); headShape.lineTo(hw2 / 2, 0); headShape.lineTo(hw2 / 2, hh - hw2 / 2 * 0.6);
+      headShape.absellipse(0, hh - hw2 / 2 * 0.6, hw2 / 2, hw2 / 2 * 0.6, 0, Math.PI, false);
+      headShape.lineTo(-hw2 / 2, 0);
+      const hg = new THREE.ExtrudeGeometry(headShape, { depth: hd2, bevelEnabled: false, curveSegments: 12 });
+      hg.translate(0, y0 + bh + sh, -hd2 / 2);
+      const head = new THREE.Mesh(mergeVertices(hg), c.stone); // 带索引：和方块一样，后面按材质合并时不出错
+      for (const m of [base, body, head]) { m.castShadow = true; m.receiveShadow = true; g.add(m); }
     }
     // 台明：条石，比墙宽 0.5，顶面 0.45 高（墙脚落在上面），往下伸进地面
     const gr = range(p.x, p.z, p.width / 2 + 0.5);
