@@ -1129,7 +1129,7 @@ async function build() {
       view: { position: V(-966, 12, 2988), target: V(-934, 5, 2954) } },
     // 玉带桥：从岳湖一侧（北边）水上往南看，和二我轩 1912 明信片差不多的方向
     { name: '玉带桥', x: yudaiData.x, z: yudaiData.z, radius: 30,
-      view: { position: V(yudaiData.x + 6, 4, yudaiData.z - 62), target: V(yudaiData.x, 2.5, yudaiData.z) } },
+      view: { position: V(yudaiData.x + 8, 2.5, yudaiData.z - 32), target: V(yudaiData.x - 1, 3.5, yudaiData.z + 1.5) } }, // Y1-1 补：拉近到桥占画面六成左右（和 1912 明信片差不多）
     { name: '孤山', x: GUSHAN.x, z: GUSHAN.z, radius: 420,
       view: { position: V(GUSHAN.x + 430, 230, GUSHAN.z + 430), target: V(GUSHAN.x, 15, GUSHAN.z) } },
   ];

@@ -44,10 +44,14 @@ export function createBeamBridge(p: BeamBridgeParams, mats: BeamBridgeMaterials)
   const B = p.beam ?? 0.55, W = p.width, hw = W / 2;
   const openLen = p.spans.reduce((a, b) => a + b, 0) + p.pier * (p.spans.length - 1);
   const half = openLen / 2, total = half + p.ramp;
-  // 桥面高：桥孔段是一道很缓的弧（两端 endY、正中 crownY），引桥段直线降到 footY
+  // 桥面高（Y1-1 补：用户的今天照片两墩之间几乎是平的）：中孔到两墩外侧是平的（crownY），过墩以后在边孔上缓缓降到 endY，
+  // 引桥段再直线降到 footY。孔数是偶数时没有中孔，平段就是最中间那个墩
+  const mid = Math.floor(p.spans.length / 2);
+  const flatHalf = p.spans.length % 2 ? p.spans[mid] / 2 + p.pier : p.pier / 2;
   const deckY = (x: number) => {
     const a = Math.abs(x);
-    if (a <= half) return p.endY + (p.crownY - p.endY) * (1 - (a / half) ** 2);
+    if (a <= flatHalf) return p.crownY;
+    if (a <= half) { const t = (a - flatHalf) / (half - flatHalf); return p.crownY + (p.endY - p.crownY) * t * t * (3 - 2 * t) * 0.5 + (p.endY - p.crownY) * t * 0.5; }
     return p.endY + (p.footY - p.endY) * Math.min(1, (a - half) / p.ramp);
   };
   const BOT = -1.6;
