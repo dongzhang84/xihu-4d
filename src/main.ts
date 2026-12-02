@@ -763,6 +763,22 @@ async function build() {
       plinth.position.set(h.x, (g0 + 0.4 - 1.5) / 2, h.z);
       plinth.rotation.y = rot;
       santanGrp.add(plinth);
+      // 临水平台（R1-1）：正面往外伸，条石侧墙从水下 1.6 米起、石板台面；平台底下的地形低于台面，不用压
+      const pf = (h as { platform?: { width: number; depth: number; drop: number } }).platform;
+      if (pf) {
+        const top = g0 + 0.4 - pf.drop, nx = Math.sin(rot), nz = Math.cos(rot), off = (h.depth + 1.2) / 2 + pf.depth / 2 - 0.05;
+        const body = new THREE.Mesh(new THREE.BoxGeometry(pf.width, top + 1.6, pf.depth), bridgeMats.wall);
+        body.position.set(h.x + nx * off, (top - 1.6) / 2, h.z + nz * off);
+        body.rotation.y = rot;
+        const dk = new THREE.Mesh(new THREE.PlaneGeometry(pf.width - 0.4, pf.depth - 0.4), bridgeMats.deck);
+        dk.rotation.order = 'YXZ';
+        dk.rotation.set(-Math.PI / 2, rot, 0);
+        dk.position.set(h.x + nx * (off + 0.15), top + 0.03, h.z + nz * (off + 0.15));
+        const pg = new THREE.Group();
+        pg.add(body, dk);
+        pg.userData.kind = '临水平台';
+        santanGrp.add(pg);
+      }
     }
     // 卍字亭：当中一座方亭，四面各伸出一段曲尺形的廊，俯看成卍字（関野貞 1918《西湖卍亭》；1956 毁、2005 照原照片重建）
     {
