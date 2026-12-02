@@ -93,6 +93,16 @@ function hipGable(W: number, D: number, h: number, lift: number): { roof: THREE.
   return { roof: mergeGeometries([lower, upper])!, gables };
 }
 
+/** 檐底板：屋檐底下一圈（外圈檐口、内圈墙线），从下往上看是椽子望板的暗色，不再能看穿屋面 */
+function soffitRing(W0: number, D0: number, W1: number, D1: number, y: number, mat: THREE.Material): THREE.Mesh {
+  const sh = new THREE.Shape([new THREE.Vector2(-W0, -D0), new THREE.Vector2(W0, -D0), new THREE.Vector2(W0, D0), new THREE.Vector2(-W0, D0)]);
+  sh.holes.push(new THREE.Path([new THREE.Vector2(-W1, -D1), new THREE.Vector2(-W1, D1), new THREE.Vector2(W1, D1), new THREE.Vector2(W1, -D1)]));
+  const g = new THREE.ShapeGeometry(sh);
+  g.rotateX(Math.PI / 2);
+  g.translate(0, y, 0);
+  return new THREE.Mesh(g, mat);
+}
+
 function box(sx: number, sy: number, sz: number, x: number, y: number, z: number): THREE.BufferGeometry {
   const b = new THREE.BoxGeometry(sx, sy, sz);
   b.translate(x, y, z);
@@ -104,8 +114,9 @@ export function createPinghuQiuyue(p: PinghuParams, m: PinghuMaterials): THREE.G
   const white = new THREE.MeshStandardMaterial({ color: '#cbc6b8', roughness: 0.95 });
   const wood = new THREE.MeshStandardMaterial({ color: '#4a3528', roughness: 0.85 });
   const tileTex = tileTexture();
-  const tile = new THREE.MeshStandardMaterial({ map: tileTex, color: '#8a8c8e', roughness: 0.9, side: THREE.DoubleSide });
-  const ridgeMat = new THREE.MeshStandardMaterial({ color: '#3a3c3d', roughness: 0.8 });
+  const tile = new THREE.MeshStandardMaterial({ map: tileTex, roughness: 0.9, side: THREE.DoubleSide, userData: { envScale: 0.25 } }); // 黑瓦（天空反光压低，斜看也不泛蓝）
+  const soffitMat = new THREE.MeshStandardMaterial({ color: '#3a2a20', roughness: 0.9, side: THREE.DoubleSide });
+  const ridgeMat = new THREE.MeshStandardMaterial({ color: '#161718', roughness: 0.85, userData: { envScale: 0.25 } });
   const latTex = latticeTexture();
   const lattice = new THREE.MeshStandardMaterial({ map: latTex, roughness: 0.9 });
 
@@ -138,9 +149,10 @@ export function createPinghuQiuyue(p: PinghuParams, m: PinghuMaterials): THREE.G
   g.add(hall);
   const walls: THREE.BufferGeometry[] = [], woods: THREE.BufferGeometry[] = [];
   // 底层：两侧、背面白墙；正面 5 间格子长窗，转角各留一段白墙
-  walls.push(box(0.3, H.storey1, H.depth, -hw + 0.15, H.storey1 / 2, 0), box(0.3, H.storey1, H.depth, hw - 0.15, H.storey1 / 2, 0));
-  walls.push(box(H.width, H.storey1, 0.3, 0, H.storey1 / 2, -hd + 0.15));
-  walls.push(box(1.0, H.storey1, 0.3, -hw + 0.5, H.storey1 / 2, hd - 0.15), box(1.0, H.storey1, 0.3, hw - 0.5, H.storey1 / 2, hd - 0.15));
+  const S1 = H.storey1 + 0.15; // 墙伸进腰檐里一点，墙顶和屋面之间不留缝
+  walls.push(box(0.3, S1, H.depth, -hw + 0.15, S1 / 2, 0), box(0.3, S1, H.depth, hw - 0.15, S1 / 2, 0));
+  walls.push(box(H.width, S1, 0.3, 0, S1 / 2, -hd + 0.15));
+  walls.push(box(1.0, S1, 0.3, -hw + 0.5, S1 / 2, hd - 0.15), box(1.0, S1, 0.3, hw - 0.5, S1 / 2, hd - 0.15));
   const bays = 5, bx0 = -hw + 1.0, bw = (H.width - 2.0) / bays;
   for (let i = 0; i <= bays; i++) woods.push(box(0.26, H.storey1, 0.26, bx0 + i * bw, H.storey1 / 2, hd - 0.1));
   woods.push(box(H.width, 0.35, 0.3, 0, H.storey1 - 0.18, hd - 0.1));
@@ -149,11 +161,13 @@ export function createPinghuQiuyue(p: PinghuParams, m: PinghuMaterials): THREE.G
     pane.position.set(bx0 + (i + 0.5) * bw, (H.storey1 - 0.4) / 2, hd - 0.16);
     hall.add(pane);
   }
-  // 腰檐：起翘的一圈，从檐口到上层墙脚
-  const sk = liftedBand(hw + H.skirtOver, hd + H.skirtOver, H.storey1 - 0.1, hw - H.upperInset, hd - H.upperInset, H.storey1 + 1.0, H.lift * 0.85);
+  // 腰檐：起翘的一圈，从檐口（比墙顶低 0.45）到上层墙脚（比墙顶高 0.45）；檐口量过墙线时正好在墙顶
+  const skE = H.storey1 - 0.45, skT = H.storey1 + 0.45;
+  const sk = liftedBand(hw + H.skirtOver, hd + H.skirtOver, skE, hw - H.upperInset, hd - H.upperInset, skT, H.lift * 0.6);
   hall.add(new THREE.Mesh(sk, tile));
+  hall.add(soffitRing(hw + H.skirtOver, hd + H.skirtOver, hw, hd, skE - 0.02, soffitMat));
   // 上层：缩进 upperInset，四面格子窗、两山白墙；外围平座栏杆（立在腰檐上）
-  const uw = hw - H.upperInset, ud = hd - H.upperInset, uy = H.storey1 + 0.9;
+  const uw = hw - H.upperInset, ud = hd - H.upperInset, uy = skT - 0.05; // 上层墙脚落在腰檐内圈上
   walls.push(box(0.25, H.storey2, ud * 2, -uw + 0.12, uy + H.storey2 / 2, 0), box(0.25, H.storey2, ud * 2, uw - 0.12, uy + H.storey2 / 2, 0));
   for (const sz of [1, -1]) {
     const pane = new THREE.Mesh(new THREE.PlaneGeometry(uw * 2 - 0.5, H.storey2 - 0.3), lattice);
@@ -173,28 +187,36 @@ export function createPinghuQiuyue(p: PinghuParams, m: PinghuMaterials): THREE.G
   woods.push(box(rw * 2 + 0.2, 0.15, rd * 2 + 0.2, 0, ry, 0)); // 平座地板
   hall.add(new THREE.Mesh(mergeGeometries(walls), white));
   hall.add(new THREE.Mesh(mergeGeometries(woods.map((b) => b.toNonIndexed())), wood));
-  // 上层歇山顶
-  const { roof, gables } = hipGable(uw + H.roofOver, ud + H.roofOver, H.roofHeight, H.lift);
+  // 上层歇山顶：屋面量过墙线时落在墙顶上（按坡更缓的那面算，另一面的缝用檐下枋填上）
+  const RW = uw + H.roofOver, RD = ud + H.roofOver, yMid = H.roofHeight * 0.45;
+  const xmR = RW * 0.5 + RW * 0.5 * 0.3;
+  const fFront = H.roofOver / (RD * 0.5), fSide = H.roofOver / (RW - xmR);
+  const fMin = Math.min(fFront, fSide), fMax = Math.max(fFront, fSide);
+  const yTop = uy + H.storey2, yR = yTop - yMid * fMin;
+  const infill = box(uw * 2, yMid * (fMax - fMin) + 0.3, ud * 2, 0, yTop - 0.1 + (yMid * (fMax - fMin) + 0.3) / 2 - 0.15, 0);
+  hall.add(new THREE.Mesh(infill, wood));
+  hall.add(soffitRing(RW, RD, uw, ud, yR - 0.02, soffitMat));
+  const { roof, gables } = hipGable(RW, RD, H.roofHeight, H.lift);
   const r = new THREE.Mesh(roof, tile);
-  r.position.y = uy + H.storey2;
+  r.position.y = yR;
   hall.add(r);
   const gb = new THREE.Mesh(gables, new THREE.MeshStandardMaterial({ color: '#cbc6b8', roughness: 0.95, side: THREE.DoubleSide }));
-  gb.position.y = uy + H.storey2;
+  gb.position.y = yR;
   hall.add(gb);
   const ridgeLen = (uw + H.roofOver) * 1.0 + 0.6;
   const rdg = new THREE.Mesh(new THREE.BoxGeometry(ridgeLen, 0.35, 0.35), ridgeMat);
-  rdg.position.y = uy + H.storey2 + H.roofHeight + 0.12;
+  rdg.position.y = yR + H.roofHeight + 0.12;
   hall.add(rdg);
   for (const s of [-1, 1]) {
     // 正吻：脊两头翘起的一块
     const kiss = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.9, 0.4), ridgeMat);
-    kiss.position.set((s * ridgeLen) / 2, uy + H.storey2 + H.roofHeight + 0.45, 0);
+    kiss.position.set((s * ridgeLen) / 2, yR + H.roofHeight + 0.45, 0);
     kiss.rotation.z = -s * 0.25;
     hall.add(kiss);
   }
   // 腰檐和上檐的檐下暗影：一圈深色檐枋
   const fasc = new THREE.Mesh(new THREE.BoxGeometry(uw * 2 + 0.3, 0.3, ud * 2 + 0.3), wood);
-  fasc.position.y = uy + H.storey2 - 0.15;
+  fasc.position.y = yTop - 0.15;
   hall.add(fasc);
 
   g.traverse((o) => {
@@ -210,7 +232,7 @@ export function createPinghuQiuyue(p: PinghuParams, m: PinghuMaterials): THREE.G
 export function createWalledCourt(size: number, height: number, door = 1.6): THREE.Group {
   const g = new THREE.Group();
   const white = new THREE.MeshStandardMaterial({ color: '#cbc6b8', roughness: 0.95 });
-  const cap = new THREE.MeshStandardMaterial({ color: '#4b4d4f', roughness: 0.9 });
+  const cap = new THREE.MeshStandardMaterial({ color: '#1a1b1c', roughness: 0.9 });
   const h = size / 2, t = 0.3, ws: THREE.BufferGeometry[] = [], cs: THREE.BufferGeometry[] = [];
   const seg = (sx: number, sz: number, x: number, z: number) => {
     ws.push(box(sx, height, sz, x, height / 2, z));

@@ -71,11 +71,12 @@ export function tileTexture(): THREE.CanvasTexture {
   const g = c.getContext('2d')!;
   const grad = g.createLinearGradient(0, 0, 64, 0);
   // 一垄瓦：两边深（瓦沟），中间亮（瓦背）
-  grad.addColorStop(0, '#2a2c2d');
-  grad.addColorStop(0.25, '#4b4f50');
-  grad.addColorStop(0.5, '#5d6162');
-  grad.addColorStop(0.75, '#4b4f50');
-  grad.addColorStop(1, '#2a2c2d');
+  // 杭州小青瓦：黑（2026-12-01 用户：没有灰色屋顶，杭州都是黑屋顶）
+  grad.addColorStop(0, '#0e0f10');
+  grad.addColorStop(0.25, '#1d1f20');
+  grad.addColorStop(0.5, '#2a2c2d');
+  grad.addColorStop(0.75, '#1d1f20');
+  grad.addColorStop(1, '#0e0f10');
   g.fillStyle = grad;
   g.fillRect(0, 0, 64, 256);
   // 瓦片一片压一片的横纹
@@ -176,8 +177,8 @@ export function createStelePavilion(
   const darkStone = new THREE.MeshStandardMaterial({ color: darkCol, roughness: 0.9, metalness: 0, map: tex?.stone ?? null });
   const wood = new THREE.MeshStandardMaterial({ color: '#5e4033', roughness: 0.8, metalness: 0 });
   const rafterMat = new THREE.MeshStandardMaterial({ map: rafterTexture(), color: '#9a7a62', roughness: 0.85, metalness: 0, side: THREE.BackSide });
-  const tiles = new THREE.MeshStandardMaterial({ map: tileTexture(), roughness: 0.85, metalness: 0, side: THREE.FrontSide });
-  const ridgeMat = new THREE.MeshStandardMaterial({ color: '#3a3c3d', roughness: 0.8, metalness: 0 });
+  const tiles = new THREE.MeshStandardMaterial({ map: tileTexture(), roughness: 0.9, metalness: 0, side: THREE.FrontSide, userData: { envScale: 0.25 } });
+  const ridgeMat = new THREE.MeshStandardMaterial({ color: '#161718', roughness: 0.85, metalness: 0, userData: { envScale: 0.25 } });
 
   const n = p.sides ?? 4;
   const seg = (Math.PI * 2) / n;

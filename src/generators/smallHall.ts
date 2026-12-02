@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { tileTexture } from './pavilion';
 
 /**
  * 单间小屋（“苏堤春晓”碑亭，1924 年重建以前）：白墙、正面花格门窗、歇山顶。
@@ -11,6 +12,8 @@ export interface SmallHallParams {
   depth: number;
   wallHeight: number;
   roofHeight: number;
+  /** 门厅：正面中间一间开门（门扇半开），背墙对应开门洞（平湖秋月入口，2026-12-01 [推测]） */
+  door?: boolean;
 }
 
 function latticeTexture(): THREE.CanvasTexture {
@@ -67,7 +70,7 @@ export function createSmallHall(p: SmallHallParams): THREE.Group {
   const g = new THREE.Group();
   const white = new THREE.MeshStandardMaterial({ color: '#dcd8cc', roughness: 0.95 });
   const wood = new THREE.MeshStandardMaterial({ color: '#4a3528', roughness: 0.85 });
-  const tile = new THREE.MeshStandardMaterial({ color: '#4b4d4f', roughness: 0.9, side: THREE.DoubleSide });
+  const tile = new THREE.MeshStandardMaterial({ map: tileTexture(), roughness: 0.9, side: THREE.DoubleSide, userData: { envScale: 0.25 } }); // 黑瓦（天空反光压低，斜看也不泛蓝）
   const stone = new THREE.MeshStandardMaterial({ color: '#9c988c', roughness: 0.95 });
   const lattice = new THREE.MeshStandardMaterial({ map: latticeTexture(), roughness: 0.9 });
   const { width: w, depth: d, wallHeight: H } = p;
@@ -85,7 +88,20 @@ export function createSmallHall(p: SmallHallParams): THREE.Group {
   };
   box(0.3, H, d, -w / 2 + 0.15, 0.25 + H / 2, 0);
   box(0.3, H, d, w / 2 - 0.15, 0.25 + H / 2, 0);
-  box(w, H, 0.3, 0, 0.25 + H / 2, -d / 2 + 0.15);
+  const doorW = w / 3 - 0.22, doorH = H - 0.3;
+  if (p.door) {
+    // 背墙中间开门洞：两段墙 + 门头上的一段
+    const side = (w - doorW) / 2;
+    box(side, H, 0.3, -(doorW / 2 + side / 2), 0.25 + H / 2, -d / 2 + 0.15);
+    box(side, H, 0.3, doorW / 2 + side / 2, 0.25 + H / 2, -d / 2 + 0.15);
+    box(doorW, H - doorH, 0.3, 0, 0.25 + doorH + (H - doorH) / 2, -d / 2 + 0.15);
+  } else box(w, H, 0.3, 0, 0.25 + H / 2, -d / 2 + 0.15);
+  // 墙顶到屋面之间填实（屋面量过墙线时比墙顶高一截，原来从侧面能看穿）
+  {
+    const W = w / 2 + 0.7, D = d / 2 + 0.7, ridgeX = W * 0.45, xm = ridgeX + (W - ridgeX) * 0.35;
+    const fz = 0.7 / (D * 0.5), fx = 0.7 / (W - xm), hi = p.roofHeight * 0.5 * Math.max(fz, fx);
+    box(w, hi, d, 0, 0.25 + H + hi / 2 - 0.02, 0);
+  }
   g.add(new THREE.Mesh(mergeGeometries(walls), white));
   const posts: THREE.BufferGeometry[] = [];
   for (const x of [-w / 2 + 0.2, -w / 6, w / 6, w / 2 - 0.2]) {
@@ -98,6 +114,19 @@ export function createSmallHall(p: SmallHallParams): THREE.Group {
   posts.push(lintel);
   g.add(new THREE.Mesh(mergeGeometries(posts), wood));
   for (const [x0, x1] of [[-w / 2 + 0.3, -w / 6 - 0.11], [-w / 6 + 0.11, w / 6 - 0.11], [w / 6 + 0.11, w / 2 - 0.3]]) {
+    if (p.door && x0 < 0 && x1 > 0) {
+      // 门：两扇门板往里半开，门洞对穿背墙的门洞（从外面能望见里面的院子）
+      for (const sgn of [-1, 1]) {
+        // 门轴在门洞两边，门板朝门洞中间伸，再往屋里转 70°
+        const L = (x1 - x0) / 2;
+        const leaf = new THREE.Mesh(new THREE.BoxGeometry(L, H - 0.5, 0.08), wood);
+        leaf.geometry.translate((-sgn * L) / 2, 0, 0);
+        leaf.position.set(sgn < 0 ? x0 : x1, 0.25 + (H - 0.3) / 2, d / 2 - 0.2);
+        leaf.rotation.y = -sgn * 1.25;
+        g.add(leaf);
+      }
+      continue;
+    }
     const pane = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, H - 0.5), lattice);
     pane.position.set((x0 + x1) / 2, 0.25 + (H - 0.3) / 2, d / 2 - 0.2);
     g.add(pane);
@@ -111,6 +140,17 @@ export function createSmallHall(p: SmallHallParams): THREE.Group {
   gb.position.y = 0.25 + H;
   g.add(gb);
   // 正脊
+  // 檐底板（椽子望板的暗色）
+  {
+    const W = w / 2 + 0.7, D = d / 2 + 0.7;
+    const sh = new THREE.Shape([new THREE.Vector2(-W, -D), new THREE.Vector2(W, -D), new THREE.Vector2(W, D), new THREE.Vector2(-W, D)]);
+    sh.holes.push(new THREE.Path([new THREE.Vector2(-w / 2, -d / 2), new THREE.Vector2(-w / 2, d / 2), new THREE.Vector2(w / 2, d / 2), new THREE.Vector2(w / 2, -d / 2)]));
+    const sg = new THREE.ShapeGeometry(sh);
+    sg.rotateX(Math.PI / 2);
+    const so = new THREE.Mesh(sg, new THREE.MeshStandardMaterial({ color: '#3a2a20', roughness: 0.9, side: THREE.DoubleSide }));
+    so.position.y = 0.25 + H - 0.02;
+    g.add(so);
+  }
   const ridge = new THREE.Mesh(new THREE.BoxGeometry((w / 2 + 0.7) * 0.9 + 0.4, 0.25, 0.3), tile);
   ridge.position.set(0, 0.25 + H + p.roofHeight + 0.1, 0);
   g.add(ridge);
