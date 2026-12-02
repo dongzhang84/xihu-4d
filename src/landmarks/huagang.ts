@@ -21,7 +21,7 @@ export interface HuagangData {
   rocks: (XZ & { height: number; seed: number })[];
   walls: { path: [number, number][]; height: number; broken?: number[] }[];
   paths: { path: [number, number][]; width: number }[];
-  stakes: { path: [number, number][]; spacing: number; height: number };
+  stakes: { path: [number, number][]; spacing: number; height: number; base?: number };
   trees: (XZ & { shape: string; scale: number })[];
   /** H1-1 古鱼池（OSM 轮廓）：水面高、池外平地高、压顶宽、池外平地宽 */
   fishPond?: { ring: [number, number][]; water: number; ground: number; coping: number; landBuffer: number };
@@ -209,13 +209,13 @@ export function createHuagang(d: HuagangData, c: Ctx): THREE.Group {
         const t = k / n, x = ax + (bx - ax) * t, z = az + (bz - az) * t;
         const h = sp.height * (0.85 + 0.3 * (((k * 53) % 7) / 7));
         const m = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, h + 1.5, 6), wood);
-        m.position.set(x, (h - 1.5) / 2, z);
+        m.position.set(x, (sp.base ?? 0) + (h - 1.5) / 2, z);
         m.rotation.z = (((k * 31) % 5) - 2) * 0.02;
         grp.add(m);
       }
       // 桩顶横木
       const rail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, L), wood);
-      rail.position.set((ax + bx) / 2, sp.height * 0.75, (az + bz) / 2);
+      rail.position.set((ax + bx) / 2, (sp.base ?? 0) + sp.height * 0.75, (az + bz) / 2);
       rail.rotation.y = Math.atan2(bx - ax, bz - az);
       grp.add(rail);
     }
