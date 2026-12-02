@@ -162,7 +162,7 @@ function onFace(geo: THREE.BufferGeometry, n: number, j: number, rot: number, r:
 }
 
 /** 尖拱形洞口：矩形下段 + 尖拱 */
-function archShape(w: number, h: number, pointed = true): THREE.ShapeGeometry {
+function archPath(w: number, h: number, pointed = true): THREE.Shape {
   const s = new THREE.Shape();
   const r = w / 2;
   const hs = Math.max(0.1, h - r * (pointed ? 1.4 : 1));
@@ -173,7 +173,78 @@ function archShape(w: number, h: number, pointed = true): THREE.ShapeGeometry {
   else s.absarc(0, hs, r, 0, Math.PI, false);
   if (pointed) s.quadraticCurveTo(-r, hs + r * 1.1, -r, hs);
   s.lineTo(-r, 0);
-  return new THREE.ShapeGeometry(s, 6);
+  return s;
+}
+function rectPath(w: number, h: number): THREE.Shape {
+  return new THREE.Shape([new THREE.Vector2(-w / 2, 0), new THREE.Vector2(w / 2, 0), new THREE.Vector2(w / 2, h), new THREE.Vector2(-w / 2, h)]);
+}
+
+/**
+ * 墙面探测：从塔外水平朝塔心打射线，打到塔身模型的点就是真实墙面（塔身逐层收分、叠涩、倒角、风化起伏，
+ * 用固定半径估算会差半米以上，洞口、青苔、草就浮在墙外——用户 2026-12-01 截图）。
+ * side(t, u, y)：方向角 t（面的朝向）、沿面横移 u（和 onFace 的面内 x 同向）、高度 y；down(x, z, y)：从上往下打。
+ */
+type Probe = {
+  side(t: number, u: number, y: number): { p: THREE.Vector3; n: THREE.Vector3; out: number } | null;
+  down(x: number, z: number, yFrom: number): number | null;
+};
+function wallProbe(geo: THREE.BufferGeometry, far: number): Probe {
+  const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+  mesh.updateMatrixWorld(true);
+  const rc = new THREE.Raycaster();
+  const o = new THREE.Vector3(), d = new THREE.Vector3();
+  return {
+    side(t, u, y) {
+      const c = Math.cos(t), sn = Math.sin(t);
+      o.set(c * far + sn * u, y, sn * far - c * u);
+      d.set(-c, 0, -sn);
+      rc.set(o, d);
+      rc.far = far * 2;
+      const h = rc.intersectObject(mesh, false)[0];
+      if (!h || !h.face) return null;
+      const nrm = h.face.normal.clone();
+      if (nrm.x * c + nrm.z * sn < 0) nrm.negate();
+      return { p: h.point.clone(), n: nrm, out: h.point.x * c + h.point.z * sn };
+    },
+    down(x, z, yFrom) {
+      o.set(x, yFrom, z);
+      d.set(0, -1, 0);
+      rc.set(o, d);
+      rc.far = 60;
+      const h = rc.intersectObject(mesh, false)[0];
+      return h ? h.point.y : null;
+    },
+  };
+}
+
+/**
+ * 墙上的凹洞（洞口、梁孔、拱龛）：有深度的黑色壁龛，前沿刚好露出真实墙面、跟着墙面的收分倾斜，边缘埋在墙里。
+ * 原来是一片离墙 0.22 米的竖直薄板，侧面看和塔身完全分开（用户 2026-12-01）。
+ */
+function niche(probe: Probe, shape: THREE.Shape, t: number, u0: number, yb: number, depth: number, gap = 0.03, centerOnly = false): THREE.BufferGeometry | null {
+  const pts = shape.getPoints();
+  let w = 0, h = 0;
+  for (const q of pts) { w = Math.max(w, Math.abs(q.x) * 2); h = Math.max(h, q.y); }
+  const outAt = (u: number, yy: number) => probe.side(t, u0 + u, yy)?.out ?? null;
+  const bot = outAt(0, yb + h * 0.05), top = outAt(0, yb + h * 0.95);
+  if (bot === null || top === null) return null;
+  const b = (top - bot) / (h * 0.9);
+  let a = -Infinity;
+  // 大洞口按最凸的一点放（边缘不被墙吃掉）；小方孔按中心放（否则墙面凹处露出侧面，像凸出来的小方块）
+  for (const u of centerOnly ? [0] : [-w * 0.48, 0, w * 0.48]) for (const f of centerOnly ? [0.5] : [0.02, 0.5, 0.98]) {
+    const v = outAt(u, yb + h * f);
+    if (v !== null) a = Math.max(a, v - b * h * f);
+  }
+  a += gap;
+  const g = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false, curveSegments: 6 });
+  const pos = g.getAttribute('position');
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), yy = pos.getY(i), z = pos.getZ(i) - depth;
+    pos.setXYZ(i, x + u0, yy + yb, z + a + b * yy);
+  }
+  g.computeVertexNormals();
+  g.rotateY(-t + Math.PI / 2);
+  return g;
 }
 
 /** 塔上长的灌木和小树（老照片里两座塔的顶上、线脚上都有） */
@@ -188,12 +259,13 @@ function archShape(w: number, h: number, pointed = true): THREE.ShapeGeometry {
  */
 let mossMat: THREE.MeshStandardMaterial | undefined;
 function wallMoss(
-  storeys: { y: number; h: number; r: number }[], n: number, rot: number, clearHalf: number,
-  count: number, size: [number, number], out: number, seed: number,
+  probe: Probe, storeys: { y: number; h: number; r: number }[], n: number, rot: number, clearHalf: number,
+  count: number, size: [number, number], seed: number,
 ): THREE.Mesh | null {
   let sd = seed;
   const rnd = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
   const cards: THREE.BufferGeometry[] = [];
+  const zAxis = new THREE.Vector3(0, 0, 1), q4 = new THREE.Quaternion();
   let tries = 0;
   while (cards.length < count && tries++ < count * 30) {
     // 下面几层多、往上少
@@ -207,13 +279,17 @@ function wallMoss(
     const y = pick < 0.4 ? st.y + 0.1 + Math.pow(rnd(), 2) * st.h * 0.3
       : pick < 0.65 ? st.y + st.h * (0.95 - Math.pow(rnd(), 2) * 0.2)
         : st.y + st.h * (0.1 + rnd() * 0.85);
+    // 打到真实墙面上，按那一点墙面的朝向贴（原来离墙 0.24 米竖着放，侧面看悬在空中）
+    const hit = probe.side(face(n, Math.floor(rnd() * n), rot).t, u, y);
+    if (!hit) continue;
     const sz = size[0] + rnd() * (size[1] - size[0]);
-    const q = new THREE.PlaneGeometry(sz, sz);
-    q.rotateZ(rnd() * Math.PI * 2);
-    q.translate(u, 0, rnd() * 0.08);
-    const nn = q.getAttribute('normal');
-    for (let k = 0; k < nn.count; k++) nn.setXYZ(k, 0, 0.5, 0.87);
-    cards.push(onFace(q, n, Math.floor(rnd() * n), rot, st.r, y, out));
+    const g = new THREE.PlaneGeometry(sz, sz);
+    g.rotateZ(rnd() * Math.PI * 2);
+    g.applyQuaternion(q4.setFromUnitVectors(zAxis, hit.n));
+    g.translate(hit.p.x + hit.n.x * 0.04, hit.p.y + hit.n.y * 0.04, hit.p.z + hit.n.z * 0.04);
+    const nn = g.getAttribute('normal'), ln = hit.n.clone().add(new THREE.Vector3(0, 0.6, 0)).normalize();
+    for (let k = 0; k < nn.count; k++) nn.setXYZ(k, ln.x, ln.y, ln.z);
+    cards.push(g);
   }
   if (!cards.length) return null;
   return new THREE.Mesh(mergeGeometries(cards), (mossMat ??= createLeafMaterial('#7f8d5c')));
@@ -311,7 +387,9 @@ export function createLeifengRuin(p: LeifengParams): THREE.Group {
     cp.setXYZ(i, x * k, topY + (yy / (topR * 0.92)) * p.crown * k + peak * p.crown * 0.8, z * k);
   }
   crown.computeVertexNormals();
-  grp.add(new THREE.Mesh(mergeGeometries([body, crown]), brick));
+  const shellGeo = mergeGeometries([body, crown])!;
+  grp.add(new THREE.Mesh(shellGeo, brick));
+  const probe = wallProbe(shellGeo, R0 * 4);
 
   // 塔脚：面中间的砖被掏空，各角剩下砖墩接着上面的塔角；墩脚最下一截抹白（照片里很显眼）
   const piers: THREE.BufferGeometry[] = [], feet: THREE.BufferGeometry[] = [];
@@ -345,21 +423,24 @@ export function createLeifengRuin(p: LeifengParams): THREE.Group {
         const hh = door ? h * 0.5 : i === 0 ? h * 0.42 : h * 0.75;
         const base = i === 0 ? p.undercut + 0.2 : 0.5;
         // 离墙面放出 0.22 米：墙面有起伏、每层往上收，贴太近会被墙吃掉一半（2026-12-01）
-        holes.push(onFace(archShape(w, hh), n, j, rot, r, y + base, 0.22));
+        const g = niche(probe, archPath(w, hh), face(n, j, rot).t, 0, y + base, 0.7);
+        if (g) holes.push(g);
       }
     }
     if (i === p.storeys.length - 1) {
       // 残顶层：每面一个小拱龛（老照片顶上那几个）
-      for (let j = 0; j < n; j++) holes.push(onFace(archShape(0.8, 1.7, false), n, j, rot, r * 0.95, y + 1.2, 0.08));
+      for (let j = 0; j < n; j++) {
+        const g = niche(probe, archPath(0.8, 1.7, false), face(n, j, rot).t, 0, y + 1.2, 0.4);
+        if (g) holes.push(g);
+      }
     }
     if (i < p.storeys.length - 1) {
       // 梁孔：叠涩下面一排方孔
       for (let j = 0; j < n; j++) {
         const fw = 2 * r * Math.sin(Math.PI / n);
         for (let u = -fw / 2 + 0.7; u < fw / 2 - 0.5; u += 1.1) {
-          const sq = new THREE.PlaneGeometry(0.28, 0.28);
-          sq.translate(u, 0, 0);
-          holes.push(onFace(sq, n, j, rot, r * 0.96, y + h - 1.6, 0.06));
+          const g = niche(probe, rectPath(0.28, 0.28), face(n, j, rot).t, u, y + h - 1.74, 0.3, 0.01, true);
+          if (g) holes.push(g);
         }
       }
     }
@@ -372,22 +453,20 @@ export function createLeifengRuin(p: LeifengParams): THREE.Group {
   const spots: { x: number; y: number; z: number; h: number }[] = [];
   let sd = 11;
   const rnd = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
-  // 残顶表面高度：和上面建残顶用同一个公式（半球压扁 + 起伏 + 一侧残角），草木放在表面上，不埋进去
-  const crownY = (x: number, z: number) => {
-    const Rs = topR * 0.92, r = Math.min(Math.hypot(x, z), Rs * 0.999);
-    const k = 1 + 0.07 * Math.sin(x * 1.3 + z * 0.7) * Math.cos(z * 1.1 - x * 0.4);
-    const peak = Math.exp(-((x - topR * 0.2) ** 2 + (z + topR * 0.1) ** 2) / (topR * topR * 0.15));
-    return topY + (Math.sqrt(Rs * Rs - r * r) / Rs) * p.crown * k + peak * p.crown * 0.8;
-  };
+  // 残顶：从上往下探测表面（不埋进去、不悬空）
+  const crownTop = topY + p.crown * 3 + 2;
   for (let k = 0; k < 34; k++) {
     const t = rnd() * Math.PI * 2, rr = topR * (0.05 + rnd() * 0.8);
-    const x = rr * Math.cos(t), z = rr * Math.sin(t);
-    spots.push({ x, y: crownY(x, z) - 0.08, z, h: k < 2 ? 1.6 + rnd() * 0.6 : 0.7 + rnd() * 0.6 });
+    const x = rr * Math.cos(t), z = rr * Math.sin(t), yy = probe.down(x, z, crownTop);
+    if (yy !== null) spots.push({ x, y: yy - 0.08, z, h: k < 2 ? 1.6 + rnd() * 0.6 : 0.7 + rnd() * 0.6 });
   }
+  // 顶边一圈下垂的草：残顶边上
   for (let k = 0; k < 18; k++) {
-    const t = rnd() * Math.PI * 2, rr = topR * 0.97;
-    spots.push({ x: rr * Math.cos(t), y: topY - 0.2, z: rr * Math.sin(t), h: 0.6 + rnd() * 0.35 });
+    const t = rnd() * Math.PI * 2, rr = topR * 0.88;
+    const x = rr * Math.cos(t), z = rr * Math.sin(t), yy = probe.down(x, z, crownTop);
+    if (yy !== null) spots.push({ x, y: yy - 0.05, z, h: 0.6 + rnd() * 0.35 });
   }
+  // 叠涩上的草撮：先探出上一层墙面，再从上往下探叠涩顶面，坐在叠涩上
   y = y0;
   const NS = p.storeys.length;
   p.storeys.forEach((h, i) => {
@@ -395,8 +474,11 @@ export function createLeifengRuin(p: LeifengParams): THREE.Group {
     if (i === 0 || i >= NS - 1) return;
     const count = i >= NS - 3 ? 3 : rnd() < 0.5 ? 1 : 0;
     for (let k = 0; k < count; k++) {
-      const t = rnd() * Math.PI * 2, rr = R0 * p.taper[i] * 1.03;
-      spots.push({ x: rr * Math.cos(t), y: y - 0.15, z: rr * Math.sin(t), h: 0.3 + rnd() * 0.3 });
+      const t = rnd() * Math.PI * 2, wall = probe.side(t, 0, y + 0.5);
+      if (!wall) continue;
+      const rr = Math.hypot(wall.p.x, wall.p.z) + 0.12;
+      const x = rr * Math.cos(t), z = rr * Math.sin(t), yy = probe.down(x, z, y + 0.4);
+      spots.push({ x, y: yy !== null && yy > y - 1.2 ? yy - 0.03 : y, z, h: 0.3 + rnd() * 0.3 });
     }
   });
   grp.add(plants(spots, 300));
@@ -406,7 +488,7 @@ export function createLeifengRuin(p: LeifengParams): THREE.Group {
     let yy = y0;
     // 底层塔脚被掏空（墙面缩进去），青苔只从掏空部分以上开始，不浮在空洞前面
     p.storeys.forEach((h, i) => { if (i < p.storeys.length - 1) st.push(i === 0 ? { y: yy + p.undercut + 0.3, h: h - p.undercut - 0.3, r: R0 * p.taper[i] } : { y: yy, h, r: R0 * p.taper[i] }); yy += h; });
-    const m = wallMoss(st, n, rot, 1.4, 180, [0.35, 0.85], 0.24, 77);
+    const m = wallMoss(probe, st, n, rot, 1.4, 180, [0.35, 0.85], 77);
     if (m) grp.add(m);
   }
 
@@ -459,7 +541,9 @@ export function createBaochuPagoda(p: BaochuParams): THREE.Group {
   dome.scale(1, 0.75, 1);
   dome.translate(0, topY, 0);
   const domeNI = dome.toNonIndexed();
-  grp.add(new THREE.Mesh(mergeGeometries([body, domeNI]), brick));
+  const shellGeo = mergeGeometries([body, domeNI])!;
+  grp.add(new THREE.Mesh(shellGeo, brick));
+  const probe = wallProbe(shellGeo, R0 * 4);
 
   // 每层每面正中一个方窗：凹进的窗框里 3×3 方孔（用户给的老照片：每层每面都有）；
   // 线脚下一排砖砌小斗拱
@@ -520,16 +604,20 @@ export function createBaochuPagoda(p: BaochuParams): THREE.Group {
   // 2026-12-01 先是用户要求去掉（原来的太大），再要求按老照片长一些小的
   {
     const spots: { x: number; y: number; z: number; h: number }[] = [];
-    const at = (i: number, a: number, h: number, dy = 0) => {
+    // 檐口：先探出上一层墙面，再从上往下探檐口顶面，坐在檐口上（原来按角半径放在圆上，面中间悬空）
+    const at = (i: number, a: number, h: number) => {
       let yy = p.plinth + 0.4;
       for (let k = 0; k <= i; k++) yy += p.storeys[k];
-      const rr = rAt(i) * 1.0;
-      spots.push({ x: rr * Math.cos(a), y: yy - 0.15 + dy, z: rr * Math.sin(a), h });
+      const wall = probe.side(a, 0, yy + 0.5);
+      if (!wall) return;
+      const rr = Math.hypot(wall.p.x, wall.p.z) + 0.1;
+      const x = rr * Math.cos(a), z = rr * Math.sin(a), top = probe.down(x, z, yy + 0.4);
+      spots.push({ x, y: top !== null && top > yy - 1.2 ? top - 0.03 : yy, z, h });
     };
-    // 圆顶表面：y = topY + 0.75·R·√(1 − (r/R)²)，R = 0.95·topR（放在表面上，别埋进圆顶）
+    // 圆顶：从上往下探表面
     const onDome = (rf: number, a: number, h: number) => {
-      const R = topR * 0.95, r = R * rf;
-      spots.push({ x: r * Math.cos(a), y: topY + 0.75 * R * Math.sqrt(1 - rf * rf) - 0.1, z: r * Math.sin(a), h });
+      const r = topR * 0.95 * rf, x = r * Math.cos(a), z = r * Math.sin(a), top = probe.down(x, z, topY + topR * 3);
+      if (top !== null) spots.push({ x, y: top - 0.08, z, h });
     };
     onDome(0.75, 2.6, 1.2);
     onDome(0.8, 0.4, 0.7);
@@ -543,7 +631,7 @@ export function createBaochuPagoda(p: BaochuParams): THREE.Group {
     const st: { y: number; h: number; r: number }[] = [];
     let yy = p.plinth + 0.4;
     p.storeys.forEach((h, i) => { st.push({ y: yy, h, r: rAt(i) }); yy += h; });
-    const m = wallMoss(st, n, rot, 0.75, 160, [0.4, 0.8], 0.06, 91);
+    const m = wallMoss(probe, st, n, rot, 0.75, 160, [0.4, 0.8], 91);
     if (m) grp.add(m);
   }
 
