@@ -31,7 +31,10 @@ export function createDemo(keys: DemoKey[], captions: DemoCaption[]): Demo {
   const n = keys.length, duration = keys[n - 1].t;
 
   const cap = document.createElement('div');
-  cap.style.cssText = 'position:fixed;left:48px;bottom:56px;color:#fbf8f0;font:600 34px/1.2 "Songti SC","STSong",serif;letter-spacing:.25em;text-shadow:0 1px 6px rgba(0,0,0,.45);opacity:0;pointer-events:none;z-index:9';
+  // 地名：画面最右边，竖排从上往下，大字，白底黑框（用户 2026-12-01：原来左下角的小字没人看得到）
+  cap.style.cssText = 'position:fixed;right:5vw;top:50%;transform:translateY(-50%);writing-mode:vertical-rl;text-orientation:upright;' +
+    'color:#111;background:#fff;border:0.35vh solid #111;padding:2.2vh 1.4vh;font:700 6.5vh/1 "Songti SC","STSong","Noto Serif CJK SC",serif;' +
+    'letter-spacing:.35em;box-shadow:0 0.4vh 1.6vh rgba(0,0,0,.25);opacity:0;pointer-events:none;z-index:9';
   const fade = document.createElement('div');
   fade.style.cssText = 'position:fixed;inset:0;background:#000;opacity:1;pointer-events:none;z-index:10';
   document.body.append(cap, fade);
