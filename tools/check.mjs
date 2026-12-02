@@ -1,4 +1,5 @@
-// 景点自查（新景点标准流程第 ④ 步，docs/proposal-scaleup.md 第 5 节）。第一版：固定机位截图、屋顶颜色、全局亮度参照点。
+// 景点自查（新景点标准流程第 ④ 步，docs/proposal-scaleup.md 第 5 节）：固定机位截图；自动检查屋顶颜色、屋面戳出、叠面闪烁、树穿房子、
+// 相机离地；按景点里有哪几类构件，从 docs/踩坑清单.md 挑出要人看的条目，配好截图；全局亮度参照点。
 //
 // 先 npm run build && npx vite preview --port 4179，然后：
 //   node tools/check.mjs 平湖秋月            → checks/平湖秋月/：主机位、东南西北四面、俯视、远看截图；屋顶颜色检查；report.md
@@ -88,12 +89,22 @@ try {
       await ev(`window.__xihu.show('all')`); await shot(join(dir, `${k}.png`));
       await ev(`window.__xihu.show('roof')`); await shot(join(dir, `_roof_${k}.png`));
       await ev(`window.__xihu.show('none')`); await shot(join(dir, `_sky_${k}.png`));
+      // 不画植被：查屋面戳出、叠面闪烁时，树叶会干扰
+      await ev(`window.__xihu.show('novege')`); await shot(join(dir, `_nv_${k}.png`));
+      // 叠面闪烁：镜头挪 2 厘米再拍一张（主机位和两个侧面），两个面叠在一起的地方会一下这个一下那个
+      if (['主机位', '东面', '西面'].includes(k)) {
+        await cam([p[0] + 0.02, p[1] + 0.01, p[2] + 0.02], t); await shot(join(dir, `_nv2_${k}.png`)); await cam(p, t);
+      }
       await ev(`window.__xihu.show('all')`);
       const ground = await ev(`Math.max(window.__xihu.heightAt(${p[0]}, ${p[2]}), 0)`);
       meta.push({ view: k, cam: p, target: t, camAboveGround: +(p[1] - ground).toFixed(2) });
       console.log(k);
     }
+    const near = Math.max(30, lm.radius * 1.5);
+    const kinds = await ev(`window.__xihu.kindsNear(${tx}, ${tz}, ${near})`);
+    const clash = await ev(`window.__xihu.treeClash(${tx}, ${tz}, ${near})`);
     writeFileSync(join(dir, 'views.json'), JSON.stringify(meta, null, 1));
+    writeFileSync(join(dir, 'scene.json'), JSON.stringify({ kinds, treeClash: clash }, null, 1));
     const py = spawnSync(process.env.PYTHON || 'python3.12', ['-I', join(ROOT, 'tools', 'check_analyze.py'), 'landmark', dir, name], { stdio: 'inherit' });
     process.exitCode = py.status ?? 1;
   }

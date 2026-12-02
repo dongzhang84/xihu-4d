@@ -15,6 +15,50 @@ ROOF_LUM_MAX = 105      # 屋面平均亮度超过就算"偏灰、偏白"
 ROOF_BLUE_MAX = 14      # 蓝 − (红+绿)/2 超过就算"偏蓝"（天光照上去泛蓝）
 ROOF_WHITE_SHARE = 0.03  # 屋面里亮度 > 170 的像素超过 3% 就算"有白块"
 GLOBAL_TOL = 0.08       # 参照点亮度偏离基准超过 8% 就报
+POKE_MAX = 25           # 屋面上细碎的"别的东西"（戳出屋面的墙顶、枋子）超过这么多像素就报
+FLICKER_MAX = 150       # 镜头挪 2 厘米前后，成块变化的像素超过这么多就报（叠面闪烁）
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def shift_and(m, n):
+    """腐蚀：n 像素内全是 True 才保留（去掉细线、留下成块的）"""
+    out = m.copy()
+    for dy in range(-n, n + 1):
+        for dx in range(-n, n + 1):
+            out &= np.roll(np.roll(m, dy, 0), dx, 1)
+    return out
+
+
+def shift_or(m, n):
+    """膨胀"""
+    out = m.copy()
+    for dy in range(-n, n + 1):
+        for dx in range(-n, n + 1):
+            out |= np.roll(np.roll(m, dy, 0), dx, 1)
+    return out
+
+
+def mark(base, mask, path):
+    o = base.astype(np.uint8).copy()
+    o[shift_or(mask, 1)] = [255, 0, 0]
+    Image.fromarray(o).save(path)
+
+
+def manual_items(kinds):
+    """从 docs/踩坑清单.md 的表格里挑出"人看"、并且适用于这个景点里有的构件类型的条目"""
+    p = ROOT / 'docs' / '踩坑清单.md'
+    if not p.exists():
+        return []
+    out = []
+    for line in p.read_text().splitlines():
+        cols = [c.strip() for c in line.strip().strip('|').split('|')]
+        if len(cols) != 9 or not cols[0][:1].isalpha() or not cols[0][1:].isdigit():
+            continue
+        code, prob, _, _, _, _, how, apply, img = cols
+        tags = {t.strip() for t in apply.replace('，', ',').split(',')}
+        if '人看' in how and ('通用' in tags or tags & set(kinds)):
+            out.append((code, prob, img))
+    return out
 
 
 def cjk_font(size):
@@ -35,7 +79,7 @@ def load(p):
 def landmark(dirp: Path, name: str) -> int:
     views = json.loads((dirp / 'views.json').read_text())
     lines = [f'# 自查：{name}', '', '| 机位 | 屋顶像素 | 屋面平均 RGB | 结论 |', '|---|---|---|---|']
-    problems = []
+    problems, hints = [], []  # hints：屋面戳出、叠面闪烁、树穿房子三项还在试，只作提示、不算不过关
     for v in views:
         k = v['view']
         if k == '远看':
@@ -62,11 +106,44 @@ def landmark(dirp: Path, name: str) -> int:
         if verdict:
             problems += [f'{k}：{x}' for x in verdict]
         lines.append(f'| {k} | {n} | {mean[0]:.0f}/{mean[1]:.0f}/{mean[2]:.0f} | {"；".join(verdict) or "通过"} |')
+    # 屋面戳出：不画植被时，屋顶范围里（往里收 2 像素）出现细碎的别的颜色——墙顶、枋子从瓦面里露出来
+    lines += ['', '| 机位 | 屋面戳出（细碎像素） | 叠面闪烁（成块变化像素） |', '|---|---|---|']
+    for v in views:
+        k = v['view']
+        if k in ('远看', '俯视') or not (dirp / f'_nv_{k}.png').exists():  # 俯视：只画屋顶时没有别的东西投影，影子不同会误报
+            continue
+        roof, sky, nv = load(dirp / f'_roof_{k}.png'), load(dirp / f'_sky_{k}.png'), load(dirp / f'_nv_{k}.png')
+        inner = shift_and(np.abs(roof - sky).max(axis=2) > 12, 2)
+        other = inner & (np.abs(nv - roof).max(axis=2) > 30)
+        thin = other & ~shift_or(shift_and(other, 2), 2)  # 只留细线、细点；成块的是挡在前面的别的房子，不算
+        npoke = int(thin.sum())
+        if npoke > POKE_MAX:
+            hints.append(f'{k}：屋面上有 {npoke} 个细碎的别色像素（墙顶、枋子戳出屋面？）→ 看 _戳出_{k}.png')
+            mark(nv, thin, dirp / f'_戳出_{k}.png')
+        cell = f'{npoke}'
+        if (dirp / f'_nv2_{k}.png').exists():
+            nv2 = load(dirp / f'_nv2_{k}.png')
+            blob = shift_and(np.abs(nv - nv2).max(axis=2) > 40, 1)  # 去掉 1 像素的轮廓视差，留成块的
+            nfl = int(blob.sum())
+            if nfl > FLICKER_MAX:
+                hints.append(f'{k}：镜头挪 2 厘米有 {nfl} 个像素成块变化（两个面叠在一起闪？）→ 看 _闪烁_{k}.png')
+                mark(nv, blob, dirp / f'_闪烁_{k}.png')
+            lines.append(f'| {k} | {cell} | {nfl} |')
+        else:
+            lines.append(f'| {k} | {cell} | — |')
     for v in views:
         if v['camAboveGround'] < 1.0:
             problems.append(f"{v['view']}：相机离地只有 {v['camAboveGround']} 米（在地下或贴地）")
+    sc = json.loads((dirp / 'scene.json').read_text()) if (dirp / 'scene.json').exists() else {'kinds': [], 'treeClash': []}
+    for c in sc['treeClash']:
+        hints.append(f'树冠穿进房子：房子中心 ({c[0]:.0f}, {c[1]:.0f})，树冠中心 ({c[2]}, {c[3]})、半径 {c[4]} 米')
+    lines += ['', f'景点里有的构件类型：{"、".join(sc["kinds"]) or "（无）"}']
     lines += ['', '## 结论', '']
-    lines += [f'- ❌ {p}' for p in problems] or ['- ✅ 自动检查全部通过（截图仍要自己看：贴合、镂空、闪烁、地形）']
+    lines += [f'- ❌ {p}' for p in problems] or ['- ✅ 自动检查全部通过']
+    lines += [f'- ⚠️ 提示（可能误报，看图确认）：{h}' for h in hints]
+    items = manual_items(sc['kinds'])
+    lines += ['', '## 人工检查（踩坑清单里要人看、适用于这个景点的条目）', '']
+    lines += [f'- [ ] {c} {pr} → 看 {img}.png' if img and img != '—' else f'- [ ] {c} {pr}' for c, pr, img in items] or ['- （无）']
     lines += ['', '## 截图', ''] + [f'### {v["view"]}\n\n![]({v["view"]}.png)\n' for v in views]
     (dirp / 'report.md').write_text('\n'.join(lines))
     # 总览图：所有机位拼一张

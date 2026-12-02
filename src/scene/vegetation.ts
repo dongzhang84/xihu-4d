@@ -80,7 +80,7 @@ export interface VegetationInput {
 export function createVegetation(o: VegetationInput): THREE.Group {
   const group = new THREE.Group();
   const leafMat = leafMaterial();
-  const barkMat = new THREE.MeshStandardMaterial({ color: '#4a3f35', roughness: 0.95, metalness: 0 });
+  const barkMat = new THREE.MeshStandardMaterial({ color: '#4a3f35', roughness: 0.95, metalness: 0, userData: { vege: true } }); // vege：自查时和树叶一起隐藏
 
   const r = rng(2026);
   const slope = (x: number, z: number) =>

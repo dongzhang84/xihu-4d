@@ -301,7 +301,7 @@ function plants(spots: { x: number; y: number; z: number; h: number }[], seed: n
   // 叶色压深：老照片里塔上的草木是深色的，默认叶片太嫩绿。
   // 用 createLeafMaterial 新建，不能 clone()：clone 不带 onBeforeCompile 里的透明度修正，叶子会被全剪掉
   const lm = (plantMat ??= createLeafMaterial('#8a9672'));
-  const trunkMat = new THREE.MeshStandardMaterial({ color: '#4a3f35', roughness: 0.95 });
+  const trunkMat = new THREE.MeshStandardMaterial({ color: '#4a3f35', roughness: 0.95, userData: { vege: true } });
   spots.forEach((p, i) => {
     const shape = p.h > 1.4
       ? { ...SHAPES.mid, height: p.h, crownRadius: p.h * 0.28, trunkRadius: 0.04, cards: 18, cardSize: 0.45, branches: 3 }
@@ -498,6 +498,7 @@ export function createLeifengRuin(p: LeifengParams): THREE.Group {
       o.receiveShadow = true;
     }
   });
+  grp.userData.kind = '塔'; // 自查用：踩坑清单按类型挑人工检查项
   return grp;
 }
 
@@ -641,5 +642,6 @@ export function createBaochuPagoda(p: BaochuParams): THREE.Group {
       o.receiveShadow = true;
     }
   });
+  grp.userData.kind = '塔'; // 自查用：踩坑清单按类型挑人工检查项
   return grp;
 }

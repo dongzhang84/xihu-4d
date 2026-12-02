@@ -151,7 +151,14 @@ export function hipGable(W: number, D: number, h: number, lift: number) {
   const upper = new THREE.BufferGeometry();
   upper.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   upper.computeVertexNormals();
-  const gp = [xm, yM, dm, xm, yM, -dm, ridge, h, 0, -xm, yM, -dm, -xm, yM, dm, -ridge, h, 0];
+  // 山花：底边也切成 n 段（扇形），和下段两侧的接缝顶点对上（整块三角形时接缝裂缝，俯视透出屋里，自查 2026-12-02 查出）
+  const gp: number[] = [];
+  for (const sx of [1, -1]) {
+    for (let i = 0; i < n; i++) {
+      const z0 = sx * (dm - (2 * dm * i) / n), z1 = sx * (dm - (2 * dm * (i + 1)) / n);
+      gp.push(sx * xm, yM, z0, sx * xm, yM, z1, sx * ridge, h, 0);
+    }
+  }
   const gables = new THREE.BufferGeometry();
   gables.setAttribute('position', new THREE.Float32BufferAttribute(gp, 3));
   gables.computeVertexNormals();
@@ -363,5 +370,6 @@ export function createHall(p: HallParams): THREE.Group {
       o.receiveShadow = true;
     }
   });
+  hall.userData.kind = '房屋'; // 自查用
   return hall;
 }

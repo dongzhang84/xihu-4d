@@ -283,6 +283,7 @@ export function createArchBridge(p: ArchBridgeParams, mats: BridgeMaterials, see
       o.receiveShadow = true;
     }
   });
+  group.userData.kind = '桥'; // 自查用：踩坑清单按类型挑人工检查项
   return group;
 }
 

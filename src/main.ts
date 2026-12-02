@@ -282,7 +282,7 @@ async function build() {
     // 墓旁的大柳树（三张老照片里都有），放在墓的湖边一侧 [推测]
     const { trunk, leaves } = buildTree({ ...SHAPES.big, height: 13, crownRadius: 5 }, 77);
     const tree = new THREE.Group();
-    if (trunk) tree.add(new THREE.Mesh(trunk, new THREE.MeshStandardMaterial({ color: '#4a3f35', roughness: 0.95 })));
+    if (trunk) tree.add(new THREE.Mesh(trunk, new THREE.MeshStandardMaterial({ color: '#4a3f35', roughness: 0.95, userData: { vege: true } })));
     const lm = new THREE.Mesh(leaves, leafMaterial());
     tree.add(lm);
     tree.position.set(sx.x - 7, sxGround - 0.2, sx.z + 4);
@@ -436,6 +436,7 @@ async function build() {
     }
     g.position.set(hallAt.x, 0, hallAt.z);
     g.rotation.y = Math.atan2(-hallAt.sx * hsg, -hallAt.sz * hsg);
+    g.userData.kind = '临水平台';
     g.traverse((o) => { if (o instanceof THREE.Mesh) { o.castShadow = true; o.receiveShadow = true; } });
     scene.add(g);
   }
@@ -455,7 +456,7 @@ async function build() {
   sudiHallTrees.forEach((t, i) => {
     const { trunk, leaves } = buildTree(SHAPES.willow, 140 + i);
     const tree = new THREE.Group();
-    if (trunk) tree.add(new THREE.Mesh(trunk, new THREE.MeshStandardMaterial({ color: '#4a3f35', roughness: 0.95 })));
+    if (trunk) tree.add(new THREE.Mesh(trunk, new THREE.MeshStandardMaterial({ color: '#4a3f35', roughness: 0.95, userData: { vege: true } })));
     tree.add(new THREE.Mesh(leaves, leafMaterial()));
     tree.position.set(t.x, h0 - 0.05, t.z);
     tree.scale.setScalar(t.scale);
@@ -488,7 +489,7 @@ async function build() {
         if (sz > 0) { sx = -sx; sz = -sz; } // 取偏北的一侧
         const { trunk, leaves } = buildTree({ ...SHAPES.big, height: 11, crownRadius: 4.5 }, 31);
         const tree = new THREE.Group();
-        if (trunk) tree.add(new THREE.Mesh(trunk, new THREE.MeshStandardMaterial({ color: '#4a3f35', roughness: 0.95 })));
+        if (trunk) tree.add(new THREE.Mesh(trunk, new THREE.MeshStandardMaterial({ color: '#4a3f35', roughness: 0.95, userData: { vege: true } })));
         tree.add(new THREE.Mesh(leaves, leafMaterial()));
         tree.position.set(ax + t * (bx - ax) + sx * 3, 0.8, az + t * (bz - az) + sz * 3);
         scene.add(tree);
@@ -535,7 +536,7 @@ async function build() {
     pinghu.trees.forEach((t, i) => {
       const { trunk, leaves } = buildTree(SHAPES[t.shape], 70 + i);
       const tree = new THREE.Group();
-      if (trunk) tree.add(new THREE.Mesh(trunk, new THREE.MeshStandardMaterial({ color: '#4a3f35', roughness: 0.95 })));
+      if (trunk) tree.add(new THREE.Mesh(trunk, new THREE.MeshStandardMaterial({ color: '#4a3f35', roughness: 0.95, userData: { vege: true } })));
       const lm = leafMaterial();
       tree.add(new THREE.Mesh(leaves, lm));
       const w = toWorld(t.x, t.z);
@@ -836,6 +837,14 @@ async function build() {
   {
     const orig = new Map<THREE.Object3D, boolean>();
     const isRoof = (o: THREE.Mesh) => (Array.isArray(o.material) ? o.material : [o.material]).some((m) => m.userData?.roof);
+    // 植被：树叶、杂草都是透明贴图裁出来的（alphaTest > 0）
+    const isVege = (o: THREE.Mesh) => (Array.isArray(o.material) ? o.material : [o.material]).some((m) => m.alphaTest > 0 || m.userData?.vege);
+    const isLeaf = (o: THREE.Mesh) => (Array.isArray(o.material) ? o.material : [o.material]).some((m) => m.alphaTest > 0);
+    const kindGroups = () => {
+      const out: THREE.Object3D[] = [];
+      scene.traverse((o) => { if (o.userData?.kind) out.push(o); });
+      return out;
+    };
     (window as unknown as { __xihu: unknown }).__xihu = {
       landmarks: landmarks.map((l) => ({ name: l.name, x: l.x, z: l.z, radius: l.radius, view: { position: l.view.position.toArray(), target: l.view.target.toArray() } })),
       heightAt: (x: number, z: number) => terrain.heightAt(x, z),
@@ -845,13 +854,71 @@ async function build() {
         camera.lookAt(controls.target);
         controls.update();
       },
-      /** all = 正常；roof = 只画屋顶（瓦、脊、山花）和天空；none = 只画天空。两张一减就是屋顶的像素 */
-      show(mode: 'all' | 'roof' | 'none') {
+      /** all = 正常；roof = 只画屋顶（瓦、脊、山花）和天空；none = 只画天空（两张一减就是屋顶的像素）；novege = 不画植被 */
+      show(mode: 'all' | 'roof' | 'none' | 'novege') {
         scene.traverse((o) => {
           if (!(o instanceof THREE.Mesh) || o === atmo.sky) return;
           if (!orig.has(o)) orig.set(o, o.visible);
-          o.visible = mode === 'all' ? orig.get(o)! : mode === 'roof' ? orig.get(o)! && isRoof(o) : false;
+          const v = orig.get(o)!;
+          o.visible = mode === 'all' ? v : mode === 'roof' ? v && isRoof(o) : mode === 'novege' ? v && !isVege(o) : false;
         });
+      },
+      /** 景点附近（水平 r 米内）有哪几类构件（userData.kind） */
+      kindsNear(x: number, z: number, r: number) {
+        const ks = new Set<string>();
+        const p = new THREE.Vector3();
+        for (const o of kindGroups()) {
+          o.getWorldPosition(p);
+          const box = new THREE.Box3().setFromObject(o);
+          const cx = Math.max(box.min.x, Math.min(x, box.max.x)), cz = Math.max(box.min.z, Math.min(z, box.max.z));
+          if (Math.hypot(cx - x, cz - z) < r) ks.add(o.userData.kind);
+        }
+        return [...ks];
+      },
+      /** 树冠穿进房子：房屋、亭的墙身（去掉屋檐出挑、只到墙高）和树冠球相交就报。返回 [房子中心, 树冠中心, 树冠半径] */
+      treeClash(x: number, z: number, r: number) {
+        // 房子的墙身：在房子自己的坐标系里算（房子斜着放时，按正南正北的方框会比房子大一圈，误报）
+        const walls: { box: THREE.Box3; inv: THREE.Matrix4; scale: number }[] = [];
+        for (const o of kindGroups()) {
+          if (o.userData.kind !== '房屋' && o.userData.kind !== '亭') continue;
+          o.updateWorldMatrix(true, true);
+          const inv = o.matrixWorld.clone().invert(), b = new THREE.Box3(), tmp = new THREE.Box3();
+          o.traverse((m) => {
+            if (!(m instanceof THREE.Mesh)) return;
+            m.geometry.computeBoundingBox();
+            tmp.copy(m.geometry.boundingBox!).applyMatrix4(inv.clone().multiply(m.matrixWorld));
+            b.union(tmp);
+          });
+          const wc = new THREE.Vector3((b.min.x + b.max.x) / 2, 0, (b.min.z + b.max.z) / 2).applyMatrix4(o.matrixWorld);
+          if (Math.hypot(wc.x - x, wc.z - z) > r) continue;
+          // 屋檐出挑约 1.3 米、屋顶约占上部四成：只留墙身
+          b.min.x += 1.3; b.max.x -= 1.3; b.min.z += 1.3; b.max.z -= 1.3; b.max.y = b.min.y + (b.max.y - b.min.y) * 0.6;
+          if (b.min.x < b.max.x && b.min.z < b.max.z) walls.push({ box: b, inv, scale: o.getWorldScale(new THREE.Vector3()).x });
+        }
+        const hits: number[][] = [];
+        const m4 = new THREE.Matrix4(), c = new THREE.Vector3(), sc = new THREE.Vector3(), q = new THREE.Quaternion();
+        scene.traverse((o) => {
+          if (!(o instanceof THREE.Mesh) || !isLeaf(o) || !o.visible) return;
+          o.geometry.computeBoundingBox();
+          const bb = o.geometry.boundingBox!;
+          const test = (mw: THREE.Matrix4) => {
+            mw.decompose(c, q, sc);
+            // 树冠的水平半径（包围盒半宽，按六成半算——柳树树冠边上稀疏）和高度范围；用包住整棵树的球会把树干高度也算进半径
+            const s0 = Math.max(sc.x, sc.z), rh = Math.max(bb.max.x - bb.min.x, bb.max.z - bb.min.z) / 2 * s0 * 0.65;
+            if (rh < 1 || rh > 12) return; // 杂草、远山合成一块的灌木，不算树
+            const cx = c.x + (bb.min.x + bb.max.x) / 2 * s0, cz = c.z + (bb.min.z + bb.max.z) / 2 * s0;
+            const y0 = c.y + bb.min.y * sc.y, y1 = c.y + bb.max.y * sc.y;
+            for (const { box: w, inv, scale } of walls) {
+              const lc = new THREE.Vector3(cx, (y0 + y1) / 2, cz).applyMatrix4(inv), ly0 = lc.y - (y1 - y0) / 2 / scale, ly1 = lc.y + (y1 - y0) / 2 / scale;
+              const dx = Math.max(w.min.x - lc.x, 0, lc.x - w.max.x), dz = Math.max(w.min.z - lc.z, 0, lc.z - w.max.z);
+              if (Math.hypot(dx, dz) * scale < rh && ly0 < w.max.y && ly1 > w.min.y) { hits.push([+cx.toFixed(1), +cz.toFixed(1), +cx.toFixed(1), +cz.toFixed(1), +rh.toFixed(1)]); return; }
+            }
+          };
+          if (o instanceof THREE.InstancedMesh) {
+            for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, m4); test(m4.premultiply(o.matrixWorld)); }
+          } else test(o.matrixWorld);
+        });
+        return hits;
       },
     };
   }

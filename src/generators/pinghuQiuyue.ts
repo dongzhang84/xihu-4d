@@ -90,6 +90,7 @@ export function createPinghuQiuyue(p: PinghuParams, m: PinghuMaterials): THREE.G
       o.receiveShadow = true;
     }
   });
+  g.userData.kind = '临水平台'; // 自查用
   return g;
 }
 

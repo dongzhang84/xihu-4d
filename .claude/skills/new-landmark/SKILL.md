@@ -11,7 +11,7 @@ description: 按标准流程新建（或重做）一个西湖景点：景点卡 
 
 ## 开工前
 
-1. 读 `CLAUDE.md`（规矩）和 `docs/proposal-scaleup.md`（流程）。
+1. 读 `CLAUDE.md`（规矩）、`docs/proposal-scaleup.md`（流程）、`docs/踩坑清单.md`（别再犯）、`docs/构件库.md`（每类构件必须是什么样）。
 2. 查有没有已有资料：`docs/research/<景点名>.md`、`pictures/<景点名>/`、`pictures/index.csv` 里搜景点名、`data/features/` 里有没有这个景点。
 3. 看构件库现在有什么（`src/generators/`，以及提案第 4 节"第一批入库的"）。
 
@@ -53,7 +53,8 @@ node tools/check.mjs <景点名>
 
 ## ⑥ 收尾
 
-- 新构件入库（类型写清楚，提案第 4 节"已入库"补一行）。
+- 新构件入库（类型写清楚，提案第 4 节"已入库"补一行）；用户对构件提的新要求写进 `docs/构件库.md`。
+- 这个景点遇到的新问题写进 `docs/踩坑清单.md`（同类补例子，新类加一条，写明防线）。
 - `docs/devlog.md` 最上面加一条；考据笔记更新；景点卡状态改"已建"。
 - 记录本景点的轮数（用户提意见几轮）和遇到的新问题类型，加进 `docs/proposal-scaleup.md` 的衡量记录；新问题类型要么做进构件规矩，要么加进 `tools/check.mjs`。
 - 提交（说明用中文）、push、等 Pages 部署完成，告诉用户上线了。

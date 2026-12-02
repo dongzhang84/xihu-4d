@@ -169,5 +169,6 @@ export function createSmallHall(p: SmallHallParams): THREE.Group {
       o.receiveShadow = true;
     }
   });
+  g.userData.kind = '房屋'; // 自查用：踩坑清单按类型挑人工检查项
   return g;
 }
