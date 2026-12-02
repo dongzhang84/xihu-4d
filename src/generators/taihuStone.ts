@@ -11,7 +11,7 @@ import { rng } from './tree';
 export function createTaihuStone(height = 3.6, seed = 7): THREE.Group {
   const r = rng(seed);
   const grp = new THREE.Group();
-  const mat = new THREE.MeshStandardMaterial({ color: '#8c8a82', roughness: 0.95, flatShading: true });
+  const mat = new THREE.MeshStandardMaterial({ color: '#6f6d66', roughness: 0.95, flatShading: true });
   const parts: THREE.BufferGeometry[] = [];
   const lump = (rad: number, sx: number, sy: number, sz: number, x: number, y: number, z: number) => {
     const g = new THREE.IcosahedronGeometry(rad, 2);

@@ -30,7 +30,7 @@ export function createStonePagoda(p: StonePagodaParams = {}, stoneMap?: THREE.Te
   // 石色：风化的青灰石，带点苔色（老照片里比水面深）
   const kk = stoneMap ? 1 / 0.092 : 1;
   const stone = new THREE.MeshStandardMaterial({
-    color: stoneMap ? new THREE.Color().setRGB(0.12 * kk, 0.118 * kk, 0.108 * kk, THREE.LinearSRGBColorSpace) : '#6d6a62',
+    color: stoneMap ? new THREE.Color().setRGB(0.065 * kk, 0.064 * kk, 0.058 * kk, THREE.LinearSRGBColorSpace) : '#6d6a62',
     map: stoneMap ?? null, roughness: 0.93, metalness: 0,
   });
   const dark = new THREE.MeshStandardMaterial({ color: '#0c0b0a', roughness: 1, side: THREE.DoubleSide });
