@@ -677,7 +677,7 @@ async function build() {
   });
   // ---- 演示片（?demo 实时预览；?demo=frames 时由外部逐帧调用 window.renderAt(t)）----
   // 分镜（用户 2026-12-01 定）：俯冲断桥 → 断桥环绕 → 沿白堤到锦带桥 → 锦带桥环绕 → 到平湖秋月 → 平湖秋月环绕 →
-  // 飞苏堤 → 苏堤低飞 → 飞雷峰塔、环绕 → 飞保俶塔、环绕、拉开淡出。约 70 秒
+  // 飞苏堤 → 苏堤低飞 → 飞雷峰塔、拉近环绕 → 飞保俶塔、环绕、拉开淡出。约 77 秒（白堤一段是行人视角）
   const demoMode = query.get('demo');
   let demo: ReturnType<typeof createDemo> | null = null;
   if (demoMode !== null) {
@@ -728,45 +728,56 @@ async function build() {
     key(0, dq.target.clone().add(out).add(V(120, 0, 160)).setY(220), dq.target);
     // 4–10 断桥环绕 40°
     orbit(dq, 40, 4, 6, 3);
-    // 10–18 贴着白堤南侧低飞到锦带桥
-    glideBaidi(sDq + 120, 12.5);
-    glideBaidi((sDq + sJd) / 2 + 60, 15.5);
+    // 12–19 行人视角：落到断桥西桥脚的石径上，人眼高度（堤面 0.8 + 1.7 米）往西走约 150 米（用户 2026-12-01）
+    const walk = (s: number, t: number) => {
+      const q = baidiAt(s), f = baidiAt(s + 40);
+      key(t, V(q.x, 2.5, q.z), V(f.x, 2.3, f.z));
+    };
+    const s0 = sDq + st.length / 2 + 12;
+    // 每 25 米一个关键帧，曲线贴着石径走，不拐出去
+    for (let k = 0; k <= 6; k++) walk(s0 + 25 * k, 12 + (7 * k) / 6);
+    // 19–23 缓缓升起，飞到锦带桥
+    // 先在石径正上方升起（避开两边的树冠），再往外湖一侧飞出去
+    { const q = baidiAt(s0 + 165), f = baidiAt(s0 + 260); key(20, V(q.x, 12, q.z), V(f.x, 4, f.z)); }
+    glideBaidi((s0 + 150 + sJd) / 2 + 30, 21.5, 30, 18, 120);
     const jdv = view('锦带桥');
-    // 18–23 锦带桥环绕 60°
-    orbit(jdv, 60, 18, 5, 3);
-    // 23–28 沿白堤西段到平湖秋月
-    glideBaidi(sJd + 140, 25.5, 30, 10, 120);
+    // 23–28 锦带桥环绕 60°
+    orbit(jdv, 60, 23, 5, 3);
+    // 28–33 沿白堤西段到平湖秋月
+    glideBaidi(sJd + 140, 30.5, 30, 10, 120);
     const pq = view('平湖秋月');
-    // 28–37 平湖秋月环绕 150°（从临湖一面转到白堤一侧）
-    orbit(pq, -150, 28, 9, 6, 1.15);
-    // 37–42 升高，斜穿湖面飞往苏堤
+    // 33–42 平湖秋月环绕 150°（从临湖一面转到白堤一侧）
+    orbit(pq, -150, 33, 9, 6, 1.15);
+    // 42–47 升高，斜穿湖面飞往苏堤
     const yadiS = sudiS[yadiI];
     const sd0 = sudiPoint(yadiS + 100);
-    high(keys[keys.length - 1].pos, V(sd0.x, 8, sd0.z), 39.5, 140);
-    // 42–49 苏堤低飞，经过压堤桥和碑亭（往南）
-    glideSudi(yadiS + 100, 42);
-    glideSudi(yadiS + 20, 45.5);
-    glideSudi(yadiS - 60, 49);
-    // 49–54 飞往雷峰塔；54–58 环绕 40°
-    const lf = view('雷峰塔');
-    high(keys[keys.length - 1].pos, lf.position, 51.5, 160);
-    orbit(lf, 40, 54, 4, 2);
-    // 58–64 往北横跨湖面飞到保俶塔；64–68 环绕 30°；68–70 拉开
-    // 从塔北边往南看，西湖和白堤做背景（标签栏的保俶塔视角朝北，背后是空平地和地形边缘）
+    high(keys[keys.length - 1].pos, V(sd0.x, 8, sd0.z), 44.5, 140);
+    // 47–54 苏堤低飞，经过压堤桥和碑亭（往南）
+    glideSudi(yadiS + 100, 47);
+    glideSudi(yadiS + 20, 50.5);
+    glideSudi(yadiS - 60, 54);
+    // 54–58 飞往雷峰塔；58–65 拉近到约 75 米、塔身中段高度，绕塔转 120°，看残塔芯一面面转过去（用户 2026-12-01）
+    const L = leifeng.position, lfv = view('雷峰塔');
+    const ld = lfv.position.clone().sub(L).setY(0).normalize();
+    const lfNear = { position: V(L.x + ld.x * 75, L.y + 26, L.z + ld.z * 75), target: V(L.x, L.y + 18, L.z) };
+    high(keys[keys.length - 1].pos, lfNear.position, 56, 150);
+    orbit(lfNear, 120, 58, 7, 6);
+    // 65–71 往北横跨湖面飞到保俶塔；从塔北边往南看，西湖和白堤做背景（标签栏的保俶塔视角朝北，背后是空平地和地形边缘）
     const bc = { position: V(pg.x - 40, pg.y + 30, pg.z - 115), target: V(pg.x, pg.y + 18, pg.z) };
-    high(keys[keys.length - 1].pos, bc.position, 61, 220);
-    orbit(bc, -30, 64, 4, 2);
+    high(keys[keys.length - 1].pos, bc.position, 68, 220);
+    // 71–75 环绕 30°；75–77 拉开
+    orbit(bc, -30, 71, 4, 2);
     const last = keys[keys.length - 1];
-    key(70, last.target.clone().add(last.pos.clone().sub(last.target).multiplyScalar(1.6)).add(V(0, 40, 0)), last.target);
+    key(77, last.target.clone().add(last.pos.clone().sub(last.target).multiplyScalar(1.6)).add(V(0, 40, 0)), last.target);
 
     demo = createDemo(keys, [
       { text: '断桥', t0: 3.5, t1: 9.5 },
-      { text: '白堤', t0: 11, t1: 16 },
-      { text: '锦带桥', t0: 18, t1: 22.5 },
-      { text: '平湖秋月', t0: 28, t1: 35 },
-      { text: '苏堤', t0: 42, t1: 48 },
-      { text: '雷峰塔', t0: 54, t1: 58 },
-      { text: '保俶塔', t0: 64, t1: 69 },
+      { text: '白堤', t0: 12, t1: 19 },
+      { text: '锦带桥', t0: 23, t1: 27.5 },
+      { text: '平湖秋月', t0: 33, t1: 40 },
+      { text: '苏堤', t0: 47, t1: 53 },
+      { text: '雷峰塔', t0: 58, t1: 64.5 },
+      { text: '保俶塔', t0: 71, t1: 76 },
     ]);
     for (const id of ['tabs', 'compass', 'hud', 'toast']) {
       const el = document.getElementById(id);
