@@ -14,6 +14,8 @@ export interface SmallHallParams {
   roofHeight: number;
   /** 门厅：正面中间一间开门（门扇半开），背墙对应开门洞（平湖秋月入口，2026-12-01 [推测]） */
   door?: boolean;
+  /** 台基材质（不给就用纯色）；平湖秋月门厅用条石（2026-12-01 用户：地面应该是石头，不是一片白） */
+  baseMaterial?: THREE.Material;
 }
 
 function latticeTexture(): THREE.CanvasTexture {
@@ -77,7 +79,7 @@ export function createSmallHall(p: SmallHallParams): THREE.Group {
   const { width: w, depth: d, wallHeight: H } = p;
 
   // 台基
-  const base = new THREE.Mesh(new THREE.BoxGeometry(w + 0.6, 0.5, d + 0.6), stone);
+  const base = new THREE.Mesh(new THREE.BoxGeometry(w + 0.6, 0.5, d + 0.6), p.baseMaterial ?? stone);
   base.position.y = 0.0;
   g.add(base);
   // 墙：两侧和背面白墙，正面木柱 + 花格门窗

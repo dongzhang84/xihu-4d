@@ -24,7 +24,7 @@ import sudiData from '../data/features/sudi.json';
 import { createSmallHall } from './generators/smallHall';
 import suxiaoxiaomu from '../data/features/suxiaoxiaomu.json';
 import pinghu from '../data/features/pinghuqiuyue.json';
-import { createPinghuQiuyue, createWalledCourt, type PinghuParams } from './generators/pinghuQiuyue';
+import { createPinghuQiuyue, type PinghuParams } from './generators/pinghuQiuyue';
 
 const BASE = import.meta.env.BASE_URL;
 
@@ -96,7 +96,7 @@ const csm = new CSM({
   shadowMapSize: 2048,
   lightDirection: atmo.sunDir.clone().negate(),
   // 直射光和天光按薄雾晴天配：水平面上影子里约为阳光下的 1/3（2026-12-01 实测：直射 13 → 0.30，天光 0.11 → 0.18）
-  lightIntensity: query.get('sunI') ? Number(query.get('sunI')) : 7.5, // 2026-12-01 13 → 10.5 → 7.5：用户多次说背光面太黑、要阳面背光面统一，全场反差降到约 1.3 倍（江南薄雾天）
+  lightIntensity: query.get('sunI') ? Number(query.get('sunI')) : 10.5, // 2026-12-01 13 → 10.5 → 7.5 → 10.5：7.5 加天空侧补光把地面、泥土路冲白（用户：整个屏幕好亮），回到 10.5
   lightMargin: 600,
   lightFar: 8000,
   shadowBias: -0.0002,
@@ -104,7 +104,7 @@ const csm = new CSM({
 csm.fade = true;
 // 地面反光：阳光照亮的地面和水面往上反的光。只从下半球来（天空那一半由环境贴图负责），
 // 让背光的墙面、桥洞、檐下不至于死黑。强度按地面反照率约 0.2 估 [推测]（2026-12-01）
-const bounce = new THREE.HemisphereLight(new THREE.Color(0xb4bcc4).multiplyScalar(query.get('sky') ? Number(query.get('sky')) : 0.8), 0x9a967f, query.get('bounce') ? Number(query.get('bounce')) : 26); // 天空侧补光 0.8：背光的竖直面一半来自天、一半来自地面 // 2026-12-01 从 6 逐步提到 24：背光的竖直墙面主要靠它（用户多次说背光面太黑）
+const bounce = new THREE.HemisphereLight(new THREE.Color(0xb4bcc4).multiplyScalar(query.get('sky') ? Number(query.get('sky')) : 0), 0x9a967f, query.get('bounce') ? Number(query.get('bounce')) : 40); // 只留地面反光一侧（照竖直面和朝下的面）；天空侧补光会照亮所有朝上的面、把地面冲白，去掉（2026-12-01）。实测：泥土路 178（同调光前）、桥背光墙 107 // 2026-12-01 从 6 逐步提到 24：背光的竖直墙面主要靠它（用户多次说背光面太黑）
 scene.add(bounce);
 for (const l of csm.lights) l.color.set(0xfff1dc);
 controls.enableDamping = true;
@@ -476,16 +476,23 @@ async function build() {
     const top = pinghu.platform.top;
     // 御碑亭：白墙围院里的小方亭（宝顶）
     const sp = pinghu.stelePavilion;
-    const court = createWalledCourt(sp.court, sp.wall);
-    court.position.set(sp.x, top, sp.z);
-    grp.add(court);
+    {
+      // 碑亭的条石台：从碑亭往北接到白堤边（白堤在本地 z≈−31 经过、堤面半宽 4 米）
+      const half = sp.base / 2, zN = -27.5, zS = sp.z + half, x0 = sp.x - half, x1 = sp.x + half;
+      const body = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, top + 1.6, zS - zN), bridgeMats.wall);
+      body.position.set((x0 + x1) / 2, (top - 1.6) / 2, (zN + zS) / 2);
+      const dk = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0 - 0.4, zS - zN - 0.4), bridgeMats.deck);
+      dk.rotation.x = -Math.PI / 2;
+      dk.position.set((x0 + x1) / 2, top + 0.03, (zN + zS) / 2);
+      for (const o of [body, dk]) { o.castShadow = true; o.receiveShadow = true; grp.add(o); }
+    }
     const pav = createStelePavilion({ sides: 4, span: sp.span, columnHeight: 2.8, overhang: 1.0, roofHeight: 2.0, baseHeight: 0.35, steps: false, content: 'stele' }, top, top, { stone: wallTex });
     pav.position.set(sp.x, 0, sp.z);
     grp.add(pav);
     // 楼后长屋（落在孤山地面上）
     const bh = pinghu.backHouse;
     // 门厅：白堤在建筑群背后登上孤山，游人从这面进来——正面转向白堤，中间一间开门（[推测]：这一面没有照片）
-    const back = createSmallHall({ width: bh.width, depth: bh.depth, wallHeight: bh.wallHeight, roofHeight: bh.roofHeight, door: true });
+    const back = createSmallHall({ width: bh.width, depth: bh.depth, wallHeight: bh.wallHeight, roofHeight: bh.roofHeight, door: true, baseMaterial: bridgeMats.deck });
     const backY = top; // 坐在门前平台上
     back.position.set(0, backY, bh.z);
     back.rotation.y = Math.PI;
