@@ -29,9 +29,11 @@ import suxiaoxiaomu from '../data/features/suxiaoxiaomu.json';
 import pinghu from '../data/features/pinghuqiuyue.json';
 import { createPinghuQiuyue, type PinghuParams } from './generators/pinghuQiuyue';
 import santan from '../data/features/santanyinyue.json';
+import vegTerrainBefore from '../data/geo/veg-terrain-before.json';
 import { createStonePagoda } from './generators/stonePagoda';
 import { createFlatBridge } from './generators/flatBridge';
 import { createTaihuStone } from './generators/taihuStone';
+import { createCorridor } from './generators/corridor';
 
 const BASE = import.meta.env.BASE_URL;
 
@@ -471,16 +473,29 @@ async function build() {
 
   // 植被
   const gaps: [number, number][] = [[sDq - st.length / 2 + 1, sDq + st.length / 2 - 1], [sJd - jp.length / 2 + 1, sJd + jp.length / 2 - 1]];
+  // 随机树按地形高度取舍，改一块地形会让整个随机序列错位、别处的树全换位置（2026-12-02 三潭印月岛中补地时踩到）。
+  // 给随机植被用"改地形以前"的高度：data/geo/veg-terrain-before.json 记着改过的格子原来的高度
+  const vegHeightAt = (() => {
+    const { x0, z0, cell, nx } = terrain.meta;
+    const old = new Map<number, number>(vegTerrainBefore.cells.map(([i, j, raw]) => [j * nx + i, Math.fround(raw * terrain.meta.unit)]));
+    const node = (i: number, j: number) => old.get(j * nx + i) ?? terrain.heightAt(x0 + i * cell, z0 + j * cell);
+    return (x: number, z: number) => {
+      const fx = (x - x0) / cell, fz = (z - z0) / cell, i = Math.floor(fx), j = Math.floor(fz);
+      if (![0, 1].some((a) => [0, 1].some((b) => old.has((j + b) * nx + i + a)))) return terrain.heightAt(x, z);
+      const u = fx - i, v = fz - j;
+      return node(i, j) * (1 - u) * (1 - v) + node(i + 1, j) * u * (1 - v) + node(i, j + 1) * (1 - u) * v + node(i + 1, j + 1) * u * v;
+    };
+  })();
   scene.add(createVegetation({
-    heightAt: terrain.heightAt, baidi: geo.baidi, gaps,
+    heightAt: vegHeightAt, baidi: geo.baidi, gaps,
     duanqiaoWestFoot: sDq + st.length / 2, causewayHeight: 0.8,
     // 西泠桥北头到苏小小墓一带不种树（用户：只在墓边留一棵，那棵单独放）；西泠桥孤山端桥头留空
     clearings: [{ x: -1280, z: 746, r: 34 }, { x: -1236, z: 786, r: 10 }, { x: pinghu.placement.x, z: pinghu.placement.z, r: pinghu.clearing.r },
       // 苏堤春晓房子周围 8 米不种随机的树（桥头大柳、堤边的树伸进屋里，用户 2026-12-02：树叶穿墙）；房前两棵大树单独放
-      { x: hall.position.x, z: hall.position.z, r: 8 },
-      // 三潭印月：岛上的房子、亭子周围不种随机的树（岛上的树单独种）
-      ...santan.halls.list.map((h) => ({ x: h.x, z: h.z, r: Math.max(h.width, h.depth) / 2 + 5 })),
-      ...santan.pavilions.list.map((p) => ({ x: p.x, z: p.z, r: p.span / 2 + 5 }))],
+      { x: hall.position.x, z: hall.position.z, r: 8 }],
+    // 三潭印月：岛上的房子、亭子、卍字亭周围的随机树缩成 0（用 clearings 删会让别处的树全换样子）
+    hide: [...santan.halls.list.map((h) => ({ x: h.x, z: h.z, r: Math.max(h.width, h.depth) / 2 + 5 })),
+      ...santan.pavilions.list.map((p) => ({ x: p.x, z: p.z, r: p.span / 2 + 5 })), { x: santan.wanzi.x, z: santan.wanzi.z, r: 14 }],
     sudi: { line: sudiLine, gaps: sudiS.map((s) => [s - bp.length / 2, s + bp.length / 2] as [number, number]), big: sudiBig, height: sdp.causeway.height },
   }));
   {
@@ -604,6 +619,73 @@ async function build() {
       plinth.rotation.y = rot;
       santanGrp.add(plinth);
     }
+    // 卍字亭：当中一座方亭，四面各伸出一段曲尺形的廊，俯看成卍字（関野貞 1918《西湖卍亭》；1956 毁、2005 照原照片重建）
+    {
+      const w = santan.wanzi, c = new THREE.Vector2(w.x, w.z), g0 = Math.max(0.8, terrain.heightAt(w.x, w.z));
+      const zg = new THREE.Group();
+      const cp = createStelePavilion({ sides: 4, span: 3.0, columnHeight: 2.9, overhang: 0.9, roofHeight: 2.0, baseHeight: 0.3, steps: false, content: 'none' }, g0 - 0.6, g0, { stone: wallTex });
+      zg.add(cp);
+      for (let k = 0; k < 4; k++) {
+        const a = (k * Math.PI) / 2 + w.rot, d = new THREE.Vector2(Math.cos(a), Math.sin(a)), t = new THREE.Vector2(-d.y, d.x);
+        const path: [number, number][] = [[d.x * 3.2, d.y * 3.2], [d.x * w.arm, d.y * w.arm], [d.x * w.arm + t.x * w.hook, d.y * w.arm + t.y * w.hook]];
+        const cor = createCorridor({ path, width: 2.2, height: 2.6, roofHeight: 0.9 });
+        cor.position.y = g0 + 0.3;
+        zg.add(cor);
+        // 廊下的条石台基（各段）
+        for (let i = 0; i < 2; i++) {
+          const [ax, az] = path[i], [bx, bz] = path[i + 1], L = Math.hypot(bx - ax, bz - az);
+          const pl = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.9, L + 2.8 - (i === 0 ? 2.8 : 0)), bridgeMats.deck);
+          pl.rotation.y = Math.atan2(bx - ax, bz - az);
+          pl.position.set((ax + bx) / 2, g0 + 0.3 - 0.45 + (i ? -0.05 : 0), (az + bz) / 2);
+          zg.add(pl);
+        }
+      }
+      zg.position.set(c.x, 0, c.y);
+      santanGrp.add(zg);
+    }
+    // 驳岸：岛的外环、岛内湖的岸边一圈块石驳岸（甘博 1919《西湖小瀛洲》：条石、块石驳岸），立在水里，顶比岛面略高
+    {
+      const revet = new THREE.MeshStandardMaterial({ map: revetment, normalMap: revetmentNormal, roughness: 0.95, color: new THREE.Color().setRGB(1.05, 1.03, 0.98, THREE.LinearSRGBColorSpace) });
+      const around = (r: number[][]) => { const xs = r.map((q) => q[0]), zs = r.map((q) => q[1]); return Math.min(...xs) < -630 && Math.max(...xs) > -630 && Math.min(...zs) < 2190 && Math.max(...zs) > 2190 && Math.max(...xs) - Math.min(...xs) < 500; };
+      const rings: { ring: number[][]; landInside: boolean }[] = [];
+      const isl0 = geo.lake.inner.find((r) => r.length > 20 && around(r));
+      const pond0 = geo.lake.outer.find((r) => r.length > 20 && around(r));
+      if (isl0) rings.push({ ring: isl0, landInside: true });
+      if (pond0) rings.push({ ring: pond0, landInside: false });
+      const pos: number[] = [], uvs: number[] = [];
+      const TOP = 0.85, BOT = -1.4, T = 0.7;
+      for (const { ring, landInside } of rings) {
+        // 绕向：算面积符号，决定"往陆地"是左还是右
+        let A = 0;
+        for (let i = 0; i < ring.length - 1; i++) A += ring[i][0] * ring[i + 1][1] - ring[i + 1][0] * ring[i][1];
+        const sg = (A > 0 ? 1 : -1) * (landInside ? 1 : -1);
+        let u = 0;
+        for (let i = 0; i < ring.length - 1; i++) {
+          const [ax, az] = ring[i], [bx, bz] = ring[i + 1], L = Math.hypot(bx - ax, bz - az);
+          if (L < 0.05) continue;
+          const nx = (-(bz - az) / L) * sg, nz = ((bx - ax) / L) * sg; // 指向陆地
+          const q = (x: number, y: number, z: number) => pos.push(x, y, z);
+          // 外立面（朝水）：两个三角形，两种绕向都画（材质单面，按法线朝水一侧）
+          const o0 = [ax, az], o1 = [bx, bz], i0 = [ax + nx * T, az + nz * T], i1 = [bx + nx * T, bz + nz * T];
+          q(o0[0], BOT, o0[1]); q(o1[0], BOT, o1[1]); q(o1[0], TOP, o1[1]);
+          q(o0[0], BOT, o0[1]); q(o1[0], TOP, o1[1]); q(o0[0], TOP, o0[1]);
+          uvs.push(u, BOT, u + L, BOT, u + L, TOP, u, BOT, u + L, TOP, u, TOP);
+          // 顶面
+          q(o0[0], TOP, o0[1]); q(o1[0], TOP, o1[1]); q(i1[0], TOP, i1[1]);
+          q(o0[0], TOP, o0[1]); q(i1[0], TOP, i1[1]); q(i0[0], TOP, i0[1]);
+          uvs.push(u, 0, u + L, 0, u + L, T, u, 0, u + L, T, u, T);
+          u += L;
+        }
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs.map((v) => v / 2.5), 2));
+      g.computeVertexNormals();
+      const m = new THREE.Mesh(g, revet);
+      revet.side = THREE.DoubleSide;
+      m.userData.kind = '临水平台';
+      santanGrp.add(m);
+    }
     const rk = createTaihuStone(santan.rock.height, 11);
     rk.position.set(santan.rock.x, 0, santan.rock.z);
     santanGrp.add(rk);
@@ -618,6 +700,22 @@ async function build() {
     const keepOut = [...santan.halls.list.map((h) => ({ x: h.x, z: h.z, r: Math.max(h.width, h.depth) / 2 + 4 })),
       ...santan.pavilions.list.map((p) => ({ x: p.x, z: p.z, r: p.span / 2 + 4 }))];
     const rr = (() => { let k = 7; return () => ((k = (k * 16807) % 2147483647) / 2147483647); })();
+    // 几种树各做 4 个变体，几何共用
+    const cache = new Map<string, { trunk: THREE.BufferGeometry | null; leaves: THREE.BufferGeometry }>();
+    const bark = new THREE.MeshStandardMaterial({ color: '#4a3f35', roughness: 0.95, userData: { vege: true } });
+    const leafM = leafMaterial();
+    const addTree = (shape: string, sc: number, x: number, z: number) => {
+      const key = shape + Math.floor(rr() * 4);
+      if (!cache.has(key)) cache.set(key, buildTree(SHAPES[shape], 300 + key.length * 37 + Number(key.slice(-1)) * 101));
+      const { trunk, leaves } = cache.get(key)!;
+      const tree = new THREE.Group();
+      if (trunk) tree.add(new THREE.Mesh(trunk, bark));
+      tree.add(new THREE.Mesh(leaves, leafM));
+      tree.position.set(x, terrain.heightAt(x, z) - 0.1, z);
+      tree.scale.setScalar(sc);
+      tree.rotation.y = rr() * 6.28;
+      scene.add(tree);
+    };
     const plant = (ring: [number, number][], inward: number, step: number, pick: () => [string, number]) => {
       const cx = ring.reduce((a, p) => a + p[0], 0) / ring.length, cz = ring.reduce((a, p) => a + p[1], 0) / ring.length;
       let carry = rr() * step;
@@ -629,19 +727,26 @@ async function build() {
           x += (dx / dl) * inward; z += (dz / dl) * inward;
           if (terrain.heightAt(x, z) < 0.5 || keepOut.some((c) => Math.hypot(x - c.x, z - c.z) < c.r)) continue;
           const [shape, sc] = pick();
-          const { trunk, leaves } = buildTree(SHAPES[shape], 300 + Math.floor(rr() * 1000));
-          const tree = new THREE.Group();
-          if (trunk) tree.add(new THREE.Mesh(trunk, new THREE.MeshStandardMaterial({ color: '#4a3f35', roughness: 0.95, userData: { vege: true } })));
-          tree.add(new THREE.Mesh(leaves, leafMaterial()));
-          tree.position.set(x, terrain.heightAt(x, z) - 0.1, z);
-          tree.scale.setScalar(sc);
-          tree.rotation.y = rr() * 6.28;
-          scene.add(tree);
+          addTree(shape, sc, x, z);
         }
         carry = 0;
       }
     };
     if (isl) plant(isl as [number, number][], 3.5, 11, () => (rr() < 0.75 ? ['willow', 0.75 + rr() * 0.3] : ['big', 0.7 + rr() * 0.3]));
+    // 岛面上成片的树（老照片里小瀛洲林木茂密）：在岛的范围里随机撒，离水 5 米以上、离房子亭子远
+    {
+      const inRing = (r: number[][], x: number, z: number) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const [xi, zi] = r[i], [xj, zj] = r[j]; if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c = !c; } return c; };
+      for (let k = 0; k < 900; k++) {
+        const x = -800 + rr() * 340, z = 2015 + rr() * 345;
+        if (!isl || !inRing(isl, x, z) || (pond && inRing(pond, x, z))) continue;
+        let dry = true;
+        for (const [dx, dz] of [[5, 0], [-5, 0], [0, 5], [0, -5]]) if (terrain.heightAt(x + dx, z + dz) < 0.6) dry = false;
+        if (!dry || keepOut.some((c) => Math.hypot(x - c.x, z - c.z) < c.r + 2) || Math.hypot(x - santan.wanzi.x, z - santan.wanzi.z) < 14) continue;
+        if (rr() > 0.55) continue;
+        const u = rr();
+        addTree(u < 0.4 ? 'big' : u < 0.65 ? 'broad' : u < 0.85 ? 'mid' : 'tall', 0.75 + rr() * 0.35, x, z);
+      }
+    }
     if (pond) plant(pond as [number, number][], -4, 16, () => { const u = rr(); return u < 0.35 ? ['big', 0.75 + rr() * 0.3] : u < 0.6 ? ['broad', 0.8 + rr() * 0.3] : u < 0.8 ? ['willow', 0.8 + rr() * 0.3] : ['tall', 0.8 + rr() * 0.2]; });
   }
 
