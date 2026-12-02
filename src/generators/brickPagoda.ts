@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { buildTree, SHAPES } from './tree';
-import { leafMaterial } from '../scene/vegetation';
+import { createLeafMaterial } from '../scene/vegetation';
 
 /**
  * 1910 年代的两座砖塔：
@@ -177,17 +177,30 @@ function archShape(w: number, h: number, pointed = true): THREE.ShapeGeometry {
 }
 
 /** 塔上长的灌木和小树（老照片里两座塔的顶上、线脚上都有） */
+/**
+ * 塔上的草木（老照片：保俶塔 1919 甘博、雷峰塔 1920 Bristol）——都很小，一撮一撮的：
+ * h < 0.9 草撮（叶片小、往下垂，挂在檐口、叠涩上）；0.9–1.4 矮灌木；> 1.4 小树苗（只在雷峰塔残顶上有两棵）。
+ * 2026-12-01 用户：长一些叶子草之类，不要太大的草和叶子，按老照片。
+ */
+let plantMat: THREE.MeshStandardMaterial | undefined;
 function plants(spots: { x: number; y: number; z: number; h: number }[], seed: number): THREE.Group {
   const g = new THREE.Group();
-  const lm = leafMaterial();
+  // 叶色压深：老照片里塔上的草木是深色的，默认叶片太嫩绿。
+  // 用 createLeafMaterial 新建，不能 clone()：clone 不带 onBeforeCompile 里的透明度修正，叶子会被全剪掉
+  const lm = (plantMat ??= createLeafMaterial('#8a9672'));
   const trunkMat = new THREE.MeshStandardMaterial({ color: '#4a3f35', roughness: 0.95 });
   spots.forEach((p, i) => {
-    const shape = p.h > 2.5 ? { ...SHAPES.mid, height: p.h, crownRadius: p.h * 0.32, cards: 30, cardSize: 1.1 } : { ...SHAPES.shrub, height: p.h, crownRadius: p.h * 0.55, cards: 10, cardSize: 0.8 };
+    const shape = p.h > 1.4
+      ? { ...SHAPES.mid, height: p.h, crownRadius: p.h * 0.28, trunkRadius: 0.04, cards: 18, cardSize: 0.45, branches: 3 }
+      : p.h >= 0.9
+        ? { ...SHAPES.shrub, height: p.h, crownRadius: p.h * 0.5, cards: 12, cardSize: 0.32 }
+        : { ...SHAPES.shrub, height: p.h, crownCenter: 0.35, crownRadius: p.h * 0.6, crownSquash: 0.7, cards: 8, cardSize: 0.22, droop: 0.7 };
     const { trunk, leaves } = buildTree(shape, seed + i * 17);
     const t = new THREE.Group();
     if (trunk) t.add(new THREE.Mesh(trunk, trunkMat));
     t.add(new THREE.Mesh(leaves, lm));
     t.position.set(p.x, p.y, p.z);
+    t.rotation.y = i * 2.3;
     g.add(t);
   });
   return g;
@@ -214,7 +227,7 @@ export function createLeifengRuin(p: LeifengParams): THREE.Group {
   const grp = new THREE.Group();
   // 赤红的砖（“通体赤红”），风化发暗；反照率约 0.2
   // 贴图底色加斑块后反照率只有约 0.11，背光面发黑；颜色按线性值乘约 1.7、底色偏灰褐，到约 0.19（背光面不发黑、受光面不发粉，2026-12-01）
-  const brick = new THREE.MeshStandardMaterial({ map: brickTexture('#7a6155', 4, 7), roughness: 0.95, metalness: 0, color: new THREE.Color().setRGB(1.7, 1.66, 1.66, THREE.LinearSRGBColorSpace) });
+  const brick = new THREE.MeshStandardMaterial({ map: brickTexture('#7a6155', 4, 7), roughness: 0.95, metalness: 0, color: new THREE.Color().setRGB(1.0, 0.95, 0.95, THREE.LinearSRGBColorSpace) }); // 2026-12-01 晴天天光 0.22 → 0.9 后，乘 1.7 显得浅粉，压回 1.0（老照片深赭红）
   const dark = new THREE.MeshStandardMaterial({ color: '#140e0b', roughness: 1, metalness: 0, side: THREE.DoubleSide });
   const lime = new THREE.MeshStandardMaterial({ color: '#d8d4c8', roughness: 0.95, metalness: 0 });
   const R0 = p.baseRadius;
@@ -317,25 +330,36 @@ export function createLeifengRuin(p: LeifengParams): THREE.Group {
   });
   grp.add(new THREE.Mesh(mergeGeometries(holes.map((g) => (g.index ? g.toNonIndexed() : g))), dark));
 
-  // 顶上、线脚上的灌木
+  // 顶上、线脚上的草木（1920 照片）：残顶一层矮灌木和草，两棵小树苗；顶边一圈往下垂的草；
+  // 上面三层叠涩零星小草撮，中段偶尔一撮，下半截不长
   const spots: { x: number; y: number; z: number; h: number }[] = [];
   let sd = 11;
   const rnd = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
-  for (let k = 0; k < 7; k++) {
-    const t = rnd() * Math.PI * 2, rr = topR * (0.2 + rnd() * 0.6);
-    spots.push({ x: rr * Math.cos(t), y: topY + p.crown * (1 - (rr / topR) ** 2) * 0.8, z: rr * Math.sin(t), h: k < 3 ? 3.5 + rnd() * 1.5 : 1.8 + rnd() });
+  // 残顶表面高度：和上面建残顶用同一个公式（半球压扁 + 起伏 + 一侧残角），草木放在表面上，不埋进去
+  const crownY = (x: number, z: number) => {
+    const Rs = topR * 0.92, r = Math.min(Math.hypot(x, z), Rs * 0.999);
+    const k = 1 + 0.07 * Math.sin(x * 1.3 + z * 0.7) * Math.cos(z * 1.1 - x * 0.4);
+    const peak = Math.exp(-((x - topR * 0.2) ** 2 + (z + topR * 0.1) ** 2) / (topR * topR * 0.15));
+    return topY + (Math.sqrt(Rs * Rs - r * r) / Rs) * p.crown * k + peak * p.crown * 0.8;
+  };
+  for (let k = 0; k < 34; k++) {
+    const t = rnd() * Math.PI * 2, rr = topR * (0.05 + rnd() * 0.8);
+    const x = rr * Math.cos(t), z = rr * Math.sin(t);
+    spots.push({ x, y: crownY(x, z) - 0.08, z, h: k < 2 ? 1.6 + rnd() * 0.6 : 0.7 + rnd() * 0.6 });
   }
-  for (let k = 0; k < 6; k++) {
-    const t = rnd() * Math.PI * 2, rr = topR * 0.95;
-    spots.push({ x: rr * Math.cos(t), y: topY - 0.3, z: rr * Math.sin(t), h: 1.2 + rnd() });
+  for (let k = 0; k < 18; k++) {
+    const t = rnd() * Math.PI * 2, rr = topR * 0.97;
+    spots.push({ x: rr * Math.cos(t), y: topY - 0.2, z: rr * Math.sin(t), h: 0.6 + rnd() * 0.35 });
   }
   y = y0;
+  const NS = p.storeys.length;
   p.storeys.forEach((h, i) => {
     y += h;
-    if (i === 0 || i >= p.storeys.length - 1) return;
-    for (let k = 0; k < 4; k++) {
-      const t = rnd() * Math.PI * 2, rr = R0 * p.taper[i] * 1.05;
-      spots.push({ x: rr * Math.cos(t), y: y - 0.2, z: rr * Math.sin(t), h: 0.9 + rnd() * 0.6 });
+    if (i === 0 || i >= NS - 1) return;
+    const count = i >= NS - 3 ? 3 : rnd() < 0.5 ? 1 : 0;
+    for (let k = 0; k < count; k++) {
+      const t = rnd() * Math.PI * 2, rr = R0 * p.taper[i] * 1.03;
+      spots.push({ x: rr * Math.cos(t), y: y - 0.15, z: rr * Math.sin(t), h: 0.3 + rnd() * 0.3 });
     }
   });
   grp.add(plants(spots, 300));
@@ -366,7 +390,7 @@ export interface BaochuParams {
 export function createBaochuPagoda(p: BaochuParams): THREE.Group {
   const n = 6, rot = Math.PI / 6;
   const grp = new THREE.Group();
-  const brick = new THREE.MeshStandardMaterial({ map: brickTexture('#5c544b', 3, 5), roughness: 0.95, metalness: 0 });
+  const brick = new THREE.MeshStandardMaterial({ map: brickTexture('#5c544b', 3, 5), roughness: 0.95, metalness: 0, color: new THREE.Color().setRGB(0.6, 0.6, 0.6, THREE.LinearSRGBColorSpace) }); // 晴天天光加强后发白，压暗（老照片深灰）
   const lattice = new THREE.MeshStandardMaterial({ map: latticeTexture(), roughness: 1, side: THREE.DoubleSide });
   const recess = new THREE.MeshStandardMaterial({ color: '#3a332c', roughness: 1, side: THREE.DoubleSide });
   const iron = new THREE.MeshStandardMaterial({ color: '#2c2a28', roughness: 0.7, metalness: 0.4 });
@@ -446,7 +470,30 @@ export function createBaochuPagoda(p: BaochuParams): THREE.Group {
   add(new THREE.ConeGeometry(0.09, s * 0.3, 6), base + s * 0.85);
   grp.add(new THREE.Mesh(mergeGeometries(parts), iron));
 
-  // 塔上的草木：用户要求去掉（2026-12-01）
+  // 塔上的草木（1919 甘博近景）：塔刹底下一丛小灌木，上面几层檐口两三撮小草，中段一撮；其余干净。
+  // 2026-12-01 先是用户要求去掉（原来的太大），再要求按老照片长一些小的
+  {
+    const spots: { x: number; y: number; z: number; h: number }[] = [];
+    const at = (i: number, a: number, h: number, dy = 0) => {
+      let yy = p.plinth + 0.4;
+      for (let k = 0; k <= i; k++) yy += p.storeys[k];
+      const rr = rAt(i) * 1.0;
+      spots.push({ x: rr * Math.cos(a), y: yy - 0.15 + dy, z: rr * Math.sin(a), h });
+    };
+    // 圆顶表面：y = topY + 0.75·R·√(1 − (r/R)²)，R = 0.95·topR（放在表面上，别埋进圆顶）
+    const onDome = (rf: number, a: number, h: number) => {
+      const R = topR * 0.95, r = R * rf;
+      spots.push({ x: r * Math.cos(a), y: topY + 0.75 * R * Math.sqrt(1 - rf * rf) - 0.1, z: r * Math.sin(a), h });
+    };
+    onDome(0.75, 2.6, 1.2);
+    onDome(0.8, 0.4, 0.7);
+    onDome(0.85, 4.2, 0.6);
+    at(N - 2, 2.9, 0.7);
+    at(N - 2, 0.8, 0.55);
+    at(N - 3, 3.4, 0.6);
+    at(Math.floor(N / 2), 3.0, 0.6);
+    grp.add(plants(spots, 500));
+  }
 
   grp.traverse((o) => {
     if (o instanceof THREE.Mesh) {
