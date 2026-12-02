@@ -521,7 +521,9 @@ async function build() {
     const hideAt = [...santan.halls.list.map((h) => ({ x: h.x, z: h.z, r: Math.max(h.width, h.depth) / 2 + 8 })),
       ...santan.pavilions.list.map((p) => ({ x: p.x, z: p.z, r: p.span / 2 + 5 })), { x: santan.wanzi.x, z: santan.wanzi.z, r: 14 },
       // 花港观鱼小园、玉带桥两头（2026-12-02）：同样缩成 0，不删
-      { x: -942, z: 2958, r: 42 }, { x: yudaiData.x, z: yudaiData.z, r: 24 }];
+      { x: -942, z: 2958, r: 42 }, { x: yudaiData.x, z: yudaiData.z, r: 24 },
+      // 定香桥东头（H2-2）：苏堤上挡住桥口的树
+      { x: huagangData.dingxiang.path[0][0], z: huagangData.dingxiang.path[0][1], r: 14 }];
     const m4 = new THREE.Matrix4(), zero = new THREE.Matrix4().makeScale(0, 0, 0), v = new THREE.Vector3();
     vegGroup.traverse((o) => {
       if (!(o instanceof THREE.InstancedMesh)) return;
@@ -1048,6 +1050,29 @@ async function build() {
       return h > 0.3 ? h : null;
     } });
   scene.add(huagangGrp);
+  {
+    // 定香桥东头接苏堤石径（H2-2，用户："应该从苏堤岔出去一条小径，连上桥才对"，照金沙堤接苏堤的样子）：
+    // 从桥面落在苏堤上的那一头，顺着桥轴一直铺到苏堤中线，和苏堤石径接上
+    const dx = huagangGrp.getObjectByName('定香桥');
+    const e = (dx?.userData.ends as BridgeEndInfo[] | undefined)?.find((q) => q.end === 'start' && q.landing);
+    if (e?.landing) {
+      const [lx, , lz] = e.landing, q = (huagangData as unknown as HuagangData).dingxiang.path;
+      const ux = q[0][0] - q[1][0], uz = q[0][1] - q[1][1], L = Math.hypot(ux, uz);
+      // 桥轴和苏堤中线的交点
+      let best: [number, number] | null = null;
+      for (let i = 1; i < sudiLine.length && !best; i++) {
+        const [ax, az] = sudiLine[i - 1], [bx, bz] = sudiLine[i], ex = bx - ax, ez = bz - az;
+        const den = (ux / L) * ez - (uz / L) * ex;
+        if (Math.abs(den) < 1e-6) continue;
+        const t = ((ax - lx) * ez - (az - lz) * ex) / den, s2 = ((ax - lx) * (uz / L) - (az - lz) * (ux / L)) / den;
+        if (t > 0 && t < 12 && s2 >= 0 && s2 <= 1) best = [lx + (ux / L) * t, lz + (uz / L) * t];
+      }
+      if (best) {
+        const m = createStonePath([[[lx, lz], best]], 1.0, () => sdp.causeway.height, bridgeMats.deck);
+        if (m) { m.name = '定香桥接苏堤石径'; huagangGrp.add(m); }
+      }
+    }
+  }
   // 玉带桥（金沙堤西头的三孔石梁桥，二我轩 1912；data/features/yudaiqiao.json、docs/research/玉带桥.md）和金沙堤东段（堤身构件铺在水上，不改地形）
   const yudaiGrp = createYudai(yudaiData as unknown as YudaiData, { wall: bridgeMats.wall, deck: bridgeMats.deck, vine: bridgeMats.vine });
   scene.add(yudaiGrp);
