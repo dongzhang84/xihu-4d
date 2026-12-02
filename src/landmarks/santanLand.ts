@@ -147,7 +147,7 @@ export function buildIslandLand(o: {
     g2.setAttribute('uv', new THREE.Float32BufferAttribute(cu.map((v) => v / 1.5), 2));
     g2.computeVertexNormals();
     const m = new THREE.Mesh(g2, mat);
-    m.userData.revet = true; m.name = '岛岸压顶石';
+    m.userData.stoneBase = true; m.name = '岛岸压顶石'; // 压顶石在水面以上，不算"砌到水下"的驳岸（自查只查墙）
     m.castShadow = true; m.receiveShadow = true;
     return m;
   };
