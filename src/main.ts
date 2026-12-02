@@ -24,6 +24,7 @@ import jindaiqiao from '../data/features/jindaiqiao.json';
 import xilingqiao from '../data/features/xilingqiao.json';
 import sudiData from '../data/features/sudi.json';
 import { createSmallHall } from './generators/smallHall';
+import { createHall, type HallParams } from './generators/hall';
 import suxiaoxiaomu from '../data/features/suxiaoxiaomu.json';
 import pinghu from '../data/features/pinghuqiuyue.json';
 import { createPinghuQiuyue, type PinghuParams } from './generators/pinghuQiuyue';
@@ -393,34 +394,49 @@ async function build() {
     line: sudiLine, height: sdp.causeway.height, halfWidth: sdp.causeway.topWidth / 2,
     gaps: sudiS.map((s) => [s - bp.length / 2, s + bp.length / 2] as [number, number]),
   }));
-  // “苏堤春晓”御碑亭：压堤桥南、堤西侧（西里湖一侧），紧贴水边、正面朝水，坐在伸进水里的石台上（三张老照片，见 sudi.json）
+  // “苏堤春晓”御碑亭：压堤桥南、堤西侧（西里湖一侧），正面朝水（三张老照片，见 sudi.json）。
+  // 2026-12-01 按 1911 二我轩同角度那张重做：构件库"杭州厅堂"单层三开间、单檐歇山有飞檐；房前一条窄陆地、低矮块石驳岸、两棵大树
   const yadiI = geo.sudiBridges.findIndex((b) => b.name === '压堤桥');
   const hp = sdp.stelePavilion;
   const hallAt = sudiPoint(sudiS[yadiI] + hp.alongOffset);
-  const hall = createSmallHall({ width: hp.width, depth: hp.depth, wallHeight: hp.wallHeight, roofHeight: hp.roofHeight });
   const hsg = Math.sign(hp.lateral); // 朝外的方向（负 = 西）
-  hall.position.set(hallAt.x + hallAt.sx * hp.lateral, sdp.causeway.height, hallAt.z + hallAt.sz * hp.lateral);
+  const h0 = sdp.causeway.height;
+  const hall = createHall({ width: hp.width, depth: hp.depth, ...(hp.hall as Omit<HallParams, 'width' | 'depth'>) });
+  hall.position.set(hallAt.x + hallAt.sx * hp.lateral, h0 + 0.35, hallAt.z + hallAt.sz * hp.lateral);
   hall.rotation.y = Math.atan2(hallAt.sx * hsg, hallAt.sz * hsg); // 正面朝水
   scene.add(hall);
   {
-    // 石台：从堤边伸进水里托住碑亭，前面一段下水石阶
+    // 本地坐标：-z 朝外（水）、x 沿堤（往北为正）
+    const g = new THREE.Group();
     const half = sdp.causeway.topWidth / 2;
-    const inner = half - 1.5, outer = Math.abs(hp.lateral) + hp.depth / 2 + hp.platform.out - 2.5;
-    const h0 = sdp.causeway.height;
-    const plat = new THREE.Group();
-    const top = new THREE.Mesh(new THREE.BoxGeometry(hp.platform.along, h0 + 2, outer - inner), bridgeMats.wall);
-    top.position.set(0, h0 / 2 - 1 - 0.02, -((inner + outer) / 2));
-    plat.add(top);
-    for (let k = 0; k < 4; k++) {
-      const st = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.2, 0.35), bridgeMats.deck);
-      st.position.set(-hp.width / 2 + 1.5, h0 - 0.2 * (k + 1), -(outer + 0.18 + k * 0.35));
-      plat.add(st);
+    const inner = half - 1.5, outer = Math.abs(hp.lateral) + hp.depth / 2 + hp.land.front;
+    const [a0, a1] = hp.land.along;
+    // 陆地：草地顶面 + 四周低矮块石驳岸（侧面到水下）
+    const revet = new THREE.MeshStandardMaterial({ map: revetment, normalMap: revetmentNormal, roughness: 0.95, color: new THREE.Color().setRGB(1.75, 1.72, 1.62, THREE.LinearSRGBColorSpace) });
+    const side = new THREE.Mesh(new THREE.BoxGeometry(a1 - a0, h0 + 1.2, outer - inner), revet);
+    side.position.set((a0 + a1) / 2, (h0 - 1.2) / 2, -(inner + outer) / 2);
+    g.add(side);
+    const grassTop = new THREE.Mesh(new THREE.PlaneGeometry(a1 - a0 - 0.6, outer - inner - 0.5),
+      new THREE.MeshStandardMaterial({ map: grass, roughness: 1, color: new THREE.Color().setRGB(1.0, 1.4, 0.85, THREE.LinearSRGBColorSpace) }));
+    grassTop.rotation.x = -Math.PI / 2;
+    grassTop.position.set((a0 + a1) / 2, h0 + 0.03, -(inner + outer) / 2 + 0.1);
+    g.add(grassTop);
+    // 台明（房子底下的石台基）和门前两级石阶
+    const lz = -Math.abs(hp.lateral);
+    const plinth = new THREE.Mesh(new THREE.BoxGeometry(hp.width + 0.8, 0.35, hp.depth + 0.8), bridgeMats.deck);
+    plinth.position.set(0, h0 + 0.175, lz);
+    g.add(plinth);
+    // 门前两级石阶：台明前沿往外，上一级顶面高 0.23、下一级 0.12（台明顶 0.35）
+    const edge = lz - (hp.depth + 0.8) / 2;
+    for (const [top, dz] of [[0.23, 0.2], [0.12, 0.6]] as const) {
+      const stp = new THREE.Mesh(new THREE.BoxGeometry(2.6, top, 0.4), bridgeMats.deck);
+      stp.position.set(0, h0 + top / 2, edge - dz);
+      g.add(stp);
     }
-    // 本地坐标：-z 朝外（水）、x 沿堤
-    plat.position.set(hallAt.x, 0, hallAt.z);
-    plat.rotation.y = Math.atan2(-hallAt.sx * hsg, -hallAt.sz * hsg);
-    plat.traverse((o) => { if (o instanceof THREE.Mesh) { o.castShadow = true; o.receiveShadow = true; } });
-    scene.add(plat);
+    g.position.set(hallAt.x, 0, hallAt.z);
+    g.rotation.y = Math.atan2(-hallAt.sx * hsg, -hallAt.sz * hsg);
+    g.traverse((o) => { if (o instanceof THREE.Mesh) { o.castShadow = true; o.receiveShadow = true; } });
+    scene.add(g);
   }
   // 大柳树：每座桥两头各一棵（交替两侧），碑亭旁三棵
   const sudiBig: { x: number; z: number }[] = [];
@@ -430,11 +446,22 @@ async function build() {
       sudiBig.push({ x: q.x + q.sx * 3.8 * sg, z: q.z + q.sz * 3.8 * sg });
     }
   });
-  for (const [k, l] of [[-7, -4.4], [7.5, -4.4], [12, 4.0]]) {
-    // 碑亭两侧和桥之间的大柳（照片里碑亭和桥之间隔着一两棵大树）
-    const q = sudiPoint(sudiS[yadiI] + hp.alongOffset + k);
-    sudiBig.push({ x: q.x + q.sx * l, z: q.z + q.sz * l });
-  }
+  // 碑亭房前陆地上的两棵大树（1911 二我轩：一棵在房子左边靠桥一侧，一棵在房子右后），单独放、个头大
+  const sudiHallTrees = hp.trees.map((t) => {
+    const q = sudiPoint(sudiS[yadiI] + hp.alongOffset + t.k);
+    return { x: q.x + q.sx * t.l, z: q.z + q.sz * t.l, scale: t.scale };
+  });
+  sudiHallTrees.forEach((t, i) => {
+    const { trunk, leaves } = buildTree(SHAPES.willow, 140 + i);
+    const tree = new THREE.Group();
+    if (trunk) tree.add(new THREE.Mesh(trunk, new THREE.MeshStandardMaterial({ color: '#4a3f35', roughness: 0.95 })));
+    tree.add(new THREE.Mesh(leaves, leafMaterial()));
+    tree.position.set(t.x, h0 - 0.05, t.z);
+    tree.scale.setScalar(t.scale);
+    tree.rotation.y = i * 2.1;
+    tree.traverse((o) => { if (o instanceof THREE.Mesh) { o.castShadow = true; o.receiveShadow = true; } });
+    scene.add(tree);
+  });
 
   // 植被
   const gaps: [number, number][] = [[sDq - st.length / 2 + 1, sDq + st.length / 2 - 1], [sJd - jp.length / 2 + 1, sJd + jp.length / 2 - 1]];

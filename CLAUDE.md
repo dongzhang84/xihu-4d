@@ -37,7 +37,7 @@
 | 位置 | 内容 |
 |---|---|
 | `src/main.ts` | 场景组装：灯光、地形、各景点摆放、植被、导航、标签栏、演示片 |
-| `src/generators/` | 参数化生成器：`archBridge.ts`（单孔石拱桥）、`pavilion.ts`（攒尖亭、黑瓦）、`smallHall.ts`（单层小屋、门厅）、`pinghuQiuyue.ts`（重檐楼阁、起翘屋面、白墙院）、`brickPagoda.ts`（两座塔）、`tree.ts` |
+| `src/generators/` | 参数化生成器：`hall.ts`（**构件库：杭州厅堂/楼阁**，单层或两层、歇山飞檐）、`archBridge.ts`（单孔石拱桥）、`pavilion.ts`（攒尖亭、黑瓦）、`smallHall.ts`（单层小屋、门厅）、`pinghuQiuyue.ts`（重檐楼阁、起翘屋面、白墙院）、`brickPagoda.ts`（两座塔）、`tree.ts` |
 | `src/scene/` | 天空大气、水、地形、堤、植被、杂草、导航、界面（`ui.ts`）、演示片（`demo.ts`） |
 | `data/features/*.json` | 每个景点的参数（带年代、依据） |
 | `data/geo/` | `pads.json`（圆形台基、`flats` 多边形压平）、`land-edits.json`（改成陆地的小块）、1937 湖岸改动 |
