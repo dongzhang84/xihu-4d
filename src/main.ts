@@ -34,6 +34,7 @@ import { createStonePagoda } from './generators/stonePagoda';
 import { createFlatBridge, attachToSeat, attachToRect, seatRotation, type PavilionSeat } from './generators/flatBridge';
 import { createTaihuStone } from './generators/taihuStone';
 import { createCorridor } from './generators/corridor';
+import { createStonePath } from './generators/stonePath';
 import huagangData from '../data/features/huagang.json';
 import yudaiData from '../data/features/yudaiqiao.json';
 import { createHuagang, createYudai, type HuagangData, type YudaiData } from './landmarks/huagang';
@@ -779,6 +780,66 @@ async function build() {
         pg.userData.kind = '临水平台';
         santanGrp.add(pg);
       }
+    }
+    // 条石小径（R1-5）：环岛主路按 OSM 步道；每座桥落岸处、先贤祠、闲放轩、我心相印亭门前各接一段到最近的路（十字堤上的小径堤身构件自带）
+    {
+      const segDist = (x: number, z: number, a: number[], b: number[]) => {
+        const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1e-6;
+        const t = Math.max(0, Math.min(1, ((x - a[0]) * (b[0] - a[0]) + (z - a[1]) * (b[1] - a[1])) / (len * len)));
+        return { d: Math.hypot(a[0] + t * (b[0] - a[0]) - x, a[1] + t * (b[1] - a[1]) - z), p: [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])] as [number, number] };
+      };
+      const dikeAt = (x: number, z: number, margin: number) => {
+        for (const k of santan.dikes.list) { const ln = k.line; for (let i = 1; i < ln.length; i++) if (segDist(x, z, ln[i - 1], ln[i]).d < santan.dikes.topWidth / 2 - margin) return k.height; }
+        return null;
+      };
+      // 房子台明、亭子基座里面不铺（藏在台基里，也省得叠面）
+      const inBuilding = (x: number, z: number) => santan.halls.list.some((h) => {
+        const r = hallRot.get(h.name)!, dx = x - h.x, dz = z - h.z;
+        const lx = dx * Math.cos(r) - dz * Math.sin(r), lz = dx * Math.sin(r) + dz * Math.cos(r);
+        return Math.abs(lx) < (h.width + 1.2) / 2 && Math.abs(lz) < (h.depth + 1.2) / 2;
+      }) || [...seats.values()].some((st) => Math.hypot(x - st.x, z - st.z) < st.apothem);
+      const mainGround = (x: number, z: number) => {
+        if (inBuilding(x, z) || dikeAt(x, z, -1) !== null) return null;
+        const h = terrain.heightAt(x, z);
+        return h > 0.3 ? h : null;
+      };
+      const linkGround = (x: number, z: number) => {
+        if (inBuilding(x, z)) return null;
+        const dk = dikeAt(x, z, 0.3);
+        if (dk !== null) return dk;
+        const h = terrain.heightAt(x, z);
+        return h > 0.3 ? h : null;
+      };
+      const mains = santan.paths.list.map((q) => q.path as [number, number][]);
+      const targets = [...mains.map((l) => ({ l, dike: false })), ...santan.dikes.list.map((k) => ({ l: k.line as [number, number][], dike: true }))];
+      const nearest = (x: number, z: number) => {
+        let best = { d: Infinity, p: [x, z] as [number, number], dike: false };
+        for (const t of targets) for (let i = 1; i < t.l.length; i++) { const r = segDist(x, z, t.l[i - 1], t.l[i]); if (r.d < best.d) best = { ...r, dike: t.dike }; }
+        return best;
+      };
+      const links: [number, number][][] = [];
+      const link = (x: number, z: number) => {
+        const nb = nearest(x, z);
+        if (nb.d < 0.5 || nb.d > 40) return;
+        // 接到堤上时停在堤的石径边上（不叠到堤身构件自带的石径上）
+        const stop = nb.dike ? Math.max(0, 1 - 0.6 / nb.d) : 1;
+        links.push([[x, z], [x + (nb.p[0] - x) * stop, z + (nb.p[1] - z) * stop]]);
+      };
+      for (const b of bridges) for (const [end, name] of [['start', b.startAt], ['end', b.endAt]] as const) {
+        if (name) continue;
+        const e = (end === 'start' ? b.path[0] : b.path[b.path.length - 1]) as [number, number];
+        if (onBridge(e[0], e[1], b.name)) continue;
+        link(e[0], e[1]);
+      }
+      for (const h of santan.halls.list) {
+        const door = (h as { door?: string }).door;
+        if (!door) continue;
+        const r = hallRot.get(h.name)!, sg = door === 'front' ? 1 : -1, off = (h.depth + 1.2) / 2 + 0.7;
+        link(h.x + Math.sin(r) * off * sg, h.z + Math.cos(r) * off * sg);
+      }
+      const W = santan.paths.width;
+      const m1 = createStonePath(mains, W, mainGround, bridgeMats.deck), m2 = createStonePath(links, W, linkGround, bridgeMats.deck);
+      for (const m of [m1, m2]) if (m) santanGrp.add(m);
     }
     // 卍字亭：当中一座方亭，四面各伸出一段曲尺形的廊，俯看成卍字（関野貞 1918《西湖卍亭》；1956 毁、2005 照原照片重建）
     {
