@@ -140,16 +140,16 @@ export function createSmallHall(p: SmallHallParams): THREE.Group {
   gb.position.y = 0.25 + H;
   g.add(gb);
   // 正脊
-  // 檐底板（椽子望板的暗色）
+  // 屋面厚度：瓦面往下 0.2 再来一层暗色底面，檐口四边封檐板（2026-12-01 用户：屋檐没有厚度、下面一圈灰）
   {
-    const W = w / 2 + 0.7, D = d / 2 + 0.7;
-    const sh = new THREE.Shape([new THREE.Vector2(-W, -D), new THREE.Vector2(W, -D), new THREE.Vector2(W, D), new THREE.Vector2(-W, D)]);
-    sh.holes.push(new THREE.Path([new THREE.Vector2(-w / 2, -d / 2), new THREE.Vector2(-w / 2, d / 2), new THREE.Vector2(w / 2, d / 2), new THREE.Vector2(w / 2, -d / 2)]));
-    const sg = new THREE.ShapeGeometry(sh);
-    sg.rotateX(Math.PI / 2);
-    const so = new THREE.Mesh(sg, new THREE.MeshStandardMaterial({ color: '#3a2a20', roughness: 0.9, side: THREE.DoubleSide }));
-    so.position.y = 0.25 + H - 0.02;
-    g.add(so);
+    const under = new THREE.Mesh(roof.clone().translate(0, -0.2, 0), new THREE.MeshStandardMaterial({ color: '#21150f', roughness: 0.95, side: THREE.DoubleSide, userData: { envScale: 0.3 } }));
+    under.position.y = 0.25 + H;
+    g.add(under);
+    const W = w / 2 + 0.7, D = d / 2 + 0.7, fm = new THREE.MeshStandardMaterial({ color: '#141516', roughness: 0.9, userData: { envScale: 0.3 } });
+    const fz = new THREE.BoxGeometry(W * 2, 0.2, 0.04);
+    for (const sz of [1, -1]) { const f = new THREE.Mesh(fz, fm); f.position.set(0, 0.25 + H - 0.1, sz * D); g.add(f); }
+    const fx = new THREE.BoxGeometry(0.04, 0.2, D * 2);
+    for (const sx of [1, -1]) { const f = new THREE.Mesh(fx, fm); f.position.set(sx * W, 0.25 + H - 0.1, 0); g.add(f); }
   }
   const ridge = new THREE.Mesh(new THREE.BoxGeometry((w / 2 + 0.7) * 0.9 + 0.4, 0.25, 0.3), tile);
   ridge.position.set(0, 0.25 + H + p.roofHeight + 0.1, 0);

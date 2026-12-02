@@ -404,6 +404,8 @@ def main():
     print(f"  1937 年是陆地、今天是水面的区域：{len(land1937)} 个环")
     wpath = ROOT / "data" / "geo" / "shore-1937-water.json"
     water1937 = json.loads(wpath.read_text())["rings"] if wpath.exists() else []
+    # 今天是陆地、OSM 却画成水的地方（平湖秋月方台一带），最后扣掉，见 data/geo/land-edits.json
+    land_edits = json.loads((ROOT / "data" / "geo" / "land-edits.json").read_text())["rings"]
 
     def water_mask(xs_, zs_):
         w = rasterize(rings0, xs_, zs_)
@@ -424,7 +426,8 @@ def main():
         w = w | (dist_to_polyline(sudi, xs_, zs_, flat_start=True, flat_end=True) < 20) & grow(w, 1) \
               | (dist_to_polyline(sudi_mid, xs_, zs_, flat_start=True, flat_end=True) < 20) & grow(w, 3)
         # 白堤两侧 20 米内也算水面：1915 年的白堤比今天窄，堤身单独建模
-        return w | (dist_to_polyline(baidi_cut, xs_, zs_, flat_start=True, flat_end=True) < 20)
+        w = w | (dist_to_polyline(baidi_cut, xs_, zs_, flat_start=True, flat_end=True) < 20)
+        return w & ~rasterize(land_edits, xs_, zs_)
 
     frac = np.zeros(X.shape)
     for ox in (-1 / 3, 0, 1 / 3):
