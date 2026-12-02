@@ -31,8 +31,8 @@ export interface PavilionParams {
   baseHeight: number;
   /** 台基前面有没有台阶 */
   steps?: boolean;
-  /** 亭内：御碑或墓 */
-  content?: 'stele' | 'tomb';
+  /** 亭内：御碑或墓；'none' 空亭（2026-12-02 三潭印月开网亭、亭亭亭加） */
+  content?: 'stele' | 'tomb' | 'none';
 }
 
 export const DEFAULT_PAVILION: PavilionParams = {
@@ -310,7 +310,7 @@ export function createStelePavilion(
     dome.scale(1, 0.55, 1);
     dome.translate(0, top + 0.95, 0);
     grp.add(new THREE.Mesh(dome, new THREE.MeshStandardMaterial({ color: '#77746c', roughness: 0.95, metalness: 0 })));
-  } else {
+  } else if (p.content !== 'none') {
     // 御碑：碑座、碑身、碑首（圆角，象征双龙碑首）
     const steleParts = [
       box(1.3, 0.45, 0.6, 0, top + 0.225, 0),

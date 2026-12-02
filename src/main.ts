@@ -28,6 +28,10 @@ import { createHall, type HallParams } from './generators/hall';
 import suxiaoxiaomu from '../data/features/suxiaoxiaomu.json';
 import pinghu from '../data/features/pinghuqiuyue.json';
 import { createPinghuQiuyue, type PinghuParams } from './generators/pinghuQiuyue';
+import santan from '../data/features/santanyinyue.json';
+import { createStonePagoda } from './generators/stonePagoda';
+import { createFlatBridge } from './generators/flatBridge';
+import { createTaihuStone } from './generators/taihuStone';
 
 const BASE = import.meta.env.BASE_URL;
 
@@ -473,7 +477,10 @@ async function build() {
     // 西泠桥北头到苏小小墓一带不种树（用户：只在墓边留一棵，那棵单独放）；西泠桥孤山端桥头留空
     clearings: [{ x: -1280, z: 746, r: 34 }, { x: -1236, z: 786, r: 10 }, { x: pinghu.placement.x, z: pinghu.placement.z, r: pinghu.clearing.r },
       // 苏堤春晓房子周围 8 米不种随机的树（桥头大柳、堤边的树伸进屋里，用户 2026-12-02：树叶穿墙）；房前两棵大树单独放
-      { x: hall.position.x, z: hall.position.z, r: 8 }],
+      { x: hall.position.x, z: hall.position.z, r: 8 },
+      // 三潭印月：岛上的房子、亭子周围不种随机的树（岛上的树单独种）
+      ...santan.halls.list.map((h) => ({ x: h.x, z: h.z, r: Math.max(h.width, h.depth) / 2 + 5 })),
+      ...santan.pavilions.list.map((p) => ({ x: p.x, z: p.z, r: p.span / 2 + 5 }))],
     sudi: { line: sudiLine, gaps: sudiS.map((s) => [s - bp.length / 2, s + bp.length / 2] as [number, number]), big: sudiBig, height: sdp.causeway.height },
   }));
   {
@@ -546,6 +553,96 @@ async function build() {
       tree.traverse((o) => { if (o instanceof THREE.Mesh) { o.castShadow = true; o.receiveShadow = true; } });
       grp.add(tree);
     });
+  }
+
+  // 三潭印月（小瀛洲）：三座石塔、曲桥平桥、亭、厅堂、九狮石、岛上的树（data/features/santanyinyue.json、docs/research/三潭印月.md）
+  const santanGrp = new THREE.Group();
+  santanGrp.name = '三潭印月';
+  {
+    const sp = santan.pagodas;
+    for (const q of sp.list) {
+      const pg = createStonePagoda({ height: sp.height, sphere: sp.sphere, turn: q.turn }, wallTex);
+      pg.position.set(q.x, 0, q.z);
+      santanGrp.add(pg);
+    }
+    const deckY = santan.bridges.deckY;
+    const pavs = santan.pavilions.list;
+    for (const b of santan.bridges.list) {
+      // 桥上的亭子：栏杆在亭子处断开
+      const path = b.path as [number, number][];
+      const gaps: [number, number][] = [];
+      let acc = 0;
+      for (let i = 0; i < path.length - 1; i++) {
+        const [ax, az] = path[i], [bx, bz] = path[i + 1], len = Math.hypot(bx - ax, bz - az);
+        for (const pv of pavs) {
+          if (!pv.inWater) continue;
+          const t = Math.max(0, Math.min(1, ((pv.x - ax) * (bx - ax) + (pv.z - az) * (bz - az)) / (len * len)));
+          if (Math.hypot(ax + t * (bx - ax) - pv.x, az + t * (bz - az) - pv.z) < pv.span / 2 + 1.2) gaps.push([acc + t * len - pv.span / 2 - 1.2, acc + t * len + pv.span / 2 + 1.2]);
+        }
+        acc += len;
+      }
+      const br = createFlatBridge({ path, width: b.width, deckY, railGaps: gaps, rail: b.rail as 'wood' | 'stone' }, { deck: bridgeMats.deck, pier: bridgeMats.wall });
+      santanGrp.add(br);
+    }
+    for (const pv of pavs) {
+      const ground = pv.inWater ? deckY : Math.max(0.8, terrain.heightAt(pv.x, pv.z));
+      const pav = createStelePavilion({ sides: pv.sides, span: pv.span, columnHeight: 2.9, overhang: 1.0, roofHeight: 2.1, baseHeight: pv.inWater ? 0.12 : 0.35, steps: false, content: pv.content as 'stele' | 'none' },
+        pv.inWater ? -1.5 : ground - 0.6, ground, { stone: wallTex });
+      pav.position.set(pv.x, 0, pv.z);
+      santanGrp.add(pav);
+    }
+    for (const h of santan.halls.list) {
+      const hall = createHall({ width: h.width, depth: h.depth, ...(h.hall as Omit<HallParams, 'width' | 'depth'>) });
+      const g0 = Math.max(0.8, terrain.heightAt(h.x, h.z));
+      const rot = Math.atan2(h.facing[0] - h.x, h.facing[1] - h.z); // 正面（+z）朝 facing 点
+      hall.position.set(h.x, g0 + 0.4, h.z);
+      hall.rotation.y = rot;
+      santanGrp.add(hall);
+      // 台明：自带条石台基，往下伸到水下（临水的不靠地形托）
+      const plinth = new THREE.Mesh(new THREE.BoxGeometry(h.width + 1.2, g0 + 0.4 + 1.5, h.depth + 1.2), bridgeMats.deck);
+      plinth.position.set(h.x, (g0 + 0.4 - 1.5) / 2, h.z);
+      plinth.rotation.y = rot;
+      santanGrp.add(plinth);
+    }
+    const rk = createTaihuStone(santan.rock.height, 11);
+    rk.position.set(santan.rock.x, 0, santan.rock.z);
+    santanGrp.add(rk);
+  }
+  scene.add(santanGrp);
+  // 岛上的树：外环堤水边一圈柳树（间距 9–13 米），内湖岸边大树、阔叶树混种；房子、亭子周围不种
+  {
+    // 岛 = 西湖内环里围住岛心的那一个；岛内的湖 = 外环里围住岛心、又整个在岛里的那一个
+    const around = (r: [number, number][]) => { const xs = r.map((p) => p[0]), zs = r.map((p) => p[1]); return Math.min(...xs) < -630 && Math.max(...xs) > -630 && Math.min(...zs) < 2190 && Math.max(...zs) > 2190 && Math.max(...xs) - Math.min(...xs) < 500; };
+    const isl = geo.lake.inner.find((r) => r.length > 20 && around(r))!;
+    const pond = geo.lake.outer.find((r) => r.length > 20 && around(r));
+    const keepOut = [...santan.halls.list.map((h) => ({ x: h.x, z: h.z, r: Math.max(h.width, h.depth) / 2 + 4 })),
+      ...santan.pavilions.list.map((p) => ({ x: p.x, z: p.z, r: p.span / 2 + 4 }))];
+    const rr = (() => { let k = 7; return () => ((k = (k * 16807) % 2147483647) / 2147483647); })();
+    const plant = (ring: [number, number][], inward: number, step: number, pick: () => [string, number]) => {
+      const cx = ring.reduce((a, p) => a + p[0], 0) / ring.length, cz = ring.reduce((a, p) => a + p[1], 0) / ring.length;
+      let carry = rr() * step;
+      for (let i = 0; i < ring.length - 1; i++) {
+        const [ax, az] = ring[i], [bx, bz] = ring[i + 1], len = Math.hypot(bx - ax, bz - az);
+        for (let s = carry; s < len; s += step * (0.8 + rr() * 0.5)) {
+          let x = ax + ((bx - ax) * s) / len, z = az + ((bz - az) * s) / len;
+          const dx = cx - x, dz = cz - z, dl = Math.hypot(dx, dz);
+          x += (dx / dl) * inward; z += (dz / dl) * inward;
+          if (terrain.heightAt(x, z) < 0.5 || keepOut.some((c) => Math.hypot(x - c.x, z - c.z) < c.r)) continue;
+          const [shape, sc] = pick();
+          const { trunk, leaves } = buildTree(SHAPES[shape], 300 + Math.floor(rr() * 1000));
+          const tree = new THREE.Group();
+          if (trunk) tree.add(new THREE.Mesh(trunk, new THREE.MeshStandardMaterial({ color: '#4a3f35', roughness: 0.95, userData: { vege: true } })));
+          tree.add(new THREE.Mesh(leaves, leafMaterial()));
+          tree.position.set(x, terrain.heightAt(x, z) - 0.1, z);
+          tree.scale.setScalar(sc);
+          tree.rotation.y = rr() * 6.28;
+          scene.add(tree);
+        }
+        carry = 0;
+      }
+    };
+    if (isl) plant(isl as [number, number][], 3.5, 11, () => (rr() < 0.75 ? ['willow', 0.75 + rr() * 0.3] : ['big', 0.7 + rr() * 0.3]));
+    if (pond) plant(pond as [number, number][], -4, 16, () => { const u = rr(); return u < 0.35 ? ['big', 0.75 + rr() * 0.3] : u < 0.6 ? ['broad', 0.8 + rr() * 0.3] : u < 0.8 ? ['willow', 0.8 + rr() * 0.3] : ['tall', 0.8 + rr() * 0.2]; });
   }
 
   // 保俶塔（1933 年重修以前；data/features/baochuta.json）
@@ -649,6 +746,9 @@ async function build() {
       if (pz < 0) { px = -px; pz = -pz; } // 取朝南（外湖）的一侧
       return { name: '白堤', x: mx, z: mz, radius: 30, view: { position: V(mx + px * 230, 28, mz + pz * 230), target: V(mx, 4, mz - 40) } };
     })(),
+    // 三潭印月（小瀛洲）：从岛西南湖上斜着往东北看整座岛，前面是三座石塔和我心相印亭
+    { name: '三潭印月', x: -630, z: 2200, radius: 180,
+      view: { position: V(-760, 70, 2470), target: V(-625, 0, 2215) } },
     { name: '孤山', x: GUSHAN.x, z: GUSHAN.z, radius: 420,
       view: { position: V(GUSHAN.x + 430, 230, GUSHAN.z + 430), target: V(GUSHAN.x, 15, GUSHAN.z) } },
   ];
@@ -657,7 +757,7 @@ async function build() {
   const nav = new Navigator({
     camera, controls, dom: renderer.domElement,
     heightAt: terrain.heightAt,
-    pickables: [bridge, jdb, xlb, tomb, pagoda, leifeng, sudiBridges, hall, ...(pav ? [pav] : [])],
+    pickables: [bridge, jdb, xlb, tomb, pagoda, leifeng, sudiBridges, hall, santanGrp, ...(pav ? [pav] : [])],
     landmarks,
     overview: { position: V(700, 2200, 3000), target: V(-600, 0, 1300) }, // 和标签栏“全景”同一个
     bounds: {
@@ -675,7 +775,7 @@ async function build() {
   });
 
   // 景点标签栏：用户定的 9 个，一排平铺，按游湖路线排（东 → 西 → 南）
-  const TAB_ORDER = ['全景', '断桥', '白堤', '锦带桥', '平湖秋月', '西泠桥', '苏堤', '雷峰塔', '保俶塔'];
+  const TAB_ORDER = ['全景', '断桥', '白堤', '锦带桥', '平湖秋月', '西泠桥', '苏堤', '三潭印月', '雷峰塔', '保俶塔'];
   const overview = { position: V(700, 2200, 3000), target: V(-600, 0, 1300) };
   const goTo = (name: string) => {
     if (name === '全景') return nav.flyTo(overview.position, overview.target, '全景');

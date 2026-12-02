@@ -35,9 +35,9 @@ export interface HallParams {
   roofHeight: number;
   lift: number;
   /** 正面（+z）做法：'lattice' 落地格子长窗；'window' 上格子窗、下白色槛墙 */
-  front: 'lattice' | 'window';
-  /** 背面（−z）：'lattice' 同正面；'wall' 白墙 */
-  back: 'lattice' | 'window' | 'wall';
+  front: 'lattice' | 'window' | 'open';
+  /** 背面（−z）：'lattice' 同正面；'wall' 白墙。'open'（正背面都可）：敞开，只有柱和额枋（敞轩，2026-12-02 三潭印月我心相印亭加） */
+  back: 'lattice' | 'window' | 'wall' | 'open';
   /** 开门的间（从左数，0 起）；不给就是正中一间 */
   doorBays?: number[];
   /** 背面开门的间；不给时：背面是 'lattice' 同正面，'window' 不开门 */
@@ -218,7 +218,7 @@ export function createHall(p: HallParams): THREE.Group {
   const S1 = two ? p.storey1 + 0.3 : p.storey1 - 0.06;
   walls.push(box(0.3, S1, p.depth, -hw + 0.15, S1 / 2, 0), box(0.3, S1, p.depth, hw - 0.15, S1 / 2, 0)); // 两山白墙
   // 正面、背面：柱、额枋、每间门窗
-  const facade = (sz: 1 | -1, style: 'lattice' | 'window' | 'wall', doors: number[]) => {
+  const facade = (sz: 1 | -1, style: 'lattice' | 'window' | 'wall' | 'open', doors: number[]) => {
     const zf = sz * (hd - 0.12);
     if (style === 'wall') {
       walls.push(box(p.width, S1, 0.3, 0, S1 / 2, sz * (hd - 0.15)));
@@ -228,6 +228,7 @@ export function createHall(p: HallParams): THREE.Group {
     for (let i = 0; i <= bays; i++) woods.push(box(0.26, ph0, 0.26, -hw + i * bw, ph0 / 2, zf));
     woods.push(box(p.width, 0.4, 0.3, 0, ph0 - 0.2, zf)); // 额枋
     if (two) walls.push(box(p.width, S1 - p.storey1 + 0.2, 0.28, 0, p.storey1 + (S1 - p.storey1) / 2 - 0.1, zf)); // 枋上到腰檐
+    if (style === 'open') return;
     const sill = p.sillHeight ?? 0.9;
     for (let i = 0; i < bays; i++) {
       const x0 = -hw + i * bw + 0.13, x1 = -hw + (i + 1) * bw - 0.13, ph = p.storey1 - 0.4;
@@ -263,7 +264,7 @@ export function createHall(p: HallParams): THREE.Group {
   facade(-1, p.back, p.backDoorBays ?? (p.back === 'lattice' ? doors : []));
   woods.push(box(p.width - 0.4, 0.12, p.depth - 0.4, 0, p.storey1 + 0.02, 0)); // 天花（从门里看进去不空）
   // 室内暗面：门里看进去是暗的（单层没有外廊时）
-  if (!two) {
+  if (!two && p.back !== 'open' && p.front !== 'open') {
     const inner = new THREE.Mesh(new THREE.PlaneGeometry(p.width - 0.7, p.storey1), dark);
     inner.position.set(0, p.storey1 / 2, -hd + 0.32);
     hall.add(inner);
