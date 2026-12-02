@@ -32,14 +32,16 @@ export interface FlatBridgeParams {
   /**
    * 两头接什么（2026-12-02 三潭印月 R2-1、R2-2）：
    * - 'seat'：接亭子基座（桥端已用 attachToSeat 放在基座边上）。栏杆一直到桥端，端头一根端柱；
-   * - 'land'：落岸。桥端往回找到岸线，砌一座块石桥台（桥面宽 + 两边各 0.3、长 1.5、湖底砌到桥面），
-   *   桥面止于桥台外沿，栏杆也止于这里（端柱）；桥台后 2 × 2 米条石落地平台，和地面有高差就加石阶；
+   * - 'land'：落岸（R3-1 平接，照 1910s 九曲桥老照片）：桥端往回找到岸线，桥面伸上岸 onLand 米、直接搭在驳岸压顶上，
+   *   栏杆止于岸线（端柱）。没有桥台、平台、台阶——岸边驳岸、岸上的路由景点做到和桥面同高（返回的 ends[].head）；
    * - 'bridge'：落在别的桥上（九曲桥东支），两头留 openEnds 不装栏杆；
    * 不给：和以前一样（两头各留 openEnds）。
    */
   ends?: { start?: 'seat' | 'land' | 'bridge'; end?: 'seat' | 'land' | 'bridge' };
   /** 'land' 用：这一点是陆地就返回地面高，是水返回 null */
   landAt?: (x: number, z: number) => number | null;
+  /** 'land' 用：桥面伸上岸多少（搭在驳岸压顶上），默认 0.45 */
+  onLand?: number;
 }
 
 export interface FlatBridgeMaterials {
@@ -68,15 +70,23 @@ function offsets(path: THREE.Vector2[], half: number) {
 }
 
 /** 落岸处的信息（给拼装和自查用）：landing 是落地平台外沿中点和高 */
-export interface BridgeEndInfo { end: 'start' | 'end'; kind: string; landing?: [number, number, number]; railGap: number }
+export interface BridgeEndInfo {
+  end: 'start' | 'end'; kind: string;
+  /** 桥面端（岸上那头）的点和桥面高：接岸上的路用 */
+  landing?: [number, number, number];
+  railGap: number;
+  /** 桥头：岸线上的点、往岸上的方向、桥面半宽、桥面高（R3-1：景点据此做平接的驳岸、自查） */
+  head?: { x: number; z: number; dx: number; dz: number; hw: number; y: number };
+}
 
 export function createFlatBridge(p: FlatBridgeParams, mats: FlatBridgeMaterials): THREE.Group {
   const grp = new THREE.Group();
   const W = p.width ?? 1.8, Y = p.deckY ?? 0.6, T = 0.22, span = p.span ?? 2.6;
   let path = p.path.map(([x, z]) => new THREE.Vector2(x, z));
   const endInfo: BridgeEndInfo[] = [];
-  const stoneParts: THREE.BufferGeometry[] = [], slabParts: THREE.BufferGeometry[] = [];
-  // ---- 落岸的一头：找岸线，砌桥台、落地平台、石阶，桥面截到桥台外沿（R2-2） ----
+  // ---- 落岸的一头（R3-1，照 1910s 老照片改成"平接"）：找岸线，桥面直接搭到岸边驳岸压顶上（伸上岸 onLand 米），
+  //      没有桥台方墩、落地平台、台阶；桥面和岸上同高（岸边、岸上的路由景点做到和桥面一样高）。栏杆止于岸线 ----
+  const shoreAt: { start?: number; end?: number } = {};
   for (const which of ['start', 'end'] as const) {
     if ((p.ends?.[which]) !== 'land' || !p.landAt) continue;
     const pts = which === 'end' ? path.slice().reverse() : path.slice(); // pts[0] 是落岸的这一头
@@ -84,7 +94,7 @@ export function createFlatBridge(p: FlatBridgeParams, mats: FlatBridgeMaterials)
     let ds = -1, acc = 0;
     for (let i = 0; i < pts.length - 1 && ds < 0; i++) {
       const a = pts[i], b = pts[i + 1], len = a.distanceTo(b);
-      for (let t = 0; t <= len; t += 0.1) { const q = a.clone().lerp(b, t / len); if (p.landAt(q.x, q.y) === null) { ds = acc + t; break; } }
+      for (let t = 0; t <= len; t += 0.05) { const q = a.clone().lerp(b, t / len); if (p.landAt(q.x, q.y) === null) { ds = acc + t; break; } }
       acc += len;
     }
     if (ds < 0) continue;
@@ -95,32 +105,15 @@ export function createFlatBridge(p: FlatBridgeParams, mats: FlatBridgeMaterials)
       for (let i = 0; i < pts.length - 1; i++) { const len = pts[i].distanceTo(pts[i + 1]); if (rest <= len) return pts[i].clone().lerp(pts[i + 1], rest / len); rest -= len; }
       return pts[pts.length - 1].clone();
     };
-    const dWater = ds + 0.3, dLand = ds - 1.2; // 桥台：伸进水里 0.3、岸上 1.2，共长 1.5
-    // 桥面截到桥台外沿
-    let cut = dWater, k = 0;
+    const onLand = p.onLand ?? 0.45, dEnd = ds - onLand; // 桥面端：岸线往岸上 onLand 米
+    let cut = Math.max(0, dEnd), k = 0;
     while (k < pts.length - 1 && cut > pts[k].distanceTo(pts[k + 1])) { cut -= pts[k].distanceTo(pts[k + 1]); k++; }
-    const newPts = [at(dWater), ...pts.slice(k + 1)];
+    const newPts = [at(dEnd), ...pts.slice(dEnd <= 0 ? 0 : k + 1)];
+    if (dEnd <= 0) newPts.splice(1, 0); // 桥端在岸线以内不够 onLand 时，沿第一段往岸上延
     path = which === 'end' ? newPts.reverse() : newPts;
-    const ang = Math.atan2(dir.x, dir.y);
-    const box = (w: number, h: number, d: number, c: THREE.Vector2, y: number) => { const g = new THREE.BoxGeometry(w, h, d); g.rotateY(ang); g.translate(c.x, y, c.y); return g; };
-    const BOT = -1.5;
-    // 桥台：块石，湖底砌到桥面
-    const ac = at((dWater + dLand) / 2);
-    stoneParts.push(box(W + 0.6, Y - BOT, 1.5, ac, (Y + BOT) / 2));
-    // 落地平台、石阶：地面高差每 0.16 米一级，每级 0.35 深
-    const g0 = p.landAt(at(dLand - 2).x, at(dLand - 2).y) ?? Y;
-    const top = Math.max(g0, Y) + 0.03, rise = top - Y;
-    const nStep = rise > 0.06 ? Math.ceil(rise / 0.16) : 0;
-    for (let i = 0; i < nStep; i++) {
-      const yTop = Y + (rise * (i + 1)) / (nStep + 1) + (i === nStep - 1 ? 0 : 0);
-      const c = at(dLand - 0.35 * i - 0.175);
-      slabParts.push(box(W + 0.4, yTop - (g0 - 0.5), 0.35, c, (yTop + g0 - 0.5) / 2));
-    }
-    const dPf = dLand - 0.35 * nStep - 1.0; // 平台中心
-    const pc = at(dPf);
-    slabParts.push(box(2.0, top - Math.min(g0, Y) + 0.5, 2.0, pc, (top + Math.min(g0, Y) - 0.5) / 2));
-    const far = at(dPf - 1.0);
-    endInfo.push({ end: which, kind: 'land', landing: [far.x, top, far.y], railGap: 0 });
+    const shore = at(ds), endP = at(dEnd);
+    shoreAt[which] = onLand;
+    endInfo.push({ end: which, kind: 'land', landing: [endP.x, Y, endP.y], railGap: 0, head: { x: shore.x, z: shore.y, dx: -dir.x, dz: -dir.y, hw: W / 2, y: Y } });
   }
   const { L, R } = offsets(path, W / 2);
 
@@ -172,8 +165,6 @@ export function createFlatBridge(p: FlatBridgeParams, mats: FlatBridgeMaterials)
     for (let k = i === 0 ? 0 : 1; k <= n; k++) addBent(a.clone().lerp(b, k / n), d);
   }
   grp.add(new THREE.Mesh(mergeGeometries(pierParts.map((g) => g.toNonIndexed())), mats.pier));
-  if (stoneParts.length) { const m = new THREE.Mesh(mergeGeometries(stoneParts.map((g) => g.toNonIndexed())), mats.pier); m.userData.revet = true; grp.add(m); }
-  if (slabParts.length) grp.add(new THREE.Mesh(mergeGeometries(slabParts.map((g) => g.toNonIndexed())), mats.deck));
 
   // 木栏杆：两侧，望柱 + 两道横木
   if ((p.rail ?? 'wood') !== 'none') {
@@ -184,7 +175,8 @@ export function createFlatBridge(p: FlatBridgeParams, mats: FlatBridgeMaterials)
     const gaps = p.railGaps ?? [];
     // 两头栏杆从哪到哪：接亭、落岸（桥台外沿）的一头栏杆一直到桥端，端头一根端柱；其余留 openEnds（R2-1）
     const toEnd = (w: 'start' | 'end') => p.ends?.[w] === 'seat' || p.ends?.[w] === 'land';
-    const r0 = toEnd('start') ? 0.09 : open, r1 = toEnd('end') ? total - 0.09 : total - open;
+    // 落岸的一头：栏杆止于岸线（桥面再往岸上伸 onLand 米搭在驳岸压顶上，R3-1）
+    const r0 = toEnd('start') ? 0.09 + (shoreAt.start ?? 0) : open, r1 = toEnd('end') ? total - 0.09 - (shoreAt.end ?? 0) : total - open;
     const inRail = (s: number) => s >= r0 - 1e-6 && s <= r1 + 1e-6 && !gaps.some(([a, b]) => s > a && s < b);
     const parts: THREE.BufferGeometry[] = [];
     const inset = 0.12;
@@ -238,7 +230,7 @@ export function createFlatBridge(p: FlatBridgeParams, mats: FlatBridgeMaterials)
     }
     for (const w of ['start', 'end'] as const) {
       const e = endInfo.find((q) => q.end === w);
-      const gap = w === 'start' ? r0 : total - r1;
+      const gap = (w === 'start' ? r0 : total - r1) - (shoreAt[w] ?? 0); // 落岸的一头量到岸线
       if (e) e.railGap = +gap.toFixed(2); else endInfo.push({ end: w, kind: p.ends?.[w] ?? 'open', railGap: +gap.toFixed(2) });
     }
     if (parts.length) grp.add(new THREE.Mesh(mergeGeometries(parts.map((g) => g.toNonIndexed())), wood));
