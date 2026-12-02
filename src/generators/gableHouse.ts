@@ -4,7 +4,7 @@ import { addRoofUV, tileTexture } from './pavilion';
 import { latticeTexture } from './hall';
 
 /**
- * 构件库：硬山白墙房子（2026-12-03 入库，花港观鱼第一次用）。
+ * 构件库：硬山白墙房子（2026-12-02 入库，花港观鱼第一次用）。
  *
  * 形制（二我轩 1911《花港观鱼》左边那栋、布里斯托 Ar01-005 左边的长屋）：
  * - 两坡硬山顶：前后两坡到正脊，两头山墙顶盖一道黑瓦封山（白墙不露在屋面上），黑瓦、有瓦垄；
@@ -58,7 +58,7 @@ export function createGableHouse(p: GableHouseParams, baseMat?: THREE.Material):
   const bx = (sx: number, sy: number, sz: number, x: number, y: number, z: number) => { const b = new THREE.BoxGeometry(sx, sy, sz); b.translate(x, y, z); return b; };
   const wTop = H - 0.06; // 前后墙顶：比瓦面低 6 厘米，比底面（H − 0.22）高
   walls.push(bx(p.width - 2 * T, wTop, T, 0, wTop / 2, hd - T / 2), bx(p.width - 2 * T, wTop, T, 0, wTop / 2, -hd + T / 2));
-  // 山墙：墙身到墙线，檐口那一截只在檐下 0.55 米以上（墀头）；顶边压在瓦面下 3 厘米，上面盖一道黑瓦封山（白墙顶不露在屋面上，自查 2026-12-03 查出）
+  // 山墙：墙身到墙线，檐口那一截只在檐下 0.55 米以上（墀头）；顶边压在瓦面下 3 厘米，上面盖一道黑瓦封山（白墙顶不露在屋面上，自查 2026-12-02 查出）
   const gable = (s: number) => {
     const ze = hd + ev, ye = roofY(ze), yb = ye - 0.55;
     const sh = new THREE.Shape();

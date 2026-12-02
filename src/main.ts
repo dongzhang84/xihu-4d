@@ -503,7 +503,7 @@ async function build() {
     // 三潭印月：岛上房子、亭子、卍字亭周围的随机树缩成 0。不用 clearings：从列表里删树，后面所有树分到的变体都会错位，别处的树全换样子（踩坑清单 T03）
     const hideAt = [...santan.halls.list.map((h) => ({ x: h.x, z: h.z, r: Math.max(h.width, h.depth) / 2 + 8 })),
       ...santan.pavilions.list.map((p) => ({ x: p.x, z: p.z, r: p.span / 2 + 5 })), { x: santan.wanzi.x, z: santan.wanzi.z, r: 14 },
-      // 花港观鱼小园、玉带桥两头（2026-12-03）：同样缩成 0，不删
+      // 花港观鱼小园、玉带桥两头（2026-12-02）：同样缩成 0，不删
       { x: -942, z: 2958, r: 42 }, { x: yudaiData.x, z: yudaiData.z, r: 24 }];
     const m4 = new THREE.Matrix4(), zero = new THREE.Matrix4().makeScale(0, 0, 0), v = new THREE.Vector3();
     vegGroup.traverse((o) => {

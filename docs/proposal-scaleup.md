@@ -75,7 +75,7 @@
 - **已入库**：
   - 2026-12-02 杭州厅堂 / 楼阁（`src/generators/hall.ts`，`createHall`）：单层单檐或两层重檐、开间、外廊、正面落地格子长窗或"格子窗 + 白槛墙"、背面白墙、开门的间、匾、木作颜色；歇山顶起翘、屋面厚度、瓦垄、黑瓦、深色山花、墙顶不留缝都做在里面。样板：平湖秋月御书楼（两层，整理前后像素一致）、苏堤春晓（单层三开间）。
   - 2026-12-02 三潭石塔（`stonePagoda.ts`）、石板平桥/曲桥（`flatBridge.ts`，木栏杆）、太湖石（`taihuStone.ts`）、廊（`corridor.ts`）；`createHall` 加敞轩（`'open'`）、`createStelePavilion` 加空亭（`content: 'none'`）。样板：三潭印月（夜里自主做，样板图在 `docs/research/三潭印月_晨审包.md`，待用户审）。
-  - 2026-12-03 硬山白墙房子（`gableHouse.ts`）、多孔石梁桥（`beamBridge.ts`）、圆窗（`landmarks/roundWindow.ts`，景点附件）。样板：花港观鱼、玉带桥（夜里自主做，样板图和对照图在 `docs/research/花港观鱼_晨审包.md`，待用户审）。
+  - 2026-12-02 硬山白墙房子（`gableHouse.ts`）、多孔石梁桥（`beamBridge.ts`）、圆窗（`landmarks/roundWindow.ts`，景点附件）。样板：花港观鱼、玉带桥（夜里自主做，样板图和对照图在 `docs/research/花港观鱼_晨审包.md`，待用户审）。
 - **入库的规矩**（第一阶段的坑，做进构件里，以后不用再提）：
   - 屋顶一律黑瓦、有瓦垄、有厚度（瓦面 + 暗色底面 + 封檐板）、飞檐起翘适度；屋面上不露白、不露灰；天光按比例压低。
   - 墙一直砌到屋面，不留缝。

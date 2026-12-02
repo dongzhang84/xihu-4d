@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 /**
- * 构件库：多孔石梁桥（2026-12-03 入库，玉带桥第一次用）。
+ * 构件库：多孔石梁桥（2026-12-02 入库，玉带桥第一次用）。
  *
  * 形制（二我轩 1912 明信片《西湖玉带桥 Yutaichchaio Sihu, Hangchow》）：
  * - 三孔（可调），高大的条石桥墩立在水里，墩身略有收分；墩顶搭条石梁、铺石板桥面，桥面中间略拱起；
