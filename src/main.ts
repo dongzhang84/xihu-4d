@@ -802,6 +802,29 @@ async function build() {
     renderer.render(scene, camera);
   };
   (window as unknown as { DURATION: number }).DURATION = demo ? demo.duration : 0;
+  // ---- 给自查脚本（tools/check.mjs）用的口子 ----
+  {
+    const orig = new Map<THREE.Object3D, boolean>();
+    const isRoof = (o: THREE.Mesh) => (Array.isArray(o.material) ? o.material : [o.material]).some((m) => m.userData?.roof);
+    (window as unknown as { __xihu: unknown }).__xihu = {
+      landmarks: landmarks.map((l) => ({ name: l.name, x: l.x, z: l.z, radius: l.radius, view: { position: l.view.position.toArray(), target: l.view.target.toArray() } })),
+      heightAt: (x: number, z: number) => terrain.heightAt(x, z),
+      setCam(p: number[], t: number[]) {
+        camera.position.fromArray(p);
+        controls.target.fromArray(t);
+        camera.lookAt(controls.target);
+        controls.update();
+      },
+      /** all = 正常；roof = 只画屋顶（瓦、脊、山花）和天空；none = 只画天空。两张一减就是屋顶的像素 */
+      show(mode: 'all' | 'roof' | 'none') {
+        scene.traverse((o) => {
+          if (!(o instanceof THREE.Mesh) || o === atmo.sky) return;
+          if (!orig.has(o)) orig.set(o, o.visible);
+          o.visible = mode === 'all' ? orig.get(o)! : mode === 'roof' ? orig.get(o)! && isRoof(o) : false;
+        });
+      },
+    };
+  }
   const demoStart = performance.now();
   if (demoMode === 'frames') return; // 逐帧模式不跑实时循环
 

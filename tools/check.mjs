@@ -1,0 +1,101 @@
+// 景点自查（新景点标准流程第 ④ 步，docs/proposal-scaleup.md 第 5 节）。第一版：固定机位截图、屋顶颜色、全局亮度参照点。
+//
+// 先 npm run build && npx vite preview --port 4179，然后：
+//   node tools/check.mjs 平湖秋月            → checks/平湖秋月/：主机位、东南西北四面、俯视、远看截图；屋顶颜色检查；report.md
+//   node tools/check.mjs --global            → checks/_global/：泥土路、草地、桥向阳墙、桥背光墙亮度，和 tools/check-baseline.json 比
+//   node tools/check.mjs --global --update-baseline   → 认可当前亮度，写进基准
+//   --gpu   用本机显卡（开窗口，快）；默认无头软件渲染
+//
+// 以后每发现一类新问题，就在这里加一项检查（贴合、闪烁、地形……）。
+import { spawn, spawnSync } from 'node:child_process';
+import { writeFileSync, mkdtempSync, rmSync, mkdirSync, readFileSync, existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+const args = process.argv.slice(2);
+const flag = (k) => args.includes('--' + k);
+const name = args.find((a) => !a.startsWith('--'));
+const W = 1200, H = 800;
+const URL0 = 'http://localhost:4179/xihu-4d/';
+const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+const PORT = 9400 + Math.floor(Math.random() * 400);
+if (!name && !flag('global')) { console.log('用法：node tools/check.mjs <景点名> | --global [--update-baseline] [--gpu]'); process.exit(1); }
+
+const profile = mkdtempSync(join(tmpdir(), 'xihu-check-chrome-'));
+const gpuArgs = flag('gpu') ? ['--use-angle=metal'] : ['--headless=new', '--enable-unsafe-swiftshader', '--use-angle=swiftshader'];
+const chrome = spawn(CHROME, [...gpuArgs, `--remote-debugging-port=${PORT}`, `--user-data-dir=${profile}`, `--window-size=${W},${H}`, '--hide-scrollbars', '--no-first-run', 'about:blank'], { stdio: 'ignore' });
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const cleanup = () => { chrome.kill(); try { rmSync(profile, { recursive: true, force: true }); } catch {} };
+
+let targets;
+for (let i = 0; i < 80 && !targets; i++) { await sleep(250); try { targets = await (await fetch(`http://localhost:${PORT}/json`)).json(); } catch {} }
+const ws = new WebSocket(targets.find((t) => t.type === 'page').webSocketDebuggerUrl);
+await new Promise((r) => (ws.onopen = r));
+let id = 0; const pend = {};
+ws.onmessage = (m) => { const d = JSON.parse(m.data); if (pend[d.id]) { pend[d.id](d); delete pend[d.id]; } };
+const send = (method, params = {}) => new Promise((r) => { const i = ++id; pend[i] = r; ws.send(JSON.stringify({ id: i, method, params })); });
+const ev = async (expr) => {
+  const d = await send('Runtime.evaluate', { expression: expr, returnByValue: true, awaitPromise: true });
+  if (d.result?.exceptionDetails) throw new Error(d.result.exceptionDetails.exception?.description || 'evaluate failed');
+  return d.result.result.value;
+};
+const frames = () => ev('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 300))))');
+const shot = async (file) => { await frames(); const d = await send('Page.captureScreenshot', { format: 'png' }); writeFileSync(file, Buffer.from(d.result.data, 'base64')); };
+const cam = async (p, t) => { await ev(`window.__xihu.setCam(${JSON.stringify(p)}, ${JSON.stringify(t)})`); };
+
+try {
+  await send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: 1, mobile: false });
+  await send('Page.enable');
+  await send('Page.navigate', { url: URL0 });
+  let ok = false;
+  for (let i = 0; i < 600 && !ok; i++) { await sleep(500); try { ok = await ev('!!window.__xihu'); } catch {} }
+  if (!ok) throw new Error('页面没有准备好（window.__xihu 不存在）');
+  await ev(`for (const id of ['tabs','compass','hud','toast']) { const e = document.getElementById(id); if (e) e.style.display = 'none'; }`);
+
+  if (flag('global')) {
+    // 全局亮度参照点：机位和像素框（1200×800）。改了灯光、天空、色调就跑这个
+    const refs = [
+      { key: '泥土路', cam: [[-566, 6, 698], [-537, 3, 724]], box: [300, 612, 900, 625], stat: 'mean' },
+      { key: '草地', cam: [[-280, 5, 470], [-324, 3, 433]], box: [900, 435, 1100, 455], stat: 'mean' },
+      { key: '桥向阳墙', cam: [[-280, 5, 470], [-324, 3, 433]], box: [470, 410, 560, 440], stat: 'mean' },
+      { key: '桥背光墙', cam: [[-370, 5, 400], [-324, 3, 433]], box: [380, 405, 560, 435], stat: 'median' },
+    ];
+    const dir = join(ROOT, 'checks', '_global');
+    mkdirSync(dir, { recursive: true });
+    for (const r of refs) { await cam(...r.cam); await shot(join(dir, `${r.key}.png`)); }
+    writeFileSync(join(dir, 'refs.json'), JSON.stringify(refs));
+    const py = spawnSync(process.env.PYTHON || 'python3.12', ['-I', join(ROOT, 'tools', 'check_analyze.py'), 'global', dir, join(ROOT, 'tools', 'check-baseline.json'), flag('update-baseline') ? '1' : '0'], { stdio: 'inherit' });
+    process.exitCode = py.status ?? 1;
+  } else {
+    const lms = await ev('window.__xihu.landmarks');
+    const lm = lms.find((l) => l.name === name);
+    if (!lm) throw new Error(`没有这个景点：${name}（已有：${lms.map((l) => l.name).join('、')}）`);
+    const [tx, ty, tz] = lm.view.target, [px, py0, pz] = lm.view.position;
+    const r = Math.max(40, Math.hypot(px - tx, pz - tz) * 0.9);
+    const views = [['主机位', [px, py0, pz], [tx, ty, tz]]];
+    for (const [k, a] of [['北面', -Math.PI / 2], ['东面', 0], ['南面', Math.PI / 2], ['西面', Math.PI]]) views.push([k, [tx + r * Math.cos(a), ty + r * 0.35, tz + r * Math.sin(a)], [tx, ty, tz]]);
+    views.push(['俯视', [tx, ty + r * 1.6, tz + 0.5], [tx, ty, tz]]);
+    const d = Math.hypot(px - tx, pz - tz) || 1;
+    views.push(['远看', [tx + ((px - tx) / d) * 600, 120, tz + ((pz - tz) / d) * 600], [tx, ty, tz]]);
+    const dir = join(ROOT, 'checks', name);
+    mkdirSync(dir, { recursive: true });
+    const meta = [];
+    for (const [k, p, t] of views) {
+      await cam(p, t);
+      await ev(`window.__xihu.show('all')`); await shot(join(dir, `${k}.png`));
+      await ev(`window.__xihu.show('roof')`); await shot(join(dir, `_roof_${k}.png`));
+      await ev(`window.__xihu.show('none')`); await shot(join(dir, `_sky_${k}.png`));
+      await ev(`window.__xihu.show('all')`);
+      const ground = await ev(`Math.max(window.__xihu.heightAt(${p[0]}, ${p[2]}), 0)`);
+      meta.push({ view: k, cam: p, target: t, camAboveGround: +(p[1] - ground).toFixed(2) });
+      console.log(k);
+    }
+    writeFileSync(join(dir, 'views.json'), JSON.stringify(meta, null, 1));
+    const py = spawnSync(process.env.PYTHON || 'python3.12', ['-I', join(ROOT, 'tools', 'check_analyze.py'), 'landmark', dir, name], { stdio: 'inherit' });
+    process.exitCode = py.status ?? 1;
+  }
+} finally {
+  cleanup();
+}

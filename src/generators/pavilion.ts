@@ -201,8 +201,8 @@ export function createStelePavilion(
   const darkStone = new THREE.MeshStandardMaterial({ color: darkCol, roughness: 0.9, metalness: 0, map: tex?.stone ?? null });
   const wood = new THREE.MeshStandardMaterial({ color: '#5e4033', roughness: 0.8, metalness: 0 });
   const rafterMat = new THREE.MeshStandardMaterial({ map: rafterTexture(), color: '#9a7a62', roughness: 0.85, metalness: 0, side: THREE.BackSide });
-  const tiles = new THREE.MeshStandardMaterial({ map: tileTexture(), roughness: 0.9, metalness: 0, side: THREE.FrontSide, userData: { envScale: 0.25 } });
-  const ridgeMat = new THREE.MeshStandardMaterial({ color: '#161718', roughness: 0.85, metalness: 0, userData: { envScale: 0.25 } });
+  const tiles = new THREE.MeshStandardMaterial({ map: tileTexture(), roughness: 0.9, metalness: 0, side: THREE.FrontSide, userData: { envScale: 0.25, roof: true } });
+  const ridgeMat = new THREE.MeshStandardMaterial({ color: '#161718', roughness: 0.85, metalness: 0, userData: { envScale: 0.25, roof: true } });
 
   const n = p.sides ?? 4;
   const seg = (Math.PI * 2) / n;

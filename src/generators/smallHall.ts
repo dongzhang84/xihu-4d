@@ -73,7 +73,7 @@ export function createSmallHall(p: SmallHallParams): THREE.Group {
   const g = new THREE.Group();
   const white = new THREE.MeshStandardMaterial({ color: '#dcd8cc', roughness: 0.95 });
   const wood = new THREE.MeshStandardMaterial({ color: '#4a3528', roughness: 0.85 });
-  const tile = new THREE.MeshStandardMaterial({ map: tileTexture(), roughness: 0.9, side: THREE.DoubleSide, userData: { envScale: 0.25 } }); // 黑瓦（天空反光压低，斜看也不泛蓝）
+  const tile = new THREE.MeshStandardMaterial({ map: tileTexture(), roughness: 0.9, side: THREE.DoubleSide, userData: { envScale: 0.25, roof: true } }); // 黑瓦（天空反光压低，斜看也不泛蓝）
   const stone = new THREE.MeshStandardMaterial({ color: '#9c988c', roughness: 0.95 });
   const lattice = new THREE.MeshStandardMaterial({ map: latticeTexture(), roughness: 0.9 });
   const { width: w, depth: d, wallHeight: H } = p;
@@ -144,7 +144,7 @@ export function createSmallHall(p: SmallHallParams): THREE.Group {
   const r = new THREE.Mesh(roof, tile);
   r.position.y = 0.25 + H;
   g.add(r);
-  const gb = new THREE.Mesh(gables, new THREE.MeshStandardMaterial({ color: '#2a1d16', roughness: 0.95, side: THREE.DoubleSide, userData: { envScale: 0.3 } })); // 山花：深色（用户：屋顶上不要白色）
+  const gb = new THREE.Mesh(gables, new THREE.MeshStandardMaterial({ color: '#2a1d16', roughness: 0.95, side: THREE.DoubleSide, userData: { envScale: 0.3, roof: true } })); // 山花：深色（用户：屋顶上不要白色）
   gb.position.y = 0.25 + H;
   g.add(gb);
   // 正脊

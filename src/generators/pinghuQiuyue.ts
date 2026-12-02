@@ -138,10 +138,10 @@ export function createPinghuQiuyue(p: PinghuParams, m: PinghuMaterials): THREE.G
   const white = new THREE.MeshStandardMaterial({ color: '#cbc6b8', roughness: 0.95 });
   const wood = new THREE.MeshStandardMaterial({ color: '#5a2c20', roughness: 0.85 }); // 栗红（今天的平湖秋月）
   const tileTex = tileTexture();
-  const tile = new THREE.MeshStandardMaterial({ map: tileTex, roughness: 0.9, side: THREE.DoubleSide, userData: { envScale: 0.25 } }); // 黑瓦（天空反光压低，斜看也不泛蓝）
+  const tile = new THREE.MeshStandardMaterial({ map: tileTex, roughness: 0.9, side: THREE.DoubleSide, userData: { envScale: 0.25, roof: true } }); // 黑瓦（天空反光压低，斜看也不泛蓝）
   const soffitMat = new THREE.MeshStandardMaterial({ color: '#21150f', roughness: 0.95, side: THREE.DoubleSide, userData: { envScale: 0.3 } }); // 檐底：椽子望板，背光暗
   const fasciaMat = new THREE.MeshStandardMaterial({ color: '#141516', roughness: 0.9, side: THREE.DoubleSide, userData: { envScale: 0.3 } }); // 封檐（瓦头）
-  const ridgeMat = new THREE.MeshStandardMaterial({ color: '#161718', roughness: 0.85, userData: { envScale: 0.25 } });
+  const ridgeMat = new THREE.MeshStandardMaterial({ color: '#161718', roughness: 0.85, userData: { envScale: 0.25, roof: true } });
   const latTex = latticeTexture();
   const lattice = new THREE.MeshStandardMaterial({ map: latTex, roughness: 0.9 });
 
@@ -280,7 +280,7 @@ export function createPinghuQiuyue(p: PinghuParams, m: PinghuMaterials): THREE.G
     mm.position.y = yR;
     hall.add(mm);
   }
-  const gb = new THREE.Mesh(hg.gables, new THREE.MeshStandardMaterial({ color: '#2a1d16', roughness: 0.95, side: THREE.DoubleSide, userData: { envScale: 0.3 } })); // 山花：深色（用户：屋顶上不要白色）
+  const gb = new THREE.Mesh(hg.gables, new THREE.MeshStandardMaterial({ color: '#2a1d16', roughness: 0.95, side: THREE.DoubleSide, userData: { envScale: 0.3, roof: true } })); // 山花：深色（用户：屋顶上不要白色）
   gb.position.y = yR;
   hall.add(gb);
   const ridgeLen = (uw + H.roofOver) * 1.0 + 0.6;

@@ -56,6 +56,13 @@ node videos/code/render_demo.mjs --gpu          # 用本机显卡，输出 video
 node videos/code/render_demo.mjs --stills 6,36  # 只出几张静帧检查构图
 ```
 
+景点自查（新景点标准流程第 ④ 步，见 `docs/proposal-scaleup.md`）：
+
+```sh
+node tools/check.mjs 平湖秋月     # 固定机位截图 + 屋顶颜色检查 → checks/平湖秋月/report.md
+node tools/check.mjs --global     # 全局亮度参照点，和 tools/check-baseline.json 比
+```
+
 重新生成地形和湖面数据（需要网络下载高程瓦片）：
 
 ```sh
