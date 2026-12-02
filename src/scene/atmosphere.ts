@@ -13,6 +13,8 @@ export interface AtmosphereOptions {
   mie: number;
   /** 云量 0–1 */
   clouds: number;
+  /** 看得见的天空在色调映射前乘的系数：物理天空很亮，ACES 把高亮压成发白的浅蓝，乘小一点蓝才饱和（不影响环境光） */
+  skyGain: number;
 }
 
 export interface Atmosphere {
@@ -28,11 +30,13 @@ export const DEFAULT_ATMOSPHERE: AtmosphereOptions = {
   // 太阳位置实际由 sun.ts 按日期时刻算（默认 1915 年春天上午 10 点），这里只是占位
   elevation: 50,
   azimuth: 125,
-  // 江南的薄雾天：天空灰白，水面灰蓝。四组参数对比后选定
-  turbidity: 10,
-  rayleigh: 3,
-  mie: 0.05,
-  clouds: 0, // Sky 自带的云在低太阳角下发粉，先关掉
+  // 2026-12-01 用户：天空应该是蓝天白云和太阳，现在像阴天。原来按"江南薄雾天"取 10 / 3 / 0.05、无云，整片灰白。
+  // 改成晴天：浑浊度、米氏散射调低，开云；看得见的天空乘 0.45 让蓝色饱和（不影响环境光）
+  turbidity: 2,
+  rayleigh: 1.5,
+  mie: 0.003,
+  clouds: 0.4,
+  skyGain: 0.45,
 };
 
 /** 本地坐标：x 东、z 南。方位角北起顺时针 → 向量 */
@@ -77,7 +81,7 @@ export function createAtmosphere(renderer: THREE.WebGLRenderer, scene: THREE.Sce
   // 天光：薄雾晴天，水平面上约为直射阳光的八成多（影子里约为阳光下的 0.45）。
   // 2026-12-01 从 0.11 提到 0.16：用户两次说背光面太黑（西泠桥、雷峰塔）
   // 2026-12-01 前是 0.24、直射 2.8：天光比阳光强 6 倍，影子被冲得看不见、画面发平偏蓝
-  scene.environmentIntensity = 0.22; // 0.32 回到 0.22（用户：整个屏幕好亮） // 再 0.22 → 0.32（阳面背光面统一） // 2026-12-01 0.16 → 0.22，直射光 13 → 10.5：整体反差降一档，背光面不再发黑
+  scene.environmentIntensity = 0.9; // 晴天的天空本身暗得多，天光强度相应提高，地面颜色和改天空前一致（泥土路 174/163/153） // 0.32 回到 0.22（用户：整个屏幕好亮） // 再 0.22 → 0.32（阳面背光面统一） // 2026-12-01 0.16 → 0.22，直射光 13 → 10.5：整体反差降一档，背光面不再发黑
   pmrem.dispose();
 
   // 雾色：把天空画到画布上，读地平线一圈的平均颜色
@@ -86,8 +90,10 @@ export function createAtmosphere(renderer: THREE.WebGLRenderer, scene: THREE.Sce
   // 看得见的天空：贴近地平线的一窄条过渡到雾色，和雾里的远处地面接上，不留白边
   const skyMat = sky.material as THREE.ShaderMaterial;
   skyMat.uniforms.uFogOut = { value: fogColor };
+  skyMat.uniforms.uSkyGain = { value: o.skyGain };
   skyMat.fragmentShader = skyMat.fragmentShader
-    .replace('void main() {', 'uniform vec3 uFogOut;\nvoid main() {')
+    .replace('void main() {', 'uniform vec3 uFogOut;\nuniform float uSkyGain;\nvoid main() {')
+    .replace('#include <tonemapping_fragment>', 'gl_FragColor.rgb *= uSkyGain;\n\t#include <tonemapping_fragment>')
     .replace(
       '#include <colorspace_fragment>',
       '#include <colorspace_fragment>\n\tgl_FragColor.rgb = mix( gl_FragColor.rgb, uFogOut, smoothstep( 0.05, 0.0, direction.y ) );',

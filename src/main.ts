@@ -30,7 +30,7 @@ import { createPinghuQiuyue, type PinghuParams } from './generators/pinghuQiuyue
 const BASE = import.meta.env.BASE_URL;
 
 const WATER = new THREE.Color('#3b4a42');
-const FOG_DENSITY = 0.00024;
+const FOG_DENSITY = 0.00012; // 晴天：0.00024 → 0.00012，远山不再被雾吞成白色
 
 interface Geo {
   lake: { outer: [number, number][][]; inner: [number, number][][] };
@@ -77,13 +77,15 @@ const skyArg = query.get('sky')?.split(',').map(Number);
 if (skyArg && skyArg.length === 3 && skyArg.every(Number.isFinite)) {
   [atmoOpts.turbidity, atmoOpts.rayleigh, atmoOpts.mie] = skyArg;
 }
+if (query.get('clouds')) atmoOpts.clouds = Number(query.get('clouds'));
+if (query.get('skygain')) atmoOpts.skyGain = Number(query.get('skygain'));
 
 const scene = new THREE.Scene();
 const atmo = createAtmosphere(renderer, scene, atmoOpts);
 // 调试：?linear&exp=0.1 换成线性色调映射，按线性值测亮度；?env=天光强度 ?sunI=直射光强度；?shadowtest 在 ?cam 目标处放红方块和白板看影子
 if (query.has('linear')) { renderer.toneMapping = THREE.LinearToneMapping; renderer.toneMappingExposure = Number(query.get('exp') ?? 0.1); }
 if (query.get('env')) scene.environmentIntensity = Number(query.get('env'));
-scene.fog = new THREE.FogExp2(atmo.fogColor, FOG_DENSITY);
+scene.fog = new THREE.FogExp2(atmo.fogColor, query.get('fog') ? Number(query.get('fog')) : FOG_DENSITY);
 
 const camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.5, 60000);
 const controls = new OrbitControls(camera, renderer.domElement);
@@ -105,7 +107,7 @@ const csm = new CSM({
 csm.fade = true;
 // 地面反光：阳光照亮的地面和水面往上反的光。只从下半球来（天空那一半由环境贴图负责），
 // 让背光的墙面、桥洞、檐下不至于死黑。强度按地面反照率约 0.2 估 [推测]（2026-12-01）
-const bounce = new THREE.HemisphereLight(new THREE.Color(0xb4bcc4).multiplyScalar(query.get('sky') ? Number(query.get('sky')) : 0), 0x9a967f, query.get('bounce') ? Number(query.get('bounce')) : 40); // 只留地面反光一侧（照竖直面和朝下的面）；天空侧补光会照亮所有朝上的面、把地面冲白，去掉（2026-12-01）。实测：泥土路 178（同调光前）、桥背光墙 107 // 2026-12-01 从 6 逐步提到 24：背光的竖直墙面主要靠它（用户多次说背光面太黑）
+const bounce = new THREE.HemisphereLight(new THREE.Color(0xb4bcc4).multiplyScalar(query.get('skyfill') ? Number(query.get('skyfill')) : 0), 0x9a967f, query.get('bounce') ? Number(query.get('bounce')) : 14); // 晴天天光加强后地面反光 40 → 14（否则背光面比向阳面还亮） // 只留地面反光一侧（照竖直面和朝下的面）；天空侧补光会照亮所有朝上的面、把地面冲白，去掉（2026-12-01）。实测：泥土路 178（同调光前）、桥背光墙 107 // 2026-12-01 从 6 逐步提到 24：背光的竖直墙面主要靠它（用户多次说背光面太黑）
 scene.add(bounce);
 for (const l of csm.lights) l.color.set(0xfff1dc);
 controls.enableDamping = true;
