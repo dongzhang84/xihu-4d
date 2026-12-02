@@ -8,6 +8,10 @@
 
 ---
 
+## 2026-12-01 使用方法写进提案和 README
+
+用户：使用方法写在 proposal 里，也写在 readme 里。`docs/proposal-scaleup.md` 加第 11 节"使用方法"，`README.md` 加"怎么建新景点（用 Claude Code）"一节，内容相同：在项目目录启动 Claude Code、`/new-landmark 景点名` 和三处审、自查命令、改全局参数的做法。README "本地运行"里原来重复的自查命令删掉。
+
 ## 2026-12-01 让 Claude Code 按新景点标准流程做：CLAUDE.md、/new-landmark、自查脚本
 
 用户：接下来让 Claude Code 按 scale up 提案的新景点标准流程去做。三样东西：

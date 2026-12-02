@@ -127,3 +127,39 @@
 1. 用户审定本提案。
 2. 试点：用库的做法重做苏堤春晓（入库平湖秋月的楼 → 改苏堤春晓），或选一个新景点按第 3 节完整走一遍。
 3. 按试点结果修订本提案，再开始成批做。
+
+## 11. 使用方法
+
+1. **在项目目录里启动 Claude Code**（项目的 `CLAUDE.md` 规矩和 `/new-landmark` 命令只在这个目录下才会加载）：
+
+   ```sh
+   cd ~/Projects/xihu-4d && claude
+   ```
+
+   一批景点开一个新会话，不在一个会话里从头做到尾。
+
+2. **新建或重做一个景点**：在会话里输入
+
+   ```
+   /new-landmark 三潭印月
+   ```
+
+   Claude 按六步走：景点卡 → 补构件 → 拼装 → 自查 → 对照审阅 → 收尾。**它会在三处停下来等你审：**
+   - **景点卡**（`docs/research/景点名.md` 最前面）：位置、老照片、由哪几栋建筑组成、每样用库里哪种构件、拿不准的地方；
+   - **新构件样板**（只在库里缺构件时）：构件单独摆出来的四面、斜上方、檐下截图；
+   - **对照图**（`checks/景点名/对照_*.jpg`）：老照片和同角度模型左右并排。你一次把意见给完。
+
+   你提意见后，Claude 先复述理解，你确认了它才改。
+
+3. **自查命令**（Claude 在第 ④ 步自己跑，你也可以随时跑；先 `npm run build && npx vite preview --port 4179`）：
+
+   ```sh
+   node tools/check.mjs 平湖秋月                 # 固定机位截图 + 屋顶颜色 → checks/平湖秋月/report.md、总览.jpg
+   node tools/check.mjs --global                 # 全局亮度参照点，和 tools/check-baseline.json 比
+   node tools/check.mjs --global --update-baseline   # 改灯光并认可后，更新基准
+   python3.12 tools/compare.py --photo 老照片 --shot 截图 --out 对照.jpg   # 单独出一张对照图
+   ```
+
+   截图在 `checks/`（不进 git）。加 `--gpu` 用本机显卡，快很多（会开一个 Chrome 窗口）。
+
+4. **改全局参数**（灯光、天空、雾、地形规则）：单独提出来，改完跑 `node tools/check.mjs --global`，并截主要景点前后对比。
