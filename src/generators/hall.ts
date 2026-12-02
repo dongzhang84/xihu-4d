@@ -40,6 +40,8 @@ export interface HallParams {
   back: 'lattice' | 'window' | 'wall';
   /** 开门的间（从左数，0 起）；不给就是正中一间 */
   doorBays?: number[];
+  /** 背面开门的间；不给时：背面是 'lattice' 同正面，'window' 不开门 */
+  backDoorBays?: number[];
   /** 槛墙高（front 为 'window' 时） */
   sillHeight?: number;
   /** 匾（顶层正面当中），从右往左读 */
@@ -135,10 +137,17 @@ export function liftedBand(W0: number, D0: number, y0: number, W1: number, D1: n
 export function hipGable(W: number, D: number, h: number, lift: number) {
   const ridge = W * 0.5, yM = h * 0.45, xm = ridge + (W - ridge) * 0.3, dm = D * 0.5;
   const lower = liftedBand(W, D, 0, xm, dm, yM, lift, 0.3);
+  // 上段前后两坡也沿檐口方向切成和下段一样的 n 段，接缝上顶点一一对上（只用一整块时接缝裂出细缝、透出白点，用户 2026-12-02）
   const pos: number[] = [];
   const quad = (a: number[], b: number[], c: number[], e: number[]) => pos.push(...a, ...b, ...c, ...a, ...c, ...e);
-  quad([-xm, yM, dm], [xm, yM, dm], [ridge, h, 0], [-ridge, h, 0]);
-  quad([xm, yM, -dm], [-xm, yM, -dm], [-ridge, h, 0], [ridge, h, 0]);
+  const n = 14;
+  for (const sd of [1, -1]) {
+    for (let i = 0; i < n; i++) {
+      const u0 = i / n, u1 = (i + 1) / n;
+      const bx = (u: number) => sd * (-xm + 2 * xm * u), tx = (u: number) => sd * (-ridge + 2 * ridge * u);
+      quad([bx(u0), yM, sd * dm], [bx(u1), yM, sd * dm], [tx(u1), h, 0], [tx(u0), h, 0]);
+    }
+  }
   const upper = new THREE.BufferGeometry();
   upper.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   upper.computeVertexNormals();
@@ -198,17 +207,19 @@ export function createHall(p: HallParams): THREE.Group {
 
   // ---- 底层 ----
   // 单层时墙顶就是屋檐处，屋面在墙线上的高度由下面的屋顶部分算；两层时墙伸进腰檐 0.3 米，墙顶和屋面之间不留缝
-  const S1 = two ? p.storey1 + 0.3 : p.storey1;
+  // 构件顶面都比屋面在墙线处低一点（单层墙顶低 6 厘米、柱和额枋低 8 厘米），屋面完全盖住，不露出红线白点（用户 2026-12-02：屋檐上有杂色）
+  const S1 = two ? p.storey1 + 0.3 : p.storey1 - 0.06;
   walls.push(box(0.3, S1, p.depth, -hw + 0.15, S1 / 2, 0), box(0.3, S1, p.depth, hw - 0.15, S1 / 2, 0)); // 两山白墙
   // 正面、背面：柱、额枋、每间门窗
-  const facade = (sz: 1 | -1, style: 'lattice' | 'window' | 'wall') => {
+  const facade = (sz: 1 | -1, style: 'lattice' | 'window' | 'wall', doors: number[]) => {
     const zf = sz * (hd - 0.12);
     if (style === 'wall') {
       walls.push(box(p.width, S1, 0.3, 0, S1 / 2, sz * (hd - 0.15)));
       return;
     }
-    for (let i = 0; i <= bays; i++) woods.push(box(0.26, p.storey1, 0.26, -hw + i * bw, p.storey1 / 2, zf));
-    woods.push(box(p.width, 0.4, 0.3, 0, p.storey1 - 0.2, zf)); // 额枋
+    const ph0 = p.storey1 - 0.08;
+    for (let i = 0; i <= bays; i++) woods.push(box(0.26, ph0, 0.26, -hw + i * bw, ph0 / 2, zf));
+    woods.push(box(p.width, 0.4, 0.3, 0, ph0 - 0.2, zf)); // 额枋
     if (two) walls.push(box(p.width, S1 - p.storey1 + 0.2, 0.28, 0, p.storey1 + (S1 - p.storey1) / 2 - 0.1, zf)); // 枋上到腰檐
     const sill = p.sillHeight ?? 0.9;
     for (let i = 0; i < bays; i++) {
@@ -241,8 +252,8 @@ export function createHall(p: HallParams): THREE.Group {
       hall.add(pane);
     }
   };
-  facade(1, p.front);
-  facade(-1, p.back);
+  facade(1, p.front, doors);
+  facade(-1, p.back, p.backDoorBays ?? (p.back === 'lattice' ? doors : []));
   woods.push(box(p.width - 0.4, 0.12, p.depth - 0.4, 0, p.storey1 + 0.02, 0)); // 天花（从门里看进去不空）
   // 室内暗面：门里看进去是暗的（单层没有外廊时）
   if (!two) {
@@ -277,13 +288,13 @@ export function createHall(p: HallParams): THREE.Group {
     const sk = liftedBand(hw + skO, hd + skO, skE, hw - inset, hd - inset, skT, p.lift * 0.6, 0.25);
     hall.add(new THREE.Mesh(sk.top, tile), new THREE.Mesh(sk.under, soffitMat), new THREE.Mesh(sk.fascia, fasciaMat));
     uw = hw - inset; ud = hd - inset; uy = skT - 0.05; uH = H2; // 上层墙脚落在腰檐内圈上
-    walls.push(box(0.25, H2, ud * 2, -uw + 0.12, uy + H2 / 2, 0), box(0.25, H2, ud * 2, uw - 0.12, uy + H2 / 2, 0));
+    walls.push(box(0.25, H2 - 0.06, ud * 2, -uw + 0.12, uy + (H2 - 0.06) / 2, 0), box(0.25, H2 - 0.06, ud * 2, uw - 0.12, uy + (H2 - 0.06) / 2, 0));
     for (const sz of [1, -1]) {
       const pane = new THREE.Mesh(new THREE.PlaneGeometry(uw * 2 - 0.5, H2 - 0.3), lattice);
       pane.position.set(0, uy + (H2 - 0.3) / 2 + 0.1, sz * (ud - 0.05));
       if (sz < 0) pane.rotation.y = Math.PI;
       hall.add(pane);
-      for (let i = 0; i <= 4; i++) woods.push(box(0.22, H2, 0.22, -uw + 0.1 + (i * (uw * 2 - 0.2)) / 4, uy + H2 / 2, sz * (ud - 0.02)));
+      for (let i = 0; i <= 4; i++) woods.push(box(0.22, H2 - 0.08, 0.22, -uw + 0.1 + (i * (uw * 2 - 0.2)) / 4, uy + (H2 - 0.08) / 2, sz * (ud - 0.02)));
     }
     // 平座栏杆（收窄、抬高，地板不戳穿腰檐）
     const rw = uw + 0.45, rd = ud + 0.45, ry = uy + 0.05;
@@ -309,9 +320,18 @@ export function createHall(p: HallParams): THREE.Group {
   const fFront = p.roofOver / (RD * 0.5), fSide = p.roofOver / (RW - xmR);
   const fMin = Math.min(fFront, fSide), fMax = Math.max(fFront, fSide);
   const yTop = uy + uH, yR = yTop - yMid * fMin;
-  // 墙顶到屋面的填实：顶面比屋面在墙线处的高度低 3 厘米，不戳出屋面
-  const infTop = yTop + yMid * (fMax - fMin) - 0.03, infill = box(uw * 2 - 0.1, infTop - (yTop - 0.3), ud * 2 - 0.1, 0, (infTop + yTop - 0.3) / 2, 0);
-  hall.add(new THREE.Mesh(infill, white));
+  // 墙顶到屋面的填实：整块只填到较低那面的高度（比屋面低 3 厘米），较高那面单独补一道薄墙，都不戳出屋面。
+  // 整块按较高那面填时，会从较低那面的屋面里露出白点（门厅、苏堤春晓都踩过，用户 2026-12-02）
+  const fills: THREE.BufferGeometry[] = [];
+  const lo = yTop - 0.03, hi = yTop + yMid * (fMax - fMin) - 0.03, b0 = yTop - 0.3;
+  fills.push(box(uw * 2 - 0.1, lo - b0, ud * 2 - 0.1, 0, (lo + b0) / 2, 0));
+  if (hi > lo + 0.01) {
+    for (const s of [1, -1]) {
+      if (fSide > fFront) fills.push(box(0.25, hi - b0, ud * 2 - 0.6, s * (uw - 0.13), (hi + b0) / 2, 0));
+      else fills.push(box(uw * 2 - 0.6, hi - b0, 0.25, 0, (hi + b0) / 2, s * (ud - 0.13)));
+    }
+  }
+  hall.add(new THREE.Mesh(mergeGeometries(fills), white));
   const hg = hipGable(RW, RD, p.roofHeight, p.lift);
   for (const [geo, mat] of [[hg.roof, tile], [hg.under, soffitMat], [hg.fascia, fasciaMat]] as const) {
     const mm = new THREE.Mesh(geo, mat);
@@ -334,7 +354,7 @@ export function createHall(p: HallParams): THREE.Group {
   }
   // 檐下一圈深色檐枋
   const fasc = new THREE.Mesh(new THREE.BoxGeometry(uw * 2 + 0.04, 0.3, ud * 2 + 0.04), wood);
-  fasc.position.y = yTop - 0.15;
+  fasc.position.y = yTop - 0.2; // 顶面低于屋面 5 厘米
   hall.add(fasc);
 
   hall.traverse((o) => {

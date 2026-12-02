@@ -409,17 +409,18 @@ async function build() {
     // 本地坐标：-z 朝外（水）、x 沿堤（往北为正）
     const g = new THREE.Group();
     const half = sdp.causeway.topWidth / 2;
-    const inner = half - 1.5, outer = Math.abs(hp.lateral) + hp.depth / 2 + hp.land.front;
+    // 从堤顶平面的边缘接出去，不伸进堤面（伸进去时和堤面只差 3 厘米，叠在一起闪，用户 2026-12-02）
+    const inner = half - 0.35, outer = Math.abs(hp.lateral) + hp.depth / 2 + hp.land.front;
     const [a0, a1] = hp.land.along;
     // 陆地：草地顶面 + 四周低矮块石驳岸（侧面到水下）
     const revet = new THREE.MeshStandardMaterial({ map: revetment, normalMap: revetmentNormal, roughness: 0.95, color: new THREE.Color().setRGB(1.75, 1.72, 1.62, THREE.LinearSRGBColorSpace) });
-    const side = new THREE.Mesh(new THREE.BoxGeometry(a1 - a0, h0 + 1.2, outer - inner), revet);
-    side.position.set((a0 + a1) / 2, (h0 - 1.2) / 2, -(inner + outer) / 2);
+    const side = new THREE.Mesh(new THREE.BoxGeometry(a1 - a0, h0 + 1.15, outer - inner), revet);
+    side.position.set((a0 + a1) / 2, (h0 - 0.05 - 1.2) / 2, -(inner + outer) / 2); // 块石顶比草面低 5 厘米，两层不打架
     g.add(side);
-    const grassTop = new THREE.Mesh(new THREE.PlaneGeometry(a1 - a0 - 0.6, outer - inner - 0.5),
+    const grassTop = new THREE.Mesh(new THREE.PlaneGeometry(a1 - a0 - 0.6, outer - inner - 0.2),
       new THREE.MeshStandardMaterial({ map: grass, roughness: 1, color: new THREE.Color().setRGB(1.0, 1.4, 0.85, THREE.LinearSRGBColorSpace) }));
     grassTop.rotation.x = -Math.PI / 2;
-    grassTop.position.set((a0 + a1) / 2, h0 + 0.03, -(inner + outer) / 2 + 0.1);
+    grassTop.position.set((a0 + a1) / 2, h0, -(inner + outer) / 2 + 0.1);
     g.add(grassTop);
     // 台明（房子底下的石台基）和门前两级石阶
     const lz = -Math.abs(hp.lateral);
@@ -469,7 +470,9 @@ async function build() {
     heightAt: terrain.heightAt, baidi: geo.baidi, gaps,
     duanqiaoWestFoot: sDq + st.length / 2, causewayHeight: 0.8,
     // 西泠桥北头到苏小小墓一带不种树（用户：只在墓边留一棵，那棵单独放）；西泠桥孤山端桥头留空
-    clearings: [{ x: -1280, z: 746, r: 34 }, { x: -1236, z: 786, r: 10 }, { x: pinghu.placement.x, z: pinghu.placement.z, r: pinghu.clearing.r }],
+    clearings: [{ x: -1280, z: 746, r: 34 }, { x: -1236, z: 786, r: 10 }, { x: pinghu.placement.x, z: pinghu.placement.z, r: pinghu.clearing.r },
+      // 苏堤春晓房子周围 8 米不种随机的树（桥头大柳、堤边的树伸进屋里，用户 2026-12-02：树叶穿墙）；房前两棵大树单独放
+      { x: hall.position.x, z: hall.position.z, r: 8 }],
     sudi: { line: sudiLine, gaps: sudiS.map((s) => [s - bp.length / 2, s + bp.length / 2] as [number, number]), big: sudiBig, height: sdp.causeway.height },
   }));
   {
