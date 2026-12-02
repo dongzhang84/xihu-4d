@@ -90,21 +90,11 @@ export class Navigator {
       this.flyTo(this.o.overview.position, this.o.overview.target, '全景');
       return;
     }
-    // 先看是不是点中了景点。离得远时小景点很难点准，判定半径随距离放大（约 6%）；
-    // 多个都命中时取“距离 / 半径”最小的那个，所以点在断桥上不会被算成孤山
-    const far = this.o.camera.position.distanceTo(hit) * 0.06;
-    let lm: Landmark | null = null, best = 1;
-    for (const l of this.o.landmarks) {
-      const k = Math.hypot(hit.x - l.x, hit.z - l.z) / (l.nearOnly ? l.radius : Math.max(l.radius, far));
-      if (k < best) { best = k; lm = l; }
-    }
-    if (lm) {
-      this.flyTo(lm.view.position, lm.view.target, lm.name);
-      return;
-    }
+    // 双击哪里就拉近到哪里（2026-12-02 用户：全图都要能双击放大；原来点在景点范围里会飞到景点的预设机位，
+    // 小瀛洲这种大景点的预设机位是远景，离得近时双击反而拉远）。景点预设机位只留给上面的标签
     // 普通地点：以它为中心拉近到原来距离的三分之一，方向不变，至少抬高 12°
     const cam = this.o.camera.position;
-    const d = THREE.MathUtils.clamp(cam.distanceTo(hit) * 0.35, 25, 2500);
+    const d = THREE.MathUtils.clamp(cam.distanceTo(hit) * 0.35, 5, 2500); // 最近拉到 5 米，保证每次都是往前推
     const dir = cam.clone().sub(hit).normalize();
     const minY = Math.sin(THREE.MathUtils.degToRad(12));
     if (dir.y < minY) {
