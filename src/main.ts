@@ -1000,7 +1000,7 @@ async function build() {
   {
     const cw = yudaiData.causeway;
     scene.add(createCauseway({ tex: cwTex, line: cw.line as [number, number][], topWidth: cw.topWidth, bottomWidth: cw.bottomWidth, height: cw.height, gaps: [] }));
-    scene.add(createCauseway({ tex: cwTex, line: yudaiData.causewayWest.line as [number, number][], topWidth: cw.topWidth, bottomWidth: cw.bottomWidth, height: cw.height + 0.3, gaps: [] }));
+    scene.add(createCauseway({ tex: cwTex, line: yudaiData.causewayWest.line as [number, number][], topWidth: cw.topWidth, bottomWidth: cw.bottomWidth, height: yudaiData.causewayWest.height, gaps: [] }));
     // 堤上两排柳树（[推测]：西湖各堤都是桃柳，1912 明信片里桥头有树），间距约 10 米、交替两侧
     const line = cw.line as [number, number][];
     let k = 0;
