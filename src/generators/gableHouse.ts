@@ -7,7 +7,7 @@ import { latticeTexture } from './hall';
  * 构件库：硬山白墙房子（2026-12-03 入库，花港观鱼第一次用）。
  *
  * 形制（二我轩 1911《花港观鱼》左边那栋、布里斯托 Ar01-005 左边的长屋）：
- * - 两坡硬山顶：前后两坡到正脊，两头山墙砌到屋面以上（山墙顶比瓦面高十几厘米，压住瓦头），黑瓦、有瓦垄；
+ * - 两坡硬山顶：前后两坡到正脊，两头山墙顶盖一道黑瓦封山（白墙不露在屋面上），黑瓦、有瓦垄；
  * - 屋面有厚度：瓦面 + 暗色底面 + 前后檐口封檐板；前后出檐，两头不出（硬山）；
  * - 白粉墙；正面开门、格子窗（可选），背面、山墙不开或开小窗；
  * - 正脊两头略翘（脊头）。
@@ -58,12 +58,12 @@ export function createGableHouse(p: GableHouseParams, baseMat?: THREE.Material):
   const bx = (sx: number, sy: number, sz: number, x: number, y: number, z: number) => { const b = new THREE.BoxGeometry(sx, sy, sz); b.translate(x, y, z); return b; };
   const wTop = H - 0.06; // 前后墙顶：比瓦面低 6 厘米，比底面（H − 0.22）高
   walls.push(bx(p.width - 2 * T, wTop, T, 0, wTop / 2, hd - T / 2), bx(p.width - 2 * T, wTop, T, 0, wTop / 2, -hd + T / 2));
-  // 山墙：墙身到墙线，檐口那一截只在檐下 0.55 米以上（墀头）；顶边比瓦面高 0.14，压住瓦头
+  // 山墙：墙身到墙线，檐口那一截只在檐下 0.55 米以上（墀头）；顶边压在瓦面下 3 厘米，上面盖一道黑瓦封山（白墙顶不露在屋面上，自查 2026-12-03 查出）
   const gable = (s: number) => {
     const ze = hd + ev, ye = roofY(ze), yb = ye - 0.55;
     const sh = new THREE.Shape();
-    sh.moveTo(-hd, 0); sh.lineTo(hd, 0); sh.lineTo(hd, yb); sh.lineTo(ze, yb); sh.lineTo(ze, ye + 0.14); sh.lineTo(0, H + R + 0.14);
-    sh.lineTo(-ze, ye + 0.14); sh.lineTo(-ze, yb); sh.lineTo(-hd, yb); sh.closePath();
+    sh.moveTo(-hd, 0); sh.lineTo(hd, 0); sh.lineTo(hd, yb); sh.lineTo(ze, yb); sh.lineTo(ze, ye - 0.03); sh.lineTo(0, H + R - 0.03);
+    sh.lineTo(-ze, ye - 0.03); sh.lineTo(-ze, yb); sh.lineTo(-hd, yb); sh.closePath();
     const e = new THREE.ExtrudeGeometry(sh, { depth: T, bevelEnabled: false });
     e.rotateY(Math.PI / 2); // 形状 x → 世界 −z，挤出 → +x
     e.translate(s > 0 ? hw - T : -hw, 0, 0);
@@ -87,6 +87,14 @@ export function createGableHouse(p: GableHouseParams, baseMat?: THREE.Material):
   const topG = addRoofUV(mk(top));
   const under = mk(top); under.translate(0, -thick, 0);
   g.add(new THREE.Mesh(topG, tile), new THREE.Mesh(under, soffit), new THREE.Mesh(mk(fas), fasciaMat));
+  // 封山：两头山墙顶沿屋面盖一道黑瓦条（压住瓦头和墙顶）
+  for (const sx of [1, -1]) for (const sz of [1, -1]) {
+    const ze = sz * (hd + ev), y0 = roofY(ze), L = Math.hypot(hd + ev, R + ev * slope);
+    const b = new THREE.Mesh(new THREE.BoxGeometry(T + 0.12, 0.14, L), ridgeMat);
+    b.rotation.x = sz * Math.atan2(H + R - y0, hd + ev);
+    b.position.set(sx * (hw - T / 2 + 0.01), (y0 + H + R) / 2 + 0.07, ze / 2);
+    g.add(b);
+  }
   // 正脊 + 两头脊头微翘
   const rl = p.width - 0.2;
   const ridge = new THREE.Mesh(new THREE.BoxGeometry(rl, 0.3, 0.3), ridgeMat);

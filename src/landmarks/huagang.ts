@@ -3,6 +3,7 @@ import { createHall, type HallParams } from '../generators/hall';
 import { createGableHouse, type GableHouseParams } from '../generators/gableHouse';
 import { createTaihuStone } from '../generators/taihuStone';
 import { createBeamBridge, type BeamBridgeParams } from '../generators/beamBridge';
+import { createFlatBridge } from '../generators/flatBridge';
 import { buildTree, SHAPES } from '../generators/tree';
 import { leafMaterial } from '../scene/vegetation';
 import { createRoundWindow } from './roundWindow';
@@ -22,6 +23,7 @@ export interface HuagangData {
   stakes: { path: [number, number][]; spacing: number; height: number };
   trees: (XZ & { shape: string; scale: number })[];
   pond: XZ & { w: number; d: number; facing: [number, number] };
+  dingxiang: { path: [number, number][]; width: number; deckY: number; rail: 'stone' | 'wood' };
 }
 
 export interface Ctx {
@@ -134,6 +136,14 @@ export function createHuagang(d: HuagangData, c: Ctx): THREE.Group {
     grp.add(pg);
   }
 
+  // ---- 定香桥：苏堤到园子的直平桥（库里的石板平桥；形制 [推测]） ----
+  {
+    const q = d.dingxiang;
+    const br = createFlatBridge({ path: q.path, width: q.width, deckY: q.deckY, rail: q.rail, span: 3.2 }, { deck: c.stone, pier: c.wallStone });
+    br.name = '定香桥';
+    grp.add(br);
+  }
+
   // ---- 太湖石（假山） ----
   for (const r of d.rocks) {
     const rk = createTaihuStone(r.height, r.seed);
@@ -143,7 +153,7 @@ export function createHuagang(d: HuagangData, c: Ctx): THREE.Group {
 
   // ---- 残墙：白粉剥落的砖墙，一段段，顶上参差（broken 给出每段的高度系数） ----
   {
-    const brick = new THREE.MeshStandardMaterial({ color: '#5e574f', roughness: 0.97 });
+    const brick = new THREE.MeshStandardMaterial({ color: '#4a443e', roughness: 0.97 });
     for (const w of d.walls) {
       for (let i = 0; i < w.path.length - 1; i++) {
         const [ax, az] = w.path[i], [bx, bz] = w.path[i + 1], L = Math.hypot(bx - ax, bz - az);
@@ -197,6 +207,11 @@ export function createHuagang(d: HuagangData, c: Ctx): THREE.Group {
         m.rotation.z = (((k * 31) % 5) - 2) * 0.02;
         grp.add(m);
       }
+      // 桩顶横木
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, L), wood);
+      rail.position.set((ax + bx) / 2, sp.height * 0.75, (az + bz) / 2);
+      rail.rotation.y = Math.atan2(bx - ax, bz - az);
+      grp.add(rail);
     }
   }
 
