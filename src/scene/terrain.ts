@@ -25,8 +25,8 @@ export interface GroundTextures {
 }
 
 export async function loadTerrain(base: string, tex: GroundTextures): Promise<Terrain> {
-  const meta: TerrainMeta = await (await fetch(`${base}data/terrain.json`)).json();
-  const buf = await (await fetch(`${base}data/terrain.bin`)).arrayBuffer();
+  const meta: TerrainMeta = await (await fetch(`${base}data/terrain.json?v=${__DATA_VERSION__}`)).json();
+  const buf = await (await fetch(`${base}data/terrain.bin?v=${__DATA_VERSION__}`)).arrayBuffer();
   const raw = new Int16Array(buf);
   const { nx, nz, x0, z0, cell, unit } = meta;
   const h = new Float32Array(raw.length);

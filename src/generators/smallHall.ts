@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { tileTexture } from './pavilion';
+import { addRoofUV, tileTexture } from './pavilion';
 
 /**
  * 单间小屋（“苏堤春晓”碑亭，1924 年重建以前）：白墙、正面花格门窗、歇山顶。
@@ -56,6 +56,7 @@ function hipGableRoof(w: number, d: number, h: number, over: number): { roof: TH
   const roof = new THREE.BufferGeometry();
   roof.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   roof.computeVertexNormals();
+  addRoofUV(roof);
   // 山花（上半段两头的竖直三角）
   const gp: number[] = [];
   gp.push(xm, yM, D * 0.5, xm, yM, -D * 0.5, ridge, yR, 0);
@@ -99,8 +100,13 @@ export function createSmallHall(p: SmallHallParams): THREE.Group {
   // 墙顶到屋面之间填实（屋面量过墙线时比墙顶高一截，原来从侧面能看穿）
   {
     const W = w / 2 + 0.7, D = d / 2 + 0.7, ridgeX = W * 0.45, xm = ridgeX + (W - ridgeX) * 0.35;
-    const fz = 0.7 / (D * 0.5), fx = 0.7 / (W - xm), hi = p.roofHeight * 0.5 * Math.max(fz, fx);
-    box(w, hi, d, 0, 0.25 + H + hi / 2 - 0.02, 0);
+    // 前后坡和两头坡在墙线处的高度不一样：整块只填到较低的那个，较高那面单独补一道薄墙，都比屋面低 3 厘米，不戳出屋面
+    // （2026-12-01 用户：屋顶上为什么有白色的一块——原来整块按较高的填，从较陡那面戳了出来）
+    const fz = 0.7 / (D * 0.5), fx = 0.7 / (W - xm), hz = p.roofHeight * 0.5 * fz - 0.03, hx = p.roofHeight * 0.5 * fx - 0.03;
+    const lo = Math.min(hz, hx), y0 = 0.25 + H - 0.02;
+    box(w - 0.1, lo, d - 0.1, 0, y0 + lo / 2, 0);
+    if (hz > hx) for (const s of [1, -1]) box(w - 0.6, hz, 0.25, 0, y0 + hz / 2, s * (d / 2 - 0.13));
+    else for (const s of [1, -1]) box(0.25, hx, d - 0.6, s * (w / 2 - 0.13), y0 + hx / 2, 0);
   }
   g.add(new THREE.Mesh(mergeGeometries(walls), white));
   const posts: THREE.BufferGeometry[] = [];
@@ -136,7 +142,7 @@ export function createSmallHall(p: SmallHallParams): THREE.Group {
   const r = new THREE.Mesh(roof, tile);
   r.position.y = 0.25 + H;
   g.add(r);
-  const gb = new THREE.Mesh(gables, new THREE.MeshStandardMaterial({ color: '#dcd8cc', roughness: 0.95, side: THREE.DoubleSide }));
+  const gb = new THREE.Mesh(gables, new THREE.MeshStandardMaterial({ color: '#2a1d16', roughness: 0.95, side: THREE.DoubleSide, userData: { envScale: 0.3 } })); // 山花：深色（用户：屋顶上不要白色）
   gb.position.y = 0.25 + H;
   g.add(gb);
   // 正脊

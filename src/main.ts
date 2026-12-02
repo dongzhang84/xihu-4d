@@ -41,7 +41,8 @@ interface Geo {
   sudiBridges: { name: string; x: number; z: number; heading: number }[];
 }
 
-const renderer = new THREE.WebGLRenderer({ antialias: true });
+// 对数深度缓冲：近 0.5 米、远 60 公里，普通深度缓冲在 5 公里外分不清 3 米以内的前后，拉远时山、堤、建筑来回闪（用户 2026-12-01）
+const renderer = new THREE.WebGLRenderer({ antialias: true, logarithmicDepthBuffer: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -145,7 +146,7 @@ async function build() {
     vine: createLeafMaterial('#7f8d5c'), // 2026-12-01 调浅：背光面上一颗颗黑点
   };
   const [geo, terrain]: [Geo, Awaited<ReturnType<typeof loadTerrain>>] = await Promise.all([
-    fetch(`${BASE}data/geo.json`).then((r) => r.json()),
+    fetch(`${BASE}data/geo.json?v=${__DATA_VERSION__}`).then((r) => r.json()),
     loadTerrain(BASE, { grass, forest, rock, mud }),
   ]);
   scene.add(terrain.mesh);

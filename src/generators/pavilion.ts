@@ -64,6 +64,30 @@ function rafterTexture(): THREE.CanvasTexture {
 }
 
 /** 小青瓦：顺着坡往下一垄一垄，用代码画 */
+/**
+ * 屋面贴图坐标：每个三角形按自己的坡向取 u 沿檐口（一垄瓦 0.3 米）、v 顺坡（一张贴图 1.2 米），瓦垄顺坡往下走。
+ * 没有贴图坐标的屋面贴不上瓦，只剩一片平的颜色（2026-12-01 用户：一边没有任何瓦片）。几何须是非索引的。
+ */
+export function addRoofUV(g: THREE.BufferGeometry): THREE.BufferGeometry {
+  const p = g.getAttribute('position') as THREE.BufferAttribute;
+  const uv = new Float32Array(p.count * 2);
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), n = new THREE.Vector3();
+  for (let i = 0; i + 2 < p.count; i += 3) {
+    a.fromBufferAttribute(p, i); b.fromBufferAttribute(p, i + 1); c.fromBufferAttribute(p, i + 2);
+    n.subVectors(c, b).cross(new THREE.Vector3().subVectors(a, b));
+    let dx = n.x, dz = n.z;
+    const L = Math.hypot(dx, dz);
+    if (L < 1e-6) { dx = 0; dz = 1; } else { dx /= L; dz /= L; }
+    for (let k = 0; k < 3; k++) {
+      const x = p.getX(i + k), z = p.getZ(i + k);
+      uv[(i + k) * 2] = (x * -dz + z * dx) / 0.3;
+      uv[(i + k) * 2 + 1] = (x * dx + z * dz) / 1.2;
+    }
+  }
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  return g;
+}
+
 export function tileTexture(): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = 64;

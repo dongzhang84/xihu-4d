@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { tileTexture } from './pavilion';
+import { addRoofUV, tileTexture } from './pavilion';
 
 /**
  * 平湖秋月（1915 年前后）：临水石台、二层重檐御书楼、楼前回纹矮栏、白墙围起的御碑亭、楼后长屋。
@@ -14,7 +14,7 @@ export interface PinghuParams {
     z: number; width: number; depth: number; storey1: number; storey2: number; upperInset: number;
     skirtOver: number; roofOver: number; roofHeight: number; lift: number;
   };
-  railing: { x0: number; x1: number; z: number; height: number };
+  railing: { inset: number; height: number };
 }
 
 export interface PinghuMaterials {
@@ -81,6 +81,7 @@ function liftedBand(W0: number, D0: number, y0: number, W1: number, D1: number, 
   const topG = mk(top);
   const under = topG.clone();
   under.translate(0, -thick, 0);
+  addRoofUV(topG);
   return { top: topG, under, fascia: mk(fas) };
 }
 
@@ -99,6 +100,7 @@ function hipGable(W: number, D: number, h: number, lift: number) {
   const gables = new THREE.BufferGeometry();
   gables.setAttribute('position', new THREE.Float32BufferAttribute(gp, 3));
   gables.computeVertexNormals();
+  addRoofUV(upper);
   return { roof: mergeGeometries([lower.top, upper])!, under: lower.under, fascia: lower.fascia, gables };
 }
 
@@ -149,15 +151,29 @@ export function createPinghuQiuyue(p: PinghuParams, m: PinghuMaterials): THREE.G
   g.add(plat);
   const deck = new THREE.Mesh(new THREE.PlaneGeometry(P.halfX * 2 - 0.4, P.z1 - P.z0 - 0.4), m.stoneDeck);
   deck.rotation.x = -Math.PI / 2;
-  deck.position.set(0, P.top + 0.01, (P.z0 + P.z1) / 2);
+  deck.position.set(0, P.top + 0.03, (P.z0 + P.z1) / 2); // 离台面 3 厘米，免得闪
   g.add(deck);
 
-  // 楼前回纹矮栏（石）
+  // 石栏杆：沿石台前面、两侧一整圈；后边被主楼台基占着，只围台基两边露出来的部分（用户 2026-12-01：栏杆应该围绕整个平台）
   const R = p.railing, rail: THREE.BufferGeometry[] = [];
-  for (let x = R.x0; x <= R.x1 + 1e-6; x += 2) rail.push(box(0.22, R.height + 0.15, 0.22, x, P.top + (R.height + 0.15) / 2, R.z));
-  rail.push(box(R.x1 - R.x0, 0.12, 0.18, (R.x0 + R.x1) / 2, P.top + R.height, R.z));
-  rail.push(box(R.x1 - R.x0, 0.1, 0.1, (R.x0 + R.x1) / 2, P.top + 0.18, R.z));
-  for (let x = R.x0 + 0.5; x < R.x1; x += 0.5) rail.push(box(0.06, R.height - 0.25, 0.06, x, P.top + 0.18 + (R.height - 0.25) / 2, R.z));
+  const railSeg = (ax: number, az: number, bx: number, bz: number) => {
+    const L = Math.hypot(bx - ax, bz - az), along = Math.abs(bx - ax) > Math.abs(bz - az);
+    const n = Math.max(1, Math.round(L / 2));
+    const at = (t: number) => [ax + (bx - ax) * t, az + (bz - az) * t];
+    for (let i = 0; i <= n; i++) { const [x, z] = at(i / n); rail.push(box(0.22, R.height + 0.15, 0.22, x, P.top + (R.height + 0.15) / 2, z)); }
+    const [mx, mz] = at(0.5);
+    rail.push(along ? box(L, 0.12, 0.18, mx, P.top + R.height, mz) : box(0.18, 0.12, L, mx, P.top + R.height, mz));
+    rail.push(along ? box(L, 0.1, 0.1, mx, P.top + 0.18, mz) : box(0.1, 0.1, L, mx, P.top + 0.18, mz));
+    const m2 = Math.max(1, Math.round(L / 0.5));
+    for (let i = 1; i < m2; i++) { const [x, z] = at(i / m2); rail.push(box(0.06, R.height - 0.25, 0.06, x, P.top + 0.18 + (R.height - 0.25) / 2, z)); }
+  };
+  const ex = P.halfX - R.inset, ez0 = P.z0 + R.inset, ez1 = P.z1 - R.inset;
+  const baseHalf = (p.mainHall.width + 2.8) / 2 + 0.3;
+  railSeg(-ex, ez1, ex, ez1);
+  railSeg(-ex, ez0, -ex, ez1);
+  railSeg(ex, ez0, ex, ez1);
+  railSeg(-ex, ez0, -baseHalf, ez0);
+  railSeg(baseHalf, ez0, ex, ez0);
   g.add(new THREE.Mesh(mergeGeometries(rail), m.stoneDeck));
 
   // 御书楼（底层照今天的平湖秋月：一圈外廊柱，前后两面都是格子长窗、中间一间开门；用户 2026-12-01：和过去差不多）
@@ -257,7 +273,7 @@ export function createPinghuQiuyue(p: PinghuParams, m: PinghuMaterials): THREE.G
     mm.position.y = yR;
     hall.add(mm);
   }
-  const gb = new THREE.Mesh(hg.gables, new THREE.MeshStandardMaterial({ color: '#cbc6b8', roughness: 0.95, side: THREE.DoubleSide }));
+  const gb = new THREE.Mesh(hg.gables, new THREE.MeshStandardMaterial({ color: '#2a1d16', roughness: 0.95, side: THREE.DoubleSide, userData: { envScale: 0.3 } })); // 山花：深色（用户：屋顶上不要白色）
   gb.position.y = yR;
   hall.add(gb);
   const ridgeLen = (uw + H.roofOver) * 1.0 + 0.6;
