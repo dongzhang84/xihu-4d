@@ -1,0 +1,144 @@
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { createHall, type HallParams } from '../generators/hall';
+import { createGableHouse, type GableHouseParams } from '../generators/gableHouse';
+import { createGardenWall } from '../generators/gardenWall';
+import { createStelePavilion } from '../generators/pavilion';
+import { slabTexture } from '../generators/courtyard';
+
+/**
+ * 净慈寺设计稿（2026-12-03，待审）：按 data/features/jingcisi.json 的 design 摆出整座寺。
+ * 本地坐标：原点 = 北墙正中，X 向东、Z 向南（往寺里），y 相对路面。返回的组还没放进主场景，只在 jingci.html 预览。
+ * 台地 → 台阶 → 院墙（外圈 + 台地之间的横墙）→ 殿（createHall，台明 0.6）→ 厢房寮舍（createGableHouse）→ 井亭。
+ */
+export interface JingciDesign {
+  ring: [number, number][];
+  eastBlock: [number, number][];
+  terraces: { name: string; z0: number; z1: number; y: number }[];
+  steps: { z: number; width: number }[];
+  plaza: { x0: number; x1: number; z0: number; z1: number };
+  wall: { height: number; gateWidth: number };
+  crossWalls: number[];
+  halls: { name: string; x: number; z: number; hall: Omit<HallParams, never> }[];
+  houses: { name: string; x: number; z: number; rot: number; house: GableHouseParams }[];
+  well: { name: string; x: number; z: number; span: number };
+}
+
+/** 多边形和横线 Z = z 的交点 X（从小到大） */
+function crossX(ring: [number, number][], z: number): number[] {
+  const xs: number[] = [];
+  for (let i = 0; i < ring.length; i++) {
+    const [ax, az] = ring[i], [bx, bz] = ring[(i + 1) % ring.length];
+    if ((az <= z) !== (bz <= z)) xs.push(ax + ((bx - ax) * (z - az)) / (bz - az));
+  }
+  return xs.sort((a, b) => a - b);
+}
+
+/** 多边形截取 z0 ≤ Z ≤ z1 一段（Sutherland–Hodgman，两刀） */
+function clipBand(ring: [number, number][], z0: number, z1: number): [number, number][] {
+  const cut = (pts: [number, number][], keep: (p: [number, number]) => boolean, zc: number) => {
+    const out: [number, number][] = [];
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[i], b = pts[(i + 1) % pts.length], ka = keep(a), kb = keep(b);
+      if (ka) out.push(a);
+      if (ka !== kb) out.push([a[0] + ((b[0] - a[0]) * (zc - a[1])) / (b[1] - a[1]), zc]);
+    }
+    return out;
+  };
+  return cut(cut(ring, (p) => p[1] >= z0, z0), (p) => p[1] <= z1, z1);
+}
+
+export function createJingciTemple(D: JingciDesign, stone?: THREE.Material): THREE.Group {
+  const grp = new THREE.Group();
+  grp.name = '净慈寺';
+  const stoneMat = stone ?? new THREE.MeshStandardMaterial({ color: '#8f8a80', roughness: 0.92 });
+  const slabMap = slabTexture();
+  const floorMat = new THREE.MeshStandardMaterial({ map: slabMap, color: '#c9c3b6', roughness: 0.95 });
+  const terraceY = (z: number) => { for (const t of D.terraces) if (z >= t.z0 && z < t.z1) return t.y; return 0; };
+  const shadow = (o: THREE.Object3D) => o.traverse((m) => { if (m instanceof THREE.Mesh) { m.castShadow = true; m.receiveShadow = true; } });
+
+  // ---- 台地：多边形按 Z 切段，从 y = -1 挤到台面；台面单独一层石板（贴图按米，一张 4 米） ----
+  const floorParts: THREE.BufferGeometry[] = [], blockParts: THREE.BufferGeometry[] = [];
+  const addSlab = (poly: [number, number][], y: number) => {
+    if (poly.length < 3) return;
+    const shape = new THREE.Shape(poly.map(([x, z]) => new THREE.Vector2(x, -z)));
+    const blk = new THREE.ExtrudeGeometry(shape, { depth: y + 1, bevelEnabled: false });
+    blk.rotateX(-Math.PI / 2); blk.translate(0, -1, 0);
+    blockParts.push(blk.toNonIndexed());
+    const top = new THREE.ShapeGeometry(shape);
+    top.rotateX(-Math.PI / 2); top.translate(0, y + 0.01, 0);
+    const uv = top.getAttribute('uv') as THREE.BufferAttribute, pos = top.getAttribute('position') as THREE.BufferAttribute;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, pos.getX(i) / 4, pos.getZ(i) / 4);
+    floorParts.push(top.toNonIndexed());
+  };
+  for (const t of D.terraces) addSlab(clipBand(D.ring, t.z0, t.z1), t.y);
+  addSlab(D.eastBlock, D.terraces[0].y);
+  const p = D.plaza;
+  addSlab([[p.x0, p.z0], [p.x1, p.z0], [p.x1, p.z1], [p.x0, p.z1]], 0.05);
+  // 台阶：在下一级台地上，每级高 ≤ 0.16、深 0.32
+  for (const s of D.steps) {
+    const lo = terraceY(s.z - 0.5), hi = terraceY(s.z + 0.5), n = Math.ceil((hi - lo) / 0.16), h = (hi - lo) / n;
+    for (let k = 0; k < n; k++) {
+      const b = new THREE.BoxGeometry(s.width, lo + h * (k + 1) + 1, 0.32);
+      b.translate(0, (lo + h * (k + 1) - 1) / 2, s.z - (n - k - 0.5) * 0.32);
+      blockParts.push(b.toNonIndexed());
+    }
+  }
+  grp.add(new THREE.Mesh(mergeGeometries(blockParts.map((g) => { g.deleteAttribute('uv'); return g; })), stoneMat));
+  grp.add(new THREE.Mesh(mergeGeometries(floorParts), floorMat));
+
+  // ---- 院墙：外圈（北墙正中留山门）、台地之间的横墙（正中留台阶口） ----
+  const groundAt = (_x: number, z: number) => terraceY(z);
+  const ring = D.ring, gw = D.wall.gateWidth / 2;
+  const [f0, f1] = [ring[0], ring[1]]; // 北墙：ring 前两个点（西 → 东）
+  const onFront = (x: number): [number, number] => [x, f0[1] + ((f1[1] - f0[1]) * (x - f0[0])) / (f1[0] - f0[0])];
+  const outer: [number, number][] = [onFront(gw), ...ring.slice(1), ring[0], onFront(-gw)];
+  grp.add(createGardenWall({ path: outer, height: D.wall.height, thick: 0.45, seed: 31 }, groundAt));
+  grp.add(createGardenWall({ path: [...D.eastBlock, D.eastBlock[0]], height: D.wall.height - 0.6, thick: 0.4, seed: 32 }, groundAt));
+  for (const z of D.crossWalls) {
+    const xs = crossX(ring, z + 0.3), half = (D.steps.find((s) => s.z === z)?.width ?? 8) / 2 + 1;
+    if (xs.length < 2) continue;
+    for (const seg of [[xs[0], -half], [half, xs[xs.length - 1]]]) grp.add(createGardenWall({ path: [[seg[0], z + 0.3], [seg[1], z + 0.3]], height: 3.0, thick: 0.4, seed: 33 + z }, groundAt));
+  }
+
+  // ---- 殿：createHall 正面 +z，转 180° 朝北；台明 0.6 ----
+  for (const h of D.halls) {
+    const y = terraceY(h.z), hp = h.hall as HallParams;
+    const hall = createHall(hp);
+    hall.position.set(h.x, y + 0.6, h.z);
+    hall.rotation.y = Math.PI;
+    hall.name = h.name;
+    shadow(hall);
+    grp.add(hall);
+    const plinth = new THREE.Mesh(new THREE.BoxGeometry(hp.width + 1.6, 1.6, hp.depth + 1.6), stoneMat);
+    plinth.position.set(h.x, y - 0.2, h.z);
+    plinth.castShadow = plinth.receiveShadow = true;
+    grp.add(plinth);
+  }
+  // ---- 厢房、寮舍：createGableHouse 正面 +z，rot 度 ----
+  for (const h of D.houses) {
+    const y = terraceY(h.z), house = createGableHouse({ ...h.house, base: 0.4, sink: 1 }, stoneMat);
+    house.position.set(h.x, y + 0.4, h.z);
+    house.rotation.y = THREE.MathUtils.degToRad(h.rot);
+    house.name = h.name;
+    shadow(house);
+    grp.add(house);
+  }
+  // ---- 运木古井：井栏 + 方井亭 ----
+  {
+    const w = D.well, y = terraceY(w.z);
+    const pav = createStelePavilion({ sides: 4, span: w.span, columnHeight: 2.8, overhang: 0.9, roofHeight: 1.9, baseHeight: 0.3, steps: false, content: 'none' }, y - 0.5, y, { stone: slabMap, stoneMat });
+    pav.position.set(w.x, 0, w.z);
+    pav.name = w.name;
+    grp.add(pav);
+    const curbMat = stoneMat.clone();
+    curbMat.side = THREE.DoubleSide;
+    const curb = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.75, 0.7, 20, 1, true), curbMat);
+    curb.position.set(w.x, y + 0.3 + 0.35, w.z);
+    grp.add(curb);
+    const water = new THREE.Mesh(new THREE.CircleGeometry(0.66, 20).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#0d0f10', roughness: 0.3 }));
+    water.position.set(w.x, y + 0.45, w.z);
+    grp.add(water);
+  }
+  return grp;
+}

@@ -15,6 +15,7 @@
 - **做法**（`landmarks/jingci.ts`，数据 `jingcisi.json`）：沿轮廓一圈贴地条石边（宽 0.6、露出 0.3），里面按 1 米格子铺一层顺地面起伏的石板地（离地 15 厘米，太低会被地形网格顶穿，露出一片片叶子形的草）。东边小院落同样勾出。寺院范围里的随机灌木缩成 0（T03 只缩不删）。
 - **地形没动**：这一带从路边约 5 米升到后头 15–19 米（含今天房顶、树冠），各进台地高度留到 3D 设计；改地形要重新生成全场高度图，另一个会话也在用。
 - 截图 `docs/research/jingci-footprint-1.jpg`。
+- **3D 设计稿（待审，不进主场景）**：单独页面 `jingci.html`（`src/jingciPreview.ts`，照 showcase 的做法，平地、带名字标签），构造函数 `landmarks/jingciTemple.ts`，参数在 `jingcisi.json` 的 `design`。三级台地（前院 +0.3、中院 +2.3、后院 +4.8 [推测]），中轴山门 → 天王殿 → 大殿（重檐）→ 后殿，两侧厢房，西院济祖殿、运木古井井亭、寮舍，东边小院落；外圈院墙、台地之间横墙、中轴台阶，门前石板广场。用现有构件（createHall、createGableHouse、createGardenWall、createStelePavilion）。轮廓往西挪 10 米对齐今天的中轴。钟楼、石坊待查，先不放。审阅图 `docs/research/jingci-design-1.jpg`。
 
 ## 2026-12-03：城里河的倒影分辨率 512 → 1024
 
