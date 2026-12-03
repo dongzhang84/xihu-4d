@@ -30,8 +30,9 @@ export interface GardenWallParams {
  * 做旧的白粉墙贴图：u 沿墙 6 米一张，v 从墙底（0）到墙顶（1）。院墙、房子共用（构件库）。
  * strength：旧的程度，1 = 院墙（雨痕、墙脚发黑青苔都明显），0.4 左右 = 有人住的房子（轻度）；
  * buried：v 底部埋在地里的比例（院墙墙脚埋 0.8 米 ≈ 0.25；房子 0）。
+ * desat：去掉多少颜色（0 = 原样；杭州城的院落用 0.7：青苔斑远看发绿，用户要的是发灰发黄的旧，2026-12-03）。
  */
-export function agedWallTexture(seed: number, strength = 1, buried = 0.25): THREE.CanvasTexture {
+export function agedWallTexture(seed: number, strength = 1, buried = 0.25, desat = 0): THREE.CanvasTexture {
   const W = 768, H = 384;
   const c = document.createElement('canvas');
   c.width = W; c.height = H;
@@ -100,6 +101,7 @@ export function agedWallTexture(seed: number, strength = 1, buried = 0.25): THRE
   }
   // 轻度做旧：整张再罩一层原色，罩得越厚越新
   if (strength < 1) { g.globalAlpha = 1 - strength; g.fillStyle = '#bcb5a5'; g.fillRect(0, 0, W, H); g.globalAlpha = 1; }
+  if (desat > 0) { g.globalCompositeOperation = 'saturation'; g.globalAlpha = desat; g.fillStyle = '#808080'; g.fillRect(0, 0, W, H); g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; }
   const t = new THREE.CanvasTexture(c);
   t.wrapS = THREE.RepeatWrapping;
   t.colorSpace = THREE.SRGBColorSpace;

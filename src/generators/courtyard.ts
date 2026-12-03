@@ -571,6 +571,19 @@ export function courtyardMaterials(aged: number): CourtyardMaterials {
   return m;
 }
 
+/**
+ * 杭州城做旧三档的白墙材质（2026-12-03 用户：至少要有新、中等新、旧三个档次）：0 新（几乎没痕迹）、1 中（轻微雨痕）、2 旧（雨痕、墙脚泛潮明显）。
+ * 贴图去色 0.7（青苔斑不发绿，旧是发灰发黄）。每档全城共用一份
+ */
+const tierCache: THREE.MeshStandardMaterial[] = [];
+export function courtyardWallTier(tier: 0 | 1 | 2): THREE.MeshStandardMaterial {
+  if (tierCache[tier]) return tierCache[tier];
+  const strength = [0.1, 0.45, 0.95][tier];
+  const wall = new THREE.MeshStandardMaterial({ map: agedWallTexture(41 + tier * 13, strength, 0, 0.7), color: '#dcd7cc', roughness: 0.95, side: THREE.DoubleSide });
+  wall.map!.wrapT = THREE.ClampToEdgeWrapping;
+  return (tierCache[tier] = wall);
+}
+
 /** 院落：返回一组 5 块网格（白墙、瓦面、暗色、门窗、院地），userData.spec 是取值、userData.triangles 是三角形数 */
 export function createCourtyard(params: CourtyardParams): THREE.Group {
   const cg = courtyardGeometry(params);

@@ -11,7 +11,7 @@
  * 高度：院地在原点上 0.02；城内地面 G′+0.12、巷子 G′+0.20、河岸带 ≤ G′+0.54 → 原点 G′+0.18，离河 40 米内 G′+0.62（Z01）。
  */
 import * as THREE from 'three';
-import { COURTYARD_VARIANTS, courtyardMaterials, courtyardVariant, type CourtyardGeometry, type CourtyardParams, type CourtyardTemplate } from '../generators/courtyard';
+import { COURTYARD_VARIANTS, courtyardMaterials, courtyardVariant, courtyardWallTier, type CourtyardGeometry, type CourtyardParams, type CourtyardTemplate } from '../generators/courtyard';
 import type { Road } from './cityStreets';
 import type { CityTreeSpot } from './cityTrees';
 
@@ -280,35 +280,47 @@ export function buildHouses(c: HousesInput) {
     }
   }
 
-  // ---- 画：同一变体（模板 + 序号 + 院门位置）一次画 ----
+  // ---- 画：同一变体（模板 + 序号 + 院门位置）一次画；白墙再按做旧三档分开画 ----
+  // 做旧（12-03 第二版，用户："你似乎是一个程度？至少要有新、中等新、旧等三个档次"）：每个院落旧的程度 a（0.1–0.8 均匀 + 偏置：
+  // 旗营一带 +0.15、城东最多 +0.15、沿街店屋 −0.15），a < 0.28 新、> 0.62 旧、其余中，大约 25 / 50 / 25%。
+  // 每档一套墙面贴图（courtyardWallTier）+ 每个院落一点颜色差别：新 0.95 上下、中 0.86 偏暖、旧 0.72 偏黄灰（亮部被色调映射压扁，主要靠贴图和色相，R09）
   let tris = 0, n = 0, calls = 0;
+  const tierCount = [0, 0, 0];
+  const TIER_COL = [[0.97, 0.965, 0.95], [0.8, 0.75, 0.66], [0.5, 0.44, 0.34]];
   for (const [key, ms] of inst) {
     const [t, i, g] = key.split('-');
-    // 做旧（12-03 用户：现在的房子都崭新的，按不同程度的折旧做旧）：墙面贴图加重（变体自己的 0.2–0.4 再 + 0.5：雨痕、墙脚泛潮），
-    // 每个院落再乘一个颜色——旧的程度 a 随机，旗营一带、城东旧一些，沿街店屋新一些；墙发灰发黄，瓦只在黑里深浅（屋顶只用黑瓦）
-    const cg = geo(t as CourtyardTemplate, Number(i), g as GateSide), m = courtyardMaterials(Math.min(0.95, cg.spec.aged + 0.5));
-    const age = ms.map((mt) => {
+    const cg = geo(t as CourtyardTemplate, Number(i), g as GateSide), m = courtyardMaterials(cg.spec.aged);
+    const tier = ms.map((mt) => {
       const x = mt.elements[12], z = mt.elements[14];
       const bias = (inNM(x, z) ? 0.15 : 0) + Math.max(0, Math.min(0.15, (x - 2300) / 6000)) - (t === 'T5' ? 0.15 : 0);
-      return Math.max(0, Math.min(1, 0.45 + (rnd() - 0.5) * 0.7 + bias));
+      const a = 0.1 + rnd() * 0.7 + bias;
+      return a < 0.28 ? 0 : a > 0.62 ? 2 : 1;
     });
     for (const k of ['wall', 'tile', 'dark', 'door', 'yard'] as const) {
       if (!cg[k].getAttribute('position').count) continue;
-      const im = new THREE.InstancedMesh(cg[k], m[k], ms.length);
-      ms.forEach((mt, j) => im.setMatrixAt(j, mt));
-      if (k === 'wall') ms.forEach((_, j) => { const a = age[j], v = 0.84 - a * 0.42; im.setColorAt(j, new THREE.Color(v, v * (0.97 - a * 0.07), v * (0.92 - a * 0.2))); }); // 白墙在阳光下亮到饱和，0.8 以上看不出差别（12-03 实测）：亮部被色调映射压扁（压一半只暗 8%，12-03 实测），旧的程度主要靠偏黄灰的色相看出来
-      if (k === 'tile') ms.forEach((_, j) => { const v = 0.82 + (1 - age[j]) * 0.18; im.setColorAt(j, new THREE.Color(v, v, v)); });
-      im.computeBoundingSphere();
-      im.receiveShadow = true;
-      if (k === 'door' || k === 'yard') im.userData.noCastShadow = true; // 贴墙、贴地的面不投影
-      else im.layers.set(HOUSE_LAYER); // 投影的件放单独图层：只有最近一层级联阴影画它们（main.ts），远处几层不画——两万个院落全画影子，帧率从 59 掉到 35（12-03 实测）
-      im.name = `院落 ${key} ${k}`;
-      grp.add(im);
-      calls++;
+      const groups: [THREE.MeshStandardMaterial, number[]][] = k === 'wall'
+        ? ([0, 1, 2] as const).map((tr) => [courtyardWallTier(tr), ms.map((_, j) => j).filter((j) => tier[j] === tr)] as [THREE.MeshStandardMaterial, number[]]).filter((x) => x[1].length)
+        : [[m[k], ms.map((_, j) => j)]];
+      for (const [mat, idx] of groups) {
+        const im = new THREE.InstancedMesh(cg[k], mat, idx.length);
+        idx.forEach((j, q) => {
+          im.setMatrixAt(q, ms[j]);
+          if (k === 'wall') { const c0 = TIER_COL[tier[j]], f = 1 + (rnd() - 0.5) * 0.06; im.setColorAt(q, new THREE.Color(c0[0] * f, c0[1] * f, c0[2] * f)); }
+          if (k === 'tile') { const v = [1, 0.93, 0.85][tier[j]] * (0.97 + rnd() * 0.03); im.setColorAt(q, new THREE.Color(v, v, v)); } // 瓦只在黑里深浅
+        });
+        im.computeBoundingSphere();
+        im.receiveShadow = true;
+        if (k === 'door' || k === 'yard') im.userData.noCastShadow = true; // 贴墙、贴地的面不投影
+        else im.layers.set(HOUSE_LAYER); // 投影的件放单独图层：只有最近一层级联阴影画它们（main.ts）
+        im.name = `院落 ${key} ${k}`;
+        grp.add(im);
+        calls++;
+      }
     }
+    tier.forEach((tr) => tierCount[tr]++);
     n += ms.length; tris += cg.triangles * ms.length;
   }
-  const stats = { courtyards: n, inner, river, newMarket: nmHouses, sheds: sheds.length, fields: [0, 1, 2].map((k) => fields.filter((f) => f.kind === k).length), byTemplate: count, gates: gateCount, variants: inst.size, triangles: tris, drawCalls: calls, tried, ms: Math.round(performance.now() - T0) };
+  const stats = { courtyards: n, tiers: tierCount, inner, river, newMarket: nmHouses, sheds: sheds.length, fields: [0, 1, 2].map((k) => fields.filter((f) => f.kind === k).length), byTemplate: count, gates: gateCount, variants: inst.size, triangles: tris, drawCalls: calls, tried, ms: Math.round(performance.now() - T0) };
   return { group: grp, stats, instances: inst, trees };
 }
 
