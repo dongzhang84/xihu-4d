@@ -144,7 +144,22 @@ const CITY_REFLECT = 4;
 /** 城里能站人的面（路面、河水面）有多高：相机限高用，杭州城建好以后换成 city.userData.surfaceAt */
 let citySurfaceAt: (x: number, z: number) => number = () => -Infinity;
 const tmark = (label: string) => timing.push([label, Math.round(performance.now())]);
+/** 加载提示（index.html 的 #loading-msg）：给文字就显示，null 就淡出 */
+function loadingMsg(text: string | null) {
+  const el = document.getElementById('loading-msg');
+  if (!el) return;
+  if (text === null) { el.classList.add('gone'); setTimeout(() => el.remove(), 700); return; }
+  el.textContent = '西湖 4D · ' + text;
+}
+/** 西湖第一帧画出来后，静帧淡出 */
+function loadingDone() {
+  const el = document.getElementById('loading');
+  if (!el) return;
+  el.classList.add('gone');
+  setTimeout(() => el.remove(), 900);
+}
 async function build() {
+  (window as unknown as { __xihuReady: boolean }).__xihuReady = false; // 全部生成完（含后加载的杭州城）才置 true；自查、截图脚本等它
   // 太湖石交给后台线程先算（12-03 加载优化：主线程现场算 6 块要 2 秒），和下面的下载、生成同时进行；三潭印月之前等它
   const taihuList: [number, number][] = [[santan.rock.height, 11]];
   const rockWalk = (o: unknown): void => {
@@ -213,6 +228,8 @@ async function build() {
   scene.add(water.mesh);
 
   tmark('贴图、地形、湖面下载完');
+  loadingMsg('正在生成西湖和景点……');
+  await new Promise<void>((r) => requestAnimationFrame(() => setTimeout(r, 0))); // 让提示文字先画出来（之后一口气生成约 1 秒）
   // 断桥（参数取自 data/features/duanqiao.json，全部 [推测]）
   const st = duanqiao.states[0].params;
   const params: ArchBridgeParams = {
@@ -1270,7 +1287,10 @@ async function build() {
 
   tmark('花港观鱼、玉带桥、金沙堤');
   // 杭州城（1915 年前后，C 类背景）第 1 步：城墙、城门、城内地面（data/geo/city-1915.json；2026-12-02 用户：先勾勒范围和街道，不急着上房屋）
-  {
+  // 分阶段出图（12-03 加载优化）：默认西湖、景点先出来、能拖动，杭州城在后面分段生成（每段之间让出主线程画一帧）；
+  // 视频逐帧出片（?demo）和 ?nostage 一口气生成，顺序和原来一样
+  const stageCity = !query.has('demo') && !query.has('nostage');
+  const buildCityStage = async (yieldFn?: () => Promise<void>) => {
     const cityWall = (bridgeMats.wall as THREE.MeshStandardMaterial).clone();
     cityWall.color.multiplyScalar(0.85); // 城砖、条石比桥石旧、暗一点
     // 西湖外环（面积最大的那个环）：河岸带不铺进湖
@@ -1278,7 +1298,7 @@ async function build() {
     const inLake = pip(lakeRing); // 点在西湖里：分带加速（原来每次过 1,197 条边，加载时 3.3 秒），结果逐位相同（geo/pip.ts）
     const cityWallTop = (bridgeMats.deck as THREE.MeshStandardMaterial).clone();
     cityWallTop.color.multiplyScalar(0.85); cityWallTop.side = THREE.DoubleSide; // 城墙顶：桥面那张铺地条石，和城墙一样旧暗一点
-    const city = createCity(cityData as unknown as CityData, { heightAt: vegHeightAt, wallMat: cityWall, wallTopMat: cityWallTop, terrainMeta: terrain.meta, terrainMesh: terrain.mesh, inLake, lakeRings: geo.lake.outer as [number, number][][], canalWater: water.calmMaterial(), innerWaterExternal: true, roadTex: { dirt: cwTex.dirt, dirtNormal: cwTex.dirtNormal, worn: cwTex.worn } }); // 原始地面高：河道格子挖下去了，城墙、城门、地面按原来的高度放
+    const city = await createCity(cityData as unknown as CityData, { yieldFn, heightAt: vegHeightAt, wallMat: cityWall, wallTopMat: cityWallTop, terrainMeta: terrain.meta, terrainMesh: terrain.mesh, inLake, lakeRings: geo.lake.outer as [number, number][][], canalWater: water.calmMaterial(), innerWaterExternal: true, roadTex: { dirt: cwTex.dirt, dirtNormal: cwTex.dirtNormal, worn: cwTex.worn } }); // 原始地面高：河道格子挖下去了，城墙、城门、地面按原来的高度放
     scene.add(city);
     citySurfaceAt = city.userData.surfaceAt;
     { // 城里的河：单独一面镜子，只画城里的东西和天空（图层 CITY_REFLECT）；镜头离城 300 米以内、高度 300 米以下才更新倒影图
@@ -1324,9 +1344,9 @@ async function build() {
       }
       if (ch) o.instanceMatrix.needsUpdate = true;
     });
-  }
+  };
+  if (!stageCity) { await buildCityStage(); tmark('杭州城'); }
 
-  tmark('杭州城');
   // 保俶塔（1933 年重修以前；data/features/baochuta.json）
   const pagoda = createBaochuPagoda(baochuta.states[0].params as BaochuParams);
   pagoda.position.set(geo.baochuta.x, terrain.heightAt(geo.baochuta.x, geo.baochuta.z), geo.baochuta.z);
@@ -1369,7 +1389,7 @@ async function build() {
   tmark('两座塔');
   // 所有 PBR 材质接上级联阴影；桥、塔、亭、堤都投影和受影
   const done = new Set<THREE.Material>();
-  scene.traverse((o) => {
+  const setupShadows = () => scene.traverse((o) => { // 杭州城后加进来时再调一次（同一个 done 集合，材质不会接两次）
     if (!(o instanceof THREE.Mesh) || o === water.mesh || o === atmo.sky) return;
     if (o !== terrain.mesh) { o.castShadow = !o.userData.noCastShadow; o.receiveShadow = !o.userData.noReceiveShadow; } // 贴地的大平面（城内地面、街巷、岸带）不投影：远处级联分辨率低，自己挡自己出同心纹（阴影痤疮）
     for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
@@ -1385,6 +1405,7 @@ async function build() {
       }
     }
   });
+  setupShadows();
 
   tmark('阴影材质');
   // 初始视角：大致是 1911 年《断桥残雪》的机位，站在桥的东南、外湖岸边往西北看
@@ -1505,7 +1526,7 @@ async function build() {
   const clock = new THREE.Clock();
   // 黑瓦等材质：three.js 里没自带环境贴图的材质一律用场景天光强度，材质上的 envMapIntensity 不起作用。
   // 带 userData.envScale 的材质改成自带环境贴图、天光按比例降（屋面朝天，天光照上去泛蓝；杭州是黑瓦）
-  scene.traverse((o) => {
+  const setupEnvScale = () => scene.traverse((o) => { // 杭州城后加进来时再调一次（!m.envMap：已经接过的不重复）
     if (!(o instanceof THREE.Mesh)) return;
     for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
       if (m instanceof THREE.MeshStandardMaterial && m.userData.envScale !== undefined && !m.envMap) {
@@ -1515,6 +1536,7 @@ async function build() {
       }
     }
   });
+  setupEnvScale();
   // ---- 演示片（?demo 实时预览；?demo=frames 时由外部逐帧调用 window.renderAt(t)）----
   // 分镜（用户 2026-12-01 定）：俯冲断桥 → 断桥环绕 → 沿白堤到锦带桥 → 锦带桥环绕 → 到平湖秋月 → 平湖秋月环绕 →
   // 飞苏堤 → 苏堤低飞 → 飞雷峰塔、拉近环绕 → 飞保俶塔、环绕、拉开淡出。约 77 秒（白堤一段是行人视角）
@@ -1862,7 +1884,7 @@ async function build() {
     const t = clock.getElapsedTime();
     if (firstFrame) { // 第一帧画完（含着色器编译）再记一笔
       firstFrame = false;
-      requestAnimationFrame(() => { tmark('第一帧画完'); const rows = timing.map(([l, ms], k) => `${l} ${ms} ms（+${k ? ms - timing[k - 1][1] : ms}）`); console.log('[timing]\n' + rows.join('\n')); (window as unknown as { __timing: unknown }).__timing = timing; });
+      requestAnimationFrame(() => { loadingDone(); if (!stageCity) loadingMsg(null); tmark('第一帧画完'); const rows = timing.map(([l, ms], k) => `${l} ${ms} ms（+${k ? ms - timing[k - 1][1] : ms}）`); console.log('[timing]\n' + rows.join('\n')); (window as unknown as { __timing: unknown }).__timing = timing; });
     }
     // 自查截图时冻住云和湖面（三张图之间云会飘，云边会被误当成屋顶像素）
     const freezeAt = (window as unknown as { __xihuFreezeAt?: number }).__xihuFreezeAt; // 回归截图：云和湖面冻在固定时间点（tools/snap.mjs），两次截图逐像素相同
@@ -1888,6 +1910,19 @@ async function build() {
     csm.update();
     renderer.render(scene, camera);
   });
+  if (stageCity) {
+    // 杭州城后加载：先等西湖头两帧画出来，再分段生成；每段之间等一帧（浏览器先画一帧、处理拖动，再接着生成）
+    const nextFrame = () => new Promise<void>((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+    await nextFrame(); await nextFrame();
+    loadingMsg('正在生成杭州城……');
+    tmark('开始生成杭州城（西湖已能拖动）');
+    await buildCityStage(nextFrame);
+    tmark('杭州城');
+    setupShadows();
+    setupEnvScale();
+  }
+  (window as unknown as { __xihuReady: boolean }).__xihuReady = true;
+  loadingMsg(null);
 }
 
 window.addEventListener('resize', () => {

@@ -58,7 +58,7 @@ try {
   await send('Page.navigate', { url: URL0 });
   for (let i = 0; i < 600; i++) { await sleep(200); const ok = await ev('!!window.__xihu && (!("__xihuReady" in window) || !!window.__xihuReady)').catch(() => false); if (ok) break; }
   await sleep(1000);
-  await ev(`for (const id of ['tabs','compass','hud','toast','loading']) { const e = document.getElementById(id); if (e) e.style.display = 'none'; } window.__xihuFreezeAt = 12;`);
+  await ev(`for (const id of ['tabs','compass','hud','toast','loading','loading-msg']) { const e = document.getElementById(id); if (e) e.style.display = 'none'; } window.__xihuFreezeAt = 12;`);
   const lms = JSON.parse(await ev('JSON.stringify(window.__xihu.landmarks)'));
   const views = lms.map((l) => [l.name, l.view.position, l.view.target]).concat([
     ['城-湖上看城', [-700, 650, 2900], [1900, 0, 700]], ['城-城里', [1500, 180, 1500], [1900, 0, 1000]], ['城-中河边', [2075, 4.5, -1010], [2073, 1.5, -970]],

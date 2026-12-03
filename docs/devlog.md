@@ -8,6 +8,12 @@
 
 ---
 
+## 2026-12-03 下午：加载优化第 4 步——加载画面、杭州城后加载（西湖 1.8 秒能拖动，杭州城 5.0 秒出齐）
+
+- 加载画面：开场静帧 `public/loading.webp` + 进度提示（index.html `#loading`、`#loading-msg`；main.ts `loadingMsg`、`loadingDone`）。
+- 杭州城后加载：`buildCityStage()`、`createCity` async + `yieldFn`、`setupShadows` / `setupEnvScale` 可重复调用、`__xihuReady`。`?demo`、`?nostage` 照旧一口气生成。
+- 最终画面 21 张 0 像素差异（分阶段和 `?nostage` 都比过）。详见 `docs/加载优化.md`。
+
 ## 2026-12-03 下午：加载优化第 3 步——距离计算提前跳过（5.8 → 4.85 秒，画面 0 像素差异）
 
 - `canalDist` / `canalSideDist` / 三潭 `sdRing`：用 hypot ≥ max(|dx|,|dz|) 的下界跳过不可能更近的线段。详见 `docs/加载优化.md`。
