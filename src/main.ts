@@ -40,6 +40,8 @@ import padsGeo from '../data/geo/pads.json';
 import huagangData from '../data/features/huagang.json';
 import yudaiData from '../data/features/yudaiqiao.json';
 import { createHuagang, createYudai, type HuagangData, type YudaiData } from './landmarks/huagang';
+import { createCity, type CityData } from './landmarks/city';
+import cityData from '../data/geo/city-1915.json';
 
 const BASE = import.meta.env.BASE_URL;
 
@@ -1232,6 +1234,14 @@ async function build() {
     }
   }
 
+  // 杭州城（1915 年前后，C 类背景）第 1 步：城墙、城门、城内地面（data/geo/city-1915.json；2026-12-02 用户：先勾勒范围和街道，不急着上房屋）
+  {
+    const cityWall = (bridgeMats.wall as THREE.MeshStandardMaterial).clone();
+    cityWall.color.multiplyScalar(0.85); // 城砖、条石比桥石旧、暗一点
+    const city = createCity(cityData as unknown as CityData, { heightAt: terrain.heightAt, wallMat: cityWall, terrainMeta: terrain.meta });
+    scene.add(city);
+  }
+
   // 保俶塔（1933 年重修以前；data/features/baochuta.json）
   const pagoda = createBaochuPagoda(baochuta.states[0].params as BaochuParams);
   pagoda.position.set(geo.baochuta.x, terrain.heightAt(geo.baochuta.x, geo.baochuta.z), geo.baochuta.z);
@@ -1313,6 +1323,9 @@ async function build() {
         const sw = V(Math.cos(hx), 0, Math.sin(hx)); // 垂直于桥轴、朝西南
         return { position: V(xilingqiao.placement.x, 2.2, xilingqiao.placement.z).add(sw.multiplyScalar(45)), target: V(xilingqiao.placement.x, 4, xilingqiao.placement.z) };
       })() },
+    // 杭州城（C 类背景，第 1 步：城墙、城门、城内地面）：从湖西南上空往东北看整座城
+    { name: '杭州城', x: 1900, z: 900, radius: 60, nearOnly: true,
+      view: { position: V(-700, 650, 2900), target: V(1900, 0, 700) } },
     { name: '保俶塔', x: pg.x, z: pg.z, radius: 70,
       view: { position: V(pg.x + 45, pg.y + 18, pg.z + 110), target: V(pg.x, pg.y + 20, pg.z) } },
     { name: '雷峰塔', x: leifeng.position.x, z: leifeng.position.z, radius: 60,
@@ -1368,7 +1381,7 @@ async function build() {
   });
 
   // 景点标签栏：用户定的 9 个，一排平铺，按游湖路线排（东 → 西 → 南）
-  const TAB_ORDER = ['全景', '断桥', '白堤', '锦带桥', '平湖秋月', '西泠桥', '苏堤', '三潭印月', '花港观鱼', '玉带桥', '雷峰塔', '保俶塔'];
+  const TAB_ORDER = ['全景', '断桥', '白堤', '锦带桥', '平湖秋月', '西泠桥', '苏堤', '三潭印月', '花港观鱼', '玉带桥', '雷峰塔', '保俶塔', '杭州城'];
   const overview = { position: V(700, 2200, 3000), target: V(-600, 0, 1300) };
   const goTo = (name: string) => {
     if (name === '全景') return nav.flyTo(overview.position, overview.target, '全景');

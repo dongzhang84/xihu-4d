@@ -33,7 +33,7 @@ R = 6378137.0
 COSLAT = math.cos(math.radians(ORIGIN_LAT))
 
 # 高度场范围（本地坐标，米）和格距
-X0, X1 = -7000.0, 3000.0
+X0, X1 = -7000.0, 4000.0  # 2026-12-02 往东扩 1 公里：杭州城东墙、贴沙河、铁路在 x≈3000–3550
 Z0, Z1 = -3000.0, 8000.0
 CELL = 12.5
 DEM_ZOOM = 14  # 旧的 terrarium 瓦片（已不用，load_dem_terrarium 留作对照）
