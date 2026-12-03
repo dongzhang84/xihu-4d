@@ -1,0 +1,287 @@
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { addRoofUV, tileTexture } from './pavilion';
+import { bladeTexture } from '../scene/weeds';
+import { rng } from './tree';
+
+/**
+ * 构件库：江南院墙（白粉墙 + 小青瓦墙帽）和墙门。2026-12-02 入库，蒋庄第一次用，以后杭城民居的院墙、园墙都用它。
+ *
+ * 必须是这样（2026-12-02 用户："围墙上面是瓦片，而不是平的""大门上的屋檐为什么是倒扣的""围墙要做旧，上面有苔藓、一点草，还有脏的样子"）：
+ * - 墙身顺着地面连续走（墙脚、墙顶都是顺滑的斜线，不做一级一级的台阶），墙脚埋进地里 0.8 米；
+ * - 墙帽：两坡小青瓦，瓦垄顺坡往下（垂直于墙），两边各出檐约 0.2 米，坡顶一道瓦脊，檐下一道白粉线脚；
+ * - 墙门：门洞两边门垛，一对木门，门头是同一套两坡瓦顶（放大、出檐更深），屋脊顺着墙走，两坡分别朝门里门外——不能倒扣；
+ * - 做旧：墙面偏灰、有斑块，檐下有雨水冲刷的竖条痕，墙脚半米发黑、带青苔；瓦面零星发绿（苔）；墙脚、墙帽上长几丛草。
+ * 依据：江南园林、民居院墙的常见做法（白墙黛瓦、两坡瓦帽、花脊/瓦脊）；墙帽尺寸 [推测]。
+ */
+export interface GardenWallParams {
+  /** 墙线（本地坐标），首尾相同就是闭合的院墙 */
+  path: [number, number][];
+  /** 墙身高（地面到墙帽檐口） */
+  height: number;
+  /** 墙厚 */
+  thick?: number;
+  /** 门：门洞两端点（在墙线上） */
+  gates?: { a: [number, number]; b: [number, number] }[];
+  seed?: number;
+}
+
+/** 做旧的白粉墙贴图：u 沿墙 6 米一张，v 从墙脚埋深处（0）到墙顶（1） */
+function agedWallTexture(seed: number): THREE.CanvasTexture {
+  const W = 768, H = 384;
+  const c = document.createElement('canvas');
+  c.width = W; c.height = H;
+  const g = c.getContext('2d')!;
+  const r = rng(seed);
+  g.fillStyle = '#bcb5a5';
+  g.fillRect(0, 0, W, H);
+  // 大斑块：粉层新旧不一
+  for (let k = 0; k < 60; k++) {
+    const x = r() * W, y = r() * H, rad = 20 + r() * 90;
+    const gr = g.createRadialGradient(x, y, 0, x, y, rad);
+    const dark = r() < 0.6;
+    gr.addColorStop(0, dark ? 'rgba(120,112,95,0.16)' : 'rgba(225,220,208,0.18)');
+    gr.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = gr;
+    g.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+  }
+  // 檐下雨痕：从墙顶往下的竖条，越往下越淡
+  // 雨痕：一段一段、宽窄不一、边缘不齐（不是整齐的竖条），集中在几处（檐口漏水的地方）
+  for (let k = 0; k < 14; k++) {
+    const cx = r() * W, spread = 20 + r() * 70, n = 3 + Math.floor(r() * 6), top = r() * H * 0.04;
+    for (let j = 0; j < n; j++) {
+      const x = cx + (r() - 0.5) * spread, len = H * (0.08 + r() * r() * 0.5), w = 1 + r() * 4;
+      for (let y = 0; y < len; y += 3) {
+        const a = (0.1 + r() * 0.12) * (1 - y / len);
+        g.fillStyle = `rgba(78,72,62,${a})`;
+        g.fillRect(x + Math.sin((y + j * 7) * 0.05) * 2, top + y, w * (0.6 + r() * 0.8), 3);
+      }
+    }
+  }
+  // 一整条檐下的灰（雨水溅、灰尘）
+  const eg = g.createLinearGradient(0, 0, 0, H * 0.1);
+  eg.addColorStop(0, 'rgba(70,68,60,0.35)'); eg.addColorStop(1, 'rgba(70,68,60,0)');
+  g.fillStyle = eg; g.fillRect(0, 0, W, H * 0.1);
+  // 墙脚：埋深（v 0–0.25 约 0.8 米在地下）以上半米发黑、带青苔（画布 y 向下，墙脚在底部）
+  const foot = H * 0.5; // 从这里往下（墙脚上方约半米开始）发暗
+  const gr = g.createLinearGradient(0, foot, 0, H);
+  gr.addColorStop(0, 'rgba(60,62,48,0)');
+  gr.addColorStop(0.4, 'rgba(62,62,50,0.4)');
+  gr.addColorStop(0.55, 'rgba(50,54,40,0.7)');
+  gr.addColorStop(1, 'rgba(40,45,32,0.9)');
+  g.fillStyle = gr;
+  g.fillRect(0, foot, W, H - foot);
+  // 墙脚青苔：细碎的小点连成不规则的片（不是一个个圆斑）
+  for (let k = 0; k < 40; k++) {
+    const cx = r() * W, cy = H * (0.62 + r() * 0.18), sx = 15 + r() * 60, sy = 6 + r() * 25;
+    for (let j = 0; j < 260; j++) {
+      const a = r() * Math.PI * 2, d = Math.sqrt(r());
+      g.fillStyle = `rgba(${50 + r() * 25},${66 + r() * 25},${36 + r() * 15},${0.08 + r() * 0.14})`;
+      g.fillRect(cx + Math.cos(a) * d * sx, cy + Math.sin(a) * d * sy, 1 + r() * 3, 1 + r() * 2);
+    }
+  }
+  // 檐下一点青苔、霉斑
+  for (let k = 0; k < 25; k++) {
+    const x = r() * W, y = r() * H * 0.08, rad = 6 + r() * 22;
+    const m = g.createRadialGradient(x, y, 0, x, y, rad);
+    m.addColorStop(0, 'rgba(70,82,55,0.4)');
+    m.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = m;
+    g.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+  }
+  // 细碎的污点
+  for (let k = 0; k < 1500; k++) {
+    g.fillStyle = `rgba(80,75,65,${r() * 0.12})`;
+    g.fillRect(r() * W, r() * H, 1 + r() * 2, 1 + r() * 2);
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = THREE.RepeatWrapping;
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+/** 沿折线、每点给底和顶，放样一条墙体（两侧面 + 顶面 + 两头封口）；UV：u 沿墙（米 / 6），v 从底到顶 0→1 */
+function wallBody(pts: [number, number][], half: number, y0: number[], y1: number[]): THREE.BufferGeometry {
+  const pos: number[] = [], uv: number[] = [];
+  const nrm = (i: number) => { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]); return [-(b[1] - a[1]) / l, (b[0] - a[0]) / l]; };
+  const P = (i: number, sg: number, y: number) => { const [nx, nz] = nrm(i); return [pts[i][0] + nx * half * sg, y, pts[i][1] + nz * half * sg]; };
+  const s: number[] = [0];
+  for (let i = 1; i < pts.length; i++) s.push(s[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+  const quad = (a: number[], b: number[], c: number[], d: number[], ua: number[], ub: number[], uc: number[], ud: number[]) => {
+    pos.push(...a, ...b, ...c, ...a, ...c, ...d); uv.push(...ua, ...ub, ...uc, ...ua, ...uc, ...ud);
+  };
+  for (let i = 0; i < pts.length - 1; i++) {
+    const u0 = s[i] / 6, u1 = s[i + 1] / 6;
+    for (const sg of [-1, 1]) quad(P(i, sg, y0[i]), P(i + 1, sg, y0[i + 1]), P(i + 1, sg, y1[i + 1]), P(i, sg, y1[i]), [u0, 0], [u1, 0], [u1, 1], [u0, 1]);
+    quad(P(i, -1, y1[i]), P(i + 1, -1, y1[i + 1]), P(i + 1, 1, y1[i + 1]), P(i, 1, y1[i]), [u0, 1], [u1, 1], [u1, 1], [u0, 1]);
+  }
+  for (const e of [0, pts.length - 1]) quad(P(e, -1, y0[e]), P(e, 1, y0[e]), P(e, 1, y1[e]), P(e, -1, y1[e]), [0, 0], [0.05, 0], [0.05, 1], [0, 1]);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.computeVertexNormals();
+  return g;
+}
+
+/**
+ * 两坡瓦顶（墙帽、门头共用）：沿折线，每点给檐口高 yE；断面：檐口在 ±eave、比 yE 低一点是封檐，坡顶在中线 yE + rise。
+ * 返回 瓦面（非索引、带瓦垄 UV）、檐底、瓦脊 三块几何。两坡都是从中线往两边往下——屋脊在上（不倒扣）。
+ */
+export function gableCap(pts: [number, number][], yE: number[], eave: number, rise: number, ridgeW = 0.14, ridgeH = 0.12) {
+  const roof: number[] = [], under: number[] = [], ridge: number[] = [];
+  const n = pts.length;
+  const nrm = (i: number) => { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]); return [-(b[1] - a[1]) / l, (b[0] - a[0]) / l]; };
+  // 两头各伸出 eave 的一半（墙帽端头、门头两山出檐）
+  const ext = (i: number, sgn: number) => {
+    const a = pts[i], b = pts[i + sgn], l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    return [a[0] - ((b[0] - a[0]) / l) * eave * 0.5, a[1] - ((b[1] - a[1]) / l) * eave * 0.5] as [number, number];
+  };
+  const P2 = [ext(0, 1), ...pts.slice(1, n - 1), ext(n - 1, -1)];
+  const at = (i: number, off: number, y: number) => { const [nx, nz] = nrm(i); return [P2[i][0] + nx * off, y, P2[i][1] + nz * off]; };
+  const tri = (arr: number[], a: number[], b: number[], c: number[]) => arr.push(...a, ...b, ...c);
+  for (let i = 0; i < n - 1; i++) {
+    for (const sg of [-1, 1]) {
+      // 坡面：中线（高）→ 檐口（低）
+      const t0 = at(i, 0, yE[i] + rise), t1 = at(i + 1, 0, yE[i + 1] + rise);
+      const e0 = at(i, sg * eave, yE[i]), e1 = at(i + 1, sg * eave, yE[i + 1]);
+      if (sg > 0) { tri(roof, t0, e0, e1); tri(roof, t0, e1, t1); } else { tri(roof, t0, e1, e0); tri(roof, t0, t1, e1); }
+      // 檐底：檐口往里到墙面，低 0.06（瓦的厚度 + 封檐）
+      const b0 = at(i, sg * eave, yE[i] - 0.06), b1 = at(i + 1, sg * eave, yE[i + 1] - 0.06);
+      const w0 = at(i, 0, yE[i] - 0.06), w1 = at(i + 1, 0, yE[i + 1] - 0.06);
+      tri(under, b0, w0, w1); tri(under, b0, w1, b1);
+      // 封檐（檐口那条竖边）
+      tri(under, e0, b0, b1); tri(under, e0, b1, e1);
+    }
+    // 瓦脊：坡顶上一道窄长条（两侧面 + 顶面）
+    for (const sg of [-1, 1]) {
+      const a0 = at(i, sg * ridgeW / 2, yE[i] + rise - 0.03), a1 = at(i + 1, sg * ridgeW / 2, yE[i + 1] + rise - 0.03);
+      const c0 = at(i, sg * ridgeW / 2, yE[i] + rise + ridgeH), c1 = at(i + 1, sg * ridgeW / 2, yE[i + 1] + rise + ridgeH);
+      tri(ridge, a0, a1, c1); tri(ridge, a0, c1, c0);
+    }
+    tri(ridge, at(i, -ridgeW / 2, yE[i] + rise + ridgeH), at(i + 1, -ridgeW / 2, yE[i + 1] + rise + ridgeH), at(i + 1, ridgeW / 2, yE[i + 1] + rise + ridgeH));
+    tri(ridge, at(i, -ridgeW / 2, yE[i] + rise + ridgeH), at(i + 1, ridgeW / 2, yE[i + 1] + rise + ridgeH), at(i, ridgeW / 2, yE[i] + rise + ridgeH));
+  }
+  // 两头山面（三角形封口）
+  for (const e of [0, n - 1]) {
+    tri(under, at(e, -eave, yE[e]), at(e, eave, yE[e]), at(e, 0, yE[e] + rise));
+    tri(ridge, at(e, -ridgeW / 2, yE[e] + rise - 0.03), at(e, ridgeW / 2, yE[e] + rise - 0.03), at(e, ridgeW / 2, yE[e] + rise + ridgeH));
+    tri(ridge, at(e, -ridgeW / 2, yE[e] + rise - 0.03), at(e, ridgeW / 2, yE[e] + rise + ridgeH), at(e, -ridgeW / 2, yE[e] + rise + ridgeH));
+  }
+  const mk = (a: number[]) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(a, 3)); g.computeVertexNormals(); return g; };
+  return { roof: addRoofUV(mk(roof)), under: mk(under), ridge: mk(ridge) };
+}
+
+export function createGardenWall(p: GardenWallParams, groundAt: (x: number, z: number) => number): THREE.Group {
+  const grp = new THREE.Group();
+  grp.name = '院墙';
+  const seed = p.seed ?? 11;
+  const r = rng(seed);
+  const T = p.thick ?? 0.3, H = p.height;
+  const EAVE = T / 2 + 0.2, RISE = 0.2; // 墙帽：每边出檐 0.2，坡高 0.2（约 35°）[推测]
+
+  // 材质：做旧白墙、小青瓦（零星发绿：顶点色）、檐底暗色、白粉线脚、木门
+  const wallMat = new THREE.MeshStandardMaterial({ map: agedWallTexture(seed), color: '#d9d4c9', roughness: 0.97, metalness: 0, side: THREE.DoubleSide }); // 整体压一点，旧粉墙不是雪白
+  const tileMat = new THREE.MeshStandardMaterial({ map: tileTexture(), vertexColors: true, roughness: 0.9, side: THREE.DoubleSide, userData: { envScale: 0.25, roof: true } });
+  const underMat = new THREE.MeshStandardMaterial({ color: '#1e1f1f', roughness: 0.95, side: THREE.DoubleSide, userData: { envScale: 0.3 } });
+  const ridgeMat = new THREE.MeshStandardMaterial({ color: '#17181a', roughness: 0.9, side: THREE.DoubleSide, userData: { envScale: 0.25, roof: true } });
+  const corbelMat = new THREE.MeshStandardMaterial({ color: '#b9b4a6', roughness: 0.95, side: THREE.DoubleSide });
+  const doorMat = new THREE.MeshStandardMaterial({ color: '#2a1d16', roughness: 0.9 });
+
+  // ---- 墙线每 1 米取一点，门洞处断开 ----
+  const gates = p.gates ?? [];
+  const inGate = (x: number, z: number) => gates.some(({ a, b }) => {
+    const dx = b[0] - a[0], dz = b[1] - a[1], L2 = dx * dx + dz * dz, t = ((x - a[0]) * dx + (z - a[1]) * dz) / L2;
+    return t > 0 && t < 1 && Math.abs((x - a[0]) * dz - (z - a[1]) * dx) / Math.sqrt(L2) < 0.3;
+  });
+  const runs: [number, number][][] = [];
+  let cur: [number, number][] = [];
+  for (let i = 0; i < p.path.length - 1; i++) {
+    const [ax, az] = p.path[i], [bx, bz] = p.path[i + 1], L = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.ceil(L));
+    for (let k = i === 0 ? 0 : 1; k <= n; k++) {
+      const x = ax + ((bx - ax) * k) / n, z = az + ((bz - az) * k) / n;
+      if (inGate(x, z)) { if (cur.length > 1) runs.push(cur); cur = []; continue; }
+      cur.push([x, z]);
+    }
+  }
+  if (cur.length > 1) runs.push(cur);
+  // 闭合院墙、起点不在门洞里：最后一段和第一段接起来，转角不断
+  const closed = p.path.length > 2 && p.path[0][0] === p.path[p.path.length - 1][0] && p.path[0][1] === p.path[p.path.length - 1][1];
+  if (closed && runs.length > 1 && !inGate(p.path[0][0], p.path[0][1])) { const last = runs.pop()!; runs[0] = [...last, ...runs[0].slice(1)]; }
+
+  const bodies: THREE.BufferGeometry[] = [], roofs: THREE.BufferGeometry[] = [], unders: THREE.BufferGeometry[] = [], ridges: THREE.BufferGeometry[] = [], corbels: THREE.BufferGeometry[] = [];
+  const tufts: THREE.Matrix4[] = [];
+  const smooth = (pts: [number, number][]) => {
+    const g0 = pts.map(([x, z]) => groundAt(x, z));
+    return g0.map((_, i) => { let s = 0, n = 0; for (let k = Math.max(0, i - 2); k <= Math.min(g0.length - 1, i + 2); k++) { s += g0[k]; n++; } return s / n; });
+  };
+  for (const pts of runs) {
+    const gs = smooth(pts);
+    bodies.push(wallBody(pts, T / 2, gs.map((y) => y - 0.8), gs.map((y) => y + H)));
+    corbels.push(wallBody(pts, T / 2 + 0.05, gs.map((y) => y + H - 0.14), gs.map((y) => y + H - 0.04))); // 檐下白粉线脚
+    const cap = gableCap(pts, gs.map((y) => y + H), EAVE, RISE);
+    roofs.push(cap.roof); unders.push(cap.under); ridges.push(cap.ridge);
+    // 草：墙脚成丛（两侧），墙帽上偶尔几根
+    for (let i = 0; i < pts.length - 1; i++) {
+      const [ax, az] = pts[i], [bx, bz] = pts[i + 1], L = Math.hypot(bx - ax, bz - az), nx = -(bz - az) / L, nz = (bx - ax) / L;
+      for (const sg of [-1, 1]) {
+        if (r() < 0.45) {
+          const n = 1 + Math.floor(r() * 4);
+          for (let k = 0; k < n; k++) {
+            const t = r(), off = T / 2 + 0.02 + r() * 0.25, x = ax + (bx - ax) * t + nx * off * sg, z = az + (bz - az) * t + nz * off * sg, s = 0.25 + r() * 0.35;
+            tufts.push(new THREE.Matrix4().compose(new THREE.Vector3(x, groundAt(x, z) - 0.02, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), r() * Math.PI), new THREE.Vector3(s, s * (0.8 + r() * 0.6), s)));
+          }
+        }
+      }
+      if (r() < 0.08) {
+        const t = r(), x = ax + (bx - ax) * t, z = az + (bz - az) * t, s = 0.12 + r() * 0.14;
+        tufts.push(new THREE.Matrix4().compose(new THREE.Vector3(x, gs[i] + H + RISE + 0.08, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), r() * Math.PI), new THREE.Vector3(s, s * 1.3, s)));
+      }
+    }
+  }
+
+  // ---- 门：门垛、门楣、一对木门、两坡瓦门头（屋脊顺墙） ----
+  for (const { a, b } of gates) {
+    const gx = (a[0] + b[0]) / 2, gz = (a[1] + b[1]) / 2, gw = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const dx = (b[0] - a[0]) / gw, dz = (b[1] - a[1]) / gw;
+    const gy = groundAt(gx, gz), GH = H + 0.6; // 门头檐口比墙帽高 0.6
+    const box = (w: number, h: number, d: number, along: number, y: number, side = 0) => {
+      const g = new THREE.BoxGeometry(d, h, w); // 局部 z 沿墙
+      g.rotateY(Math.atan2(dx, dz));
+      g.translate(gx + dx * along - dz * side, y, gz + dz * along + dx * side);
+      return g;
+    };
+    for (const sg of [-1, 1]) bodies.push(wallBody([[gx + dx * sg * (gw / 2 + 0.05), gz + dz * sg * (gw / 2 + 0.05)], [gx + dx * sg * (gw / 2 + 0.65), gz + dz * sg * (gw / 2 + 0.65)]], T / 2 + 0.12, [gy - 0.8, gy - 0.8], [GH + gy, GH + gy])); // 门垛
+    corbels.push(wallBody([[gx - dx * (gw / 2 + 0.05), gz - dz * (gw / 2 + 0.05)], [gx + dx * (gw / 2 + 0.05), gz + dz * (gw / 2 + 0.05)]], T / 2 + 0.06, [gy + GH - 0.55, gy + GH - 0.55], [gy + GH, gy + GH])); // 门楣（素色，不用墙面贴图：太短会把贴图压扁）
+    for (const sg of [-1, 1]) {
+      const leaf = new THREE.Mesh(box(gw / 2 - 0.04, GH - 0.6, 0.07, (sg * gw) / 4, gy + (GH - 0.6) / 2), doorMat);
+      grp.add(leaf);
+    }
+    const ends: [number, number][] = [[gx - dx * (gw / 2 + 0.9), gz - dz * (gw / 2 + 0.9)], [gx + dx * (gw / 2 + 0.9), gz + dz * (gw / 2 + 0.9)]];
+    const cap = gableCap(ends, [gy + GH, gy + GH], T / 2 + 0.55, 0.45, 0.18, 0.16);
+    roofs.push(cap.roof); unders.push(cap.under); ridges.push(cap.ridge);
+  }
+
+  // 瓦面零星发绿（青苔）：按位置的噪声给顶点色
+  for (const g of roofs) {
+    const ps = g.getAttribute('position') as THREE.BufferAttribute, col = new Float32Array(ps.count * 3);
+    for (let i = 0; i < ps.count; i++) {
+      const x = ps.getX(i), z = ps.getZ(i);
+      const m = Math.max(0, Math.sin(x * 1.7 + seed) * Math.sin(z * 2.3 - seed) * Math.sin((x + z) * 0.6)) ;
+      const k = Math.min(1, m * 2.2);
+      col[i * 3] = 1 - 0.1 * k; col[i * 3 + 1] = 1 + 0.35 * k; col[i * 3 + 2] = 1 - 0.15 * k;
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  }
+  const add = (gs: THREE.BufferGeometry[], m: THREE.Material) => { if (!gs.length) return; const mesh = new THREE.Mesh(mergeGeometries(gs), m); mesh.castShadow = true; mesh.receiveShadow = true; grp.add(mesh); };
+  add(bodies, wallMat); add(corbels, corbelMat); add(roofs, tileMat); add(unders, underMat); add(ridges, ridgeMat);
+  // 草丛：两片交叉的草叶
+  if (tufts.length) {
+    const q1 = new THREE.PlaneGeometry(1, 1); q1.translate(0, 0.5, 0);
+    const q2 = q1.clone(); q2.rotateY(Math.PI / 2);
+    const grassMat = new THREE.MeshStandardMaterial({ map: bladeTexture(), alphaTest: 0.4, side: THREE.DoubleSide, roughness: 1 });
+    const im = new THREE.InstancedMesh(mergeGeometries([q1, q2]), grassMat, tufts.length);
+    tufts.forEach((m, i) => im.setMatrixAt(i, m));
+    grp.add(im);
+  }
+  return grp;
+}

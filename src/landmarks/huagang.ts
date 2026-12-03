@@ -3,6 +3,7 @@ import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createHall, type HallParams } from '../generators/hall';
 import { createGableHouse, type GableHouseParams } from '../generators/gableHouse';
 import { createTaihuStone } from '../generators/taihuStone';
+import { createGardenWall } from '../generators/gardenWall';
 import { createBeamBridge, type BeamBridgeParams } from '../generators/beamBridge';
 import { createFlatBridge } from '../generators/flatBridge';
 import { buildTree, SHAPES } from '../generators/tree';
@@ -165,81 +166,11 @@ export function createHuagang(d: HuagangData, c: Ctx): THREE.Group {
     hg.name = jg.name;
     hg.userData.kind = '房屋';
     grp.add(hg);
-    // 白墙围院：墙脚、墙顶都顺着地面连续走（H2-3 用户：墙顶斜着上去，不要一级一级的台阶），墙顶一道黑瓦压顶；门口留空
-    const white = new THREE.MeshStandardMaterial({ color: '#c9c4b6', roughness: 0.95, side: THREE.DoubleSide });
-    const capMat = new THREE.MeshStandardMaterial({ color: '#1b1c1d', roughness: 0.9, side: THREE.DoubleSide, userData: { envScale: 0.25, roof: true } });
+    // 白墙围院（构件库：江南院墙 createGardenWall——两坡小青瓦墙帽、做旧白墙、墙门两坡瓦门头，2026-12-02 用户第四轮）
     const W = jg.wall, [ga, gb] = W.gate;
-    // 沿墙线每 1 米取一点（门口断开成几段）
-    const runs: [number, number][][] = [];
-    let cur: [number, number][] = [];
-    const inGate = (x: number, z: number) => Math.abs(x - ga[0]) < 0.6 && z > Math.min(ga[1], gb[1]) && z < Math.max(ga[1], gb[1]);
-    for (let i = 0; i < W.path.length - 1; i++) {
-      const [ax, az] = W.path[i], [bx, bz] = W.path[i + 1], L = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.ceil(L));
-      for (let k = i === 0 ? 0 : 1; k <= n; k++) {
-        const x = ax + (bx - ax) * k / n, z = az + (bz - az) * k / n;
-        if (inGate(x, z)) { if (cur.length > 1) runs.push(cur); cur = []; continue; }
-        cur.push([x, z]);
-      }
-    }
-    if (cur.length > 1) runs.push(cur);
-    /** 沿折线放样一条带子：half 半厚，y0、y1 是每点的底和顶 */
-    const ribbon = (pts: [number, number][], half: number, y0: number[], y1: number[]) => {
-      const pos: number[] = [];
-      const nrm = (i: number) => { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]); return [-(b[1] - a[1]) / l, (b[0] - a[0]) / l]; };
-      const P = (i: number, sg: number, y: number) => { const [nx, nz] = nrm(i); return [pts[i][0] + nx * half * sg, y, pts[i][1] + nz * half * sg]; };
-      const quad = (a: number[], b: number[], c2: number[], d2: number[]) => pos.push(...a, ...b, ...c2, ...a, ...c2, ...d2);
-      for (let i = 0; i < pts.length - 1; i++) {
-        for (const sg of [-1, 1]) quad(P(i, sg, y0[i]), P(i + 1, sg, y0[i + 1]), P(i + 1, sg, y1[i + 1]), P(i, sg, y1[i]));
-        quad(P(i, -1, y1[i]), P(i + 1, -1, y1[i + 1]), P(i + 1, 1, y1[i + 1]), P(i, 1, y1[i]));
-      }
-      for (const e of [0, pts.length - 1]) quad(P(e, -1, y0[e]), P(e, 1, y0[e]), P(e, 1, y1[e]), P(e, -1, y1[e])); // 两头封口
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-      g.computeVertexNormals();
-      return g;
-    };
-    for (const pts of runs) {
-      // 地面高度沿墙稍微平滑（前后各 2 米平均），墙顶是一条顺滑的斜线
-      const g0 = pts.map(([x, z]) => Math.max(G, c.heightAt(x, z)));
-      const gs = g0.map((_, i) => { let s2 = 0, n = 0; for (let k = Math.max(0, i - 2); k <= Math.min(g0.length - 1, i + 2); k++) { s2 += g0[k]; n++; } return s2 / n; });
-      const wall = new THREE.Mesh(ribbon(pts, 0.15, gs.map((y) => y - 0.8), gs.map((y) => y + W.height)), white);
-      const cap = new THREE.Mesh(ribbon(pts, 0.28, gs.map((y) => y + W.height), gs.map((y) => y + W.height + 0.18)), capMat);
-      wall.castShadow = cap.castShadow = true;
-      grp.add(wall, cap);
-    }
-    // 园门（H3-2，用户：这里要加一个门）：门口两边白粉门垛、一对深色木门（关着）、上面一个小黑瓦双坡门头 [推测：杭州网说原来对着定香桥的是铁门，
-    // 这里按 1915 年前后江南园门常见的做法]
-    {
-      const gx = (ga[0] + gb[0]) / 2, gz = (ga[1] + gb[1]) / 2, gw = Math.hypot(gb[0] - ga[0], gb[1] - ga[1]);
-      const gy = Math.max(G, c.heightAt(gx, gz)), H = W.height + 0.7;
-      const gate = new THREE.Group();
-      const woodDoor = new THREE.MeshStandardMaterial({ color: '#3a2219', roughness: 0.85 });
-      for (const sg of [-1, 1]) {
-        const pier = new THREE.Mesh(new THREE.BoxGeometry(0.6, H + 0.8, 0.6), white); // 门垛：比墙高 0.7
-        pier.position.set(0, (H + 0.8) / 2 - 0.8, sg * (gw / 2 + 0.05));
-        const leaf = new THREE.Mesh(new THREE.BoxGeometry(0.08, H - 0.4, gw / 2 - 0.25), woodDoor);
-        leaf.position.set(0, (H - 0.4) / 2, sg * (gw / 4 - 0.05));
-        gate.add(pier, leaf);
-      }
-      const lintel = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.3, gw + 0.7), white); // 门上横梁（白粉）
-      lintel.position.set(0, H - 0.25, 0);
-      gate.add(lintel);
-      // 双坡门头：屋脊沿墙走，两坡朝门里门外
-      for (const sg of [-1, 1]) {
-        const slope = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.08, gw + 1.6), capMat);
-        slope.rotation.z = sg * 0.5;
-        slope.position.set(sg * 0.5, H + 0.2, 0);
-        gate.add(slope);
-      }
-      const ridge = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.2, gw + 1.7), capMat);
-      ridge.position.set(0, H + 0.48, 0);
-      gate.add(ridge);
-      gate.position.set(gx, gy, gz);
-      gate.rotation.y = Math.atan2(gb[0] - ga[0], gb[1] - ga[1]); // 局部 z 沿墙
-      gate.name = '蒋庄园门';
-      gate.traverse((o) => { if (o instanceof THREE.Mesh) o.castShadow = true; });
-      grp.add(gate);
-    }
+    const wall = createGardenWall({ path: W.path, height: W.height, gates: [{ a: ga, b: gb }], seed: 23 }, (x, z) => Math.max(G, c.heightAt(x, z)));
+    wall.name = '蒋庄院墙';
+    grp.add(wall);
   }
   // ---- 古鱼池（H1-1）：按 OSM way 161451426 的轮廓和位置（碑西北，约 28 × 24 米，御碑在池子东南角）。
   //      池岸一圈条石（压顶 1 米宽，从水下砌上来），池里水面比地面低 0.2；池外一圈 8 米宽的平地（H1-2：池和西里湖之间隔一条地，

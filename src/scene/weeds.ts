@@ -18,7 +18,7 @@ export interface WeedsInput {
 }
 
 /** 草叶贴图：透明底上画一丛细长弯曲的草叶，少数带草穗 */
-function bladeTexture(): THREE.CanvasTexture {
+export function bladeTexture(): THREE.CanvasTexture {
   const W = 256, H = 256;
   const c = document.createElement('canvas');
   c.width = W;
