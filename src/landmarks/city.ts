@@ -459,7 +459,8 @@ export function createCity(d: CityData, c: {
       const wom = new THREE.Mesh(wo, c.canalWater ?? outMat); wom.name = '护城河水面'; wom.receiveShadow = true; wom.userData.noCastShadow = true; grp.add(wom);
     }
     const wl = mk(wallPos); wl.setAttribute('uv', new THREE.Float32BufferAttribute(wallUv, 2)); wl.computeVertexNormals();
-    const wlm = new THREE.Mesh(wl, c.wallMat); wlm.name = '河道驳岸'; wlm.castShadow = true; wlm.receiveShadow = true; grp.add(wlm);
+    const bankMat = c.wallMat.clone(); bankMat.side = THREE.DoubleSide; // 驳岸两面都画：一侧的墙三角形朝向反了，从河里看是背面被剔除，透出后面的河水倒影，像一面镜子（12-03 用户）
+    const wlm = new THREE.Mesh(wl, bankMat); wlm.name = '河道驳岸'; wlm.castShadow = true; wlm.receiveShadow = true; grp.add(wlm);
     if (bankIn.pos.length) {
       const g = mk(bankIn.pos); g.setAttribute('normal', new THREE.Float32BufferAttribute(up(bankIn.pos.length), 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(bankIn.col, 3));
       const m = new THREE.Mesh(g, groundMat); m.name = '河道岸带（城内）'; m.receiveShadow = true; m.userData.noCastShadow = true; grp.add(m);
