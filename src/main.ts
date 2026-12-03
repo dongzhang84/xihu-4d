@@ -744,6 +744,23 @@ async function build() {
       const f = b ? (b.endAt === h.name ? b.path[0] : b.path[b.path.length - 1]) : h.facing;
       hallRot.set(h.name, Math.atan2(f[0] - h.x, f[1] - h.z));
     }
+    // 带临水平台的厅（我心相印亭）：转到正对岸线，平台前沿顺着岸走（2026-12-02 用户：旋转一下，使得石台和岸边刚好吻合，而不是一个角在水里）。
+    // 在平台两侧（±平台半宽 − 1 米）沿正面方向往湖里找上岸点，两点连线就是这一段岸线，正面转到它的法向（朝水）；迭代三次收敛
+    for (const h of santan.halls.list) {
+      const pf = (h as { platform?: { width: number } }).platform;
+      if (!pf) continue;
+      let rot = hallRot.get(h.name)!;
+      for (let it = 0; it < 3; it++) {
+        const nx = Math.sin(rot), nz = Math.cos(rot), sx = nz, sz = -nx, half = pf.width / 2 - 1;
+        const shore = (k: number) => { let r = 0; while (r < 30 && islandLand.inside(h.x + sx * k * half + nx * r, h.z + sz * k * half + nz * r)) r += 0.05; return [h.x + sx * k * half + nx * r, h.z + sz * k * half + nz * r]; };
+        const [ax, az] = shore(-1), [bx, bz] = shore(1);
+        const tx = bx - ax, tz = bz - az, L = Math.hypot(tx, tz);
+        let mx = -tz / L, mz = tx / L; // 岸线法向，取朝水那一边（和原来的正面同向）
+        if (mx * nx + mz * nz < 0) { mx = -mx; mz = -mz; }
+        rot = Math.atan2(mx, mz);
+      }
+      hallRot.set(h.name, rot);
+    }
     // 落岸用：堤面上返回堤面高，岸上返回地形高，水里返回 null
     const groundAt = (x: number, z: number): number | null => {
       const dk = onDike(x, z);
