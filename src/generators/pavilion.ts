@@ -33,6 +33,8 @@ export interface PavilionParams {
   steps?: boolean;
   /** 亭内：御碑或墓；'none' 空亭（2026-12-02 三潭印月开网亭、亭亭亭加） */
   content?: 'stele' | 'tomb' | 'none';
+  /** 碑面朝台阶那一边（+x）。不给就照旧朝 ±z（断桥、平湖秋月不变）。2026-12-03 南屏晚钟六角碑亭：碑面朝路、和台阶同向 */
+  steleFront?: boolean;
 }
 
 export const DEFAULT_PAVILION: PavilionParams = {
@@ -190,7 +192,7 @@ function polyVertices(n: number, apothem: number): THREE.Vector2[] {
 /** baseBottom：台基底（落在水里时从水下起）；ground：台基外地面高度 */
 export function createStelePavilion(
   p: PavilionParams = DEFAULT_PAVILION, baseBottom = -1.5, ground = 0.8,
-  tex?: { stone: THREE.Texture; stoneNormal?: THREE.Texture; stoneMat?: THREE.Material },
+  tex?: { stone: THREE.Texture; stoneNormal?: THREE.Texture; stoneMat?: THREE.Material; steleMat?: THREE.Material },
 ): THREE.Group {
   const grp = new THREE.Group();
   // 用石墙贴图时（反照率只有 0.09），颜色按线性值乘回到 0.28 / 0.22（见 main.ts 里断桥材质的说明）
@@ -199,7 +201,8 @@ export function createStelePavilion(
   const darkCol = tex?.stone ? new THREE.Color().setRGB(0.22 * k, 0.215 * k, 0.2 * k, THREE.LinearSRGBColorSpace) : new THREE.Color('#aaa69b');
   // stoneMat：直接给台基、石柱用的材质（2026-12-02 三潭印月：亭子基座和条石桥面用同一种石，原来的偏白偏蓝像大理石）；不给就照旧
   const stone = tex?.stoneMat ?? new THREE.MeshStandardMaterial({ color: stoneCol, roughness: 0.9, metalness: 0, map: tex?.stone ?? null, normalMap: tex?.stoneNormal ?? null });
-  const darkStone = new THREE.MeshStandardMaterial({ color: darkCol, roughness: 0.9, metalness: 0, map: tex?.stone ?? null });
+  // steleMat：碑用的材质（2026-12-03 南屏晚钟：照片里碑是深色的）；不给就照旧
+  const darkStone = tex?.steleMat ?? new THREE.MeshStandardMaterial({ color: darkCol, roughness: 0.9, metalness: 0, map: tex?.stone ?? null });
   const wood = new THREE.MeshStandardMaterial({ color: '#5e4033', roughness: 0.8, metalness: 0 });
   const rafterMat = new THREE.MeshStandardMaterial({ map: rafterTexture(), color: '#9a7a62', roughness: 0.85, metalness: 0, side: THREE.BackSide });
   const tiles = new THREE.MeshStandardMaterial({ map: tileTexture(), roughness: 0.9, metalness: 0, side: THREE.FrontSide, userData: { envScale: 0.25, roof: true } });
@@ -322,6 +325,7 @@ export function createStelePavilion(
     head.rotateX(-Math.PI / 2);
     head.translate(0, top + 0.45 + 2.3, 0);
     steleParts.push(head);
+    if (p.steleFront) for (const g of steleParts) g.rotateY(Math.PI / 2);
     grp.add(new THREE.Mesh(mergeGeometries(steleParts.map((g) => g.index ? g.toNonIndexed() : g)), darkStone));
 
   }

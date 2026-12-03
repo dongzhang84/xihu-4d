@@ -16,6 +16,7 @@ import { createTabBar, createCompass } from './scene/ui';
 import { createDemo, type DemoKey } from './scene/demo';
 import { createArchBridge, headingToRotationY, type ArchBridgeParams } from './generators/archBridge';
 import { createStelePavilion, type PavilionParams } from './generators/pavilion';
+import { createScreenWall } from './generators/screenWall';
 import { createBaochuPagoda, createLeifengRuin, type BaochuParams, type LeifengParams } from './generators/brickPagoda';
 import leifengta from '../data/features/leifengta.json';
 import baochuta from '../data/features/baochuta.json';
@@ -1318,6 +1319,22 @@ async function build() {
   const leifeng = createLeifengRuin(leifengta.states[0].params as LeifengParams);
   leifeng.position.set(leifengta.placement.x, terrain.heightAt(leifengta.placement.x, leifengta.placement.z), leifengta.placement.z);
   scene.add(leifeng);
+  // 塔四周（docs/调研/雷峰塔.md）：夕照山南脚、净慈寺对面的南屏晚钟御碑亭（六角）和旁边的石刻白墙。位置 [推测]
+  const lfGrp = new THREE.Group();
+  lfGrp.name = '雷峰塔四周';
+  {
+    const np = leifengta.surroundings.nanpingStelePavilion, [fx, fz] = np.facing as [number, number];
+    const g0 = terrain.heightAt(np.x, np.z);
+    const npStele = bridgeMats.deck.clone(); // 碑：同一种条石，压暗（照片里碑面发黑）
+    npStele.color.multiplyScalar(0.45);
+    const npPav = createStelePavilion(np.params as PavilionParams, g0 - 0.6, g0, { stone: wallTex, stoneMat: bridgeMats.deck, steleMat: npStele }); // 台基、石柱用条石灰（同三潭印月），石墙贴图偏白偏蓝像大理石
+    npPav.position.set(np.x, 0, np.z);
+    npPav.rotation.y = Math.atan2(-fz, fx); // 台阶、碑面（局部 +x）朝 facing
+    lfGrp.add(npPav);
+    const sw = leifengta.surroundings.nanpingScreenWall, lx = -fz, lz = fx; // 站在亭前看的左边
+    lfGrp.add(createScreenWall({ x: np.x + lx * sw.left - fx * sw.back, z: np.z + lz * sw.left - fz * sw.back, facing: [fx, fz], length: sw.length, height: sw.height, tablets: sw.tablets }, (x, z) => terrain.heightAt(x, z)));
+  }
+  scene.add(lfGrp);
 
   // 调试：?shadowtest 在相机目标处放一个红方块（投影）和一块普通白板（受影）
   if (query.has('shadowtest')) {
