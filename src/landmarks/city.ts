@@ -33,6 +33,8 @@ export function createCity(d: CityData, c: {
   terrainMesh?: THREE.Mesh;
   /** 这一点在不在西湖里（岸带不铺进湖；护城河一带今天也是水格子，不能按"原地形是水"判断） */
   inLake?: (x: number, z: number) => boolean;
+  /** 湖面数据的所有外环（今天地图上的水面）：城墙边今天才有的小水面要填掉 */
+  lakeRings?: [number, number][][];
 }): THREE.Group {
   const grp = new THREE.Group();
   grp.name = '杭州城';
@@ -68,6 +70,13 @@ export function createCity(d: CityData, c: {
   // 墙身 7.5 米 + 外侧垛墙 1 米 + 垛子 0.9 米 → 垛子顶 9.4 米。底宽 7、顶宽 5 [推测]
   const H = 7.5, BOT = 7, TOP = 5, PARA = 1.0;
   const MERLON = { len: 1.6, gap: 1.0, h: 0.9, t: 0.48, inset: 0.06 }; // 垛子：长 1.6、垛口 1.0、高 0.9、厚 0.48，比垛墙外皮往里收 6 厘米（不共面，Z01）
+  /** 条石贴图坐标（一块约 4 米见方）：竖面 u 沿墙（x + z）、v 按高；水平面（墙顶、城台顶、桥面）按水平铺——全按竖面算，墙顶会拉成一道道条纹（12-03） */
+  const stoneUV = (g: THREE.BufferGeometry) => {
+    if (!g.getAttribute('normal')) g.computeVertexNormals();
+    const pa = g.getAttribute('position'), na = g.getAttribute('normal'), uv = new Float32Array(pa.count * 2);
+    for (let k = 0; k < pa.count; k++) { const flat = Math.abs(na.getY(k)) > 0.7; uv[k * 2] = (flat ? pa.getX(k) : pa.getX(k) + pa.getZ(k)) / 4; uv[k * 2 + 1] = (flat ? pa.getZ(k) : pa.getY(k)) / 4; }
+    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  };
 
   // ---- 城门的位置（12-03 用户："有些城门为什么不在城墙，而在外面"）：骨架里城门是在老地图上单独点的，没和描的城墙线对齐，
   //      武林门离墙 70 米、凤山门 30、庆春门 26、艮山门 14。改：挪到墙上——旱门挪到 120 米内主街穿墙的那一点（门正对着街），没有就挪到最近的墙上；
@@ -88,23 +97,25 @@ export function createCity(d: CityData, c: {
     }
     return best;
   };
-  const gateSpots: { name: string; kind: string; exists: boolean | null; x: number; z: number; dir: [number, number]; moved: number }[] = [];
+  const gateSpots: { name: string; kind: string; exists: boolean | null; x: number; z: number; dir: [number, number]; moved: number; hasStreet: boolean; half: number; cw: number }[] = [];
   for (const gt of d.gates) {
     if (gt.exists_1915 === false) continue;
     const lines = gt.kind === '旱门' ? (d.streets ?? []).map((st) => st.pts) : (d.canals ?? []).map((cn) => cn.pts);
-    let cand: [number, number] | null = null, cd = 120;
+    const lineW = gt.kind === '旱门' ? [] : (d.canals ?? []).map((cn) => cn.width ?? 8);
+    let cand: [number, number] | null = null, cd = 120, cw = 0;
     for (const w of standing) for (let k = 1; k < w.pts.length; k++) for (const ln of lines) for (let q = 1; q < ln.length; q++) {
       const X = segX(w.pts[k - 1], w.pts[k], ln[q - 1], ln[q]);
-      if (X) { const dd = Math.hypot(X[0] - gt.x, X[1] - gt.z); if (dd < cd) { cd = dd; cand = X; } }
+      if (X) { const dd = Math.hypot(X[0] - gt.x, X[1] - gt.z); if (dd < cd) { cd = dd; cand = X; cw = lineW[lines.indexOf(ln)] ?? 0; } }
     }
     const nw = nearestOnWall(cand ? cand[0] : gt.x, cand ? cand[1] : gt.z);
     if (!cand && nw.d > 120) continue; // 120 米内没有立着的墙（城墙已拆的那段）
+    if (gt.kind !== '旱门' && !cand) continue; // 水门 120 米内没有河穿墙（武林水门、东水门）：先不画（12-03 用户定，以后补河道再加）
     const p0 = nw.p;
-    gateSpots.push({ name: gt.name, kind: gt.kind, exists: gt.exists_1915, x: p0[0], z: p0[1], dir: nw.dir, moved: Math.round(Math.hypot(p0[0] - gt.x, p0[1] - gt.z)) });
+    gateSpots.push({ name: gt.name, kind: gt.kind, exists: gt.exists_1915, x: p0[0], z: p0[1], dir: nw.dir, moved: Math.round(Math.hypot(p0[0] - gt.x, p0[1] - gt.z)), hasStreet: !!cand, half: gt.kind === '旱门' ? 12 : Math.max(7, cw / 2 + 4), cw });
   }
   grp.userData.gates = gateSpots.map((g) => ({ name: g.name, moved: g.moved }));
   const TW = 24; // 城台沿墙长
-  const nearGate = (x: number, z: number) => gateSpots.some((g) => g.kind === '旱门' && Math.hypot(g.x - x, g.z - z) < TW / 2 - 0.5);
+  const nearGate = (x: number, z: number) => gateSpots.some((g) => Math.hypot(g.x - x, g.z - z) < g.half - 0.5); // 旱门、水门处城墙都断开，断头藏在城台里
 
   // ---- 城墙：每段沿线每 4 米取一点，断面梯形 + 外侧垛墙；旱门处断开（断头藏在城台里）；垛墙上一排垛子 ----
   const wallGeo: THREE.BufferGeometry[] = [];
@@ -174,11 +185,7 @@ export function createCity(d: CityData, c: {
     }
   }
   const wallAll = mergeGeometries([...wallGeo, ...(merlons.length ? [mergeGeometries(merlons)!] : [])].map((g) => { const q = g.index ? g.toNonIndexed() : g; if (q.getAttribute('uv')) q.deleteAttribute('uv'); return q; }))!;
-  { // 贴图坐标：u 沿墙（米 / 4），v = 高（米 / 4）——块石贴图一块约 4 米见方
-    const pa = wallAll.getAttribute('position'), uv = new Float32Array(pa.count * 2);
-    for (let k = 0; k < pa.count; k++) { uv[k * 2] = (pa.getX(k) + pa.getZ(k)) / 4; uv[k * 2 + 1] = pa.getY(k) / 4; }
-    wallAll.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-  }
+  stoneUV(wallAll);
   const wallMesh = new THREE.Mesh(wallAll, c.wallMat);
   wallMesh.name = '城墙'; wallMesh.castShadow = true; wallMesh.receiveShadow = true;
   grp.add(wallMesh);
@@ -202,7 +209,7 @@ export function createCity(d: CityData, c: {
       hole.moveTo(-PW / 2, PF); hole.lineTo(PW / 2, PF); hole.lineTo(PW / 2, PS); hole.absarc(0, PS, PW / 2, 0, Math.PI, false); hole.lineTo(-PW / 2, PF);
       sh.holes.push(hole);
       const tg = new THREE.ExtrudeGeometry(sh, { depth: td, bevelEnabled: false, curveSegments: 14 }).translate(0, 0, -td / 2).rotateY(Math.PI / 2).toNonIndexed();
-      { const pa = tg.getAttribute('position'), uv = new Float32Array(pa.count * 2); for (let k = 0; k < pa.count; k++) { uv[k * 2] = (pa.getX(k) + pa.getZ(k)) / 4; uv[k * 2 + 1] = pa.getY(k) / 4; } tg.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); tg.computeVertexNormals(); }
+      { tg.computeVertexNormals(); stoneUV(tg); }
       const tai = new THREE.Mesh(tg, c.wallMat);
       tai.position.y = y0;
       g.add(tai);
@@ -223,14 +230,27 @@ export function createCity(d: CityData, c: {
         g.add(hall);
       }
     } else {
-      const sh = new THREE.Shape(); const w = 6, h = 4;
-      sh.moveTo(-w / 2, 0); sh.lineTo(w / 2, 0); sh.lineTo(w / 2, h - w / 2); sh.absarc(0, h - w / 2, w / 2, 0, Math.PI, false); sh.lineTo(-w / 2, 0);
-      for (const s2 of [-1, 1]) {
-        const m = new THREE.Mesh(new THREE.ShapeGeometry(sh, 12), dark);
-        m.rotation.y = s2 > 0 ? Math.PI / 2 : -Math.PI / 2;
-        m.position.set(s2 * (BOT / 2 + 0.3), Math.max(0, y0 - 1), 0);
-        g.add(m);
+      // 水门（12-03 用户："水城门还是一个黑洞，应该打开城门"）：原来是贴在城墙两面的两块黑拱片、城墙连续。
+      // 改：城墙在河穿墙处断开，换一段水门城台（沿墙 2 × half、厚 BOT + 1、顶和墙身齐），挖拱洞跨在河上：拱宽 = 河宽 + 0.6，
+      // 洞底挖到河底（水面下 1.6），拱脚在水面上 2.4，半圆拱。两侧拱脚各一道闸槽，木闸板提起挂在拱脚以上（白天开闸）
+      const wl = y0 - 1.5, aw = gt.cw + 0.6, tw2 = gt.half * 2, td2 = BOT + 1, spring = wl + 2.4 - y0;
+      const sh = new THREE.Shape();
+      sh.moveTo(-tw2 / 2, -3.5); sh.lineTo(tw2 / 2, -3.5); sh.lineTo(tw2 / 2, H); sh.lineTo(-tw2 / 2, H); sh.lineTo(-tw2 / 2, -3.5);
+      const hole = new THREE.Path();
+      const bed = wl - 1.6 - y0;
+      hole.moveTo(-aw / 2, bed); hole.lineTo(aw / 2, bed); hole.lineTo(aw / 2, spring); hole.absarc(0, spring, aw / 2, 0, Math.PI, false); hole.lineTo(-aw / 2, bed);
+      sh.holes.push(hole);
+      const tg = new THREE.ExtrudeGeometry(sh, { depth: td2, bevelEnabled: false, curveSegments: 16 }).translate(0, 0, -td2 / 2).rotateY(Math.PI / 2).toNonIndexed();
+      { tg.computeVertexNormals(); stoneUV(tg); }
+      const blk = new THREE.Mesh(tg, c.wallMat); blk.position.y = y0; g.add(blk);
+      for (const sz of [-1, 1]) { // 闸槽：拱脚两侧各一道竖向暗槽（在洞壁上，往墙里收 6 厘米，不共面）
+        const gr = new THREE.Mesh(new THREE.BoxGeometry(0.35, spring - bed, 0.12), dark);
+        gr.position.set(0, y0 + bed + (spring - bed) / 2, sz * (aw / 2 + 0.0));
+        g.add(gr);
       }
+      const board = new THREE.Mesh(new THREE.BoxGeometry(0.22, 1.1, aw - 0.3), doorWood); // 闸板：提起，下沿在拱脚以上 0.2
+      board.position.set(0, y0 + spring + 0.2 + 0.55, 0);
+      g.add(board);
     }
     g.position.set(gt.x, 0, gt.z);
     g.rotation.y = ang;
@@ -273,6 +293,18 @@ export function createCity(d: CityData, c: {
     for (const [ax, az, bx, bz, hw, ci] of segs) {
       if (ci === skip || (only >= 0 && ci !== only)) continue;
       const L2 = (bx - ax) ** 2 + (bz - az) ** 2 || 1e-6, t = Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / L2));
+      best = Math.min(best, Math.hypot(ax + t * (bx - ax) - x, az + t * (bz - az) - z) - hw);
+    }
+    return best;
+  };
+  /** 到河的距离，但不算河两头外面（尽头外的半圆）：地形只在河的两侧挖低（12-03：河的尽头外被挖成泥坑，岸带盖不到） */
+  const canalSideDist = (x: number, z: number) => {
+    const segs = buckets.get(Math.floor(x / CG) + ',' + Math.floor(z / CG));
+    if (!segs) return Infinity;
+    let best = Infinity;
+    for (const [ax, az, bx, bz, hw] of segs) {
+      const L2 = (bx - ax) ** 2 + (bz - az) ** 2 || 1e-6, t = ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / L2;
+      if (t < 0 || t > 1) continue; // 垂足不在这一小段上就不算（只看第一、最后一段不够：宽河的第二段端点又把尽头外算进来，12-03 北护城河西头）。河每 2 米一段、弯得缓，拐角不漏
       best = Math.min(best, Math.hypot(ax + t * (bx - ax) - x, az + t * (bz - az) - z) - hw);
     }
     return best;
@@ -331,7 +363,7 @@ export function createCity(d: CityData, c: {
       }
       return out;
     };
-    const waterPos: number[] = [], wallPos: number[] = [], wallUv: number[] = [];
+    const waterPos: number[] = [], waterPosOut: number[] = [], wallPos: number[] = [], wallUv: number[] = [];
     const bankIn = { pos: [] as number[], col: [] as number[] }, bankOut = { pos: [] as number[], col: [] as number[], splat: [] as number[] };
     const BANK = 36;
     // 岸面高：城墙圈里按平缓地面 G′，城外按原来的地形（城外的地形没压平，岸带要和它接平）
@@ -342,13 +374,17 @@ export function createCity(d: CityData, c: {
       // 两岸地面高（原始地面，前后 25 个点平均）→ 水面
       const g0 = p.map(([x, z]) => Gat(x, z));
       const gs = g0.map((_, i) => { let s2 = 0, k2 = 0; for (let k = Math.max(0, i - 25); k <= Math.min(n - 1, i + 25); k++) { s2 += g0[k]; k2++; } return s2 / k2; });
-      const wy = gs.map((g) => g - 1.5); // 比平缓地面低 1.5 米，沿河前后 100 米平均
+      // 城墙圈外的河（护城河，12-03）：西湖那张水面只铺在湖面数据外接矩形外扩 200 米里。原来水面按 G′ − 1.5，在那个矩形里低于 0 的段
+      // 透出西湖水面（蓝），出了矩形是城里的深色河水（黑），西护城河一截蓝一截黑。改：护城河水面一律在湖面以上（≥ 0.06），用单独的偏蓝水材质
+      const outer = p.filter(([x, z]) => !inRing(x, z)).length > n / 2;
+      const wy = gs.map((g) => (outer ? Math.max(g - 1.5, 0.06) : g - 1.5)); // 比平缓地面低 1.5 米，沿河前后 100 米平均
+      const wTarget = outer ? waterPosOut : waterPos;
       const at = (i: number, o: number) => { const [ax, az] = nrm(i); return [p[i][0] + ax * o, p[i][1] + az * o]; };
       for (let i = 0; i < n - 1; i++) {
         // 水面（只在别的河岸带外的部分也画：汇流处两条河的水面同高附近，略错开 1 厘米免得叠面）
         const [lx0, lz0] = at(i, -hw - 0.3), [rx0, rz0] = at(i, hw + 0.3), [lx1, lz1] = at(i + 1, -hw - 0.3), [rx1, rz1] = at(i + 1, hw + 0.3);
         const y0 = wy[i] + ci * 0.03, y1 = wy[i + 1] + ci * 0.03; // 汇流处两条河水面错开 3 厘米，不叠面
-        waterPos.push(lx0, y0, lz0, rx1, y1, rz1, rx0, y0, rz0, lx0, y0, lz0, lx1, y1, lz1, rx1, y1, rz1);
+        wTarget.push(lx0, y0, lz0, rx1, y1, rz1, rx0, y0, rz0, lx0, y0, lz0, lx1, y1, lz1, rx1, y1, rz1);
         for (const sg of [-1, 1]) {
           const [ax, az] = at(i, sg * hw), [bx, bz] = at(i + 1, sg * hw);
           const mx = (ax + bx) / 2, mz = (az + bz) / 2;
@@ -386,6 +422,11 @@ export function createCity(d: CityData, c: {
     const mk = (pos: number[]) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); return g; };
     const water = mk(waterPos); water.setAttribute('normal', new THREE.Float32BufferAttribute(up(waterPos.length), 3));
     const wm = new THREE.Mesh(water, waterMat); wm.name = '城内河道水面'; wm.receiveShadow = true; wm.userData.noCastShadow = true; grp.add(wm);
+    if (waterPosOut.length) { // 护城河：偏蓝、反光强一些，接近西湖（城里的河窄、两岸有房，才用深色）
+      const wo = mk(waterPosOut); wo.setAttribute('normal', new THREE.Float32BufferAttribute(up(waterPosOut.length), 3));
+      const outMat = new THREE.MeshStandardMaterial({ color: '#1d3647', roughness: 0.28, metalness: 0, side: THREE.DoubleSide, userData: { envScale: 0.3 } });
+      const wom = new THREE.Mesh(wo, outMat); wom.name = '护城河水面'; wom.receiveShadow = true; wom.userData.noCastShadow = true; grp.add(wom);
+    }
     const wl = mk(wallPos); wl.setAttribute('uv', new THREE.Float32BufferAttribute(wallUv, 2)); wl.computeVertexNormals();
     const wlm = new THREE.Mesh(wl, c.wallMat); wlm.name = '河道驳岸'; wlm.castShadow = true; wlm.receiveShadow = true; grp.add(wlm);
     if (bankIn.pos.length) {
@@ -424,7 +465,7 @@ export function createCity(d: CityData, c: {
       parts.push(new THREE.BoxGeometry(w, h, w * (0.6 + rr() * 0.6)).rotateY(rr() * Math.PI).rotateX((rr() - 0.5) * 0.3).translate(x, -0.15 + h / 2, z).toNonIndexed());
     }
     const geo = mergeGeometries(parts.map((q) => { q.deleteAttribute('uv'); return q; }))!;
-    { const pa = geo.getAttribute('position'), uv = new Float32Array(pa.count * 2); for (let k = 0; k < pa.count; k++) { uv[k * 2] = (pa.getX(k) + pa.getZ(k)) / 4; uv[k * 2 + 1] = pa.getY(k) / 4; } geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); }
+    stoneUV(geo);
     const m = new THREE.Mesh(geo, c.wallMat); m.castShadow = true; m.receiveShadow = true;
     g.add(m);
     g.position.set(gt.x, y0, gt.z);
@@ -437,9 +478,12 @@ export function createCity(d: CityData, c: {
   }
   grp.userData.ruins = ruinFoot.length / 3;
 
+  const bridged = new Set<string>();
+  const dzOut = (dir: [number, number]): [number, number] => [dir[1] * outSign, -dir[0] * outSign]; // 往城里的方向（城外法向 outSign·(−dz, dx) 取反）
   // ---- 城门外过护城河的桥（12-03）：从门洞往城外走，碰到河就搭一座条石平桥到对岸外 4 米，桥面从门洞地面（G′ + 0.7）顺到对岸地面，两边 0.5 米矮栏 ----
   {
     const bridges: THREE.BufferGeometry[] = [];
+    // （bridged 在外面声明，街巷要用）
     let nb = 0;
     for (const gt of gateSpots) {
       if (gt.kind !== '旱门') continue;
@@ -467,7 +511,7 @@ export function createCity(d: CityData, c: {
       }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
       const pa = g.getAttribute('position'), na = g.getAttribute('normal'), uv = new Float32Array(pa.count * 2); for (let k = 0; k < pa.count; k++) { const flat = Math.abs(na.getY(k)) > 0.5; uv[k * 2] = (flat ? pa.getX(k) : pa.getX(k) + pa.getZ(k)) / 4; uv[k * 2 + 1] = (flat ? pa.getZ(k) : pa.getY(k)) / 4; } g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); // 桥面按水平铺（按竖墙算会拉成条纹）
-      bridges.push(g); nb++;
+      bridges.push(g); nb++; bridged.add(gt.name);
     }
     if (bridges.length) { const bmat = c.wallMat.clone(); bmat.side = THREE.DoubleSide; const bm = new THREE.Mesh(mergeGeometries(bridges), bmat); bm.name = '城门外的桥'; bm.castShadow = true; bm.receiveShadow = true; grp.add(bm); }
     grp.userData.gateBridges = nb;
@@ -475,9 +519,10 @@ export function createCity(d: CityData, c: {
 
   // ---- 第 3 步：街道、巷子、街坊（cityStreets.ts）----
   if (d.streets && d.qiying) {
+    const gateIn = gateSpots.filter((g) => g.kind === '旱门').map((g) => { const ix = dzOut(g.dir)[0], iz = dzOut(g.dir)[1]; return { name: g.name, x: g.x, z: g.z, ix, iz, hasStreet: g.hasStreet, bridge: bridged.has(g.name) }; });
     const st = buildStreets({
       streets: d.streets, newmarketRoads: d.qiying.newmarket_roads, newmarketPoly: d.qiying.polygon, ring, axisBearingDeg: d.extent?.axis_bearing_deg ?? 8.9,
-      Gat, heightAt: c.heightAt, inRing, canalDist: (x, z) => canalDist(x, z), canalWidthMax: Math.max(...(d.canals ?? []).map((cn) => cn.width ?? 8)), canals,
+      Gat, heightAt: c.heightAt, inRing, canalDist: (x, z) => canalDist(x, z), canalWidthMax: Math.max(...(d.canals ?? []).map((cn) => cn.width ?? 8)), canals, gates: gateIn,
     });
     grp.add(st.group);
     grp.userData.streets = st;
@@ -528,12 +573,38 @@ export function createCity(d: CityData, c: {
   if (c.terrainMesh) {
     const g = c.terrainMesh.geometry as THREE.BufferGeometry, pa = g.getAttribute('position') as THREE.BufferAttribute, { nx: NX } = c.terrainMeta;
     let changed = 0;
+    // 城墙边今天才有的小水面（12-03 用户：城墙西北段外那条锯齿状的河，一头进了城墙就不见了）：湖面数据里离城墙（含已拆段）250 米内、
+    // 面积 < 3 万平方米的小环。它们是今天的水道，1915 年在这里的是骨架里补描的西护城河。环里和环外 15 米的地形抬到周围地面（G′，至少 1.4 米）、改成草地
+    const allWall = d.wall.flatMap((w) => w.pts.slice(1).map((b, k) => [w.pts[k], b] as [[number, number], [number, number]]));
+    const fill = (c.lakeRings ?? []).filter((r) => {
+      let a = 0, cx = 0, cz = 0; for (let k = 0; k < r.length; k++) { const [x1, z1] = r[k], [x2, z2] = r[(k + 1) % r.length]; a += x1 * z2 - x2 * z1; cx += x1; cz += z1; }
+      if (Math.abs(a) / 2 > 30000) return false;
+      cx /= r.length; cz /= r.length;
+      return allWall.some(([p, q]) => { const dx = q[0] - p[0], dz = q[1] - p[1], L2 = dx * dx + dz * dz, t = Math.max(0, Math.min(1, ((cx - p[0]) * dx + (cz - p[1]) * dz) / L2)); return Math.hypot(p[0] + t * dx - cx, p[1] + t * dz - cz) < 250; });
+    }).map((r) => { let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity; for (const [x, z] of r) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); } return { r, x0: x0 - 15, x1: x1 + 15, z0: z0 - 15, z1: z1 + 15 }; });
+    const inPolyR = (r: [number, number][], x: number, z: number) => { let c2 = false; for (let a = 0, b = r.length - 1; a < r.length; b = a++) { const [xi, zi] = r[a], [xj, zj] = r[b]; if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c2 = !c2; } return c2; };
+    const nearR = (r: [number, number][], x: number, z: number, e: number) => { for (let a = 0; a < r.length; a++) { const p = r[a], q = r[(a + 1) % r.length], dx = q[0] - p[0], dz = q[1] - p[1], L2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - p[0]) * dx + (z - p[1]) * dz) / L2)); if (Math.hypot(p[0] + t * dx - x, p[1] + t * dz - z) < e) return true; } return false; };
+    const sp = g.getAttribute('splat') as THREE.BufferAttribute | undefined;
+    const canalEnds = canals.flatMap((cn) => [cn.pts[0], cn.pts[cn.pts.length - 1]]);
+    let filled = 0;
     for (let j = GJ0; j <= GJ1; j++) for (let i = GI0; i <= GI1; i++) {
       const k = j * NX + i; if (i < 0 || j < 0 || i >= NX || k >= pa.count) continue;
-      const x = pa.getX(k), z = pa.getZ(k), y = pa.getY(k), G = Gat(x, z);
-      const lim = canalDist(x, z) < 20 ? G - 3 : inRing(x, z) ? G : Infinity; // 城里压平到 G′（城内地面在 G′ + 0.12 盖住；没铺地面的格子也不会是坑）
+      const x = pa.getX(k), z = pa.getZ(k), G = Gat(x, z);
+      let y = pa.getY(k);
+      if (fill.some((f) => x >= f.x0 && x <= f.x1 && z >= f.z0 && z <= f.z1 && (inPolyR(f.r, x, z) || nearR(f.r, x, z, 15))) && canalDist(x, z) > 25) {
+        const up = Math.max(G, 1.4);
+        if (y < up) { y = up; pa.setY(k, y); sp?.setXYZW(k, 1, 0, 0, 0); changed++; filled++; }
+      }
+      // 河的尽头外 45 米内、不在河两侧、又被离线地形挖低了的格子（北护城河西头的泥坑，12-03）：抬回 G′、改草地
+      if (!inRing(x, z) && canalSideDist(x, z) > 20 && !c.inLake?.(x, z) && canalEnds.some(([ex, ez]) => Math.hypot(ex - x, ez - z) < 45)) { // 低于湖面 1.1 米的原来按泥滩着色，也改草地
+        if (y < G - 0.5) { y = G; pa.setY(k, y); changed++; }
+        if (y < 1.2) { sp?.setXYZW(k, 1, 0, 0, 0); filled++; }
+      }
+      const lim = canalSideDist(x, z) < 20 ? G - 3 : inRing(x, z) ? G : Infinity; // 城里压平到 G′（城内地面在 G′ + 0.12 盖住；没铺地面的格子也不会是坑）；河两侧（不含尽头外）压到 G′ − 3
       if (y > lim) { pa.setY(k, lim); changed++; }
     }
+    grp.userData.filledWater = { rings: fill.length, vertices: filled };
+    if (sp && filled) sp.needsUpdate = true;
     if (changed) { pa.needsUpdate = true; g.computeVertexNormals(); g.computeBoundingSphere(); }
   }
   grp.userData.flatAt = (x: number, z: number) => inRing(x, z) && c.heightAt(x, z) < 12; // 城内平地（铺了地面的地方）

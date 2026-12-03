@@ -1245,14 +1245,14 @@ async function build() {
     // 西湖外环（面积最大的那个环）：河岸带不铺进湖
     const lakeRing = geo.lake.outer.reduce((a, r) => (r.length > a.length ? r : a), geo.lake.outer[0]) as [number, number][];
     const inLake = (x: number, z: number) => { let c2 = false; for (let i = 0, j = lakeRing.length - 1; i < lakeRing.length; j = i++) { const [xi, zi] = lakeRing[i], [xj, zj] = lakeRing[j]; if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c2 = !c2; } return c2; };
-    const city = createCity(cityData as unknown as CityData, { heightAt: vegHeightAt, wallMat: cityWall, terrainMeta: terrain.meta, terrainMesh: terrain.mesh, inLake }); // 原始地面高：河道格子挖下去了，城墙、城门、地面按原来的高度放
+    const city = createCity(cityData as unknown as CityData, { heightAt: vegHeightAt, wallMat: cityWall, terrainMeta: terrain.meta, terrainMesh: terrain.mesh, inLake, lakeRings: geo.lake.outer as [number, number][][] }); // 原始地面高：河道格子挖下去了，城墙、城门、地面按原来的高度放
     scene.add(city);
     { // 第 3 步街巷：统计和街坊网格挂到 window 上，给自查、截图街坊图用
       const st = city.userData.streets as { stats: Record<string, number>; grid: { x0: number; z0: number; cell: number; W: number; H: number; ids: Int32Array }; roads: { kind: string; width: number; pts: [number, number][] }[] } | undefined;
       const hs = city.userData.houses as { stats: unknown } | undefined;
       if (hs) { console.log('[city] 院落', JSON.stringify(hs.stats), '树', JSON.stringify(city.userData.trees)); (window as unknown as { __cityHouses: unknown; __cityMinor: unknown }).__cityHouses = hs.stats; (window as unknown as { __cityMinor: unknown }).__cityMinor = (hs as unknown as { minor: unknown }).minor; }
-      console.log('[city] 城门', JSON.stringify(city.userData.gates), '垛子', city.userData.merlons, '城门外的桥', city.userData.gateBridges, '遗址', city.userData.ruins);
-      if (st) { console.log('[city] 街巷', JSON.stringify(st.stats)); (window as unknown as { __cityStreets: unknown }).__cityStreets = st; }
+      console.log('[city] 城门', JSON.stringify(city.userData.gates), '垛子', city.userData.merlons, '城门外的桥', city.userData.gateBridges, '遗址', city.userData.ruins, '填掉的小水面', JSON.stringify(city.userData.filledWater));
+      if (st) { console.log('[city] 城门直街', JSON.stringify((st.stats as unknown as { gateStreets: unknown }).gateStreets)); console.log('[city] 街巷', JSON.stringify(st.stats)); (window as unknown as { __cityStreets: unknown }).__cityStreets = st; }
       if (st && query.has('cityblocks')) { // 调试：?cityblocks 盖一张街坊图（每块一种颜色，路黑、主街白），截图用
         const { x0, z0, cell, W, H, ids } = st.grid, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
         const g2 = cv.getContext('2d')!, im = g2.createImageData(W, H);
@@ -1591,6 +1591,12 @@ async function build() {
     (window as unknown as { __xihu: unknown }).__xihu = {
       landmarks: landmarks.map((l) => ({ name: l.name, x: l.x, z: l.z, radius: l.radius, view: { position: l.view.position.toArray(), target: l.view.target.toArray() } })),
       heightAt: (x: number, z: number) => terrain.heightAt(x, z),
+      /** 调试：从 (x, 500, z) 往下打射线，返回打到的前几个网格名字和高度（排查"这块是什么"，12-03） */
+      pick(x: number, z: number) {
+        const rc = new THREE.Raycaster(new THREE.Vector3(x, 500, z), new THREE.Vector3(0, -1, 0));
+        rc.layers.enableAll();
+        return rc.intersectObjects(scene.children, true).slice(0, 4).map((h) => ({ name: h.object.name || h.object.parent?.name || h.object.type, y: +h.point.y.toFixed(2) }));
+      },
       setCam(p: number[], t: number[]) {
         camera.position.fromArray(p);
         controls.target.fromArray(t);

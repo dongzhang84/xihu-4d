@@ -12,7 +12,7 @@ import * as THREE from 'three';
 
 export type P2 = [number, number];
 /** riverside 河街（河边石板路，房子沿河排、面朝河）；riverhouse 河房（不画路，这条线是房子后墙临水的位置，房子背朝河）。plotSide：只在这一侧放房子（走向的左法向 × plotSide） */
-export interface Road { name: string; kind: 'main' | 'newmarket' | 'lane' | 'riverside' | 'riverhouse'; width: number; pts: P2[]; plotSide?: 1 | -1 }
+export interface Road { name: string; kind: 'main' | 'newmarket' | 'lane' | 'riverside' | 'riverhouse'; width: number; pts: P2[]; plotSide?: 1 | -1; /** false：城墙外也画（城门外的一段路） */ clip?: boolean }
 export interface CityBlock { id: number; area: number; cx: number; cz: number; x0: number; x1: number; z0: number; z1: number; newMarket: boolean }
 
 export interface StreetsInput {
@@ -28,6 +28,8 @@ export interface StreetsInput {
   canalWidthMax: number;
   /** 河道中线（每 2 米一点）和宽：沿河铺河街、河房 */
   canals: { name: string; w: number; pts: P2[] }[];
+  /** 城门（旱门）：门洞中心、往城里的方向；hasStreet = 骨架里有主街穿过；bridge = 门外有过护城河的桥 */
+  gates?: { name: string; x: number; z: number; ix: number; iz: number; hasStreet: boolean; bridge: boolean }[];
 }
 
 const inPoly = (poly: P2[], x: number, z: number) => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [xi, zi] = poly[i], [xj, zj] = poly[j]; if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c = !c; } return c; };
@@ -53,6 +55,27 @@ export function buildStreets(c: StreetsInput) {
   const roads: Road[] = [];
   for (const s of c.streets) roads.push({ name: s.name, kind: 'main', width: Math.max(6, s.width ?? 6), pts: s.pts });
   for (const s of c.newmarketRoads) roads.push({ name: s.name, kind: 'newmarket', width: s.width ?? 6, pts: s.pts });
+  // ---- 城门直街（12-03 用户："有几座城门背后没有路，这是合理的吗？"）：骨架的 7 条主街只通到庆春、清泰、望江、凤山四座门。
+  //      其余（武林、艮山、候潮、清波）从门洞中心往城里垂直城墙走，每 4 米一点，5 米内碰到已有主街就接上；出城墙圈、上吴山坡（原始地形 ≥ 12）、走满 400 米就停。
+  //      宽 5 米，算主街（铺院落时两边排店屋）。门外没有桥的旱门，门外接 30 米路（clip: false，城墙外也画）----
+  const gateLog: { name: string; len: number; joined: boolean }[] = [];
+  for (const g of c.gates ?? []) {
+    if (!g.hasStreet) {
+      const pts: P2[] = [[g.x, g.z]];
+      let joined = false;
+      for (let d = 4; d <= 400; d += 4) {
+        const x = g.x + g.ix * d, z = g.z + g.iz * d;
+        if (d > 12 && (!c.inRing(x, z) || c.heightAt(x, z) >= 12)) break;
+        pts.push([x, z]);
+        let near = Infinity;
+        for (const r of roads) for (let k = 1; k < r.pts.length; k++) near = Math.min(near, segDist(x, z, r.pts[k - 1][0], r.pts[k - 1][1], r.pts[k][0], r.pts[k][1]));
+        if (d > 12 && near < 5) { joined = true; break; }
+      }
+      if (pts.length > 1) roads.push({ name: `${g.name}直街`, kind: 'main', width: 5, pts });
+      gateLog.push({ name: g.name, len: (pts.length - 1) * 4, joined });
+    }
+    if (!g.bridge) roads.push({ name: `${g.name}外`, kind: 'main', width: 5, pts: [[g.x, g.z], [g.x - g.ix * 30, g.z - g.iz * 30]], clip: false });
+  }
   const majorSegs: [number, number, number, number, number][] = []; // ax az bx bz 半宽
   for (const r of roads) for (let i = 1; i < r.pts.length; i++) majorSegs.push([...r.pts[i - 1], ...r.pts[i], r.width / 2]);
   const ringSegs: [number, number, number, number][] = [];
@@ -159,7 +182,7 @@ export function buildStreets(c: StreetsInput) {
   for (const r of roads) {
     if (r.kind === 'riverhouse') continue;
     const P0 = r.kind === 'lane' || r.kind === 'riverside' ? r.pts : resample(r.pts, 4);
-    if (r.kind !== 'main') { drawList.push({ r, P: P0 }); continue; }
+    if (r.kind !== 'main' || r.clip === false) { drawList.push({ r, P: P0 }); continue; }
     let run: P2[] = [];
     for (const q of P0) { if (c.inRing(q[0], q[1])) run.push(q); else { if (run.length > 1) drawList.push({ r, P: run }); run = []; } }
     if (run.length > 1) drawList.push({ r, P: run });
@@ -238,6 +261,6 @@ export function buildStreets(c: StreetsInput) {
   const blockAt = (x: number, z: number) => { const i = Math.floor((x - bx0) / CS), j = Math.floor((z - bz0) / CS); return i < 0 || j < 0 || i >= W || j >= Hh ? 0 : ids[j * W + i]; };
 
   const rl = (k: string) => +(roads.filter((r) => r.kind === k).reduce((a, r) => a + r.pts.length * 6, 0) / 1000).toFixed(1);
-  const stats = { riversideKm: rl('riverside'), riverhouseKm: rl('riverhouse'), lanes: roads.filter((r) => r.kind === 'lane').length, laneKm: +(laneLen / 1000).toFixed(1), mainKm: +(mainLen / 1000).toFixed(1), blocks: blocks.length, blockAreaKm2: +(blocks.reduce((s, bk) => s + bk.area, 0) / 1e6).toFixed(2), triangles: pos.length / 9, msLanes: tm.lanes, msMesh: tm.mesh, msTotal: Math.round(performance.now() - T0) };
+  const stats = { gateStreets: gateLog, riversideKm: rl('riverside'), riverhouseKm: rl('riverhouse'), lanes: roads.filter((r) => r.kind === 'lane').length, laneKm: +(laneLen / 1000).toFixed(1), mainKm: +(mainLen / 1000).toFixed(1), blocks: blocks.length, blockAreaKm2: +(blocks.reduce((s, bk) => s + bk.area, 0) / 1e6).toFixed(2), triangles: pos.length / 9, msLanes: tm.lanes, msMesh: tm.mesh, msTotal: Math.round(performance.now() - T0) };
   return { group: grp, roads, blocks, blockAt, baseAt, grid: { x0: bx0, z0: bz0, cell: CS, W, H: Hh, ids }, stats };
 }
