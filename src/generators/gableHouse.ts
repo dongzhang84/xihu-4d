@@ -26,10 +26,12 @@ export interface GableHouseParams {
   roofHeight: number;
   /** 前后出檐 */
   eave?: number;
-  /** 正面：'door' 当中一樘门；'doorWindows' 门 + 两边格子窗；'wall' 不开 */
-  front?: 'door' | 'doorWindows' | 'wall';
+  /** 正面：'door' 当中一樘门；'doorWindows' 门 + 两边格子窗；'row' 按开间（约 3.6 米一间）均匀开 doors 樘门、其余每间一扇格子窗（2026-12-03 净慈寺厢房）；'wall' 不开 */
+  front?: 'door' | 'doorWindows' | 'row' | 'wall';
+  /** front 为 'row' 时开几樘门（默认 3） */
+  doors?: number;
   /** 背面同上 */
-  back?: 'door' | 'doorWindows' | 'wall';
+  back?: 'door' | 'doorWindows' | 'row' | 'wall';
   /** 台基高（往下伸 base + sink） */
   base?: number;
   sink?: number;
@@ -124,7 +126,7 @@ export function createGableHouse(p: GableHouseParams, baseMat?: THREE.Material):
   g.add(inner);
 
   // ---- 门窗（贴在墙外 6 厘米） ----
-  const face = (sz: 1 | -1, style: 'door' | 'doorWindows' | 'wall') => {
+  const face = (sz: 1 | -1, style: 'door' | 'doorWindows' | 'row' | 'wall') => {
     if (style === 'wall') return;
     const zf = sz * (hd + 0.06);
     const add = (w: number, h: number, x: number, y: number, mat: THREE.Material) => {
@@ -136,6 +138,16 @@ export function createGableHouse(p: GableHouseParams, baseMat?: THREE.Material):
       const fr = new THREE.Mesh(new THREE.BoxGeometry(w + 0.16, 0.1, 0.1), wood); fr.position.set(x, y + h / 2 + 0.05, zf); g.add(fr);
     };
     const dh = Math.min(2.3, H - 0.6);
+    if (style === 'row') { // 按开间：门均匀分布，其余每间一扇窗
+      const nb = Math.max(2, Math.round((2 * hw) / 3.6)), bw = (2 * hw) / nb, nd = Math.min(nb, p.doors ?? 3);
+      const doorBays = new Set(Array.from({ length: nd }, (_, k) => Math.floor(((k + 0.5) * nb) / nd)));
+      for (let b = 0; b < nb; b++) {
+        const x = -hw + bw * (b + 0.5);
+        if (doorBays.has(b)) add(Math.min(1.4, bw - 0.8), dh, x, dh / 2, lattice);
+        else add(Math.min(1.6, bw - 1.0), 1.1, x, 1.55, lattice);
+      }
+      return;
+    }
     add(1.4, dh, 0, dh / 2, lattice);
     if (style === 'doorWindows') for (const s of [-1, 1]) add(1.2, 0.9, s * Math.min(2.4, hw - 1.1), 1.5, lattice);
   };

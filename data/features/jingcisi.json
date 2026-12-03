@@ -351,9 +351,10 @@
           "depth": 7,
           "wallHeight": 4.0,
           "roofHeight": 2.4,
-          "front": "doorWindows",
+          "front": "row",
           "back": "wall",
-          "aged": 0.35
+          "aged": 0.35,
+          "doors": 3
         },
         "basis": "[推测] 廊庑、寮房"
       },
@@ -367,9 +368,10 @@
           "depth": 7,
           "wallHeight": 4.0,
           "roofHeight": 2.4,
-          "front": "doorWindows",
+          "front": "row",
           "back": "wall",
-          "aged": 0.35
+          "aged": 0.35,
+          "doors": 3
         },
         "basis": "[推测]"
       },
@@ -383,9 +385,10 @@
           "depth": 8,
           "wallHeight": 4.2,
           "roofHeight": 2.6,
-          "front": "doorWindows",
+          "front": "row",
           "back": "wall",
-          "aged": 0.35
+          "aged": 0.35,
+          "doors": 3
         },
         "basis": "[推测] 功德堂、宏法堂一类 [文献：光绪间修]"
       },
@@ -399,9 +402,10 @@
           "depth": 8,
           "wallHeight": 4.2,
           "roofHeight": 2.6,
-          "front": "doorWindows",
+          "front": "row",
           "back": "wall",
-          "aged": 0.35
+          "aged": 0.35,
+          "doors": 3
         },
         "basis": "[推测]"
       },
@@ -415,9 +419,10 @@
           "depth": 8,
           "wallHeight": 4.0,
           "roofHeight": 2.4,
-          "front": "doorWindows",
+          "front": "row",
           "back": "wall",
-          "aged": 0.35
+          "aged": 0.35,
+          "doors": 3
         },
         "basis": "[文献] 光绪间修寮舍、云水堂；位置 [推测]"
       },
@@ -431,9 +436,10 @@
           "depth": 8,
           "wallHeight": 4.0,
           "roofHeight": 2.4,
-          "front": "doorWindows",
+          "front": "row",
           "back": "wall",
-          "aged": 0.35
+          "aged": 0.35,
+          "doors": 3
         },
         "basis": "[推测]"
       },
@@ -447,9 +453,10 @@
           "depth": 8,
           "wallHeight": 3.8,
           "roofHeight": 2.3,
-          "front": "doorWindows",
+          "front": "row",
           "back": "wall",
-          "aged": 0.35
+          "aged": 0.35,
+          "doors": 3
         },
         "basis": "[照片] 1937 图东边小院落，是什么不详"
       },
@@ -463,9 +470,10 @@
           "depth": 8,
           "wallHeight": 3.8,
           "roofHeight": 2.3,
-          "front": "doorWindows",
+          "front": "row",
           "back": "wall",
-          "aged": 0.35
+          "aged": 0.35,
+          "doors": 3
         },
         "basis": "[推测]"
       }
@@ -491,6 +499,11 @@
         "house": 0.35,
         "basis": "用户 2026-12-03：墙太旧了，稍微新一点，也不要太新。原来院墙 1、殿 0.35、厢房 0.5–0.6"
       }
-    }
+    },
+    "path": {
+      "width": 4,
+      "basis": "用户 2026-12-03：进门的主干道石头铺路，和院子的石板区别开。宽 4 米 [推测]"
+    },
+    "stepsNote": "用户 2026-12-03：大门口应该有台阶。殿都坐在 0.6 米台明上，前面一段台阶；中轴上的殿前后都有，主路从台阶接台阶"
   }
 }

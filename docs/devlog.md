@@ -18,6 +18,11 @@
 - **3D 设计稿（待审，不进主场景）**：单独页面 `jingci.html`（`src/jingciPreview.ts`，照 showcase 的做法，平地、带名字标签），构造函数 `landmarks/jingciTemple.ts`，参数在 `jingcisi.json` 的 `design`。三级台地（前院 +0.3、中院 +2.3、后院 +4.8 [推测]），中轴山门 → 天王殿 → 大殿（重檐）→ 后殿，两侧厢房，西院济祖殿、运木古井井亭、寮舍，东边小院落；外圈院墙、台地之间横墙、中轴台阶，门前石板广场。用现有构件（createHall、createGableHouse、createGardenWall、createStelePavilion）。轮廓往西挪 10 米对齐今天的中轴。钟楼、石坊待查，先不放。审阅图 `docs/research/jingci-design-1.jpg`。
 - **黄墙**（用户："寺庙应该是黄色为主，你看一下今天的净慈"）：院墙、殿、厢房的墙改成寺院杏黄（`design.colors.wall` #d6a449）；`createHall` 加 `wallColor`、`createGardenWall` 加 `color`（不给照旧白墙，别的景点不变）。屋面仍是小青瓦，木作栗红。1915 年黑白照片看不出颜色，按今天 [推测]。审阅图 `docs/research/jingci-design-2.jpg`。
 - **墙新一点**（用户："墙太旧了，稍微新一点，也不要太新"）：院墙旧的程度 1 → 0.45（`createGardenWall` 加 `aged`，不给照旧 1），殿 0.35 → 0.25，厢房寮舍 0.5–0.6 → 0.35。墙脚还留一点发暗和雨痕。对比 `docs/research/jingci-design-3.jpg`。
+- **主路、台阶、厢房门窗**（用户："进门的主干道，石头铺路，大门口应该有台阶。注意主干道的石路和周围的庭院的石板要区别开。侧面的房子开两到三个门，外加窗户"）：
+  - 中轴主路（`jingciTemple.ts` `pathTexture`）：宽 4 米，从门前广场北边到后殿，被殿和台阶断开；两边窄边石顺路走，中间大块条石横铺，偏深偏青、缝粗。院子是浅色小石板错缝。主路高出院子 4 厘米。第一次太亮，日光下发白发青，压暗。
+  - 台阶：殿都坐在 0.6 米台明上；中轴上的殿前后都有台阶（山门前下到门前广场），别的殿只有前面。每级 ≤ 0.16、深 0.32。台基、台阶石色压暗（#7a756b）。
+  - 厢房、寮舍：原来是 'doorWindows'（正中一门、两边各一扇小窗离门 2.4 米），30 米长的房子看着就是一个门没窗。`createGableHouse` 加 `front: 'row'` + `doors`：约 3.6 米一间，门均匀分布，其余每间一扇窗。30 米以上 3 门，其余 2 门。不给照旧，别的景点不变。
+  - 审阅图 `docs/research/jingci-design-4.jpg`。
 
 ## 2026-12-03：城里河的倒影分辨率 512 → 1024
 

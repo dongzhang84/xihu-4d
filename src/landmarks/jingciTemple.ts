@@ -16,6 +16,8 @@ export interface JingciDesign {
   eastBlock: [number, number][];
   terraces: { name: string; z0: number; z1: number; y: number }[];
   steps: { z: number; width: number }[];
+  /** 中轴主路宽（米） */
+  path?: { width: number };
   plaza: { x0: number; x1: number; z0: number; z1: number };
   wall: { height: number; gateWidth: number };
   crossWalls: number[];
@@ -24,6 +26,32 @@ export interface JingciDesign {
   well: { name: string; x: number; z: number; span: number };
   /** 墙色：寺院黄墙（2026-12-03 用户） */
   colors?: { wall: string; aged?: { wall: number } };
+}
+
+/**
+ * 中轴主路的石头（2026-12-03 用户：主干道的石路和周围庭院的石板要区别开）：
+ * 一张 = 路宽 × 4 米；两边各一道窄边石顺路走，中间大块条石横铺（每行 0.5 米，一行一到两块），颜色偏深偏青，缝更粗。
+ * 院子是小块石板错缝、偏浅偏黄（courtyard.ts slabTexture）。
+ */
+function pathTexture(): THREE.CanvasTexture {
+  const W = 256, H = 256, c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#2e2d2a'; g.fillRect(0, 0, W, H); // 缝
+  let sd = 7; const r = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+  const edge = 20, rowH = H / 8;
+  for (const x0 of [0, W - edge]) for (let y = 0; y < H; y += H / 2) { const v = 96 + r() * 16; g.fillStyle = `rgb(${v},${v},${v + 4})`; g.fillRect(x0 + 2, y + 2, edge - 4, H / 2 - 4); } // 边石
+  for (let row = 0; row < 8; row++) {
+    const split = r() < 0.55 ? 0 : edge + 30 + r() * (W - 2 * edge - 60); // 一块通长，或者两块
+    const segs = split ? [[edge, split], [split, W - edge]] : [[edge, W - edge]];
+    for (const [a, b] of segs) {
+      const v = 108 + r() * 26;
+      g.fillStyle = `rgb(${v - 2},${v},${v + 6})`;
+      g.fillRect(a + 3, row * rowH + 3, b - a - 6, rowH - 6);
+      for (let k = 0; k < 5; k++) { g.fillStyle = `rgba(${r() < 0.5 ? '50,50,48' : '170,170,165'},${0.08 + r() * 0.1})`; g.fillRect(a + 6 + r() * (b - a - 20), row * rowH + 5 + r() * (rowH - 14), 6 + r() * 14, 3 + r() * 6); }
+    }
+  }
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  return t;
 }
 
 /** 多边形和横线 Z = z 的交点 X（从小到大） */
@@ -53,7 +81,7 @@ function clipBand(ring: [number, number][], z0: number, z1: number): [number, nu
 export function createJingciTemple(D: JingciDesign, stone?: THREE.Material): THREE.Group {
   const grp = new THREE.Group();
   grp.name = '净慈寺';
-  const stoneMat = stone ?? new THREE.MeshStandardMaterial({ color: '#8f8a80', roughness: 0.92 });
+  const stoneMat = stone ?? new THREE.MeshStandardMaterial({ color: '#7a756b', roughness: 0.92 }); // 台基、台阶、台地挡土墙
   const slabMap = slabTexture();
   const floorMat = new THREE.MeshStandardMaterial({ map: slabMap, color: '#c9c3b6', roughness: 0.95 });
   const yellow = D.colors?.wall, wallAged = D.colors?.aged?.wall;
@@ -117,6 +145,53 @@ export function createJingciTemple(D: JingciDesign, stone?: THREE.Material): THR
     plinth.position.set(h.x, y - 0.2, h.z);
     plinth.castShadow = plinth.receiveShadow = true;
     grp.add(plinth);
+  }
+  // ---- 殿的台阶（2026-12-03 用户：大门口应该有台阶）：台明顶（台面 + 0.6）下到台面，每级 ≤ 0.16、深 0.32；中轴上的殿前后都有，别的殿只有前面 ----
+  const stepParts: THREE.BufferGeometry[] = [];
+  const blocked: [number, number][] = []; // 中轴上被殿、台阶占住的 Z 段，主路在这里断开
+  const flight = (x: number, zEdge: number, dir: 1 | -1, lo: number, hi: number, w: number) => {
+    const n = Math.max(1, Math.ceil((hi - lo) / 0.16)), h = (hi - lo) / n;
+    for (let k = 0; k < n; k++) { // k = 0 最上一级（贴台明）
+      const top = hi - h * k, b = new THREE.BoxGeometry(w, top - lo + 0.5, 0.32);
+      b.translate(x, (top + lo - 0.5) / 2, zEdge + dir * (k + 0.5) * 0.32);
+      stepParts.push(b.toNonIndexed());
+    }
+    return n * 0.32;
+  };
+  for (const h of D.halls) {
+    const hp = h.hall as HallParams, y = terraceY(h.z), half = (hp.depth + 1.6) / 2, w = Math.min(8, hp.width * 0.5);
+    const front = h.z - half, back = h.z + half;
+    const lf = flight(h.x, front, -1, front - 2 < D.terraces[0].z0 ? 0.05 /* 山门前下到门前广场 */ : y, y + 0.6, w);
+    let lb = 0;
+    if (h.x === 0) lb = flight(h.x, back, 1, y, y + 0.6, w);
+    if (h.x === 0) blocked.push([front - lf, back + lb]);
+  }
+  for (const st of D.steps) { const lo = terraceY(st.z - 0.5), hi = terraceY(st.z + 0.5); blocked.push([st.z - Math.ceil((hi - lo) / 0.16) * 0.32, st.z]); }
+  grp.add(new THREE.Mesh(mergeGeometries(stepParts), stoneMat));
+  // ---- 中轴主路：门前广场北边到后殿，被殿、台阶断开；比院子石板高 3 厘米 ----
+  {
+    const W = D.path?.width ?? 4, z0 = D.plaza.z0, z1 = Math.max(...D.halls.filter((h) => h.x === 0).map((h) => h.z));
+    const cuts: [number, number][] = [];
+    let z = z0;
+    for (const [a, b] of [...blocked].sort((u, v) => u[0] - v[0])) { if (a > z) cuts.push([z, a]); z = Math.max(z, b); }
+    if (z < z1) cuts.push([z, z1]);
+    const parts: THREE.BufferGeometry[] = [];
+    for (const [a, b] of cuts) {
+      // 跨台地边（前院 -1）时按台地分开
+      const edges = [a, ...D.terraces.map((t) => t.z0).filter((e) => e > a && e < b), b];
+      for (let i = 0; i < edges.length - 1; i++) {
+        const za = edges[i], zb = edges[i + 1], y = (za + zb) / 2 < D.terraces[0].z0 ? 0.05 : terraceY((za + zb) / 2);
+        const g = new THREE.PlaneGeometry(W, zb - za).rotateX(-Math.PI / 2);
+        g.translate(0, y + 0.04, (za + zb) / 2);
+        const uv = g.getAttribute('uv') as THREE.BufferAttribute, pos = g.getAttribute('position') as THREE.BufferAttribute;
+        for (let k = 0; k < uv.count; k++) uv.setXY(k, (pos.getX(k) + W / 2) / W, pos.getZ(k) / 4);
+        parts.push(g);
+      }
+    }
+    const road = new THREE.Mesh(mergeGeometries(parts), new THREE.MeshStandardMaterial({ map: pathTexture(), color: '#a39d92' /* 压暗、偏暖：太亮在日光下发白发青 */, roughness: 0.9 }));
+    road.receiveShadow = true;
+    road.name = '中轴主路';
+    grp.add(road);
   }
   // ---- 厢房、寮舍：createGableHouse 正面 +z，rot 度 ----
   for (const h of D.houses) {
