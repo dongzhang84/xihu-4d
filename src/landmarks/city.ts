@@ -152,19 +152,27 @@ export function createCity(d: CityData, c: {
         [-BOT / 2, g - 1], [-TOP / 2, g + H], [TOP / 2 - 0.6, g + H], [TOP / 2 - 0.6, g + H + PARA], [TOP / 2, g + H + PARA], [BOT / 2, g - 1],
       ];
       const P = (i: number, o: number, y: number) => { const [nx, nz] = nrm(i); return [pts[i][0] + nx * o, y, pts[i][1] + nz * o]; };
+      // 贴图坐标按"沿墙走了多远"算（12-03 用户：山上城墙一条一条的黑色条纹——墙顶按东西南北方向铺贴图，石缝和城墙斜交，
+      // 山上城墙拐来拐去就成了斜条纹）：墙面 (沿墙, 高)，墙顶、垛墙顶 (沿墙, 离中线)，石缝永远顺着墙走。一块条石约 4 米
+      const sAt: number[] = [0]; for (let i = 1; i < pts.length; i++) sAt.push(sAt[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+      const flatK = [false, true, false, true, false]; // 断面第 k 段：内墙面、墙顶走道、垛墙内面、垛墙顶、外墙面
+      const uvs: number[] = [];
       for (let i = 0; i < pts.length - 1; i++) {
         const pa = prof(gs[i]), pb = prof(gs[i + 1]);
         for (let k = 0; k < pa.length - 1; k++) {
           const a0 = P(i, ...pa[k]), a1 = P(i, ...pa[k + 1]), b0 = P(i + 1, ...pb[k]), b1 = P(i + 1, ...pb[k + 1]);
           pos.push(...a0, ...b0, ...b1, ...a0, ...b1, ...a1);
+          const U = (si: number, pr: [number, number]) => [sAt[si] / 4, (flatK[k] ? pr[0] : pr[1]) / 4];
+          uvs.push(...U(i, pa[k]), ...U(i + 1, pb[k]), ...U(i + 1, pb[k + 1]), ...U(i, pa[k]), ...U(i + 1, pb[k + 1]), ...U(i, pa[k + 1]));
         }
       }
-      for (const e of [0, pts.length - 1]) { // 两头封口（城墙拆掉的地方、城门里）
-        const pr = prof(gs[e]).map(([o, y]) => P(e, o, y));
-        for (let k = 1; k < pr.length - 1; k++) pos.push(...pr[0], ...pr[k], ...pr[k + 1]);
+      for (const e of [0, pts.length - 1]) { // 两头封口（城墙拆掉的地方、城门里）：端面 (离中线, 高)
+        const prr = prof(gs[e]), pr = prr.map(([o, y]) => P(e, o, y));
+        for (let k = 1; k < pr.length - 1; k++) { pos.push(...pr[0], ...pr[k], ...pr[k + 1]); uvs.push(prr[0][0] / 4, prr[0][1] / 4, prr[k][0] / 4, prr[k][1] / 4, prr[k + 1][0] / 4, prr[k + 1][1] / 4); }
       }
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
       g.computeVertexNormals();
       wallGeo.push(g);
       // 垛子：沿墙每 2.6 米一个（墙两头各留半个垛口）
@@ -184,8 +192,9 @@ export function createCity(d: CityData, c: {
       }
     }
   }
-  const wallAll = mergeGeometries([...wallGeo, ...(merlons.length ? [mergeGeometries(merlons)!] : [])].map((g) => { const q = g.index ? g.toNonIndexed() : g; if (q.getAttribute('uv')) q.deleteAttribute('uv'); return q; }))!;
-  stoneUV(wallAll);
+  const merlonG = merlons.length ? mergeGeometries(merlons)! : null;
+  if (merlonG) stoneUV(merlonG); // 垛子是小方块，按竖面 / 水平面算
+  const wallAll = mergeGeometries([...wallGeo, ...(merlonG ? [merlonG] : [])].map((g) => (g.index ? g.toNonIndexed() : g)))!;
   const wallMesh = new THREE.Mesh(wallAll, c.wallMat);
   wallMesh.name = '城墙'; wallMesh.castShadow = true; wallMesh.receiveShadow = true;
   grp.add(wallMesh);
