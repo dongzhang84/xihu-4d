@@ -247,14 +247,24 @@
           "roofHeight": 3.0,
           "lift": 0.5,
           "front": "lattice",
-          "back": "lattice",
+          "back": "window",
           "aged": 0.25,
           "doorBays": [
             0,
             1,
             2
           ],
-          "plaque": "净慈禅寺"
+          "plaque": "净慈禅寺",
+          "frontBays": [
+            "gateSmall",
+            "gate",
+            "gateSmall"
+          ],
+          "backBays": [
+            "gateSmall",
+            "gate",
+            "gateSmall"
+          ]
         },
         "basis": "[文献] 1730 李卫重修山门；乾隆题门额「敕建净慈禅寺」。形制 [推测]"
       },
@@ -272,8 +282,22 @@
           "roofHeight": 5.4,
           "lift": 0.9,
           "front": "lattice",
-          "back": "lattice",
-          "aged": 0.25
+          "back": "window",
+          "aged": 0.25,
+          "frontBays": [
+            "round",
+            "geshan",
+            "geshan",
+            "geshan",
+            "round"
+          ],
+          "backBays": [
+            "round",
+            "geshan",
+            "geshan",
+            "geshan",
+            "round"
+          ]
         },
         "basis": "[照片] 鲍希曼 256 沿路白墙后一座大歇山殿，屋脊两头大鸱吻；[文献] 光绪间雪舟修天王殿。是哪座殿 [推测]"
       },
@@ -291,13 +315,31 @@
           "roofHeight": 6.0,
           "lift": 1.0,
           "front": "lattice",
-          "back": "lattice",
+          "back": "window",
           "aged": 0.25,
           "storey2": 3.6,
           "upperInset": 2.6,
           "skirtOver": 1.6,
           "veranda": 2.4,
-          "plaque": "正法眼藏"
+          "plaque": "正法眼藏",
+          "frontBays": [
+            "round",
+            "geshan",
+            "geshan",
+            "geshan",
+            "geshan",
+            "geshan",
+            "round"
+          ],
+          "backBays": [
+            "wall",
+            "wall",
+            "wall",
+            "geshan",
+            "wall",
+            "wall",
+            "wall"
+          ]
         },
         "basis": "[文献] 1916 重建，1915 年是旧殿（道光重修）；重檐 [推测]；乾隆题殿额「正法眼藏」"
       },
@@ -315,8 +357,22 @@
           "roofHeight": 4.4,
           "lift": 0.8,
           "front": "lattice",
-          "back": "lattice",
-          "aged": 0.25
+          "back": "window",
+          "aged": 0.25,
+          "frontBays": [
+            "kanchuang",
+            "geshan",
+            "geshan",
+            "geshan",
+            "kanchuang"
+          ],
+          "backBays": [
+            "wall",
+            "wall",
+            "wall",
+            "wall",
+            "wall"
+          ]
         },
         "basis": "[文献] 光绪间修观音殿；位置 [推测]"
       },
@@ -334,8 +390,18 @@
           "roofHeight": 3.2,
           "lift": 0.6,
           "front": "lattice",
-          "back": "lattice",
-          "aged": 0.25
+          "back": "window",
+          "aged": 0.25,
+          "frontBays": [
+            "kanchuang",
+            "geshan",
+            "kanchuang"
+          ],
+          "backBays": [
+            "wall",
+            "wall",
+            "wall"
+          ]
         },
         "basis": "[文献] 光绪重修济祖殿，1932 烧毁；位置 [推测]（1955 年重建在殿西）"
       }
@@ -504,6 +570,7 @@
       "width": 4,
       "basis": "用户 2026-12-03：进门的主干道石头铺路，和院子的石板区别开。宽 4 米 [推测]"
     },
-    "stepsNote": "用户 2026-12-03：大门口应该有台阶。殿都坐在 0.6 米台明上，前面一段台阶；中轴上的殿前后都有，主路从台阶接台阶"
+    "stepsNote": "用户 2026-12-03：大门口应该有台阶。殿都坐在 0.6 米台明上，前面一段台阶；中轴上的殿前后都有，主路从台阶接台阶",
+    "doorsNote": "用户 2026-12-03：寺庙的门是关着的。按二我轩 1908–1910 灵隐大殿（Ar01-042）、上天竺（Ar01-043）、灵隐头山门（Ar01-041）：格扇门关着（每间四扇、宽间六扇，上横披、中格心衬窗纸、下裙板）；大殿、天王殿尽间实墙开圆窗，后殿、济祖殿尽间槛墙格子窗；大殿背面实墙正中一樘格扇门；山门实墙开三个拱门，实木板门关着。用户定：门全关；尽间按建议"
   }
 }

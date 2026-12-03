@@ -15,6 +15,8 @@ import { addRoofUV, tileTexture } from './pavilion';
  *
  * 原点在室内地面中心；正面朝 +z，面阔沿 x。
  */
+export type BayStyle = 'geshan' | 'kanchuang' | 'wall' | 'round' | 'gate' | 'gateSmall';
+
 export interface HallParams {
   /** 面阔、进深（墙中到墙中，米） */
   width: number;
@@ -41,6 +43,14 @@ export interface HallParams {
   back: 'lattice' | 'window' | 'wall' | 'open';
   /** 两山：默认白墙；'open' 敞开，只有额枋（四面敞开的亭子，2026-12-02 花港观鱼御碑亭 H2-1；只用于单层） */
   sides?: 'wall' | 'open';
+  /**
+   * 寺院做法（2026-12-03 净慈寺，用户："寺庙的门不可能这样打开的，而是门关上的"）：每个开间分别指定，门一律关着。
+   * 'geshan' 格扇门（每间四扇、宽间六扇；上横披、中格心衬窗纸、下裙板）；'kanchuang' 槛墙上开格子窗；'wall' 实墙；
+   * 'round' 实墙开圆形格子窗；'gate' 实墙开拱门、两扇关着的实木板门；'gateSmall' 小一号的拱门。
+   * 给了就不用 front / back 的做法（但 front / back 仍要填，'wall' 以外都会出柱和额枋）。依据：二我轩 1908–1910 灵隐大殿、上天竺、灵隐头山门（布里斯托 Ar01-042、043、041）
+   */
+  frontBays?: BayStyle[];
+  backBays?: BayStyle[];
   /** 开门的间（从左数，0 起）；不给就是正中一间 */
   doorBays?: number[];
   /** 背面开门的间；不给时：背面是 'lattice' 同正面，'window' 不开门 */
@@ -57,6 +67,42 @@ export interface HallParams {
   aged?: number;
   /** 做旧贴图的随机种子 */
   agedSeed?: number;
+}
+
+/** 关着的格扇一扇（寺院做法）：上 62% 格心（深色木格、后面衬米灰窗纸），腰串，下面裙板；四边木框 */
+function geshanTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas'); c.width = 64; c.height = 256;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#4a2219'; g.fillRect(0, 0, 64, 256); // 木
+  g.fillStyle = '#8f8776'; g.fillRect(6, 6, 52, 152); // 窗纸（太亮在日光下发白）
+  g.strokeStyle = '#3a1a12'; g.lineWidth = 2.5;
+  for (let k = 6 + 8.7; k < 58; k += 8.7) { g.beginPath(); g.moveTo(k, 6); g.lineTo(k, 158); g.stroke(); }
+  for (let k = 6 + 8.7; k < 158; k += 8.7) { g.beginPath(); g.moveTo(6, k); g.lineTo(58, k); g.stroke(); }
+  g.fillStyle = '#5a2a1f'; g.fillRect(8, 172, 48, 76); // 裙板
+  g.strokeStyle = '#6e3527'; g.lineWidth = 3; g.strokeRect(14, 180, 36, 60);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+/** 横披、槛窗：深色木格衬窗纸，横向一张 */
+function paperLatticeTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas'); c.width = 128; c.height = 64;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#4a2219'; g.fillRect(0, 0, 128, 64);
+  g.fillStyle = '#8f8776'; g.fillRect(5, 5, 118, 54);
+  g.strokeStyle = '#3a1a12'; g.lineWidth = 2.5;
+  for (let k = 5 + 9; k < 123; k += 9) { g.beginPath(); g.moveTo(k, 5); g.lineTo(k, 59); g.stroke(); }
+  for (let k = 5 + 9; k < 59; k += 9) { g.beginPath(); g.moveTo(5, k); g.lineTo(123, k); g.stroke(); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
+}
+/** 实木板门：竖拼木板、横排门钉 */
+function plankDoorTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas'); c.width = 64; c.height = 128;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#4b1e15'; g.fillRect(0, 0, 64, 128);
+  g.strokeStyle = '#33140d'; g.lineWidth = 1.5;
+  for (let k = 8; k < 64; k += 8) { g.beginPath(); g.moveTo(k, 0); g.lineTo(k, 128); g.stroke(); }
+  g.fillStyle = '#8a6a3a';
+  for (let r = 0; r < 7; r++) for (let q = 0; q < 4; q++) { g.beginPath(); g.arc(10 + q * 14, 14 + r * 16, 2.2, 0, Math.PI * 2); g.fill(); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 
 export function latticeTexture(): THREE.CanvasTexture {
@@ -232,7 +278,73 @@ export function createHall(p: HallParams): THREE.Group {
   if (p.sides === 'open' && !two) woods.push(box(0.3, 0.4, p.depth - 0.24, -hw, p.storey1 - 0.28, 0), box(0.3, 0.4, p.depth - 0.24, hw, p.storey1 - 0.28, 0)); // 两山额枋（柱子由正背面出）
   else walls.push(box(0.3, S1, p.depth, -hw + 0.15, S1 / 2, 0), box(0.3, S1, p.depth, hw - 0.15, S1 / 2, 0)); // 两山白墙
   // 正面、背面：柱、额枋、每间门窗
+  const geshanMat = new THREE.MeshStandardMaterial({ map: geshanTexture(), roughness: 0.9 });
+  const paperMat = new THREE.MeshStandardMaterial({ map: paperLatticeTexture(), roughness: 0.9 });
+  const plankMat = new THREE.MeshStandardMaterial({ map: plankDoorTexture(), roughness: 0.85 });
+  const frameMat = new THREE.MeshStandardMaterial({ color: '#b8b2a4', roughness: 0.9 }); // 圆窗石框
+  /** 寺院做法：逐间（门窗贴在墙面 / 柱中线外 2 厘米，背面转 180°） */
+  const templeFacade = (sz: 1 | -1, kinds: BayStyle[]) => {
+    const zf = sz * (hd - 0.12), ph0 = p.storey1 - 0.08;
+    const plane = (w: number, h: number, x: number, y: number, mat: THREE.Material, out = 0.02) => {
+      const pg = new THREE.PlaneGeometry(w, h);
+      if (mat === paperMat) { const uv = pg.getAttribute('uv') as THREE.BufferAttribute; for (let k = 0; k < uv.count; k++) uv.setXY(k, (uv.getX(k) * w) / 1.3, (uv.getY(k) * h) / 0.65); } // 格子按尺寸平铺（一张 1.3 × 0.65 米），不拉长
+      const m = new THREE.Mesh(pg, mat);
+      m.position.set(x, y, zf + sz * out);
+      if (sz < 0) m.rotation.y = Math.PI;
+      hall.add(m);
+      return m;
+    };
+    for (let i = 0; i <= bays; i++) woods.push(box(0.26, ph0, 0.26, -hw + i * bw, ph0 / 2, zf));
+    woods.push(box(p.width, 0.4, 0.3, 0, ph0 - 0.2, zf)); // 额枋
+    if (two) walls.push(box(p.width, S1 - p.storey1 + 0.2, 0.28, 0, p.storey1 + (S1 - p.storey1) / 2 - 0.1, zf));
+    const ph = p.storey1 - 0.4, tH = 0.7; // 门窗顶（额枋下），横披高
+    for (let i = 0; i < bays; i++) {
+      const kind = kinds[i] ?? 'wall', x0 = -hw + i * bw + 0.13, x1 = -hw + (i + 1) * bw - 0.13, w = x1 - x0, xc = (x0 + x1) / 2;
+      if (kind === 'geshan' || kind === 'kanchuang') {
+        const mid = ph - tH; // 横披下沿
+        plane(w, tH - 0.1, xc, mid + tH / 2, paperMat); // 横披
+        woods.push(box(w, 0.1, 0.12, xc, mid, zf + sz * 0.03)); // 中槛
+        if (kind === 'geshan') {
+          const n = w > 4.2 ? 6 : 4, lw = w / n;
+          for (let k = 0; k < n; k++) plane(lw - 0.04, mid - 0.05, x0 + lw * (k + 0.5), (mid - 0.05) / 2, geshanMat);
+          for (let k = 1; k < n; k++) woods.push(box(0.05, mid, 0.1, x0 + lw * k, mid / 2, zf + sz * 0.03)); // 扇缝
+        } else {
+          const sill = p.sillHeight ?? 0.9;
+          walls.push(box(w + 0.1, sill, 0.26, xc, sill / 2, zf));
+          woods.push(box(w + 0.1, 0.1, 0.32, xc, sill + 0.02, zf)); // 窗台
+          const n = Math.max(2, Math.round(w / 0.9)), lw = w / n;
+          for (let k = 0; k < n; k++) plane(lw - 0.04, mid - sill - 0.1, x0 + lw * (k + 0.5), sill + (mid - sill) / 2, paperMat);
+        }
+        continue;
+      }
+      // 实墙类：整间墙（门洞另做）
+      if (kind === 'gate' || kind === 'gateSmall') {
+        const k = kind === 'gate' ? 1 : 0.72, aw = Math.min(w * 0.62, 3.0 * k), ah = Math.min(S1 * 0.78, 3.8 * k), r = aw / 2;
+        const sh = new THREE.Shape();
+        sh.moveTo(x0, 0); sh.lineTo(x1, 0); sh.lineTo(x1, S1); sh.lineTo(x0, S1); sh.lineTo(x0, 0);
+        const hole = new THREE.Path();
+        hole.moveTo(xc - r, 0); hole.lineTo(xc - r, ah - r); hole.absarc(xc, ah - r, r, Math.PI, 0, true); hole.lineTo(xc + r, 0); hole.lineTo(xc - r, 0);
+        sh.holes.push(hole);
+        const g = new THREE.ExtrudeGeometry(sh, { depth: 0.3, bevelEnabled: false, curveSegments: 16 });
+        g.translate(0, 0, sz * (hd - 0.15) - 0.15);
+        walls.push(g.toNonIndexed());
+        // 两扇关着的实木板门，退进墙里 0.1；门洞上沿的拱里用暗色填
+        const dz = sz * (hd - 0.15) - sz * 0.05;
+        for (const sg of [-1, 1]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(r - 0.02, ah - r), plankMat); m.position.set(xc + sg * r / 2, (ah - r) / 2, dz); if (sz < 0) m.rotation.y = Math.PI; hall.add(m); }
+        const arch = new THREE.Mesh(new THREE.CircleGeometry(r, 16, 0, Math.PI), plankMat); /* 拱里也是门板（原来暗色像个洞） */ arch.position.set(xc, ah - r, dz); if (sz < 0) arch.rotation.y = Math.PI; hall.add(arch);
+        continue;
+      }
+      walls.push(box(w + 0.26, S1, 0.3, xc, S1 / 2, sz * (hd - 0.15)));
+      if (kind === 'round') {
+        const r = Math.min(w * 0.32, 0.95), yc = S1 * 0.55, zo = sz * (hd - 0.15 + 0.17);
+        const disk = new THREE.Mesh(new THREE.CircleGeometry(r, 32), paperMat); disk.position.set(xc, yc, zo); if (sz < 0) disk.rotation.y = Math.PI; hall.add(disk);
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(r + 0.06, 0.07, 6, 40), frameMat); ring.position.set(xc, yc, zo); hall.add(ring);
+      }
+    }
+  };
   const facade = (sz: 1 | -1, style: 'lattice' | 'window' | 'wall' | 'open', doors: number[]) => {
+    const kinds = sz > 0 ? p.frontBays : p.backBays;
+    if (kinds) { templeFacade(sz, kinds); return; }
     const zf = sz * (hd - 0.12);
     if (style === 'wall') {
       walls.push(box(p.width, S1, 0.3, 0, S1 / 2, sz * (hd - 0.15)));
@@ -334,7 +446,7 @@ export function createHall(p: HallParams): THREE.Group {
     hall.add(plq);
   }
   if (walls.length) {
-    const wg = mergeGeometries(walls);
+    const wg = mergeGeometries(walls.some((g) => !g.index) ? walls.map((g) => (g.index ? g.toNonIndexed() : g)) : walls); // 拱门墙（挤出）不带索引
     if (p.aged) { // 做旧：按米重算贴图坐标，墙底到墙顶一张
       wg.computeBoundingBox();
       wallUV(wg, wg.boundingBox!.min.y, wg.boundingBox!.max.y - wg.boundingBox!.min.y);
