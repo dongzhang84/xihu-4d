@@ -11,8 +11,9 @@
  * 高度：院地在原点上 0.02；城内地面 G′+0.12、巷子 G′+0.20、河岸带 ≤ G′+0.54 → 原点 G′+0.18，离河 40 米内 G′+0.62（Z01）。
  */
 import * as THREE from 'three';
-import { COURTYARD_VARIANTS, courtyardMaterials, courtyardVariant, courtyardWallTier, type CourtyardGeometry, type CourtyardParams, type CourtyardTemplate } from '../generators/courtyard';
+import { COURTYARD_VARIANTS, cottageGeometry, courtyardMaterials, courtyardVariant, courtyardWallTier, plankTexture, shedGeometry, thatchTexture, type CourtyardGeometry, type CourtyardParams, type CourtyardTemplate } from '../generators/courtyard';
 import type { Road } from './cityStreets';
+import { createStelePavilion } from '../generators/pavilion';
 import type { CityTreeSpot } from './cityTrees';
 
 type GateSide = NonNullable<CourtyardParams['gateSide']>;
@@ -250,6 +251,74 @@ export function buildHouses(c: HousesInput) {
       put(t, i, chooseGate(cx, cz, SZ, -SX, SX, SZ, cg.spec.width, cg.spec.depth, -SX, -SZ), cx, cz, SX, SZ); got++; nmHouses++;
     }
   }
+  // ---- 小房子（12-03 用户：空地上搭凉亭、木头房屋）：位置先记下，最后 buildMinor 一起画 ----
+  const minor: { kind: 'cot' | 'shed' | 'temple' | 'ting'; v: number; cx: number; cz: number; Zx: number; Zz: number; D: number }[] = [];
+  const COT = [[5, 4, 2.8], [7, 4.5, 3], [9, 5, 3.2]] as const; // 木板屋：宽、深、檐高
+  const SHED = [[4, 3, 2.6], [6, 3.5, 2.7]] as const; // 凉棚
+  const placeMinor = (kind: 'cot' | 'shed' | 'temple' | 'ting', v: number, cx: number, cz: number, Zx: number, Zz: number, W: number, D: number) => {
+    const Xx = Zz, Xz = -Zx;
+    if (!fits(cx, cz, Xx, Xz, Zx, Zz, W + 1, D + 1, false)) return false;
+    fits(cx, cz, Xx, Xz, Zx, Zz, W + 1, D + 1, true);
+    minor.push({ kind, v, cx, cz, Zx, Zz, D });
+    return true;
+  };
+  const gW = c.grid.W * c.grid.cell, gH = c.grid.H * c.grid.cell;
+  const rndFree = (): [number, number] | null => { for (let k = 0; k < 40; k++) { const x = gx0 + rnd() * gW, z = gz0 + rnd() * gH; if (c.baseAt(x, z) && occ[oIdx(x, z)] === 0) return [x, z]; } return null; };
+  // (1) 街坊中间够不着的大空地（用户截图：旗营南墙外一大片灰地）：随机找空处补院落，坐北朝南，门前没路就画窄弄
+  // 按 12 米一格把全城扫一遍（随机撒点落到某一片的机会太少，12-03 实测只补上 120 个）
+  let fill = 0;
+  for (let gz = gz0 + 6; gz < gz0 + gH; gz += 12) for (let gx = gx0 + 6; gx < gx0 + gW; gx += 12) {
+    const x = gx + (rnd() - 0.5) * 6, z = gz + (rnd() - 0.5) * 6;
+    if (!c.baseAt(x, z) || occ[oIdx(x, z)] || inNM(x, z) || rnd() > c.density(x, z) ** 2) continue;
+    for (let tr = 0; tr < 4; tr++) {
+      const t = tr < 3 ? pick({ T1: 0.45, T2: 0.3, T3: 0.18, T4: 0.07 }) : 'T1', i = Math.floor(rnd() * COURTYARD_VARIANTS[t]), cg = geo(t, i);
+      const cx = x + SX * (cg.spec.depth / 2 - 6), cz = z + SZ * (cg.spec.depth / 2 - 6);
+      if (!fits(cx, cz, SZ, -SX, SX, SZ, cg.spec.width, cg.spec.depth, false)) continue;
+      put(t, i, chooseGate(cx, cz, SZ, -SX, SX, SZ, cg.spec.width, cg.spec.depth, -SX, -SZ), cx, cz, SX, SZ); fill++;
+      break;
+    }
+  }
+  // (2) 木板屋：老城剩下的小空当（城东、河边多一些），草顶 15%
+  for (let k = 0; k < 6000; k++) {
+    const p0 = rndFree(); if (!p0 || inNM(p0[0], p0[1])) continue;
+    const east = p0[0] > 2300 || c.canalDist(p0[0], p0[1]) < 30;
+    if (rnd() > (east ? 0.6 : 0.25)) continue;
+    const v = Math.floor(rnd() * 3), [w, d] = COT[v], thatch = rnd() < 0.15 ? 3 : 0;
+    placeMinor('cot', v + thatch, p0[0], p0[1], SX, SZ, w, d + 0.6);
+  }
+  // (3) 旗营里安置旗民的板屋、草棚（调研：拆下的料盖 200 间屋安置旗民）：两片，一排排，草顶一半
+  for (let cl = 0; cl < 2; cl++) {
+    const p0 = rndIn(); if (!p0) continue;
+    for (let row = 0; row < 4; row++) for (let col = 0; col < 6; col++) {
+      const v = Math.floor(rnd() * 2), [w, d] = COT[v];
+      const cx = p0[0] + SZ * (col * (w + 1.5)) + SX * (row * (d + 4)), cz = p0[1] - SX * (col * (w + 1.5)) + SZ * (row * (d + 4));
+      if (inNM(cx, cz)) placeMinor('cot', v + (rnd() < 0.5 ? 3 : 0), cx, cz, SX, SZ, w, d + 0.6);
+    }
+  }
+  // (4) 凉棚、茶棚：路边（巷子、主街、河街），棚口朝路；(5) 路亭：主街边；(6) 小庙（土地庙）：巷子边，旁边一棵大树
+  const roadSpot = (kinds: Road['kind'][]): { cx: number; cz: number; nx: number; nz: number; w: number } | null => {
+    const rs = c.roads.filter((r) => kinds.includes(r.kind)); if (!rs.length) return null;
+    const r = rs[Math.floor(rnd() * rs.length)], k = 1 + Math.floor(rnd() * (r.pts.length - 1));
+    const [ax, az] = r.pts[k - 1], [bx, bz] = r.pts[k], L = Math.hypot(bx - ax, bz - az) || 1, sg = r.plotSide ?? (rnd() < 0.5 ? 1 : -1), t = rnd();
+    return { cx: ax + (bx - ax) * t, cz: az + (bz - az) * t, nx: (-(bz - az) / L) * sg, nz: ((bx - ax) / L) * sg, w: r.width };
+  };
+  const nearRoad = (kind: 'shed' | 'temple' | 'ting', kinds: Road['kind'][], n: number, W: (v: number) => number, Dp: (v: number) => number, variants: number) => {
+    let got = 0;
+    for (let k = 0; k < n * 60 && got < n; k++) {
+      const sp = roadSpot(kinds); if (!sp) break;
+      const v = Math.floor(rnd() * variants), w = W(v), d = Dp(v), off = sp.w / 2 + 1.4 + d / 2;
+      const cx = sp.cx + sp.nx * off, cz = sp.cz + sp.nz * off;
+      if (placeMinor(kind, v, cx, cz, -sp.nx, -sp.nz, w, d)) {
+        got++;
+        if (kind === 'temple') trees.push({ x: cx + sp.nz * (w / 2 + 2.5), y: c.Gat(cx, cz) + 0.2, z: cz - sp.nx * (w / 2 + 2.5), kind: 'big', scale: 0.8 + rnd() * 0.3 });
+      }
+    }
+    return got;
+  };
+  const nShed = nearRoad('shed', ['lane', 'main', 'riverside'], 60, (v) => SHED[v][0], (v) => SHED[v][1], 2);
+  const nTing = nearRoad('ting', ['main', 'riverside'], 8, () => 5.6, () => 5.6, 1);
+  const nTemple = nearRoad('temple', ['lane'], 12, () => 6, () => 5.2, 1);
+
   // ---- 菜地、荒地、工地：新市场里大片铺（方向顺新市场的路网）；老城里剩下的空地铺菜地 ----
   const nmRoad = c.roads.filter((r) => r.kind === 'newmarket').map((r) => { const a = r.pts[0], b2 = r.pts[r.pts.length - 1]; return { L: Math.hypot(b2[0] - a[0], b2[1] - a[1]), ux: (b2[0] - a[0]), uz: (b2[1] - a[1]) }; }).sort((a, b2) => b2.L - a.L)[0];
   const AX = nmRoad ? nmRoad.ux / nmRoad.L : 1, AZ = nmRoad ? nmRoad.uz / nmRoad.L : 0;
@@ -272,6 +341,7 @@ export function buildHouses(c: HousesInput) {
     }
   }
   buildGrounds(grp, fields, sheds, c, rnd);
+  buildMinor(grp, minor, c);
   if (alleys.length) { // 窄弄：和巷子同色、同高（G′+0.20；离河 40 米内 +0.62）
     const pos: number[] = [], col: number[] = [];
     for (const a of alleys) {
@@ -369,8 +439,8 @@ export function buildHouses(c: HousesInput) {
     tier.forEach((tr) => tierCount[tr]++);
     n += ms.length; tris += cg.triangles * ms.length;
   }
-  const stats = { courtyards: n, alleys: alleyN, tiers: tierCount, inner, river, newMarket: nmHouses, sheds: sheds.length, fields: [0, 1, 2].map((k) => fields.filter((f) => f.kind === k).length), byTemplate: count, gates: gateCount, variants: inst.size, triangles: tris, drawCalls: calls, tried, ms: Math.round(performance.now() - T0) };
-  return { group: grp, stats, instances: inst, trees };
+  const stats = { courtyards: n, fill, cottages: minor.filter((m) => m.kind === 'cot').length, sheds2: nShed, tings: nTing, temples: nTemple, alleys: alleyN, tiers: tierCount, inner, river, newMarket: nmHouses, sheds: sheds.length, fields: [0, 1, 2].map((k) => fields.filter((f) => f.kind === k).length), byTemplate: count, gates: gateCount, variants: inst.size, triangles: tris, drawCalls: calls, tried, ms: Math.round(performance.now() - T0) };
+  return { group: grp, stats, instances: inst, trees, minor: minor.map((m) => ({ kind: m.kind, x: Math.round(m.cx), z: Math.round(m.cz) })) };
 }
 
 // ---- 菜地、荒地、工地的贴图（按米：一张 8 米）和席棚、料堆 ----
@@ -452,4 +522,47 @@ function buildGrounds(grp: THREE.Group, fields: { kind: 0 | 1 | 2; cx: number; c
   add(piles, '#7d756a', '工地料堆');
   add(shedWall, '#5e5142', '席棚板墙');
   add(shedRoof, '#8a806c', '席棚顶');
+}
+
+// ---- 木板屋、凉棚、小庙、路亭（12-03）：同一种同一变体一次画；路亭用亭子构件，一座一组 ----
+function buildMinor(grp: THREE.Group, minor: { kind: 'cot' | 'shed' | 'temple' | 'ting'; v: number; cx: number; cz: number; Zx: number; Zz: number; D: number }[], c: HousesInput) {
+  const base = courtyardMaterials(0.3);
+  const plank = new THREE.MeshStandardMaterial({ map: plankTexture(), roughness: 0.95, side: THREE.DoubleSide });
+  plank.map!.wrapT = THREE.ClampToEdgeWrapping;
+  const thatch = new THREE.MeshStandardMaterial({ map: thatchTexture(), roughness: 1, side: THREE.DoubleSide, userData: { envScale: 0.3 } });
+  const ochre = courtyardWallTier(1).clone(); ochre.color.set('#d9b06e'); // 小庙：土黄墙
+  const post = new THREE.MeshStandardMaterial({ color: '#3d2c1f', roughness: 0.9 });
+  const COT = [[5, 4, 2.8], [7, 4.5, 3], [9, 5, 3.2]], SHED = [[4, 3, 2.6], [6, 3.5, 2.7]];
+  const mat4 = (m: { cx: number; cz: number; Zx: number; Zz: number; D: number }) => {
+    const y = c.Gat(m.cx, m.cz) + (c.canalDist(m.cx, m.cz) < 40 ? 0.62 : 0.18);
+    return new THREE.Matrix4().makeBasis(new THREE.Vector3(m.Zz, 0, -m.Zx), new THREE.Vector3(0, 1, 0), new THREE.Vector3(m.Zx, 0, m.Zz)).setPosition(m.cx + m.Zx * (m.D / 2), y, m.cz + m.Zz * (m.D / 2));
+  };
+  const inst = (g: THREE.BufferGeometry, mat: THREE.Material, ms: THREE.Matrix4[], name: string, cast: boolean) => {
+    if (!ms.length || !g.getAttribute('position').count) return;
+    const im = new THREE.InstancedMesh(g, mat, ms.length);
+    ms.forEach((m, i) => im.setMatrixAt(i, m));
+    im.computeBoundingSphere(); im.receiveShadow = true; im.name = name;
+    if (cast) im.layers.set(HOUSE_LAYER); else im.userData.noCastShadow = true;
+    grp.add(im);
+  };
+  for (let v = 0; v < 6; v++) { // 木板屋：0–2 瓦顶，3–5 草顶
+    const ms = minor.filter((m) => m.kind === 'cot' && m.v === v).map(mat4); if (!ms.length) continue;
+    const [w, d, H] = COT[v % 3], g = cottageGeometry(w, d, H, 27 + v * 1.5, 1);
+    inst(g.wall, plank, ms, '木板屋墙', true); inst(g.tile, v >= 3 ? thatch : base.tile, ms, v >= 3 ? '草顶' : '木板屋瓦', true);
+    inst(g.dark, base.dark, ms, '木板屋暗面', true); inst(g.door, base.door, ms, '木板屋门窗', false);
+  }
+  { const ms = minor.filter((m) => m.kind === 'temple').map(mat4); const g = cottageGeometry(6, 5, 3.4, 30, 1.6);
+    inst(g.wall, ochre, ms, '小庙墙', true); inst(g.tile, base.tile, ms, '小庙瓦', true); inst(g.dark, base.dark, ms, '小庙暗面', true); inst(g.door, base.door, ms, '小庙门', false); }
+  for (let v = 0; v < 2; v++) { // 凉棚：0 瓦顶、1 草顶
+    const ms = minor.filter((m) => m.kind === 'shed' && m.v === v).map(mat4); if (!ms.length) continue;
+    const [w, d, H] = SHED[v], g = shedGeometry(w, d, H, 26);
+    inst(g.posts, post, ms, '凉棚柱', true); inst(g.roof, v ? thatch : base.tile, ms, '凉棚顶', true); inst(g.under, base.dark, ms, '凉棚檐下', false);
+  }
+  for (const m of minor.filter((x) => x.kind === 'ting')) { // 路亭：方亭，空亭
+    const t = createStelePavilion({ sides: 4, span: 3.2, columnHeight: 2.8, overhang: 1, roofHeight: 1.9, baseHeight: 0.35, content: 'none' }, -0.3, 0);
+    t.position.set(m.cx, c.Gat(m.cx, m.cz) + (c.canalDist(m.cx, m.cz) < 40 ? 0.62 : 0.18), m.cz);
+    t.rotation.y = Math.atan2(m.Zx, m.Zz);
+    t.name = '路亭';
+    grp.add(t);
+  }
 }

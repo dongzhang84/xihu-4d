@@ -572,6 +572,62 @@ export function courtyardMaterials(aged: number): CourtyardMaterials {
 }
 
 /**
+ * 杭州城的小房子（2026-12-03 用户："有空的地方，是不是可以搭一些凉亭，木头房屋？现在大都是砖墙的房子"）。
+ * 一栋不带院墙的两坡房（和院落里的房子同一套几何：墙、瓦、暗色底面封檐屋脊、门窗），墙面材质由调用方换：
+ * 木板屋用木板贴图（`plankTexture`）、小庙刷土黄、草顶用 `thatchTexture`。原点在正面墙中点、地面 0，+z 朝正面。
+ */
+export function cottageGeometry(w: number, d: number, H: number, pitchDeg: number, door = 1.1): CourtyardGeometry {
+  const col = new Collector();
+  const R = (d / 2) * Math.tan(THREE.MathUtils.degToRad(pitchDeg));
+  col.add(house({ w, d, H, R, ev: 0.45, door }), rot(0, -d / 2 - 0.06, 0), H + R);
+  const merge = (k: Key) => { const gs = col.g[k]; if (!gs.length) { const e = new THREE.BufferGeometry(); e.setAttribute('position', new THREE.Float32BufferAttribute([], 3)); return e; } return mergeGeometries(gs)!; };
+  const out = { wall: merge('wall'), tile: merge('tile'), dark: merge('dark'), door: merge('door'), yard: merge('yard') };
+  const triangles = Object.values(out).reduce((sum, g) => sum + g.getAttribute('position').count / 3, 0);
+  return { ...out, triangles, spec: { template: 'T1', seed: 0, width: w, depth: d + 0.12, pitch: pitchDeg, aged: 0.5, wallHeight: 0, houses: [{ name: '小屋', w, d, eave: H }] } };
+}
+
+/**
+ * 凉棚、茶棚：四或六根木柱 + 两坡顶（瓦或草），没有墙。原点在正面中点、地面 0，+z 朝正面。返回柱子、顶（带屋面贴图坐标）、檐下暗面
+ */
+export function shedGeometry(w: number, d: number, H: number, pitchDeg: number): { posts: THREE.BufferGeometry; roof: THREE.BufferGeometry; under: THREE.BufferGeometry } {
+  const posts: THREE.BufferGeometry[] = [];
+  const nx = w > 5 ? 3 : 2;
+  for (let i = 0; i < nx; i++) for (const zz of [-0.4, -d + 0.4]) {
+    const x = -w / 2 + 0.4 + ((w - 0.8) * i) / (nx - 1);
+    posts.push(new THREE.BoxGeometry(0.16, H + 0.3, 0.16).translate(x, (H + 0.3) / 2 - 0.3, zz));
+  }
+  const R = (d / 2 + 0.5) * Math.tan(THREE.MathUtils.degToRad(pitchDeg)), hw = w / 2 + 0.5, z0 = 0.1, z1 = -d - 0.1, zm = -d / 2;
+  const q = (a: number[], b: number[], c: number[], e: number[]) => [...a, ...b, ...c, ...a, ...c, ...e];
+  const roofPos = [...q([-hw, H, z0], [hw, H, z0], [hw, H + R, zm], [-hw, H + R, zm]), ...q([hw, H, z1], [-hw, H, z1], [-hw, H + R, zm], [hw, H + R, zm])];
+  const roof = new THREE.BufferGeometry(); roof.setAttribute('position', new THREE.Float32BufferAttribute(roofPos, 3)); roof.computeVertexNormals(); addRoofUV(roof);
+  const under = new THREE.BufferGeometry(); // 檐下：比瓦面低 8 厘米的一层暗面（从下往上看不是透的）
+  under.setAttribute('position', new THREE.Float32BufferAttribute(roofPos.map((v, i) => (i % 3 === 1 ? v - 0.08 : v)), 3)); under.computeVertexNormals();
+  return { posts: mergeGeometries(posts)!, roof, under };
+}
+
+/** 木板墙贴图（6 米宽一张，和白墙贴图坐标一样）：竖拼木板、板缝暗、下半截发黑 */
+export function plankTexture(): THREE.CanvasTexture {
+  const W = 512, H = 256, c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d')!;
+  let sd = 5; const r = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+  const bw = W / 24; // 一块板 0.25 米
+  for (let k = 0; k < 24; k++) { const v = 88 + r() * 30; g.fillStyle = `rgb(${v},${v * 0.72},${v * 0.5})`; g.fillRect(k * bw, 0, bw, H); g.fillStyle = 'rgba(25,15,8,0.8)'; g.fillRect(k * bw, 0, 1.5, H); }
+  for (let k = 0; k < 600; k++) { g.fillStyle = `rgba(30,20,12,${r() * 0.25})`; g.fillRect(r() * W, r() * H, 1, 4 + r() * 20); }
+  const gr = g.createLinearGradient(0, H * 0.75, 0, H); gr.addColorStop(0, 'rgba(20,15,10,0)'); gr.addColorStop(1, 'rgba(20,15,10,0.6)'); g.fillStyle = gr; g.fillRect(0, H * 0.75, W, H * 0.25);
+  const t = new THREE.CanvasTexture(c); t.wrapS = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+
+/** 草顶贴图（屋面贴图坐标）：稻草色、顺坡的草茎纹、发灰 */
+export function thatchTexture(): THREE.CanvasTexture {
+  const S = 256, c = document.createElement('canvas'); c.width = c.height = S;
+  const g = c.getContext('2d')!;
+  let sd = 9; const r = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+  g.fillStyle = '#6d6250'; g.fillRect(0, 0, S, S);
+  for (let k = 0; k < 2500; k++) { const v = 70 + r() * 60; g.fillStyle = `rgba(${v + 20},${v + 8},${v - 15},0.5)`; g.fillRect(r() * S, r() * S, 1, 6 + r() * 14); }
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+
+/**
  * 杭州城做旧三档的白墙材质（2026-12-03 用户：至少要有新、中等新、旧三个档次）：0 新（几乎没痕迹）、1 中（轻微雨痕）、2 旧（雨痕、墙脚泛潮明显）。
  * 贴图去色 0.7（青苔斑不发绿，旧是发灰发黄）。每档全城共用一份
  */
