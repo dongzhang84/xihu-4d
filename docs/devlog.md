@@ -8,6 +8,10 @@
 
 ---
 
+## 2026-12-03 下午：加载优化第 3 步——距离计算提前跳过（5.8 → 4.85 秒，画面 0 像素差异）
+
+- `canalDist` / `canalSideDist` / 三潭 `sdRing`：用 hypot ≥ max(|dx|,|dz|) 的下界跳过不可能更近的线段。详见 `docs/加载优化.md`。
+
 ## 2026-12-03 下午：加载优化第 2 步——太湖石交给后台线程（7.5 → 5.8 秒，画面 0 像素差异）
 
 - 离线二进制方案试了不划算（压缩后仍 2.3 MB），改成 Web Worker 并行算，同一份代码、结果逐位相同。`taihuStone.ts` 拆成纯计算 `taihuStoneArrays` + 拼网格 `createTaihuStone`；`prebuildTaihu` 在 build() 开头启动。详见 `docs/加载优化.md`。

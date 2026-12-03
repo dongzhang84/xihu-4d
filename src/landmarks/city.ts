@@ -326,26 +326,38 @@ export function createCity(d: CityData, c: {
         }
     }
   });
+  // 查询用的平铺数组（12-03 加载优化）：每段 6 个数 [ax, az, bx, bz, 半宽, 河序号]，免得每次解构元组
+  const flat = new Map<number, Float64Array>();
+  for (const [k, segs] of buckets) flat.set(k, Float64Array.from(segs.flat()));
+  // 提前跳过（12-03 加载优化，原来 1.25 秒）：到线段的距离 hypot(dx, dz) ≥ max(|dx|, |dz|)（浮点下也成立：真值 ≥ max 且 max 可精确表示，舍入单调），
+  // 这个下界减半宽已经不比当前最小值小，这一段就不可能更新最小值，不用算 hypot。结果逐位不变。
   const canalDist = (x: number, z: number, skip = -1, only = -1) => {
-    const segs = buckets.get(bkey(Math.floor(x / CG), Math.floor(z / CG)));
-    if (!segs) return Infinity;
+    const f = flat.get(bkey(Math.floor(x / CG), Math.floor(z / CG)));
+    if (!f) return Infinity;
     let best = Infinity;
-    for (const [ax, az, bx, bz, hw, ci] of segs) {
+    for (let q = 0; q < f.length; q += 6) {
+      const ci = f[q + 5];
       if (ci === skip || (only >= 0 && ci !== only)) continue;
+      const ax = f[q], az = f[q + 1], bx = f[q + 2], bz = f[q + 3], hw = f[q + 4];
       const L2 = (bx - ax) ** 2 + (bz - az) ** 2 || 1e-6, t = Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / L2));
-      best = Math.min(best, Math.hypot(ax + t * (bx - ax) - x, az + t * (bz - az) - z) - hw);
+      const dx = ax + t * (bx - ax) - x, dz = az + t * (bz - az) - z;
+      if (Math.max(Math.abs(dx), Math.abs(dz)) - hw >= best) continue;
+      best = Math.min(best, Math.hypot(dx, dz) - hw);
     }
     return best;
   };
   /** 到河的距离，但不算河两头外面（尽头外的半圆）：地形只在河的两侧挖低（12-03：河的尽头外被挖成泥坑，岸带盖不到） */
   const canalSideDist = (x: number, z: number) => {
-    const segs = buckets.get(bkey(Math.floor(x / CG), Math.floor(z / CG)));
-    if (!segs) return Infinity;
+    const f = flat.get(bkey(Math.floor(x / CG), Math.floor(z / CG)));
+    if (!f) return Infinity;
     let best = Infinity;
-    for (const [ax, az, bx, bz, hw] of segs) {
+    for (let q = 0; q < f.length; q += 6) {
+      const ax = f[q], az = f[q + 1], bx = f[q + 2], bz = f[q + 3], hw = f[q + 4];
       const L2 = (bx - ax) ** 2 + (bz - az) ** 2 || 1e-6, t = ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / L2;
       if (t < 0 || t > 1) continue; // 垂足不在这一小段上就不算（只看第一、最后一段不够：宽河的第二段端点又把尽头外算进来，12-03 北护城河西头）。河每 2 米一段、弯得缓，拐角不漏
-      best = Math.min(best, Math.hypot(ax + t * (bx - ax) - x, az + t * (bz - az) - z) - hw);
+      const dx = ax + t * (bx - ax) - x, dz = az + t * (bz - az) - z;
+      if (Math.max(Math.abs(dx), Math.abs(dz)) - hw >= best) continue;
+      best = Math.min(best, Math.hypot(dx, dz) - hw);
     }
     return best;
   };
