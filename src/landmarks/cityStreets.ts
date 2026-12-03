@@ -170,8 +170,9 @@ export function buildStreets(c: StreetsInput) {
     const j0 = Math.max(0, Math.floor((Math.min(az0, az1) - r - bz0) / CS)), j1 = Math.min(Hh - 1, Math.floor((Math.max(az0, az1) + r - bz0) / CS));
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) if (segDist(bx0 + (i + 0.5) * CS, bz0 + (j + 0.5) * CS, ax0, az0, ax1, az1) < r) ids[j * W + i] = 0;
   };
-  for (const r of roads) for (let i = 1; i < r.pts.length; i++) stamp(r.pts[i - 1][0], r.pts[i - 1][1], r.pts[i][0], r.pts[i][1], Math.max(r.width / 2 + 1, CS * 0.75)); // 至少 0.75 格：斜着的窄巷也要把格子切断（4 连通）
   for (const s of ringSegs) stamp(s[0], s[1], s[2], s[3], 10);
+  const base = ids.slice(); // 没扣路的可建格子（城里、平地、不在河里、离城墙 10 米外）：院落用它 + 自己的 2 米网格避让路面
+  for (const r of roads) for (let i = 1; i < r.pts.length; i++) stamp(r.pts[i - 1][0], r.pts[i - 1][1], r.pts[i][0], r.pts[i][1], Math.max(r.width / 2 + 1, CS * 0.75)); // 至少 0.75 格：斜着的窄巷也要把格子切断（4 连通）
   const blocks: CityBlock[] = [];
   const stack: number[] = [];
   for (let s0 = 0; s0 < ids.length; s0++) {
@@ -191,8 +192,9 @@ export function buildStreets(c: StreetsInput) {
   // 删掉碎块后编号不连续：重新编号
   const remap = new Map<number, number>(); blocks.forEach((bk, k) => { remap.set(bk.id, k + 1); bk.id = k + 1; });
   for (let k = 0; k < ids.length; k++) if (ids[k] > 0) ids[k] = remap.get(ids[k]) ?? 0;
+  const baseAt = (x: number, z: number) => { const i = Math.floor((x - bx0) / CS), j = Math.floor((z - bz0) / CS); return i >= 0 && j >= 0 && i < W && j < Hh && base[j * W + i] !== 0; };
   const blockAt = (x: number, z: number) => { const i = Math.floor((x - bx0) / CS), j = Math.floor((z - bz0) / CS); return i < 0 || j < 0 || i >= W || j >= Hh ? 0 : ids[j * W + i]; };
 
   const stats = { lanes: roads.filter((r) => r.kind === 'lane').length, laneKm: +(laneLen / 1000).toFixed(1), mainKm: +(mainLen / 1000).toFixed(1), blocks: blocks.length, blockAreaKm2: +(blocks.reduce((s, bk) => s + bk.area, 0) / 1e6).toFixed(2), triangles: pos.length / 9, msLanes: tm.lanes, msMesh: tm.mesh, msTotal: Math.round(performance.now() - T0) };
-  return { group: grp, roads, blocks, blockAt, grid: { x0: bx0, z0: bz0, cell: CS, W, H: Hh, ids }, stats };
+  return { group: grp, roads, blocks, blockAt, baseAt, grid: { x0: bx0, z0: bz0, cell: CS, W, H: Hh, ids }, stats };
 }

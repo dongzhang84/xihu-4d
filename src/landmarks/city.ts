@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { buildStreets } from './cityStreets';
+import { buildHouses } from './cityHouses';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createHall } from '../generators/hall';
 
@@ -330,6 +331,15 @@ export function createCity(d: CityData, c: {
     });
     grp.add(st.group);
     grp.userData.streets = st;
+    // ---- 第 4 步：院落（cityHouses.ts）。密度：城西（沿湖、湖滨、吴山脚下）铺满，往东到贴沙河逐渐稀到一半 ----
+    const nmPoly = d.qiying.polygon;
+    const inNM = (x: number, z: number) => { let c2 = false; for (let i = 0, j = nmPoly.length - 1; i < nmPoly.length; j = i++) { const [xi, zi] = nmPoly[i], [xj, zj] = nmPoly[j]; if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c2 = !c2; } return c2; };
+    const hs = buildHouses({
+      roads: st.roads, baseAt: st.baseAt, newMarketAt: inNM, Gat, canalDist: (x, z) => canalDist(x, z), grid: st.grid,
+      gates: d.gates.filter((g) => g.exists_1915 !== false), density: (x) => (x < 1700 ? 1 : Math.max(0.5, 1 - ((x - 1700) / 1500) * 0.5)),
+    });
+    grp.add(hs.group);
+    grp.userData.houses = hs;
   }
   // ---- 地形让位（运行时改地形网格）：城墙圈里压平到平缓地面；河道两侧 w/2 + 20 米压到地面以下 3 米。
   //      随机植被、自查用的是原始高度（vegHeightAt / heightAt），不受影响；城里的随机树在 main.ts 里缩成 0 ----
