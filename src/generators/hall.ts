@@ -51,6 +51,8 @@ export interface HallParams {
   plaque?: string;
   /** 木作颜色 */
   woodColor?: string;
+  /** 墙色（不给 = 白粉墙 #cbc6b8）。2026-12-03 净慈寺：寺院黄墙 */
+  wallColor?: string;
   /** 做旧程度（0–1，不给 = 不做旧，原来的样子）：白墙换成 agedWallTexture（雨痕、墙脚发暗、青苔），2026-12-02 蒋庄、花港后屋用 0.4 */
   aged?: number;
   /** 做旧贴图的随机种子 */
@@ -203,7 +205,7 @@ function box(sx: number, sy: number, sz: number, x: number, y: number, z: number
 
 export function createHall(p: HallParams): THREE.Group {
   const hall = new THREE.Group();
-  const white = new THREE.MeshStandardMaterial({ color: '#cbc6b8', roughness: 0.95 });
+  const white = new THREE.MeshStandardMaterial({ color: p.wallColor ?? '#cbc6b8', roughness: 0.95 });
   const wood = new THREE.MeshStandardMaterial({ color: p.woodColor ?? '#5a2c20', roughness: 0.85 }); // 栗红
   const tile = new THREE.MeshStandardMaterial({ map: tileTexture(), roughness: 0.9, side: THREE.DoubleSide, userData: { envScale: 0.25, roof: true } }); // 黑瓦
   const soffitMat = new THREE.MeshStandardMaterial({ color: '#21150f', roughness: 0.95, side: THREE.DoubleSide, userData: { envScale: 0.3 } }); // 檐底
