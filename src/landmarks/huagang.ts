@@ -207,6 +207,39 @@ export function createHuagang(d: HuagangData, c: Ctx): THREE.Group {
       wall.castShadow = cap.castShadow = true;
       grp.add(wall, cap);
     }
+    // 园门（H3-2，用户：这里要加一个门）：门口两边白粉门垛、一对深色木门（关着）、上面一个小黑瓦双坡门头 [推测：杭州网说原来对着定香桥的是铁门，
+    // 这里按 1915 年前后江南园门常见的做法]
+    {
+      const gx = (ga[0] + gb[0]) / 2, gz = (ga[1] + gb[1]) / 2, gw = Math.hypot(gb[0] - ga[0], gb[1] - ga[1]);
+      const gy = Math.max(G, c.heightAt(gx, gz)), H = W.height + 0.7;
+      const gate = new THREE.Group();
+      const woodDoor = new THREE.MeshStandardMaterial({ color: '#3a2219', roughness: 0.85 });
+      for (const sg of [-1, 1]) {
+        const pier = new THREE.Mesh(new THREE.BoxGeometry(0.6, H + 0.8, 0.6), white); // 门垛：比墙高 0.7
+        pier.position.set(0, (H + 0.8) / 2 - 0.8, sg * (gw / 2 + 0.05));
+        const leaf = new THREE.Mesh(new THREE.BoxGeometry(0.08, H - 0.4, gw / 2 - 0.25), woodDoor);
+        leaf.position.set(0, (H - 0.4) / 2, sg * (gw / 4 - 0.05));
+        gate.add(pier, leaf);
+      }
+      const lintel = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.3, gw + 0.7), white); // 门上横梁（白粉）
+      lintel.position.set(0, H - 0.25, 0);
+      gate.add(lintel);
+      // 双坡门头：屋脊沿墙走，两坡朝门里门外
+      for (const sg of [-1, 1]) {
+        const slope = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.08, gw + 1.6), capMat);
+        slope.rotation.z = sg * 0.5;
+        slope.position.set(sg * 0.5, H + 0.2, 0);
+        gate.add(slope);
+      }
+      const ridge = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.2, gw + 1.7), capMat);
+      ridge.position.set(0, H + 0.48, 0);
+      gate.add(ridge);
+      gate.position.set(gx, gy, gz);
+      gate.rotation.y = Math.atan2(gb[0] - ga[0], gb[1] - ga[1]); // 局部 z 沿墙
+      gate.name = '蒋庄园门';
+      gate.traverse((o) => { if (o instanceof THREE.Mesh) o.castShadow = true; });
+      grp.add(gate);
+    }
   }
   // ---- 古鱼池（H1-1）：按 OSM way 161451426 的轮廓和位置（碑西北，约 28 × 24 米，御碑在池子东南角）。
   //      池岸一圈条石（压顶 1 米宽，从水下砌上来），池里水面比地面低 0.2；池外一圈 8 米宽的平地（H1-2：池和西里湖之间隔一条地，
@@ -223,10 +256,13 @@ export function createHuagang(d: HuagangData, c: Ctx): THREE.Group {
     const land = buildIslandLand({ outer: shift(ring, q.landBuffer), pond: ring, holes: [], top: q.ground, grass: grassMat, wall: wallMat });
     // 池岸压顶：池轮廓往里 1 米的一圈条石，比平地高 3 厘米；内沿竖墙砌到水下
     const coping = buildIslandLand({ outer: ring, pond: shift(ring, -q.coping), holes: [], top: q.ground + 0.03, grass: c.stone, wall: wallMat });
-    // 水面：池轮廓往里 1 米，深色水（池水不和湖面相连）
-    const water = buildIslandLand({ outer: shift(ring, -q.coping + 0.02), pond: far, holes: [], top: q.water, grass: new THREE.MeshStandardMaterial({ color: '#2a3a36', roughness: 0.35, metalness: 0 }), wall: wallMat, wallBottom: q.water + 0.03 });
     const pg = new THREE.Group();
-    pg.add(land.surface, land.walls, coping.surface, coping.walls, water.surface);
+    pg.add(land.surface, land.walls, coping.surface, coping.walls);
+    // 水面：水位高于湖面时单独做一块深色水；水位 0 时直接露出西湖湖面（H3-5：同一种水面材质，有倒影、细浪，池底地形已压到水下）
+    if (q.water > 0.01) {
+      const water = buildIslandLand({ outer: shift(ring, -q.coping + 0.02), pond: far, holes: [], top: q.water, grass: new THREE.MeshStandardMaterial({ color: '#2a3a36', roughness: 0.35, metalness: 0 }), wall: wallMat, wallBottom: q.water + 0.03 });
+      pg.add(water.surface);
+    }
     pg.userData.kind = '临水平台';
     pg.name = '古鱼池';
     grp.add(pg);

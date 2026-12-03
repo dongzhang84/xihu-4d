@@ -42,6 +42,8 @@ export interface FlatBridgeParams {
   landAt?: (x: number, z: number) => number | null;
   /** 'land' 用：桥面伸上岸多少（搭在驳岸压顶上），默认 0.45 */
   onLand?: number;
+  /** 栏杆上这一点不装（按位置判断，2026-12-02 三潭印月 R5：不进亭子基座、岔口处让开路）；断口两头各补一根端柱 */
+  railSkip?: (x: number, z: number) => boolean;
 }
 
 export interface FlatBridgeMaterials {
@@ -181,8 +183,11 @@ export function createFlatBridge(p: FlatBridgeParams, mats: FlatBridgeMaterials)
     const parts: THREE.BufferGeometry[] = [];
     const inset = 0.12;
     const { L: Li, R: Ri } = offsets(path, W / 2 - inset);
+    const skip = (x: number, z: number) => p.railSkip?.(x, z) ?? false;
+    const pw0 = stoneRail ? 0.2 : 0.15;
     for (const side of [Li, Ri]) {
       let s0 = 0;
+      let prevOn: boolean | null = null;
       for (let i = 0; i < side.length - 1; i++) {
         const a = side[i], b = side[i + 1];
         const segLen = path[i].distanceTo(path[i + 1]);
@@ -194,6 +199,7 @@ export function createFlatBridge(p: FlatBridgeParams, mats: FlatBridgeMaterials)
           const sAlong = s0 + (segLen * k) / n;
           if (!inRail(sAlong)) continue;
           const q = a.clone().lerp(b, k / n);
+          if (skip(q.x, q.y)) continue;
           const pw = stoneRail ? 0.18 : 0.13;
           const g = new THREE.BoxGeometry(pw, RH + 0.08, pw);
           g.translate(q.x, Y + (RH + 0.08) / 2, q.y);
@@ -203,9 +209,13 @@ export function createFlatBridge(p: FlatBridgeParams, mats: FlatBridgeMaterials)
         const m = Math.max(1, Math.ceil(len / 0.5));
         for (let k = 0; k < m; k++) {
           const sMid = s0 + (segLen * (k + 0.5)) / m;
-          if (!inRail(sMid)) continue;
           const q0 = a.clone().lerp(b, k / m), q1 = a.clone().lerp(b, (k + 1) / m);
           const c = q0.clone().add(q1).multiplyScalar(0.5), l = q0.distanceTo(q1) + 0.02;
+          const on = inRail(sMid) && !skip(c.x, c.y);
+          // 按位置断开的地方（railSkip），断口两头补端柱
+          if (p.railSkip && on !== prevOn && prevOn !== null) { const g = new THREE.BoxGeometry(pw0, RH + 0.14, pw0); g.translate(q0.x, Y + (RH + 0.14) / 2, q0.y); parts.push(g); }
+          prevOn = on;
+          if (!on) continue;
           for (const [hy, th] of (stoneRail ? [[RH - 0.04, 0.13], [RH * 0.4, 0.11]] : [[RH, 0.11], [RH * 0.45, 0.08]]) as [number, number][]) {
             const g = new THREE.BoxGeometry(th, th, l);
             g.rotateY(ang);
@@ -226,6 +236,7 @@ export function createFlatBridge(p: FlatBridgeParams, mats: FlatBridgeMaterials)
     for (const side of [Li, Ri]) for (const s of [r0, r1]) {
       if (!inRail(s)) continue;
       const q = sideAt(side, s);
+      if (skip(q.x, q.y)) continue;
       const g = new THREE.BoxGeometry(pw, RH + 0.14, pw); g.translate(q.x, Y + (RH + 0.14) / 2, q.y); parts.push(g);
     }
     for (const w of ['start', 'end'] as const) {
@@ -264,6 +275,11 @@ export function seatRotation(axis: [number, number]): number {
 }
 
 /** 基座各条边外法线的世界方向 */
+/** 点在不在亭子基座里（基座边往外 margin 米也算） */
+export function inSeat(s: PavilionSeat, x: number, z: number, margin = 0): boolean {
+  return edgeNormals(s).every(([nx, nz]) => (x - s.x) * nx + (z - s.z) * nz <= s.apothem + margin);
+}
+
 function edgeNormals(s: PavilionSeat): [number, number][] {
   const seg = (Math.PI * 2) / s.sides;
   return Array.from({ length: s.sides }, (_, k) => [Math.cos(k * seg - s.rot), Math.sin(k * seg - s.rot)] as [number, number]);

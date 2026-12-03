@@ -31,7 +31,7 @@ import { createPinghuQiuyue, type PinghuParams } from './generators/pinghuQiuyue
 import santan from '../data/features/santanyinyue.json';
 import vegTerrainBefore from '../data/geo/veg-terrain-before.json';
 import { createStonePagoda } from './generators/stonePagoda';
-import { createFlatBridge, attachToSeat, attachToRect, seatRotation, type PavilionSeat, type BridgeEndInfo } from './generators/flatBridge';
+import { createFlatBridge, attachToSeat, attachToRect, seatRotation, inSeat, type PavilionSeat, type BridgeEndInfo } from './generators/flatBridge';
 import { createTaihuStone } from './generators/taihuStone';
 import { createCorridor } from './generators/corridor';
 import { createStonePath } from './generators/stonePath';
@@ -521,9 +521,19 @@ async function build() {
     const hideAt = [...santan.halls.list.map((h) => ({ x: h.x, z: h.z, r: Math.max(h.width, h.depth) / 2 + 8 })),
       ...santan.pavilions.list.map((p) => ({ x: p.x, z: p.z, r: p.span / 2 + 5 })), { x: santan.wanzi.x, z: santan.wanzi.z, r: 14 },
       // 花港观鱼小园、玉带桥两头（2026-12-02）：同样缩成 0，不删
-      { x: -942, z: 2958, r: 42 }, { x: yudaiData.x, z: yudaiData.z, r: 24 },
-      // 定香桥东头（H2-2）：苏堤上挡住桥口的树
-      { x: huagangData.dingxiang.path[0][0], z: huagangData.dingxiang.path[0][1], r: 14 }];
+      { x: -942, z: 2958, r: 42 }, { x: yudaiData.x, z: yudaiData.z, r: 24 }];
+    // 点在苏堤中线哪一侧（最近一段的叉积符号）
+    const sudiSide = (x: number, z: number) => {
+      let best = Infinity, sg = 0;
+      for (let i = 1; i < sudiLine.length; i++) {
+        const [ax, az] = sudiLine[i - 1], [bx, bz] = sudiLine[i], len = Math.hypot(bx - ax, bz - az);
+        const t = Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / (len * len)));
+        const d = Math.hypot(ax + t * (bx - ax) - x, az + t * (bz - az) - z);
+        if (d < best) { best = d; sg = Math.sign((bx - ax) * (z - az) - (bz - az) * (x - ax)); }
+      }
+      return sg;
+    };
+    const dxEnd = huagangData.dingxiang.path[0], dxSide = sudiSide(huagangData.dingxiang.path[1][0], huagangData.dingxiang.path[1][1]);
     const m4 = new THREE.Matrix4(), zero = new THREE.Matrix4().makeScale(0, 0, 0), v = new THREE.Vector3();
     vegGroup.traverse((o) => {
       if (!(o instanceof THREE.InstancedMesh)) return;
@@ -531,6 +541,8 @@ async function build() {
         o.getMatrixAt(i, m4);
         v.setFromMatrixPosition(m4);
         if (hideAt.some((c) => Math.hypot(v.x - c.x, v.z - c.z) < c.r)) o.setMatrixAt(i, zero);
+        // 定香桥东头（H2-2）：苏堤上挡住桥口的树；只清桥这一侧（苏堤中线以西），东侧的树留着，树廊不断（H3-1）
+        else if (Math.hypot(v.x - dxEnd[0], v.z - dxEnd[1]) < 14 && sudiSide(v.x, v.z) === dxSide) o.setMatrixAt(i, zero);
         // 三潭印月：原来长在格子锯齿地上、现在落在水里的随机树（R2-3）
         else if (v.x > -850 && v.x < -410 && v.z > 1970 && v.z < 2510 && !islandLand.inside(v.x, v.z)) o.setMatrixAt(i, zero);
         // 花港观鱼限高区（H2-4）：地面压低了，随机树（按改前高度种的）跟着落到新地面上，不缩不删
@@ -767,7 +779,19 @@ async function build() {
       }
       // 两头接什么（R2-1、R2-2）：接亭、接厅 = 'seat'；落在别的桥上 = 'bridge'；其余落岸 = 'land'（桥台、落地平台、石阶）
       const kindOf = (w: 'start' | 'end') => ((w === 'start' ? b.startAt : b.endAt) ? 'seat' : onBridge(...(w === 'start' ? path[0] : path[path.length - 1]), b.name) ? 'bridge' : 'land') as 'seat' | 'land' | 'bridge';
-      const br = createFlatBridge({ path, width: b.width, deckY, railGaps: gaps, rail: b.rail as 'wood' | 'stone', ends: { start: kindOf('start'), end: kindOf('end') }, landAt: groundAt },
+      // 栏杆按位置让开（R5，用户：栏杆不要进亭子；岔口的栏杆去掉一块，别把路挡住）：
+      // ① 不进任何亭子的基座；② 别的桥从这座桥上岔出去的口子，这一侧的栏杆让开（岔桥桥面宽 + 两边各 5 厘米）；③ 岔桥自己的栏杆不伸到主桥桥面上
+      const branches = bridges.filter((o) => o.name !== b.name).flatMap((o) => (['start', 'end'] as const).map((w) => {
+        const n = o.path.length, S = w === 'start' ? o.path[0] : o.path[n - 1], N = w === 'start' ? o.path[1] : o.path[n - 2];
+        if (!onBridge(S[0], S[1], o.name) || !path.some((_, i) => i > 0 && (() => { const [ax, az] = path[i - 1], [bx, bz] = path[i], L = Math.hypot(bx - ax, bz - az); const t = Math.max(0, Math.min(1, ((S[0] - ax) * (bx - ax) + (S[1] - az) * (bz - az)) / (L * L))); return Math.hypot(ax + t * (bx - ax) - S[0], az + t * (bz - az) - S[1]) < b.width / 2 + 0.05; })())) return null;
+        const L = Math.hypot(N[0] - S[0], N[1] - S[1]);
+        return { S, ux: (N[0] - S[0]) / L, uz: (N[1] - S[1]) / L, hw: o.width / 2 + 0.05 };
+      })).filter((q) => q !== null);
+      const railSkip = (x: number, z: number) =>
+        [...seats.values()].some((st) => inSeat(st, x, z, 0.02)) ||
+        branches.some((q) => { const dx = x - q.S[0], dz = z - q.S[1], t = dx * q.ux + dz * q.uz; return t > -0.05 && t < 3 && Math.abs(dx * q.uz - dz * q.ux) < q.hw; }) ||
+        onBridge(x, z, b.name);
+      const br = createFlatBridge({ path, width: b.width, deckY, railGaps: gaps, rail: b.rail as 'wood' | 'stone', ends: { start: kindOf('start'), end: kindOf('end') }, landAt: groundAt, railSkip },
         { deck: bridgeMats.deck, pier: bridgeMats.wall });
       bridgeInfo.set(b.name, br.userData.ends as BridgeEndInfo[]);
       santanGrp.add(br);
@@ -1076,6 +1100,15 @@ async function build() {
         const m = createStonePath([[[lx, lz], best]], 1.0, () => sdp.causeway.height, bridgeMats.deck);
         if (m) { m.name = '定香桥接苏堤石径'; huagangGrp.add(m); }
       }
+    }
+    // 西头（H3-2）：从定香桥西头的桥面，铺条石小路到蒋庄园门（门外 0.6 米），顺着地面走
+    const w = (dx?.userData.ends as BridgeEndInfo[] | undefined)?.find((q) => q.end === 'end' && q.landing);
+    const jw = (huagangData as unknown as HuagangData).estates?.jiang.wall;
+    if (w?.landing && jw) {
+      const [ga, gb] = jw.gate, gx = (ga[0] + gb[0]) / 2, gz = (ga[1] + gb[1]) / 2;
+      const tx = w.landing[0] - gx, tz = w.landing[2] - gz, tl = Math.hypot(tx, tz);
+      const m = createStonePath([[[w.landing[0], w.landing[2]], [gx + (tx / tl) * 0.6, gz + (tz / tl) * 0.6]]], 1.2, (x, z) => Math.max(terrain.heightAt(x, z), 0.3), bridgeMats.deck);
+      if (m) { m.name = '定香桥到蒋庄石径'; huagangGrp.add(m); }
     }
   }
   // 玉带桥（金沙堤西头的三孔石梁桥，二我轩 1912；data/features/yudaiqiao.json、docs/research/玉带桥.md）和金沙堤东段（堤身构件铺在水上，不改地形）
