@@ -1,52 +1,169 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { MarchingCubes } from 'three/addons/objects/MarchingCubes.js';
 import { rng } from './tree';
 
 /**
- * 构件库：太湖石（立峰）。2026-12-02 入库，三潭印月九狮石第一次用。
- * 形制：竖长、上大下小、表面凹凸多孔的单块石峰，立在水里的块石基座上；
- * 依据：布里斯托 GJ01-058（1905–1911）、《亜東印画輯》02 047（1926–1927）里的九狮石。
- * 做法：几块变形的二十面体叠成石峰（每块顶点按噪声推拉出凹凸），底下一圈小块石。原点在湖面。
+ * 构件库：太湖石（立峰）。2026-12-02 入库，三潭印月九狮石第一次用；花港观鱼的假山也用它。
+ * 形制：江南园林水中立峰——单块竖长石峰，上大下小、略歪，"瘦、漏、透、皱"：水蚀出来的圆滑凹窝、几个真正穿透的洞、细碎皱纹；
+ * 底下压一圈块石，半截在水里；中灰，凹处、底面更暗，水线以下发黑。
+ * 依据：布里斯托 GJ01-058（1905–1911，九曲桥旁的太湖石）、活佛照相馆明信片《三潭印月九曲橋》（1910s）。
+ *
+ * 做法（2026-12-02 用户："假山怎么到处镂空的"）：原来几块二十面体各自推拉顶点，二十面体的三角形不共用顶点，
+ * 加了随机凹陷后接缝处裂开，处处漏光。改成隐式造型：几团椭球沿一条歪扭的脊柱平滑并起来，挖几条穿透的洞，加皱纹噪声，
+ * 用 Marching Cubes 一次抽出封闭表面（整块连在一起，不会裂）。原点在湖面（或地面）。
  */
 export function createTaihuStone(height = 3.6, seed = 7): THREE.Group {
   const r = rng(seed);
   const grp = new THREE.Group();
-  const mat = new THREE.MeshStandardMaterial({ color: '#6f6d66', roughness: 0.95, flatShading: true });
-  const parts: THREE.BufferGeometry[] = [];
-  const lump = (rad: number, sx: number, sy: number, sz: number, x: number, y: number, z: number) => {
-    const g = new THREE.IcosahedronGeometry(rad, 2);
-    const p = g.attributes.position as THREE.BufferAttribute;
-    const ph = [r() * 6, r() * 6, r() * 6];
-    for (let i = 0; i < p.count; i++) {
-      const v = new THREE.Vector3().fromBufferAttribute(p, i);
-      const n = v.clone().normalize();
-      const f = 1 + 0.22 * Math.sin(n.x * 5 + ph[0]) * Math.sin(n.y * 6 + ph[1]) + 0.14 * Math.sin(n.z * 7 + ph[2]) - (r() < 0.12 ? 0.3 : 0);
-      v.multiplyScalar(f);
-      p.setXYZ(i, v.x * sx + x, v.y * sy + y, v.z * sz + z);
-    }
-    parts.push(g.toNonIndexed());
-  };
-  // 底座块石（半截在水里）
-  for (let k = 0; k < 6; k++) {
-    const a = (k / 6) * Math.PI * 2 + r();
-    lump(0.45 + r() * 0.25, 1.2, 0.6, 1, Math.cos(a) * 0.9, 0.05, Math.sin(a) * 0.9);
+
+  // ---- 造型：椭球（中心、半径）+ 穿透的洞（胶囊） ----
+  type Blob = { c: THREE.Vector3; rad: THREE.Vector3 };
+  const blobs: Blob[] = [];
+  // 表面的深凹窝（"漏"）：石峰表面挖几个球形窝
+  const pits: { c: THREE.Vector3; rad: number }[] = [];
+  // 底座块石：一圈扁块，半截在水里
+  const nb = 5 + Math.floor(r() * 3);
+  for (let k = 0; k < nb; k++) {
+    const a = (k / nb) * Math.PI * 2 + r() * 0.8, d = 0.55 + r() * 0.45;
+    blobs.push({ c: new THREE.Vector3(Math.cos(a) * d, 0.0 + r() * 0.1, Math.sin(a) * d), rad: new THREE.Vector3(0.45 + r() * 0.3, 0.3 + r() * 0.15, 0.4 + r() * 0.3) });
   }
-  // 石峰：从下往上，越往上越宽，略歪
-  const n = 5;
+  // 石峰：沿脊柱往上，越往上越宽（上大下小），略歪
+  const n = 8;
   let x = 0, z = 0;
+  const spine: THREE.Vector3[] = [];
   for (let k = 0; k < n; k++) {
     const t = k / (n - 1);
-    const y = 0.4 + t * (height - 0.9);
-    x += (r() - 0.5) * 0.35; z += (r() - 0.5) * 0.3;
-    const rad = 0.35 + t * 0.35 + r() * 0.12;
-    lump(rad, 1.1, 0.9 + r() * 0.3, 0.8, x, y, z);
+    // 左右交错地歪：轮廓一节一节收放（"瘦""皱"），不是一根直柱
+    x += (k % 2 ? 1 : -1) * (0.12 + r() * 0.16) + (t > 0.5 ? 0.05 : 0); z += (r() - 0.5) * 0.22;
+    const y = 0.45 + t * (height - 0.85);
+    const w = 0.26 + t * 0.3 + r() * 0.14;
+    const c = new THREE.Vector3(x, y, z);
+    spine.push(c);
+    blobs.push({ c, rad: new THREE.Vector3(w * (0.9 + r() * 0.45), (height / n) * (0.8 + r() * 0.35), w * (0.6 + r() * 0.3)) });
   }
-  // 侧面伸出的一两块
-  lump(0.35, 1.3, 0.8, 0.8, x + 0.6, height * 0.62, z);
-  lump(0.3, 1, 0.8, 1, x - 0.5, height * 0.45, z + 0.2);
-  const g = mergeGeometries(parts);
+  // 侧面伸出的一两块（"云头"）
+  for (let k = 0; k < 3; k++) {
+    const c = spine[3 + k * 2 > n - 1 ? n - 1 : 3 + k * 2].clone().add(new THREE.Vector3((k ? -1 : 1) * (0.45 + r() * 0.2), 0.1, (r() - 0.5) * 0.3));
+    blobs.push({ c, rad: new THREE.Vector3(0.32 + r() * 0.1, 0.26 + r() * 0.1, 0.28 + r() * 0.08) });
+  }
+  // 穿透的洞：横穿石峰的胶囊，2–3 个，在中上部
+  const holes: { a: THREE.Vector3; b: THREE.Vector3; rad: number }[] = [];
+  const nh = 3 + (r() < 0.5 ? 1 : 0);
+  for (let k = 0; k < nh; k++) {
+    const c = spine[2 + Math.floor(r() * (n - 3))].clone().add(new THREE.Vector3((r() - 0.5) * 0.2, (r() - 0.5) * 0.3, 0));
+    const ang = r() * Math.PI, dir = new THREE.Vector3(Math.cos(ang), (r() - 0.5) * 0.5, Math.sin(ang)).normalize();
+    holes.push({ a: c.clone().addScaledVector(dir, -1.5), b: c.clone().addScaledVector(dir, 1.5), rad: 0.16 + r() * 0.12 });
+  }
+
+  for (let k = 0; k < 7; k++) {
+    const c = spine[1 + Math.floor(r() * (n - 1))], b = blobs.find((q2) => q2.c === c)!;
+    const a = r() * Math.PI * 2;
+    pits.push({ c: c.clone().add(new THREE.Vector3(Math.cos(a) * b.rad.x * 1.05, (r() - 0.5) * b.rad.y, Math.sin(a) * b.rad.z * 1.05)), rad: 0.12 + r() * 0.12 });
+  }
+
+  // ---- 隐式函数：d < 0 在石头里（近似距离，米） ----
+  const hash = (i: number, j: number, k: number) => { const h = Math.sin(i * 127.1 + j * 311.7 + k * 74.7 + seed * 13.3) * 43758.5453; return h - Math.floor(h); };
+  const vnoise = (px: number, py: number, pz: number) => {
+    const i = Math.floor(px), j = Math.floor(py), k = Math.floor(pz);
+    const fx = px - i, fy = py - j, fz = pz - k;
+    const ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy), uz = fz * fz * (3 - 2 * fz);
+    const l = (a: number, b: number, t: number) => a + (b - a) * t;
+    return l(l(l(hash(i, j, k), hash(i + 1, j, k), ux), l(hash(i, j + 1, k), hash(i + 1, j + 1, k), ux), uy),
+      l(l(hash(i, j, k + 1), hash(i + 1, j, k + 1), ux), l(hash(i, j + 1, k + 1), hash(i + 1, j + 1, k + 1), ux), uy), uz) * 2 - 1;
+  };
+  const smin = (a: number, b: number, k: number) => { const h = Math.max(0, Math.min(1, 0.5 + (0.5 * (b - a)) / k)); return b + (a - b) * h - k * h * (1 - h); };
+  const segDist = (p: THREE.Vector3, a: THREE.Vector3, b: THREE.Vector3) => {
+    const abx = b.x - a.x, aby = b.y - a.y, abz = b.z - a.z;
+    const t = Math.max(0, Math.min(1, ((p.x - a.x) * abx + (p.y - a.y) * aby + (p.z - a.z) * abz) / (abx * abx + aby * aby + abz * abz)));
+    return Math.hypot(p.x - a.x - abx * t, p.y - a.y - aby * t, p.z - a.z - abz * t);
+  };
+  const sdf = (p: THREE.Vector3) => {
+    let d = Infinity;
+    for (const b of blobs) {
+      const qx = (p.x - b.c.x) / b.rad.x, qy = (p.y - b.c.y) / b.rad.y, qz = (p.z - b.c.z) / b.rad.z;
+      const e = (Math.hypot(qx, qy, qz) - 1) * Math.min(b.rad.x, b.rad.y, b.rad.z);
+      d = d === Infinity ? e : smin(d, e, 0.22);
+    }
+    // 水蚀凹窝（大尺度）+ 皱纹（小尺度）
+    // 起伏用"脊状"噪声（1 − |n|）：水蚀出来的棱和沟
+    d += 0.14 * vnoise(p.x * 1.6, p.y * 1.6, p.z * 1.6) + 0.07 * (0.5 - Math.abs(vnoise(p.x * 3.5, p.y * 3.5, p.z * 3.5))) + 0.025 * vnoise(p.x * 7, p.y * 7, p.z * 7);
+    for (const h of holes) d = Math.max(d, h.rad - segDist(p, h.a, h.b));
+    for (const q2 of pits) d = Math.max(d, q2.rad - p.distanceTo(q2.c));
+    return d;
+  };
+
+  // ---- Marching Cubes：在包围盒里取样，抽出封闭表面 ----
+  const lo = new THREE.Vector3(Infinity, Infinity, Infinity), hi = new THREE.Vector3(-Infinity, -Infinity, -Infinity);
+  for (const b of blobs) { lo.min(b.c.clone().sub(b.rad)); hi.max(b.c.clone().add(b.rad)); }
+  lo.subScalar(0.3); hi.addScalar(0.3);
+  const ctr = lo.clone().add(hi).multiplyScalar(0.5), half = hi.clone().sub(lo).multiplyScalar(0.5);
+  const RES = 56;
+  const mc = new MarchingCubes(RES, new THREE.MeshBasicMaterial(), false, false, 120000);
+  mc.isolation = 0;
+  mc.reset();
+  const p = new THREE.Vector3();
+  for (let k = 0; k < RES; k++) for (let j = 0; j < RES; j++) for (let i = 0; i < RES; i++) {
+    // 格点 i → 归一化坐标 (i − RES/2)/(RES/2) ∈ [−1, 1)，和 MarchingCubes 输出顶点同一套
+    p.set(ctr.x + ((i - RES / 2) / (RES / 2)) * half.x, ctr.y + ((j - RES / 2) / (RES / 2)) * half.y, ctr.z + ((k - RES / 2) / (RES / 2)) * half.z);
+    mc.field[i + j * RES + k * RES * RES] = -sdf(p); // 石头里为正
+  }
+  mc.update();
+  let cnt = mc.count;
+  const pos = new Float32Array(cnt * 3);
+  for (let v = 0; v < cnt; v++) {
+    pos[v * 3] = ctr.x + mc.positionArray[v * 3] * half.x;
+    pos[v * 3 + 1] = ctr.y + mc.positionArray[v * 3 + 1] * half.y;
+    pos[v * 3 + 2] = ctr.z + mc.positionArray[v * 3 + 2] * half.z;
+  }
+  mc.geometry.dispose();
+  // 去掉漂在外面的碎块：按共用顶点把三角形连成块，只留大的（噪声和洞会切出小粒，飘在石头旁边）
+  {
+    const key = (v: number) => `${Math.round(pos[v * 3] * 1e4)},${Math.round(pos[v * 3 + 1] * 1e4)},${Math.round(pos[v * 3 + 2] * 1e4)}`;
+    const id = new Map<string, number>(), parent: number[] = [];
+    const find = (a: number): number => { while (parent[a] !== a) { parent[a] = parent[parent[a]]; a = parent[a]; } return a; };
+    const vid = (v: number) => { const k = key(v); let i = id.get(k); if (i === undefined) { i = parent.length; parent.push(i); id.set(k, i); } return i; };
+    const tri: number[] = [];
+    for (let t = 0; t < cnt / 3; t++) {
+      const a = vid(t * 3), b = vid(t * 3 + 1), c2 = vid(t * 3 + 2);
+      parent[find(b)] = find(a); parent[find(c2)] = find(a);
+      tri.push(a);
+    }
+    const size = new Map<number, number>();
+    for (const a of tri) { const r0 = find(a); size.set(r0, (size.get(r0) ?? 0) + 1); }
+    const keep = Math.max(...size.values()) * 0.05;
+    let w = 0;
+    for (let t = 0; t < tri.length; t++) if ((size.get(find(tri[t])) ?? 0) >= keep) { pos.copyWithin(w * 9, t * 9, t * 9 + 9); w++; }
+    cnt = w * 3;
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos.subarray(0, cnt * 3), 3));
   g.computeVertexNormals();
-  grp.add(new THREE.Mesh(g, mat));
-  grp.traverse((o) => { if (o instanceof THREE.Mesh) { o.castShadow = true; o.receiveShadow = true; } });
+  // 法线：按隐式函数梯度（三角形各自算的法线是平的，梯度法线圆滑，石面是水蚀的圆角）
+  const nrm = g.getAttribute('normal') as THREE.BufferAttribute;
+  const q = new THREE.Vector3(), e = 0.02;
+  const col = new Float32Array(cnt * 3);
+  for (let v = 0; v < cnt; v++) {
+    q.set(pos[v * 3], pos[v * 3 + 1], pos[v * 3 + 2]);
+    const gx = sdf(p.set(q.x + e, q.y, q.z)) - sdf(p.set(q.x - e, q.y, q.z));
+    const gy = sdf(p.set(q.x, q.y + e, q.z)) - sdf(p.set(q.x, q.y - e, q.z));
+    const gz = sdf(p.set(q.x, q.y, q.z + e)) - sdf(p.set(q.x, q.y, q.z - e));
+    const L = Math.hypot(gx, gy, gz) || 1;
+    const nx = gx / L, ny = gy / L, nz = gz / L;
+    nrm.setXYZ(v, nx, ny, nz);
+    // 颜色：中灰石；凹处（沿法线出去 0.25 米还靠近石头）、朝下的面更暗；水线以下发黑、略带绿
+    const occ = Math.max(0, Math.min(1, 1 - sdf(p.set(q.x + nx * 0.25, q.y + ny * 0.25, q.z + nz * 0.25)) / 0.25));
+    let c = 0.42 + 0.06 * vnoise(q.x * 3, q.y * 3, q.z * 3) + 0.04 * vnoise(q.x * 9, q.y * 9, q.z * 9) - 0.16 * occ - 0.07 * Math.max(0, -ny);
+    let gr = 0;
+    // 水线一带（湖面以上半米）发黑、略带绿：水渍和青苔
+    if (q.y < 0.55) { const w = Math.min(1, (0.55 - q.y) / 0.45); c *= 1 - 0.5 * w; gr = 0.02 * w; }
+    col[v * 3] = c * 0.98; col[v * 3 + 1] = c + gr; col[v * 3 + 2] = c * 0.92;
+  }
+  // 颜色是 sRGB 值，转线性
+  for (let v = 0; v < col.length; v++) col[v] = Math.pow(Math.max(0, col[v]), 2.2);
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0, userData: { envScale: 0.35 } }); // 天光压低，不泛白
+  const mesh = new THREE.Mesh(g, mat);
+  mesh.castShadow = true; mesh.receiveShadow = true;
+  grp.add(mesh);
   return grp;
 }
