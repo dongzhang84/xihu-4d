@@ -21,7 +21,8 @@ export interface JingciDesign {
   plaza: { x0: number; x1: number; z0: number; z1: number };
   wall: { height: number; gateWidth: number };
   crossWalls: number[];
-  halls: { name: string; x: number; z: number; hall: Omit<HallParams, never> }[];
+  /** plinth：台明高（默认 0.6）；台明每边比墙面宽出 0.3（2026-12-03 用户：基座石头太大了，原来 0.8） */
+  halls: { name: string; x: number; z: number; plinth?: number; hall: Omit<HallParams, never> }[];
   houses: { name: string; x: number; z: number; rot: number; house: GableHouseParams }[];
   well: { name: string; x: number; z: number; span: number };
   /** 墙色：寺院黄墙（2026-12-03 用户） */
@@ -119,7 +120,8 @@ export function createJingciTemple(D: JingciDesign, stone?: THREE.Material): THR
   grp.add(new THREE.Mesh(mergeGeometries(floorParts), floorMat));
 
   // ---- 院墙：外圈（北墙正中留山门）、台地之间的横墙（正中留台阶口） ----
-  const groundAt = (_x: number, z: number) => terraceY(z);
+  // 墙脚按前后 3 米内最低的台面算：跨台地时墙脚不悬在低的那级上（院墙构件会把地面高度前后平均，按台面原样给会在台地边露出一道缝）
+  const groundAt = (_x: number, z: number) => Math.min(terraceY(z - 3), terraceY(z), terraceY(z + 3));
   const ring = D.ring, gw = D.wall.gateWidth / 2;
   const [f0, f1] = [ring[0], ring[1]]; // 北墙：ring 前两个点（西 → 东）
   const onFront = (x: number): [number, number] => [x, f0[1] + ((f1[1] - f0[1]) * (x - f0[0])) / (f1[0] - f0[0])];
@@ -136,15 +138,22 @@ export function createJingciTemple(D: JingciDesign, stone?: THREE.Material): THR
   for (const h of D.halls) {
     const y = terraceY(h.z), hp = h.hall as HallParams;
     const hall = createHall({ ...hp, wallColor: yellow ?? hp.wallColor });
-    hall.position.set(h.x, y + 0.6, h.z);
+    const ph = h.plinth ?? 0.6, PO = 0.3;
+    hall.position.set(h.x, y + ph, h.z);
     hall.rotation.y = Math.PI;
     hall.name = h.name;
     shadow(hall);
     grp.add(hall);
-    const plinth = new THREE.Mesh(new THREE.BoxGeometry(hp.width + 1.6, 1.6, hp.depth + 1.6), stoneMat);
-    plinth.position.set(h.x, y - 0.2, h.z);
+    const plinth = new THREE.Mesh(new THREE.BoxGeometry(hp.width + 2 * PO, ph + 1, hp.depth + 2 * PO), stoneMat);
+    plinth.position.set(h.x, y + (ph - 1) / 2, h.z);
     plinth.castShadow = plinth.receiveShadow = true;
     grp.add(plinth);
+    const top = new THREE.PlaneGeometry(hp.width + 2 * PO, hp.depth + 2 * PO).rotateX(-Math.PI / 2); // 台明顶面铺石板（原来素石顶面在日光下发蓝）
+    { const uv = top.getAttribute('uv') as THREE.BufferAttribute; for (let k = 0; k < uv.count; k++) uv.setXY(k, (uv.getX(k) * (hp.width + 2 * PO)) / 4, (uv.getY(k) * (hp.depth + 2 * PO)) / 4); }
+    const tm = new THREE.Mesh(top, floorMat);
+    tm.position.set(h.x, y + ph + 0.01, h.z);
+    tm.receiveShadow = true;
+    grp.add(tm);
   }
   // ---- 殿的台阶（2026-12-03 用户：大门口应该有台阶）：台明顶（台面 + 0.6）下到台面，每级 ≤ 0.16、深 0.32；中轴上的殿前后都有，别的殿只有前面 ----
   const stepParts: THREE.BufferGeometry[] = [];
@@ -159,11 +168,11 @@ export function createJingciTemple(D: JingciDesign, stone?: THREE.Material): THR
     return n * 0.32;
   };
   for (const h of D.halls) {
-    const hp = h.hall as HallParams, y = terraceY(h.z), half = (hp.depth + 1.6) / 2, w = Math.min(8, hp.width * 0.5);
+    const hp = h.hall as HallParams, y = terraceY(h.z), ph = h.plinth ?? 0.6, half = hp.depth / 2 + 0.3, w = Math.min(8, hp.width * 0.5);
     const front = h.z - half, back = h.z + half;
-    const lf = flight(h.x, front, -1, front - 2 < D.terraces[0].z0 ? 0.05 /* 山门前下到门前广场 */ : y, y + 0.6, w);
+    const lf = flight(h.x, front, -1, front - 2 < D.terraces[0].z0 ? 0.05 /* 山门前下到门前广场 */ : y, y + ph, w);
     let lb = 0;
-    if (h.x === 0) lb = flight(h.x, back, 1, y, y + 0.6, w);
+    if (h.x === 0) lb = flight(h.x, back, 1, y, y + ph, w);
     if (h.x === 0) blocked.push([front - lf, back + lb]);
   }
   for (const st of D.steps) { const lo = terraceY(st.z - 0.5), hi = terraceY(st.z + 0.5); blocked.push([st.z - Math.ceil((hi - lo) / 0.16) * 0.32, st.z]); }
