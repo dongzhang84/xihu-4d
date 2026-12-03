@@ -50,9 +50,13 @@ export function createWater(opts: {
   // 画西湖倒影的那一下把城里的河藏起来：河面在读这张倒影图，倒影里再画河就是边读边写（WebGL 反馈回路）
   const origBefore = mesh.onBeforeRender;
   mesh.onBeforeRender = function (...args: Parameters<typeof origBefore>) {
+    const [renderer, , camera] = args;
+    // 镜像相机默认只看图层 0；院落、城里的树在 HOUSE_LAYER（只让最近一层阴影画它们），倒影里就没有房子和树
+    // （12-03 用户："城里河水还是没有西湖那样的倒映，应该有房屋倒映"）。画倒影那一下，让镜像相机和主相机看同样的图层
+    const r0 = renderer.render;
+    renderer.render = function (sc: THREE.Object3D, cam: THREE.Camera) { cam.layers.mask = camera.layers.mask; return r0.call(renderer, sc, cam); };
     if (calm) calm.visible = false;
-    origBefore.apply(this, args);
-    if (calm) calm.visible = true;
+    try { origBefore.apply(this, args); } finally { renderer.render = r0; if (calm) calm.visible = true; }
   };
   return {
     mesh,
@@ -69,7 +73,11 @@ export function createWater(opts: {
       for (const k of ['mirrorSampler', 'textureMatrix', 'eye', 'sunDirection', 'sunColor', 'waterColor', 'normalSampler', 'time']) own[k] = u[k];
       own.distortionScale = { value: 0.02 };
       own.size = { value: 10 };
-      calm = new THREE.ShaderMaterial({ vertexShader: mat.vertexShader, fragmentShader: fs, uniforms: own, lights: true, fog: true, side: THREE.DoubleSide });
+      // 倒影位置补偿：西湖的倒影以 y = 0 为镜子画；水面在高度 h 的河，正确的倒影 ≈ 这张图里往下 2h 的位置（取 (x, −h, z) 投影到倒影图上）。
+      // 不补偿时城里的河（h ≈ 1.3 米）倒影整体错下去 2.6 米，贴近镜头处取到图外被拉成竖条（12-03 用户：城里河水要有房屋倒映）
+      const vs = mat.vertexShader.replace('mirrorCoord = textureMatrix * mirrorCoord;', 'mirrorCoord = textureMatrix * vec4( mirrorCoord.x, -mirrorCoord.y, mirrorCoord.z, mirrorCoord.w );');
+      if (vs === mat.vertexShader) console.warn('[water] 倒影补偿没有替换上（three.js Water 着色器变了）');
+      calm = new THREE.ShaderMaterial({ vertexShader: vs, fragmentShader: fs, uniforms: own, lights: true, fog: true, side: THREE.DoubleSide });
       return calm;
     },
   };

@@ -135,6 +135,9 @@ controls.maxPolarAngle = Math.PI / 2 - 0.02;
 controls.minDistance = 5;
 controls.maxDistance = 8000;
 
+// 加载分段计时（2026-12-03 讨论加载慢）：从页面开始导航算起（performance.now），每段结束时记一笔，第一帧画完打印并挂到 window.__timing
+const timing: [string, number][] = [['脚本开始执行', Math.round(performance.now())]];
+const tmark = (label: string) => timing.push([label, Math.round(performance.now())]);
 async function build() {
   setMaxAnisotropy(renderer.capabilities.getMaxAnisotropy());
   const [grass, forest, rock, mud, revetment, revetmentNormal] = await Promise.all([
@@ -189,6 +192,7 @@ async function build() {
   water.mesh.position.set((minX + maxX) / 2, 0, (minZ + maxZ) / 2);
   scene.add(water.mesh);
 
+  tmark('贴图、地形、湖面下载完');
   // 断桥（参数取自 data/features/duanqiao.json，全部 [推测]）
   const st = duanqiao.states[0].params;
   const params: ArchBridgeParams = {
@@ -489,6 +493,7 @@ async function build() {
     scene.add(tree);
   });
 
+  tmark('断桥、白堤、苏堤、桥');
   // 植被
   const gaps: [number, number][] = [[sDq - st.length / 2 + 1, sDq + st.length / 2 - 1], [sJd - jp.length / 2 + 1, sJd + jp.length / 2 - 1]];
   // 随机树按地形高度取舍，改一块地形会让整个随机序列错位、别处的树全换位置（2026-12-02 三潭印月岛中补地时踩到）。
@@ -591,6 +596,7 @@ async function build() {
     }
   }
 
+  tmark('随机植被');
   // 平湖秋月（1915 年前后；data/features/pinghuqiuyue.json、docs/research/平湖秋月.md）
   {
     const pq = pinghu.placement, rotY = (pq.headingDeg * Math.PI) / 180;
@@ -640,6 +646,7 @@ async function build() {
     });
   }
 
+  tmark('平湖秋月');
   // 三潭印月（小瀛洲）：三座石塔、曲桥平桥、亭、厅堂、九狮石、岛上的树（data/features/santanyinyue.json、docs/research/三潭印月.md）
   // 自查用：每座桥两头接没接上（[桥名, 哪头, 离接点 / 陆地的距离（米）]），check.mjs 读，> 0.1 米报错（踩坑清单 B01）
   const bridgeJoints: [string, string, number][] = [];
@@ -1097,6 +1104,7 @@ async function build() {
     if (pond) plant(pond as [number, number][], -4, 16, () => { const u = rr(); return u < 0.35 ? ['big', 0.75 + rr() * 0.3] : u < 0.6 ? ['broad', 0.8 + rr() * 0.3] : u < 0.8 ? ['willow', 0.8 + rr() * 0.3] : ['tall', 0.8 + rr() * 0.2]; });
   }
 
+  tmark('三潭印月');
   // 花港观鱼（约 1915 年：康熙御碑亭一带的半荒小园；data/features/huagang.json、docs/research/花港观鱼.md）
   const huagangGrp = createHuagang(huagangData as unknown as HuagangData, { heightAt: terrain.heightAt, stone: bridgeMats.deck, wallStone: bridgeMats.wall, grass,
     // 定香桥落岸（R2-2）：苏堤堤面上返回堤面高，岸上返回地形高，水里 null
@@ -1238,6 +1246,7 @@ async function build() {
     }
   }
 
+  tmark('花港观鱼、玉带桥、金沙堤');
   // 杭州城（1915 年前后，C 类背景）第 1 步：城墙、城门、城内地面（data/geo/city-1915.json；2026-12-02 用户：先勾勒范围和街道，不急着上房屋）
   {
     const cityWall = (bridgeMats.wall as THREE.MeshStandardMaterial).clone();
@@ -1253,6 +1262,7 @@ async function build() {
       const st = city.userData.streets as { stats: Record<string, number>; grid: { x0: number; z0: number; cell: number; W: number; H: number; ids: Int32Array }; roads: { kind: string; width: number; pts: [number, number][] }[] } | undefined;
       const hs = city.userData.houses as { stats: unknown } | undefined;
       if (hs) { console.log('[city] 院落', JSON.stringify(hs.stats), '树', JSON.stringify(city.userData.trees)); (window as unknown as { __cityHouses: unknown; __cityMinor: unknown }).__cityHouses = hs.stats; (window as unknown as { __cityMinor: unknown }).__cityMinor = (hs as unknown as { minor: unknown }).minor; }
+      console.log('[city] 分段', JSON.stringify(city.userData.timing)); (window as unknown as { __cityTiming: unknown }).__cityTiming = city.userData.timing;
       console.log('[city] 城门', JSON.stringify(city.userData.gates), '垛子', city.userData.merlons, '城门外的桥', city.userData.gateBridges, '遗址', city.userData.ruins, '填掉的小水面', JSON.stringify(city.userData.filledWater));
       if (st) { console.log('[city] 城门直街', JSON.stringify((st.stats as unknown as { gateStreets: unknown }).gateStreets)); console.log('[city] 街巷', JSON.stringify(st.stats)); (window as unknown as { __cityStreets: unknown }).__cityStreets = st; }
       if (st && query.has('cityblocks')) { // 调试：?cityblocks 盖一张街坊图（每块一种颜色，路黑、主街白），截图用
@@ -1281,6 +1291,7 @@ async function build() {
     });
   }
 
+  tmark('杭州城');
   // 保俶塔（1933 年重修以前；data/features/baochuta.json）
   const pagoda = createBaochuPagoda(baochuta.states[0].params as BaochuParams);
   pagoda.position.set(geo.baochuta.x, terrain.heightAt(geo.baochuta.x, geo.baochuta.z), geo.baochuta.z);
@@ -1304,6 +1315,7 @@ async function build() {
     scene.add(box, plate);
   }
 
+  tmark('两座塔');
   // 所有 PBR 材质接上级联阴影；桥、塔、亭、堤都投影和受影
   const done = new Set<THREE.Material>();
   scene.traverse((o) => {
@@ -1323,6 +1335,7 @@ async function build() {
     }
   });
 
+  tmark('阴影材质');
   // 初始视角：大致是 1911 年《断桥残雪》的机位，站在桥的东南、外湖岸边往西北看
   const h = THREE.MathUtils.degToRad(duanqiao.placement.heading);
   const ax = new THREE.Vector3(Math.sin(h), 0, -Math.cos(h)); // 桥轴，指向东北
@@ -1792,8 +1805,14 @@ async function build() {
   const demoStart = performance.now();
   if (demoMode === 'frames') return; // 逐帧模式不跑实时循环
 
+  tmark('build 结束（开始画第一帧）');
+  let firstFrame = true;
   renderer.setAnimationLoop(() => {
     const t = clock.getElapsedTime();
+    if (firstFrame) { // 第一帧画完（含着色器编译）再记一笔
+      firstFrame = false;
+      requestAnimationFrame(() => { tmark('第一帧画完'); const rows = timing.map(([l, ms], k) => `${l} ${ms} ms（+${k ? ms - timing[k - 1][1] : ms}）`); console.log('[timing]\n' + rows.join('\n')); (window as unknown as { __timing: unknown }).__timing = timing; });
+    }
     // 自查截图时冻住云和湖面（三张图之间云会飘，云边会被误当成屋顶像素）
     if (!(window as unknown as { __xihuFrozen?: boolean }).__xihuFrozen) {
       water.update(t);

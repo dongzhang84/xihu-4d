@@ -42,6 +42,7 @@ export function createCity(d: CityData, c: {
 }): THREE.Group {
   const grp = new THREE.Group();
   grp.name = '杭州城';
+  const ct0 = performance.now(), ctime: [string, number][] = [], cmark = (l: string) => ctime.push([l, Math.round(performance.now() - ct0)]); // 分段计时（加载慢排查，12-03）
   // ---- 城内平缓地面 G′（2026-12-02 用户：侧面看河床不对、河的颜色突然变化）----
   // 原始地形是今天的高程扣掉房屋算的，城里高高低低（同一条河两岸差 6–8 米），河面跟着起伏、交汇处对不上。
   // 1915 年城内除吴山外基本是平地：原始地形（水面按 1 米）做大范围平滑（盒式模糊半径 12 格 ≈ 150 米，两遍），
@@ -82,6 +83,7 @@ export function createCity(d: CityData, c: {
     g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   };
 
+  cmark('平缓地面 G′');
   // ---- 城门的位置（12-03 用户："有些城门为什么不在城墙，而在外面"）：骨架里城门是在老地图上单独点的，没和描的城墙线对齐，
   //      武林门离墙 70 米、凤山门 30、庆春门 26、艮山门 14。改：挪到墙上——旱门挪到 120 米内主街穿墙的那一点（门正对着街），没有就挪到最近的墙上；
   //      水门挪到 120 米内河道穿墙的那一点。120 米内没有立着的墙（城墙已拆的那段）就不建 ----
@@ -121,6 +123,7 @@ export function createCity(d: CityData, c: {
   const TW = 24; // 城台沿墙长
   const nearGate = (x: number, z: number) => gateSpots.some((g) => Math.hypot(g.x - x, g.z - z) < g.half - 0.5); // 旱门、水门处城墙都断开，断头藏在城台里
 
+  cmark('城门定位');
   // ---- 城墙：每段沿线每 4 米取一点，断面梯形 + 外侧垛墙；旱门处断开（断头藏在城台里）；垛墙上一排垛子 ----
   const wallGeo: THREE.BufferGeometry[] = [];
   const sample = (pts: [number, number][], step: number) => {
@@ -222,6 +225,7 @@ export function createCity(d: CityData, c: {
     const tm2 = new THREE.Mesh(tg, c.wallTopMat ?? c.wallMat); tm2.name = '城墙顶'; tm2.castShadow = true; tm2.receiveShadow = true; grp.add(tm2); }
   grp.userData.merlons = merlonN;
 
+  cmark('城墙');
   // ---- 城门：城台（带拱洞，门洞是真的通道）+ 两扇向里开的门 + 城楼；水门低拱口 ----
   // 12-03 用户："城门太假，就是一个黑洞，因为是白天，城门应该打开的"
   const dark = new THREE.MeshStandardMaterial({ color: '#141210', roughness: 1 });
@@ -290,6 +294,7 @@ export function createCity(d: CityData, c: {
     grp.add(g);
   }
 
+  cmark('城门');
   // ---- 城内地面的颜色（地面、河岸带共用）：按位置的低频噪声，灰土色 ----
   const hsh = (i: number, j: number) => { const h = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return h - Math.floor(h); };
   const vn = (x: number, z: number) => { const i = Math.floor(x), j = Math.floor(z), fx = x - i, fz = z - j, ux = fx * fx * (3 - 2 * fx), uz = fz * fz * (3 - 2 * fz); return (hsh(i, j) * (1 - ux) + hsh(i + 1, j) * ux) * (1 - uz) + (hsh(i, j + 1) * (1 - ux) + hsh(i + 1, j + 1) * ux) * uz; };
@@ -341,6 +346,7 @@ export function createCity(d: CityData, c: {
     return best;
   };
 
+  cmark('河道距离索引');
   // ---- 城内地面：墙圈（含已拆西墙线）里，按地形格点铺一层灰土色面，抬 0.12 米；12 米以上的坡不铺 ----
   {
     const poly = ring;
@@ -379,6 +385,7 @@ export function createCity(d: CityData, c: {
     grp.add(m);
   }
 
+  cmark('城内地面');
   // ---- 河道（第 2 步）：光滑水面（比岸低 1.2 米）+ 两岸竖直条石驳岸 + 岸带（盖住为河道挖下去的地形格子，城里用城内地面色，城外用地形自己的材质）----
   // 地形脚本把中线两侧 w/2 + 18 米的格点压低了 3 米；挖下去的影响最远到 w/2 + 18 + 17.7 米，所以岸带铺到 w/2 + 36 米
   {
@@ -470,6 +477,7 @@ export function createCity(d: CityData, c: {
       const m = new THREE.Mesh(g, tm.material); m.name = '河道岸带（城外）'; m.receiveShadow = true; m.userData.noCastShadow = true; grp.add(m);
     }
   }
+  cmark('河道水面驳岸岸带');
   // ---- 城门遗址（12-03 用户："涌金门用一个遗址，钱塘门不要了"）：城墙临湖段 1912–1914 刚拆，残城台两截（高低不一、几块错落叠着）+ 周围碎石城砖堆。
   //      方向顺原来的城墙线（含已拆段）。院落、菜地让开（ruinFoot 记进 cityHouses 的 walls）----
   const ruinFoot: [number, number][][] = [];
@@ -512,6 +520,7 @@ export function createCity(d: CityData, c: {
 
   const bridged = new Set<string>();
   const dzOut = (dir: [number, number]): [number, number] => [dir[1] * outSign, -dir[0] * outSign]; // 往城里的方向（城外法向 outSign·(−dz, dx) 取反）
+  cmark('遗址');
   // ---- 城门外过护城河的桥（12-03）：从门洞往城外走，碰到河就搭一座条石平桥到对岸外 4 米，桥面从门洞地面（G′ + 0.7）顺到对岸地面，两边 0.5 米矮栏 ----
   {
     const bridges: THREE.BufferGeometry[] = [];
@@ -549,6 +558,7 @@ export function createCity(d: CityData, c: {
     grp.userData.gateBridges = nb;
   }
 
+  cmark('城门外的桥');
   // ---- 第 3 步：街道、巷子、街坊（cityStreets.ts）----
   if (d.streets && d.qiying) {
     const gateIn = gateSpots.filter((g) => g.kind === '旱门').map((g) => { const ix = dzOut(g.dir)[0], iz = dzOut(g.dir)[1]; return { name: g.name, x: g.x, z: g.z, ix, iz, hasStreet: g.hasStreet, bridge: bridged.has(g.name) }; });
@@ -600,6 +610,7 @@ export function createCity(d: CityData, c: {
     grp.add(tr.group);
     grp.userData.trees = tr.stats;
   }
+  cmark('街巷、营墙、院落、树');
   // ---- 地形让位（运行时改地形网格）：城墙圈里压平到平缓地面；河道两侧 w/2 + 20 米压到地面以下 3 米。
   //      随机植被、自查用的是原始高度（vegHeightAt / heightAt），不受影响；城里的随机树在 main.ts 里缩成 0 ----
   if (c.terrainMesh) {
@@ -639,6 +650,8 @@ export function createCity(d: CityData, c: {
     if (sp && filled) sp.needsUpdate = true;
     if (changed) { pa.needsUpdate = true; g.computeVertexNormals(); g.computeBoundingSphere(); }
   }
+  cmark('地形让位');
+  grp.userData.timing = ctime;
   grp.userData.flatAt = (x: number, z: number) => inRing(x, z) && c.heightAt(x, z) < 12; // 城内平地（铺了地面的地方）
   grp.userData.canalDist = canalDist; // 离河边多远（< 0 在水里）
   return grp;
