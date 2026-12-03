@@ -23,7 +23,7 @@ export interface JingciDesign {
   houses: { name: string; x: number; z: number; rot: number; house: GableHouseParams }[];
   well: { name: string; x: number; z: number; span: number };
   /** 墙色：寺院黄墙（2026-12-03 用户） */
-  colors?: { wall: string };
+  colors?: { wall: string; aged?: { wall: number } };
 }
 
 /** 多边形和横线 Z = z 的交点 X（从小到大） */
@@ -56,7 +56,7 @@ export function createJingciTemple(D: JingciDesign, stone?: THREE.Material): THR
   const stoneMat = stone ?? new THREE.MeshStandardMaterial({ color: '#8f8a80', roughness: 0.92 });
   const slabMap = slabTexture();
   const floorMat = new THREE.MeshStandardMaterial({ map: slabMap, color: '#c9c3b6', roughness: 0.95 });
-  const yellow = D.colors?.wall;
+  const yellow = D.colors?.wall, wallAged = D.colors?.aged?.wall;
   const terraceY = (z: number) => { for (const t of D.terraces) if (z >= t.z0 && z < t.z1) return t.y; return 0; };
   const shadow = (o: THREE.Object3D) => o.traverse((m) => { if (m instanceof THREE.Mesh) { m.castShadow = true; m.receiveShadow = true; } });
 
@@ -96,12 +96,12 @@ export function createJingciTemple(D: JingciDesign, stone?: THREE.Material): THR
   const [f0, f1] = [ring[0], ring[1]]; // 北墙：ring 前两个点（西 → 东）
   const onFront = (x: number): [number, number] => [x, f0[1] + ((f1[1] - f0[1]) * (x - f0[0])) / (f1[0] - f0[0])];
   const outer: [number, number][] = [onFront(gw), ...ring.slice(1), ring[0], onFront(-gw)];
-  grp.add(createGardenWall({ path: outer, height: D.wall.height, thick: 0.45, seed: 31, color: yellow }, groundAt));
-  grp.add(createGardenWall({ path: [...D.eastBlock, D.eastBlock[0]], height: D.wall.height - 0.6, thick: 0.4, seed: 32, color: yellow }, groundAt));
+  grp.add(createGardenWall({ path: outer, height: D.wall.height, thick: 0.45, seed: 31, color: yellow, aged: wallAged }, groundAt));
+  grp.add(createGardenWall({ path: [...D.eastBlock, D.eastBlock[0]], height: D.wall.height - 0.6, thick: 0.4, seed: 32, color: yellow, aged: wallAged }, groundAt));
   for (const z of D.crossWalls) {
     const xs = crossX(ring, z + 0.3), half = (D.steps.find((s) => s.z === z)?.width ?? 8) / 2 + 1;
     if (xs.length < 2) continue;
-    for (const seg of [[xs[0], -half], [half, xs[xs.length - 1]]]) grp.add(createGardenWall({ path: [[seg[0], z + 0.3], [seg[1], z + 0.3]], height: 3.0, thick: 0.4, seed: 33 + z, color: yellow }, groundAt));
+    for (const seg of [[xs[0], -half], [half, xs[xs.length - 1]]]) grp.add(createGardenWall({ path: [[seg[0], z + 0.3], [seg[1], z + 0.3]], height: 3.0, thick: 0.4, seed: 33 + z, color: yellow, aged: wallAged }, groundAt));
   }
 
   // ---- 殿：createHall 正面 +z，转 180° 朝北；台明 0.6 ----

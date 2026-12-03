@@ -26,6 +26,8 @@ export interface GardenWallParams {
   seed?: number;
   /** 墙色（不给 = 旧白粉墙 #d9d4c9）。2026-12-03 净慈寺：寺院黄墙 */
   color?: string;
+  /** 旧的程度（agedWallTexture 的 strength，不给 = 1，院墙原来的样子）。2026-12-03 净慈寺用 0.45（用户：墙太旧了，稍微新一点，也不要太新） */
+  aged?: number;
 }
 
 /**
@@ -217,7 +219,7 @@ export function createGardenWall(p: GardenWallParams, groundAt: (x: number, z: n
   const EAVE = T / 2 + 0.2, RISE = 0.2; // 墙帽：每边出檐 0.2，坡高 0.2（约 35°）[推测]
 
   // 材质：做旧白墙、小青瓦（零星发绿：顶点色）、檐底暗色、白粉线脚、木门
-  const wallMat = new THREE.MeshStandardMaterial({ map: agedWallTexture(seed), color: p.color ?? '#d9d4c9', roughness: 0.97, metalness: 0, side: THREE.DoubleSide }); // 整体压一点，旧粉墙不是雪白
+  const wallMat = new THREE.MeshStandardMaterial({ map: agedWallTexture(seed, p.aged ?? 1), color: p.color ?? '#d9d4c9', roughness: 0.97, metalness: 0, side: THREE.DoubleSide }); // 整体压一点，旧粉墙不是雪白
   const tileMat = new THREE.MeshStandardMaterial({ map: tileTexture(), vertexColors: true, roughness: 0.9, side: THREE.DoubleSide, userData: { envScale: 0.25, roof: true } });
   const underMat = new THREE.MeshStandardMaterial({ color: '#1e1f1f', roughness: 0.95, side: THREE.DoubleSide, userData: { envScale: 0.3 } });
   const ridgeMat = new THREE.MeshStandardMaterial({ color: '#17181a', roughness: 0.9, side: THREE.DoubleSide, userData: { envScale: 0.25, roof: true } });

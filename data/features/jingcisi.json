@@ -248,7 +248,7 @@
           "lift": 0.5,
           "front": "lattice",
           "back": "lattice",
-          "aged": 0.35,
+          "aged": 0.25,
           "doorBays": [
             0,
             1,
@@ -273,7 +273,7 @@
           "lift": 0.9,
           "front": "lattice",
           "back": "lattice",
-          "aged": 0.35
+          "aged": 0.25
         },
         "basis": "[照片] 鲍希曼 256 沿路白墙后一座大歇山殿，屋脊两头大鸱吻；[文献] 光绪间雪舟修天王殿。是哪座殿 [推测]"
       },
@@ -292,7 +292,7 @@
           "lift": 1.0,
           "front": "lattice",
           "back": "lattice",
-          "aged": 0.35,
+          "aged": 0.25,
           "storey2": 3.6,
           "upperInset": 2.6,
           "skirtOver": 1.6,
@@ -316,7 +316,7 @@
           "lift": 0.8,
           "front": "lattice",
           "back": "lattice",
-          "aged": 0.35
+          "aged": 0.25
         },
         "basis": "[文献] 光绪间修观音殿；位置 [推测]"
       },
@@ -335,7 +335,7 @@
           "lift": 0.6,
           "front": "lattice",
           "back": "lattice",
-          "aged": 0.35
+          "aged": 0.25
         },
         "basis": "[文献] 光绪重修济祖殿，1932 烧毁；位置 [推测]（1955 年重建在殿西）"
       }
@@ -353,7 +353,7 @@
           "roofHeight": 2.4,
           "front": "doorWindows",
           "back": "wall",
-          "aged": 0.5
+          "aged": 0.35
         },
         "basis": "[推测] 廊庑、寮房"
       },
@@ -369,7 +369,7 @@
           "roofHeight": 2.4,
           "front": "doorWindows",
           "back": "wall",
-          "aged": 0.5
+          "aged": 0.35
         },
         "basis": "[推测]"
       },
@@ -385,7 +385,7 @@
           "roofHeight": 2.6,
           "front": "doorWindows",
           "back": "wall",
-          "aged": 0.5
+          "aged": 0.35
         },
         "basis": "[推测] 功德堂、宏法堂一类 [文献：光绪间修]"
       },
@@ -401,7 +401,7 @@
           "roofHeight": 2.6,
           "front": "doorWindows",
           "back": "wall",
-          "aged": 0.5
+          "aged": 0.35
         },
         "basis": "[推测]"
       },
@@ -417,7 +417,7 @@
           "roofHeight": 2.4,
           "front": "doorWindows",
           "back": "wall",
-          "aged": 0.6
+          "aged": 0.35
         },
         "basis": "[文献] 光绪间修寮舍、云水堂；位置 [推测]"
       },
@@ -433,7 +433,7 @@
           "roofHeight": 2.4,
           "front": "doorWindows",
           "back": "wall",
-          "aged": 0.6
+          "aged": 0.35
         },
         "basis": "[推测]"
       },
@@ -449,7 +449,7 @@
           "roofHeight": 2.3,
           "front": "doorWindows",
           "back": "wall",
-          "aged": 0.6
+          "aged": 0.35
         },
         "basis": "[照片] 1937 图东边小院落，是什么不详"
       },
@@ -465,7 +465,7 @@
           "roofHeight": 2.3,
           "front": "doorWindows",
           "back": "wall",
-          "aged": 0.6
+          "aged": 0.35
         },
         "basis": "[推测]"
       }
@@ -484,7 +484,13 @@
     ],
     "colors": {
       "wall": "#d6a449",
-      "basis": "用户 2026-12-03：寺庙应该黄色为主，和今天的净慈寺一样。杭州寺院（净慈、灵隐）墙面是杏黄色；1915 年黑白照片看不出颜色，按今天的颜色 [推测]。屋面仍是小青瓦（灰黑），木作栗红"
+      "basis": "用户 2026-12-03：寺庙应该黄色为主，和今天的净慈寺一样。杭州寺院（净慈、灵隐）墙面是杏黄色；1915 年黑白照片看不出颜色，按今天的颜色 [推测]。屋面仍是小青瓦（灰黑），木作栗红",
+      "aged": {
+        "wall": 0.45,
+        "hall": 0.25,
+        "house": 0.35,
+        "basis": "用户 2026-12-03：墙太旧了，稍微新一点，也不要太新。原来院墙 1、殿 0.35、厢房 0.5–0.6"
+      }
     }
   }
 }
