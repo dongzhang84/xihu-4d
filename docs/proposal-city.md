@@ -43,7 +43,6 @@
 | 城 4c 旗营 | 营墙（北东南三面，土墙 3.2 米，路口断开）；营内院落 130 个三五成群、席棚 102 段、菜地荒地工地；新市场路改碎石灰白 | 待审 | 见 CHANGELOG |
 | 城 4d 做旧 | 每个院落墙面不同程度发黄灰、雨痕、墙脚泛潮（instanceColor + 贴图加重）；屋顶只在黑色里深浅 | 待审 | 见 CHANGELOG |
 | **城 4e 绿化** | 河边柳树、院子里的树、空地树丛、旗营和湖边树带 | | |
-| 城 5 | 按用户意见调（从湖上、吴山、宝石山看） | | |
 
 预计：城 3 约 1–1.5 小时，城 4 约 2 小时，城 5 每轮半小时到 1 小时（12-02 估）。
 
@@ -54,6 +53,7 @@
 - `src/landmarks/city.ts`：城墙、城门、城内平缓地面 G′、城内地面、河道（水面、驳岸、岸带）；运行时把城里的地形网格压平到 G′。`userData.groundAt`（G′）、`flatAt`、`canalDist` 给以后放院落、种树用。
 - `src/landmarks/cityStreets.ts`：街道、巷子、街坊（城 3）。`city.userData.streets` = { roads, blocks, blockAt, grid, stats }；调试 `?cityblocks` 盖街坊图。
 - `src/landmarks/cityHouses.ts`：铺院落（城 4）。`city.userData.houses` = { stats, instances }。
+- `src/landmarks/cityTrees.ts`：城里的树（位置在 cityHouses.ts 里算）。
 - `src/generators/courtyard.ts`：院落构件（`courtyardVariant`、`courtyardMaterials`、`doorAtlasTexture`、`slabTexture`）。展示页 `showcase.html` + `src/showcase.ts`，截图 `tools/showcase_shots.mjs`。
 - 主场景标签栏"杭州城"机位。
 

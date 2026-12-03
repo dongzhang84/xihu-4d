@@ -13,6 +13,7 @@
 import * as THREE from 'three';
 import { COURTYARD_VARIANTS, courtyardMaterials, courtyardVariant, type CourtyardGeometry, type CourtyardParams, type CourtyardTemplate } from '../generators/courtyard';
 import type { Road } from './cityStreets';
+import type { CityTreeSpot } from './cityTrees';
 
 type GateSide = NonNullable<CourtyardParams['gateSide']>;
 /** 院落投影件的图层（主相机、近处两层级联阴影的相机打开它） */
@@ -35,6 +36,9 @@ export interface HousesInput {
   newmarketPoly: [number, number][];
   /** 不能压的墙（旗营营墙）：两边各让 2.5 米 */
   walls: [number, number][][];
+  /** 原始地形高（城墙圈外，湖边树带用）、是不是西湖湖面 */
+  terrainAt: (x: number, z: number) => number;
+  inLake?: (x: number, z: number) => boolean;
 }
 
 export function buildHouses(c: HousesInput) {
@@ -94,6 +98,13 @@ export function buildHouses(c: HousesInput) {
   let inner = 0, river = 0, tried = 0, nmHouses = 0;
   const sheds: { cx: number; cz: number; Xx: number; Xz: number; Zx: number; Zz: number; L: number; D: number }[] = [];
   const fields: { kind: 0 | 1 | 2; cx: number; cz: number; Xx: number; Xz: number; Zx: number; Zz: number; W: number; D: number }[] = []; // 0 菜地 1 荒地 2 工地
+  const trees: CityTreeSpot[] = [];
+  /** 约四分之一的院子里种一棵树：院子的位置按模板（T1、T2 前半、T3 中间、T4 前院） */
+  const yardTree = (t: CourtyardTemplate, cx: number, cz: number, Xx: number, Xz: number, Zx: number, Zz: number, W: number, D: number, y: number) => {
+    if (t === 'T5' || rnd() > 0.25) return;
+    const f = t === 'T3' ? 0.5 : t === 'T4' ? 0.27 : 0.3, along = D / 2 - D * f, xo = (rnd() - 0.5) * W * 0.3;
+    trees.push({ x: cx + Zx * along + Xx * xo, y: y + 0.02, z: cz + Zz * along + Xz * xo, kind: 'yard', scale: 0.75 + rnd() * 0.35 });
+  };
   const put = (t: CourtyardTemplate, i: number, gate: GateSide, cx: number, cz: number, Zx: number, Zz: number) => {
     const cg = geo(t, i, gate), D = cg.spec.depth, Xx = Zz, Xz = -Zx;
     fits(cx, cz, Xx, Xz, Zx, Zz, cg.spec.width, D, true);
@@ -101,6 +112,7 @@ export function buildHouses(c: HousesInput) {
     const m = new THREE.Matrix4().makeBasis(new THREE.Vector3(Xx, 0, Xz), new THREE.Vector3(0, 1, 0), new THREE.Vector3(Zx, 0, Zz)).setPosition(cx + Zx * (D / 2), y, cz + Zz * (D / 2));
     const key = `${t}-${i}-${gate}`; if (!inst.has(key)) inst.set(key, []); inst.get(key)!.push(m);
     count[t]++; gateCount[gate]++;
+    yardTree(t, cx, cz, Xx, Xz, Zx, Zz, cg.spec.width, D, y);
   };
 
   /** 这块地按什么朝向放：返回正面朝向 Z 和院门开在哪面墙。n = 从路指向地块里面 */
@@ -176,6 +188,7 @@ export function buildHouses(c: HousesInput) {
           const y = c.Gat(cx, cz) + (c.canalDist(cx, cz) < 40 ? 0.62 : 0.18);
           const m = new THREE.Matrix4().makeBasis(new THREE.Vector3(Xx, 0, Xz), new THREE.Vector3(0, 1, 0), new THREE.Vector3(Zx, 0, Zz)).setPosition(cx + Zx * (D / 2), y, cz + Zz * (D / 2));
           const key = `${t}-${i}-${o.gate}`; if (!inst.has(key)) inst.set(key, []); inst.get(key)!.push(m);
+          yardTree(t, cx, cz, Xx, Xz, Zx, Zz, W, D, y);
           count[t]++; gateCount[o.gate]++; if (pass > 0) inner++; if (r.kind === 'riverside' || r.kind === 'riverhouse') river++;
           placed = true;
           if (!step(eu + 0.3 + (rnd() < 0.05 ? 2 + rnd() * 4 : 0))) segI = P.length;
@@ -224,6 +237,49 @@ export function buildHouses(c: HousesInput) {
   }
   buildGrounds(grp, fields, sheds, c, rnd);
 
+  // ---- 绿化（12-03）：河边柳、菜地空地边的树丛、新市场路边树苗、旗营临湖树带。院子里的树在放院落时就记下了 ----
+  for (const r of c.roads) {
+    if (r.kind === 'riverside') for (let k = 1; k < r.pts.length; k++) { // 河街靠水一侧：离水边约 0.5 米
+      if (rnd() > 0.45) continue;
+      const [ax, az] = r.pts[k - 1], [bx, bz] = r.pts[k], L = Math.hypot(bx - ax, bz - az) || 1, side = r.plotSide ?? 1;
+      const nx = (-(bz - az) / L) * side, nz = ((bx - ax) / L) * side, t = rnd(), x = ax + (bx - ax) * t - nx * 1.3, z = az + (bz - az) * t - nz * 1.3;
+      trees.push({ x, y: c.Gat(x, z) + 0.6, z, kind: 'willow', scale: 0.65 + rnd() * 0.35 });
+    }
+    if (r.kind === 'newmarket') for (let k = 1; k < r.pts.length; k++) { // 新路两边的树苗，每 8 米一棵
+      const [ax, az] = r.pts[k - 1], [bx, bz] = r.pts[k], L = Math.hypot(bx - ax, bz - az) || 1, ux = (bx - ax) / L, uz = (bz - az) / L;
+      for (let d = 4; d < L; d += 8) for (const sg of [1, -1]) {
+        const off = r.width / 2 + 0.7, x = ax + ux * d - uz * off * sg, z = az + uz * d + ux * off * sg;
+        if (!c.baseAt(x, z) || rnd() < 0.12) continue;
+        trees.push({ x, y: c.Gat(x, z) + (c.canalDist(x, z) < 40 ? 0.62 : 0.2), z, kind: 'sapling', scale: 0.8 + rnd() * 0.3 });
+      }
+    }
+  }
+  for (const f of fields) { // 菜地、荒地边上一丛树（旗营里多一些）
+    if (f.kind === 2 || rnd() > (inNM(f.cx, f.cz) ? 0.5 : 0.3)) continue;
+    const edge = Math.floor(rnd() * 4), n = 2 + Math.floor(rnd() * 5);
+    for (let k = 0; k < n; k++) {
+      const u = (rnd() - 0.5) * 0.9, s0 = edge < 2 ? (edge ? 1 : -1) * (f.W / 2 - 1.5) : u * f.W, t0 = edge < 2 ? u * f.D : (edge === 2 ? 1 : -1) * (f.D / 2 - 1.5);
+      const x = f.cx + f.Xx * s0 + f.Zx * t0, z = f.cz + f.Xz * s0 + f.Zz * t0, q = rnd();
+      trees.push({ x, y: c.Gat(x, z) + 0.17, z, kind: q < 0.12 ? 'big' : q < 0.6 ? 'mid' : 'broad', scale: 0.7 + rnd() * 0.4 });
+    }
+  }
+  { // 旗营临湖一带（新市场范围西边，湖滨路外侧到湖边）：两三排密树（用户给的老照片：湖边一条很密的树带）
+    let ox = 0, oz = 0; for (const [x, z] of nmP) { ox += x; oz += z; } ox /= nmP.length; oz /= nmP.length;
+    for (let k = 6; k < nmP.length; k++) {
+      const [ax, az] = nmP[k], [bx, bz] = nmP[(k + 1) % nmP.length], L = Math.hypot(bx - ax, bz - az) || 1;
+      let nx = -(bz - az) / L, nz = (bx - ax) / L;
+      if (Math.hypot((ax + bx) / 2 + nx - ox, (az + bz) / 2 + nz - oz) < Math.hypot((ax + bx) / 2 - ox, (az + bz) / 2 - oz)) { nx = -nx; nz = -nz; } // 朝外（朝湖）
+      for (let d = 0; d < L; d += 5) for (const off of [9, 16, 24]) {
+        if (rnd() < 0.35) continue;
+        const o2 = off + (rnd() - 0.5) * 5, x = ax + ((bx - ax) * d) / L + nx * o2, z = az + ((bz - az) * d) / L + nz * o2;
+        if (c.inLake?.(x, z)) continue;
+        const kk = oIdx(x, z); if (kk >= 0 && occ[kk]) continue;
+        const q = rnd();
+        trees.push({ x, y: c.terrainAt(x, z) - 0.2, z, kind: q < 0.25 ? 'big' : q < 0.6 ? 'mid' : q < 0.82 ? 'broad' : 'willow', scale: 0.75 + rnd() * 0.4 });
+      }
+    }
+  }
+
   // ---- 画：同一变体（模板 + 序号 + 院门位置）一次画 ----
   let tris = 0, n = 0, calls = 0;
   for (const [key, ms] of inst) {
@@ -253,7 +309,7 @@ export function buildHouses(c: HousesInput) {
     n += ms.length; tris += cg.triangles * ms.length;
   }
   const stats = { courtyards: n, inner, river, newMarket: nmHouses, sheds: sheds.length, fields: [0, 1, 2].map((k) => fields.filter((f) => f.kind === k).length), byTemplate: count, gates: gateCount, variants: inst.size, triangles: tris, drawCalls: calls, tried, ms: Math.round(performance.now() - T0) };
-  return { group: grp, stats, instances: inst };
+  return { group: grp, stats, instances: inst, trees };
 }
 
 // ---- 菜地、荒地、工地的贴图（按米：一张 8 米）和席棚、料堆 ----

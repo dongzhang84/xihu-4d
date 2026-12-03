@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { buildStreets } from './cityStreets';
 import { buildHouses } from './cityHouses';
+import { buildCityTrees } from './cityTrees';
 import { createGardenWall } from '../generators/gardenWall';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createHall } from '../generators/hall';
@@ -369,10 +370,13 @@ export function createCity(d: CityData, c: {
     }
     const hs = buildHouses({
       roads: st.roads, baseAt: st.baseAt, newMarketAt: inNM, Gat, canalDist: (x, z) => canalDist(x, z), grid: st.grid,
-      gates: d.gates.filter((g) => g.exists_1915 !== false), newmarketPoly: nmPoly, walls: [qyWall], density: (x) => (x < 1700 ? 1 : Math.max(0.75, 1 - ((x - 1700) / 1500) * 0.25)), axisBearingDeg: d.extent?.axis_bearing_deg ?? 8.9,
+      gates: d.gates.filter((g) => g.exists_1915 !== false), newmarketPoly: nmPoly, walls: [qyWall], terrainAt: c.heightAt, inLake: c.inLake, density: (x) => (x < 1700 ? 1 : Math.max(0.75, 1 - ((x - 1700) / 1500) * 0.25)), axisBearingDeg: d.extent?.axis_bearing_deg ?? 8.9,
     });
     grp.add(hs.group);
     grp.userData.houses = hs;
+    const tr = buildCityTrees(hs.trees);
+    grp.add(tr.group);
+    grp.userData.trees = tr.stats;
   }
   // ---- 地形让位（运行时改地形网格）：城墙圈里压平到平缓地面；河道两侧 w/2 + 20 米压到地面以下 3 米。
   //      随机植被、自查用的是原始高度（vegHeightAt / heightAt），不受影响；城里的随机树在 main.ts 里缩成 0 ----
