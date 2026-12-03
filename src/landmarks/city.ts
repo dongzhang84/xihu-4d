@@ -153,9 +153,12 @@ export function createCity(d: CityData, c: {
       const pos: number[] = [];
       const nrm = (i: number) => { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]); return [(-(b[1] - a[1]) / l) * outSign, ((b[0] - a[0]) / l) * outSign]; };
       // 断面（相对中线的偏移 o（正 = 外侧），高 y）：内墙脚 → 内墙顶 → 外墙顶（垛墙内侧脚）→ 垛墙顶 → 外墙顶外沿 → 外墙脚
-      const prof = (g: number): [number, number][] => [
-        [-BOT / 2, g - 1], [-TOP / 2, g + H], [TOP / 2 - 0.6, g + H], [TOP / 2 - 0.6, g + H + PARA], [TOP / 2, g + H + PARA], [BOT / 2, g - 1],
-      ];
+      // 墙脚：内外两侧各按自己那一侧的实际地面往下埋 1.2 米（原来两侧都按中线地面 − 1，坡上低的一侧墙脚悬空、露出墙面）
+      const footY = (i: number, o: number) => { const [nx, nz] = nrm(i), x = pts[i][0] + nx * o, z = pts[i][1] + nz * o; return Math.min(ground(x, z), c.heightAt(x, z), gs[i]) - 1.2; };
+      const fIn = pts.map((_, i) => footY(i, -BOT / 2)), fOut = pts.map((_, i) => footY(i, BOT / 2));
+      const prof = (i: number): [number, number][] => { const g = gs[i]; return [
+        [-BOT / 2, fIn[i]], [-TOP / 2, g + H], [TOP / 2 - 0.6, g + H], [TOP / 2 - 0.6, g + H + PARA], [TOP / 2, g + H + PARA], [BOT / 2, fOut[i]],
+      ]; };
       const P = (i: number, o: number, y: number) => { const [nx, nz] = nrm(i); return [pts[i][0] + nx * o, y, pts[i][1] + nz * o]; };
       // 贴图坐标按"沿墙走了多远"算（12-03 用户：山上城墙一条一条的黑色条纹——墙顶按东西南北方向铺贴图，石缝和城墙斜交，
       // 山上城墙拐来拐去就成了斜条纹）：墙面 (沿墙, 高)，墙顶、垛墙顶 (沿墙, 离中线)，石缝永远顺着墙走。一块条石约 4 米
@@ -163,7 +166,7 @@ export function createCity(d: CityData, c: {
       const flatK = [false, true, false, true, false]; // 断面第 k 段：内墙面、墙顶走道、垛墙内面、垛墙顶、外墙面
       const uvs: number[] = [];
       for (let i = 0; i < pts.length - 1; i++) {
-        const pa = prof(gs[i]), pb = prof(gs[i + 1]);
+        const pa = prof(i), pb = prof(i + 1);
         for (let k = 0; k < pa.length - 1; k++) {
           const a0 = P(i, ...pa[k]), a1 = P(i, ...pa[k + 1]), b0 = P(i + 1, ...pb[k]), b1 = P(i + 1, ...pb[k + 1]);
           // 墙顶、垛墙顶单独一块，用铺地条石贴图（桥面 deck.jpg，石块约 0.6 米、两个方向都是短缝），坐标 (沿墙, 离中线) 米。
@@ -176,13 +179,16 @@ export function createCity(d: CityData, c: {
             continue;
           }
           pos.push(...a0, ...b0, ...b1, ...a0, ...b1, ...a1);
-          const U = (si: number, pr: [number, number]) => [sAt[si] / 4, pr[1] / 4];
+          // 墙面竖向坐标 = 离这一点墙中线地面的高度，不是绝对海拔。墙面贴图（wall.jpg）靠底有一道很深的石带，原来按绝对海拔铺，
+          // 它在全城落在同一海拔上：平地是一条水平线，城墙爬山时斜着切过墙面，山上起起伏伏就是一道道斜黑带
+          // （12-03 用户三次说山上城墙有黑条纹；前两次只改了墙顶，这次关掉阴影、逐像素打射线、凑近看才找到）
+          const U = (si: number, pr: [number, number]) => [sAt[si] / 4, (pr[1] - gs[si]) / 4];
           uvs.push(...U(i, pa[k]), ...U(i + 1, pb[k]), ...U(i + 1, pb[k + 1]), ...U(i, pa[k]), ...U(i + 1, pb[k + 1]), ...U(i, pa[k + 1]));
         }
       }
       for (const e of [0, pts.length - 1]) { // 两头封口（城墙拆掉的地方、城门里）：端面 (离中线, 高)
-        const prr = prof(gs[e]), pr = prr.map(([o, y]) => P(e, o, y));
-        for (let k = 1; k < pr.length - 1; k++) { pos.push(...pr[0], ...pr[k], ...pr[k + 1]); uvs.push(prr[0][0] / 4, prr[0][1] / 4, prr[k][0] / 4, prr[k][1] / 4, prr[k + 1][0] / 4, prr[k + 1][1] / 4); }
+        const prr = prof(e), pr = prr.map(([o, y]) => P(e, o, y));
+        for (let k = 1; k < pr.length - 1; k++) { pos.push(...pr[0], ...pr[k], ...pr[k + 1]); uvs.push(prr[0][0] / 4, (prr[0][1] - gs[e]) / 4, prr[k][0] / 4, (prr[k][1] - gs[e]) / 4, prr[k + 1][0] / 4, (prr[k + 1][1] - gs[e]) / 4); }
       }
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));

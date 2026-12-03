@@ -1308,7 +1308,7 @@ async function build() {
   const done = new Set<THREE.Material>();
   scene.traverse((o) => {
     if (!(o instanceof THREE.Mesh) || o === water.mesh || o === atmo.sky) return;
-    if (o !== terrain.mesh) { o.castShadow = !o.userData.noCastShadow; o.receiveShadow = true; } // 贴地的大平面（城内地面、街巷、岸带）不投影：远处级联分辨率低，自己挡自己出同心纹（阴影痤疮）
+    if (o !== terrain.mesh) { o.castShadow = !o.userData.noCastShadow; o.receiveShadow = !o.userData.noReceiveShadow; } // 贴地的大平面（城内地面、街巷、岸带）不投影：远处级联分辨率低，自己挡自己出同心纹（阴影痤疮）
     for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
       if (m instanceof THREE.MeshStandardMaterial && !done.has(m)) {
         // CSM 会覆盖 onBeforeCompile；地形材质原来的（混合贴图）要接在后面
@@ -1593,6 +1593,13 @@ async function build() {
     (window as unknown as { __xihu: unknown }).__xihu = {
       landmarks: landmarks.map((l) => ({ name: l.name, x: l.x, z: l.z, radius: l.radius, view: { position: l.view.position.toArray(), target: l.view.target.toArray() } })),
       heightAt: (x: number, z: number) => terrain.heightAt(x, z),
+      /** 调试：从相机穿过屏幕上一点（nx, ny ∈ [0, 1]，左上为 0）打射线，返回打到的前几个网格名、世界坐标、面的法线（12-03 查城墙条纹） */
+      pickScreen(nx: number, ny: number) {
+        const rc = new THREE.Raycaster();
+        rc.layers.enableAll();
+        rc.setFromCamera(new THREE.Vector2(nx * 2 - 1, 1 - ny * 2), camera);
+        return rc.intersectObjects(scene.children, true).slice(0, 3).map((h) => ({ name: h.object.name || h.object.type, p: h.point.toArray().map((v) => +v.toFixed(1)), n: h.face ? h.face.normal.clone().transformDirection(h.object.matrixWorld).toArray().map((v) => +v.toFixed(2)) : null }));
+      },
       /** 调试：从 (x, 500, z) 往下打射线，返回打到的前几个网格名字和高度（排查"这块是什么"，12-03） */
       pick(x: number, z: number) {
         const rc = new THREE.Raycaster(new THREE.Vector3(x, 500, z), new THREE.Vector3(0, -1, 0));
