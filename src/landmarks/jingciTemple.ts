@@ -88,7 +88,9 @@ export function createJingciTemple(D: JingciDesign, stone?: THREE.Material): THR
   const slabMap = slabTexture();
   const floorMat = new THREE.MeshStandardMaterial({ map: slabMap, color: '#c9c3b6', roughness: 0.95 });
   const yellow = D.colors?.wall, wallAged = D.colors?.aged?.wall;
-  const terraceY = (z: number) => { for (const t of D.terraces) if (z >= t.z0 && z < t.z1) return t.y; return 0; };
+  // 超出台地范围的 Z 夹回最前 / 最后一级（2026-12-03：原来返回 0，后墙按"往外 3 米"取到 0，整道墙埋进后院台面下）
+  const tz0 = Math.min(...D.terraces.map((t) => t.z0)), tz1 = Math.max(...D.terraces.map((t) => t.z1));
+  const terraceY = (z: number) => { const zc = z < tz0 ? -Infinity : Math.min(z, tz1 - 0.01); for (const t of D.terraces) if (zc >= t.z0 && zc < t.z1) return t.y; return 0; };
   const shadow = (o: THREE.Object3D) => o.traverse((m) => { if (m instanceof THREE.Mesh) { m.castShadow = true; m.receiveShadow = true; } });
 
   // ---- 台地：多边形按 Z 切段，从 y = -1 挤到台面；台面单独一层石板（贴图按米，一张 4 米） ----
