@@ -1522,12 +1522,99 @@ async function build() {
         }
         return [...ks];
       },
+      /** 檐角近景（自查用，2026-12-02：硬山房墀头和封檐板同平面闪烁，固定机位太远查不出）：
+       *  r 以内每栋房屋、亭，按它自己的朝向取四个檐角（屋顶外沿、离地约六成高处），返回 [名字, 角点, 往外的方向] */
+      eaveCorners(x: number, z: number, r: number) {
+        const out: [string, number[], number[]][] = [];
+        const inv = new THREE.Matrix4(), m = new THREE.Matrix4(), bb = new THREE.Box3(), loc = new THREE.Box3();
+        for (const o of kindGroups()) {
+          if (o.userData.kind !== '房屋' && o.userData.kind !== '亭') continue;
+          let up = o.parent, nested = false; while (up) { if (up.userData.kind) nested = true; up = up.parent; } if (nested) continue; // 嵌套的只算最外层
+          o.updateWorldMatrix(true, true);
+          bb.setFromObject(o);
+          const cx = (bb.min.x + bb.max.x) / 2, cz = (bb.min.z + bb.max.z) / 2;
+          if (Math.hypot(cx - x, cz - z) > r) continue;
+          inv.copy(o.matrixWorld).invert();
+          loc.makeEmpty();
+          o.traverse((q) => { if (q instanceof THREE.Mesh && q.visible) { q.geometry.computeBoundingBox(); m.multiplyMatrices(inv, q.matrixWorld); loc.union(q.geometry.boundingBox!.clone().applyMatrix4(m)); } });
+          const g0 = Math.max(terrain.heightAt(cx, cz), 0);
+          for (const [sx, sz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+            const lp = new THREE.Vector3(sx > 0 ? loc.max.x : loc.min.x, 0, sz > 0 ? loc.max.z : loc.min.z).applyMatrix4(o.matrixWorld);
+            const ld = new THREE.Vector3(sx, 0, sz).transformDirection(o.matrixWorld);
+            const top = bb.max.y;
+            lp.y = g0 + (top - g0) * 0.6;
+            out.push([o.name || o.userData.kind, [+lp.x.toFixed(2), +lp.y.toFixed(2), +lp.z.toFixed(2)], [+ld.x.toFixed(3), 0, +ld.z.toFixed(3)]]);
+          }
+        }
+        return out.slice(0, 40);
+      },
+      /** 叠面（踩坑清单 Z01）：r 以内每栋房屋、亭，找"在同一平面上、又互相盖住一块"的两个三角形（来自不同的面）。
+       *  做法：三角形按平面（法线、到原点距离，1 厘米、1° 量化）分桶；同桶里两两投到平面上，各往里收 1 厘米后还重叠就算。
+       *  返回 [房子名, 重叠对数, 一处的位置]。2026-12-02 硬山房墀头和封檐板同平面，截图抖动查不出（格子窗也会抖），改查几何 */
+      coplanar(x: number, z: number, r: number) {
+        const out: [string, number, number[]][] = [];
+        const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), n = new THREE.Vector3(), bb = new THREE.Box3();
+        for (const o of kindGroups()) {
+          if (o.userData.kind !== '房屋' && o.userData.kind !== '亭') continue;
+          let up = o.parent, nested = false; while (up) { if (up.userData.kind) nested = true; up = up.parent; } if (nested) continue;
+          o.updateWorldMatrix(true, true);
+          bb.setFromObject(o);
+          if (Math.hypot((bb.min.x + bb.max.x) / 2 - x, (bb.min.z + bb.max.z) / 2 - z) > r) continue;
+          type Tri = { p: THREE.Vector3[]; id: number; n: THREE.Vector3; m: string; n0: THREE.Vector3; ds: boolean };
+          const buckets = new Map<string, Tri[]>();
+          let id = 0;
+          o.traverse((q) => {
+            if (!(q instanceof THREE.Mesh) || !q.visible || q instanceof THREE.InstancedMesh) return;
+            const mat = q.material as THREE.Material;
+            if ((mat as THREE.MeshStandardMaterial).alphaTest > 0 || mat.transparent) return;
+            const pos = q.geometry.getAttribute('position'), idx = q.geometry.getIndex();
+            const cnt = idx ? idx.count : pos.count;
+            for (let t = 0; t + 2 < cnt; t += 3) {
+              const i0 = idx ? idx.getX(t) : t, i1 = idx ? idx.getX(t + 1) : t + 1, i2 = idx ? idx.getX(t + 2) : t + 2;
+              a.fromBufferAttribute(pos, i0).applyMatrix4(q.matrixWorld); b.fromBufferAttribute(pos, i1).applyMatrix4(q.matrixWorld); c.fromBufferAttribute(pos, i2).applyMatrix4(q.matrixWorld);
+              n.subVectors(b, a).cross(new THREE.Vector3().subVectors(c, a));
+              const area = n.length() / 2; if (area < 1e-4) continue;
+              n.normalize();
+              // 法线朝向统一（正反面同平面也算叠）
+              const sgn = (n.x || n.y || n.z) && (Math.abs(n.x) > 1e-6 ? n.x : Math.abs(n.y) > 1e-6 ? n.y : n.z) < 0 ? -1 : 1;
+              const nn = n.clone().multiplyScalar(sgn), d = nn.dot(a);
+              const key = `${Math.round(nn.x * 60)},${Math.round(nn.y * 60)},${Math.round(nn.z * 60)},${Math.round(d * 100)}`;
+              (buckets.get(key) ?? buckets.set(key, []).get(key)!).push({ n0: n.clone(), ds: mat.side === THREE.DoubleSide, p: [a.clone(), b.clone(), c.clone()], id, n: nn, m: (mat as THREE.MeshStandardMaterial).color ? '#' + (mat as THREE.MeshStandardMaterial).color.getHexString() + ((mat as THREE.MeshStandardMaterial).map ? '+tex' : '') : mat.type });
+            }
+            id++;
+          });
+          let pairs = 0; let where: number[] = []; const detail: string[] = [];
+          for (const list of buckets.values()) {
+            if (list.length < 2 || list.length > 400) continue;
+            for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
+              const A = list[i], B = list[j];
+              if (A.id === B.id) continue; // 同一个面（同一网格）里相邻的三角形本来就共面
+              if (A.n0.dot(B.n0) < 0 && !A.ds && !B.ds) continue; // 背对背贴着（两面都朝里、被挡住），不会闪
+              // 投到平面坐标系
+              const nn = A.n, u = Math.abs(nn.y) < 0.9 ? new THREE.Vector3(0, 1, 0).cross(nn).normalize() : new THREE.Vector3(1, 0, 0).cross(nn).normalize(), v = nn.clone().cross(u);
+              const P = (t: Tri) => { const cx = (t.p[0].dot(u) + t.p[1].dot(u) + t.p[2].dot(u)) / 3, cy = (t.p[0].dot(v) + t.p[1].dot(v) + t.p[2].dot(v)) / 3; return t.p.map((q) => { const px = q.dot(u), py = q.dot(v), L = Math.hypot(px - cx, py - cy) || 1; const k = Math.max(0, L - 0.01) / L; return [cx + (px - cx) * k, cy + (py - cy) * k]; }); };
+              const ta = P(A), tb = P(B);
+              // 分离轴：两个三角形的 6 条边法向
+              let sep = false;
+              for (const tri of [ta, tb]) for (let e = 0; e < 3 && !sep; e++) {
+                const [x0, y0] = tri[e], [x1, y1] = tri[(e + 1) % 3], ax = -(y1 - y0), ay = x1 - x0;
+                const pa = ta.map(([px, py]) => px * ax + py * ay), pb = tb.map(([px, py]) => px * ax + py * ay);
+                if (Math.max(...pa) <= Math.min(...pb) + 1e-6 || Math.max(...pb) <= Math.min(...pa) + 1e-6) sep = true;
+              }
+              if (!sep) { pairs++; if (!where.length) where = [+A.p[0].x.toFixed(2), +A.p[0].y.toFixed(2), +A.p[0].z.toFixed(2)]; const k2 = `${A.m}×${B.m} n=${A.n.x.toFixed(1)},${A.n.y.toFixed(1)},${A.n.z.toFixed(1)} y≈${A.p[0].y.toFixed(1)}`; if (!detail.includes(k2) && detail.length < 12) detail.push(k2); }
+            }
+          }
+          if (pairs) out.push([o.name || o.userData.kind, pairs, where, detail] as unknown as [string, number, number[]]);
+        }
+        return out;
+      },
       /** 树冠穿进房子：房屋、亭的墙身（去掉屋檐出挑、只到墙高）和树冠球相交就报。返回 [房子中心, 树冠中心, 树冠半径] */
       treeClash(x: number, z: number, r: number) {
         // 房子的墙身：在房子自己的坐标系里算（房子斜着放时，按正南正北的方框会比房子大一圈，误报）
         const walls: { box: THREE.Box3; inv: THREE.Matrix4; scale: number }[] = [];
         for (const o of kindGroups()) {
           if (o.userData.kind !== '房屋' && o.userData.kind !== '亭') continue;
+          let up = o.parent, nested = false; while (up) { if (up.userData.kind) nested = true; up = up.parent; } if (nested) continue; // 嵌套的只算最外层
           o.updateWorldMatrix(true, true);
           const inv = o.matrixWorld.clone().invert(), b = new THREE.Box3(), tmp = new THREE.Box3();
           o.traverse((m) => {

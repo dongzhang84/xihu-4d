@@ -16,6 +16,7 @@ ROOF_BLUE_MAX = 14      # 蓝 − (红+绿)/2 超过就算"偏蓝"（天光照�
 ROOF_WHITE_SHARE = 0.03  # 屋面里亮度 > 170 的像素超过 3% 就算"有白块"
 GLOBAL_TOL = 0.08       # 参照点亮度偏离基准超过 8% 就报
 POKE_MAX = 25           # 屋面上细碎的"别的东西"（戳出屋面的墙顶、枋子）超过这么多像素就报
+EAVE_FLICKER_MAX = 80  # 檐角近景：成块变化超过这么多算不过关（硬山房墀头叠面时 110–249，修好后 ≤ 11）
 FLICKER_MAX = 150       # 镜头挪 2 厘米前后，成块变化的像素超过这么多就报（叠面闪烁）
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -131,6 +132,29 @@ def landmark(dirp: Path, name: str) -> int:
             lines.append(f'| {k} | {cell} | {nfl} |')
         else:
             lines.append(f'| {k} | {cell} | — |')
+    sc_pre = json.loads((dirp / 'scene.json').read_text()) if (dirp / 'scene.json').exists() else {}
+    # 檐角近景的叠面闪烁（2026-12-02：硬山房墀头和封檐板同平面，檐角一小块闪；固定机位太远查不出）
+    eaves = json.loads((dirp / 'eaves.json').read_text()) if (dirp / 'eaves.json').exists() else []
+    if eaves:
+        lines += ['', '| 檐角 | 房子 | 叠面闪烁（成块变化像素） |', '|---|---|---|']
+    for i, (nm, _c, _d) in enumerate(eaves):
+        a, b = dirp / f'_nv_檐角{i}.png', dirp / f'_nv2_檐角{i}.png'
+        if not (a.exists() and b.exists()):
+            continue
+        nv, nv2 = load(a), load(b)
+        blob = shift_and(np.abs(nv - nv2).max(axis=2) > 40, 2)  # 近景视差大，收 2 像素去掉轮廓，只留成块闪的
+        # 只看画面中间（檐角在中间）；远处的细柱、栏杆在镜头挪动时也会成块变，不算
+        hh, ww = blob.shape
+        win = np.zeros_like(blob); win[int(hh * 0.2):int(hh * 0.8), int(ww * 0.25):int(ww * 0.75)] = True
+        blob = blob & win
+        nfl = int(blob.sum())
+        lines.append(f'| {i} | {nm} | {nfl} |')
+        if nfl > EAVE_FLICKER_MAX:
+            hints.append(f'檐角 {i}（{nm}）：镜头挪 2 厘米有 {nfl} 个像素成块变化（叠面闪？格子窗细纹也会变）→ 看 _闪烁_檐角{i}.png')
+            mark(nv, blob, dirp / f'_闪烁_檐角{i}.png')
+    # 叠面（Z01，几何检查）：同一平面上互相盖住的两个面
+    for nm, npair, where, *_ in sc_pre.get('coplanar', []):
+        hints.append(f'{nm}：有 {npair} 对三角形在同一平面上（或差不到 1 厘米）互相盖住，可能叠面闪烁（踩坑清单 Z01），一处在 {where}')
     for v in views:
         if v['camAboveGround'] < 1.0:
             problems.append(f"{v['view']}：相机离地只有 {v['camAboveGround']} 米（在地下或贴地）")

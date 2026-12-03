@@ -26,8 +26,12 @@ export interface GardenWallParams {
   seed?: number;
 }
 
-/** 做旧的白粉墙贴图：u 沿墙 6 米一张，v 从墙脚埋深处（0）到墙顶（1） */
-function agedWallTexture(seed: number): THREE.CanvasTexture {
+/**
+ * 做旧的白粉墙贴图：u 沿墙 6 米一张，v 从墙底（0）到墙顶（1）。院墙、房子共用（构件库）。
+ * strength：旧的程度，1 = 院墙（雨痕、墙脚发黑青苔都明显），0.4 左右 = 有人住的房子（轻度）；
+ * buried：v 底部埋在地里的比例（院墙墙脚埋 0.8 米 ≈ 0.25；房子 0）。
+ */
+export function agedWallTexture(seed: number, strength = 1, buried = 0.25): THREE.CanvasTexture {
   const W = 768, H = 384;
   const c = document.createElement('canvas');
   c.width = W; c.height = H;
@@ -63,7 +67,7 @@ function agedWallTexture(seed: number): THREE.CanvasTexture {
   eg.addColorStop(0, 'rgba(70,68,60,0.35)'); eg.addColorStop(1, 'rgba(70,68,60,0)');
   g.fillStyle = eg; g.fillRect(0, 0, W, H * 0.1);
   // 墙脚：埋深（v 0–0.25 约 0.8 米在地下）以上半米发黑、带青苔（画布 y 向下，墙脚在底部）
-  const foot = H * 0.5; // 从这里往下（墙脚上方约半米开始）发暗
+  const foot = H * (1 - buried - 0.25); // 从这里往下（地面以上约半米开始）发暗
   const gr = g.createLinearGradient(0, foot, 0, H);
   gr.addColorStop(0, 'rgba(60,62,48,0)');
   gr.addColorStop(0.4, 'rgba(62,62,50,0.4)');
@@ -73,7 +77,7 @@ function agedWallTexture(seed: number): THREE.CanvasTexture {
   g.fillRect(0, foot, W, H - foot);
   // 墙脚青苔：细碎的小点连成不规则的片（不是一个个圆斑）
   for (let k = 0; k < 40; k++) {
-    const cx = r() * W, cy = H * (0.62 + r() * 0.18), sx = 15 + r() * 60, sy = 6 + r() * 25;
+    const cx = r() * W, cy = H * (1 - buried - 0.13 + r() * 0.18), sx = 15 + r() * 60, sy = 6 + r() * 25;
     for (let j = 0; j < 260; j++) {
       const a = r() * Math.PI * 2, d = Math.sqrt(r());
       g.fillStyle = `rgba(${50 + r() * 25},${66 + r() * 25},${36 + r() * 15},${0.08 + r() * 0.14})`;
@@ -94,10 +98,28 @@ function agedWallTexture(seed: number): THREE.CanvasTexture {
     g.fillStyle = `rgba(80,75,65,${r() * 0.12})`;
     g.fillRect(r() * W, r() * H, 1 + r() * 2, 1 + r() * 2);
   }
+  // 轻度做旧：整张再罩一层原色，罩得越厚越新
+  if (strength < 1) { g.globalAlpha = 1 - strength; g.fillStyle = '#bcb5a5'; g.fillRect(0, 0, W, H); g.globalAlpha = 1; }
   const t = new THREE.CanvasTexture(c);
   t.wrapS = THREE.RepeatWrapping;
   t.colorSpace = THREE.SRGBColorSpace;
   return t;
+}
+
+/**
+ * 给墙体几何算贴图坐标（配 agedWallTexture）：按顶点法线判断朝向，u 沿墙水平方向（米 / 6），v = (y − y0) / h。
+ * 盒子、挤出体原来的 UV 不按米算（挤出体按形状坐标，一米重复一张），做旧贴图要先换成这个。
+ */
+export function wallUV(g: THREE.BufferGeometry, y0: number, h: number): THREE.BufferGeometry {
+  const p = g.getAttribute('position'), n = g.getAttribute('normal');
+  const uv = new Float32Array(p.count * 2);
+  for (let i = 0; i < p.count; i++) {
+    const nx = n ? Math.abs(n.getX(i)) : 0, nz = n ? Math.abs(n.getZ(i)) : 1;
+    uv[i * 2] = (nx > nz ? p.getZ(i) : p.getX(i)) / 6;
+    uv[i * 2 + 1] = (p.getY(i) - y0) / h;
+  }
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  return g;
 }
 
 /** 沿折线、每点给底和顶，放样一条墙体（两侧面 + 顶面 + 两头封口）；UV：u 沿墙（米 / 6），v 从底到顶 0→1 */

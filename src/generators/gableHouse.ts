@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { agedWallTexture, wallUV } from './gardenWall';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { addRoofUV, tileTexture } from './pavilion';
 import { latticeTexture } from './hall';
@@ -34,6 +35,9 @@ export interface GableHouseParams {
   sink?: number;
   /** 墙色（白粉墙，旧的偏灰） */
   wallColor?: string;
+  /** 做旧程度（0–1，不给 = 不做旧）：白墙换成 agedWallTexture，2026-12-02 花港硬山房用 0.4 */
+  aged?: number;
+  agedSeed?: number;
 }
 
 export function createGableHouse(p: GableHouseParams, baseMat?: THREE.Material): THREE.Group {
@@ -60,16 +64,23 @@ export function createGableHouse(p: GableHouseParams, baseMat?: THREE.Material):
   walls.push(bx(p.width - 2 * T, wTop, T, 0, wTop / 2, hd - T / 2), bx(p.width - 2 * T, wTop, T, 0, wTop / 2, -hd + T / 2));
   // 山墙：墙身到墙线，檐口那一截只在檐下 0.55 米以上（墀头）；顶边压在瓦面下 3 厘米，上面盖一道黑瓦封山（白墙顶不露在屋面上，自查 2026-12-02 查出）
   const gable = (s: number) => {
-    const ze = hd + ev, ye = roofY(ze), yb = ye - 0.55;
+    // 墀头正面比封檐板往外 3 厘米（原来和封檐板同一平面，檐角一小块两面叠在一起闪烁——踩坑清单 Z01，2026-12-02 用户截图）
+    const ze = hd + ev, zf = ze + 0.03, ye = roofY(ze), yb = ye - 0.55;
     const sh = new THREE.Shape();
-    sh.moveTo(-hd, 0); sh.lineTo(hd, 0); sh.lineTo(hd, yb); sh.lineTo(ze, yb); sh.lineTo(ze, ye - 0.03); sh.lineTo(0, H + R - 0.03);
-    sh.lineTo(-ze, ye - 0.03); sh.lineTo(-ze, yb); sh.lineTo(-hd, yb); sh.closePath();
+    sh.moveTo(-hd, 0); sh.lineTo(hd, 0); sh.lineTo(hd, yb); sh.lineTo(zf, yb); sh.lineTo(zf, ye - 0.03); sh.lineTo(0, H + R - 0.03);
+    sh.lineTo(-zf, ye - 0.03); sh.lineTo(-zf, yb); sh.lineTo(-hd, yb); sh.closePath();
     const e = new THREE.ExtrudeGeometry(sh, { depth: T, bevelEnabled: false });
     e.rotateY(Math.PI / 2); // 形状 x → 世界 −z，挤出 → +x
     e.translate(s > 0 ? hw - T : -hw, 0, 0);
     return e.toNonIndexed();
   };
-  g.add(new THREE.Mesh(mergeGeometries([walls[0].toNonIndexed(), walls[1].toNonIndexed(), gable(1), gable(-1)]), white));
+  const wg = mergeGeometries([walls[0].toNonIndexed(), walls[1].toNonIndexed(), gable(1), gable(-1)]);
+  if (p.aged) { // 做旧：按米重算贴图坐标（挤出的山墙原来按形状坐标、一米重复一张）
+    wg.computeVertexNormals();
+    wallUV(wg, 0, H + R);
+    white.map = agedWallTexture(p.agedSeed ?? 9, p.aged, 0); white.color.set(p.wallColor ?? '#c4bfb2');
+  }
+  g.add(new THREE.Mesh(wg, white));
 
   // ---- 屋面：前后两坡，x 方向伸进山墙里（不出山墙外皮），檐口出檐 ev ----
   const x0 = -hw + 0.08, x1 = hw - 0.08, n = 8;
@@ -90,7 +101,7 @@ export function createGableHouse(p: GableHouseParams, baseMat?: THREE.Material):
   // 封山：两头山墙顶沿屋面盖一道黑瓦条（压住瓦头和墙顶）
   for (const sx of [1, -1]) for (const sz of [1, -1]) {
     const ze = sz * (hd + ev), y0 = roofY(ze), L = Math.hypot(hd + ev, R + ev * slope);
-    const b = new THREE.Mesh(new THREE.BoxGeometry(T + 0.12, 0.14, L), ridgeMat);
+    const b = new THREE.Mesh(new THREE.BoxGeometry(T + (sz > 0 ? 0.12 : 0.2), 0.14, L), ridgeMat); // 前后两坡的封山条宽度错开 8 厘米，屋脊处侧面不重合（Z01）
     b.rotation.x = sz * Math.atan2(H + R - y0, hd + ev);
     b.position.set(sx * (hw - T / 2 + 0.01), (y0 + H + R) / 2 + 0.07, ze / 2);
     g.add(b);
@@ -101,7 +112,7 @@ export function createGableHouse(p: GableHouseParams, baseMat?: THREE.Material):
   ridge.position.y = H + R + 0.1;
   g.add(ridge);
   for (const s of [-1, 1]) {
-    const k = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.5, 0.34), ridgeMat);
+    const k = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.5, 0.42), ridgeMat); // 比正脊宽 12 厘米，端面不和正脊重合（Z01）
     k.position.set((s * rl) / 2, H + R + 0.28, 0);
     k.rotation.z = -s * 0.3;
     g.add(k);

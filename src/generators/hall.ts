@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { agedWallTexture, wallUV } from './gardenWall';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { addRoofUV, tileTexture } from './pavilion';
 
@@ -50,6 +51,10 @@ export interface HallParams {
   plaque?: string;
   /** 木作颜色 */
   woodColor?: string;
+  /** 做旧程度（0–1，不给 = 不做旧，原来的样子）：白墙换成 agedWallTexture（雨痕、墙脚发暗、青苔），2026-12-02 蒋庄、花港后屋用 0.4 */
+  aged?: number;
+  /** 做旧贴图的随机种子 */
+  agedSeed?: number;
 }
 
 export function latticeTexture(): THREE.CanvasTexture {
@@ -322,7 +327,15 @@ export function createHall(p: HallParams): THREE.Group {
     plq.position.set(0, uy + uH - 0.6, ud + 0.06);
     hall.add(plq);
   }
-  if (walls.length) hall.add(new THREE.Mesh(mergeGeometries(walls), white)); // 四面敞开的亭子没有墙
+  if (walls.length) {
+    const wg = mergeGeometries(walls);
+    if (p.aged) { // 做旧：按米重算贴图坐标，墙底到墙顶一张
+      wg.computeBoundingBox();
+      wallUV(wg, wg.boundingBox!.min.y, wg.boundingBox!.max.y - wg.boundingBox!.min.y);
+      white.map = agedWallTexture(p.agedSeed ?? 5, p.aged, 0);
+    }
+    hall.add(new THREE.Mesh(wg, white)); // 四面敞开的亭子没有墙
+  }
   hall.add(new THREE.Mesh(mergeGeometries(woods.map((b) => b.toNonIndexed())), wood));
 
   // 顶层歇山顶：屋面量过墙线时落在墙顶上（按坡更缓的那面算，另一面的缝用填实块填上）

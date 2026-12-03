@@ -100,6 +100,21 @@ try {
       meta.push({ view: k, cam: p, target: t, camAboveGround: +(p[1] - ground).toFixed(2) });
       console.log(k);
     }
+    // 檐角近景：每栋房屋、亭的四个檐角，斜下方 6 米往上看，镜头挪 2 厘米再拍一张（叠面闪烁；2026-12-02 硬山房墀头和封檐板同平面，固定机位查不出）
+    {
+      const corners = await ev(`window.__xihu.eaveCorners(${tx}, ${tz}, ${Math.max(30, lm.radius * 1.5)})`);
+      await ev(`window.__xihu.show('novege')`);
+      let i = 0;
+      for (const [, c, d] of corners) {
+        const p = [c[0] + d[0] * 5, c[1] - 1.2, c[2] + d[2] * 5];
+        await cam(p, c); await shot(join(dir, `_nv_檐角${i}.png`));
+        await cam([p[0] + 0.02, p[1] + 0.01, p[2] + 0.02], c); await shot(join(dir, `_nv2_檐角${i}.png`));
+        i++;
+      }
+      await ev(`window.__xihu.show('all')`);
+      writeFileSync(join(dir, 'eaves.json'), JSON.stringify(corners, null, 1));
+      console.log(`檐角 ${i} 处`);
+    }
     const near = Math.max(30, lm.radius * 1.5);
     const kinds = await ev(`window.__xihu.kindsNear(${tx}, ${tz}, ${near})`);
     const clash = await ev(`window.__xihu.treeClash(${tx}, ${tz}, ${near})`);
@@ -108,8 +123,9 @@ try {
     const revet = await ev(`window.__xihu.revetBottoms ? window.__xihu.revetBottoms() : []`);
     const heads = await ev(`window.__xihu.headCheck ? window.__xihu.headCheck() : []`);
     const yudai = await ev(`window.__xihu.yudaiCheck ? window.__xihu.yudaiCheck() : []`);
+    const coplanar = await ev(`window.__xihu.coplanar ? window.__xihu.coplanar(${tx}, ${tz}, ${Math.max(30, lm.radius * 1.5)}) : []`);
     writeFileSync(join(dir, 'views.json'), JSON.stringify(meta, null, 1));
-    writeFileSync(join(dir, 'scene.json'), JSON.stringify({ kinds, treeClash: clash, bridgeJoints: joints, railJoints: railJ, revetBottoms: revet, headCheck: heads, yudaiCheck: yudai }, null, 1));
+    writeFileSync(join(dir, 'scene.json'), JSON.stringify({ kinds, treeClash: clash, bridgeJoints: joints, railJoints: railJ, revetBottoms: revet, headCheck: heads, yudaiCheck: yudai, coplanar }, null, 1));
     const py = spawnSync(process.env.PYTHON || 'python3.12', ['-I', join(ROOT, 'tools', 'check_analyze.py'), 'landmark', dir, name], { stdio: 'inherit' });
     process.exitCode = py.status ?? 1;
   }
