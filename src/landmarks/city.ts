@@ -24,10 +24,39 @@ export function createCity(d: CityData, c: {
   terrainMeta: { x0: number; z0: number; cell: number; nx: number; nz: number };
   /** 地形网格（城外岸带用地形自己的材质、splat 权重和顶点色，接缝看不出） */
   terrainMesh?: THREE.Mesh;
+  /** 这一点在不在西湖里（岸带不铺进湖；护城河一带今天也是水格子，不能按"原地形是水"判断） */
+  inLake?: (x: number, z: number) => boolean;
 }): THREE.Group {
   const grp = new THREE.Group();
   grp.name = '杭州城';
-  const ground = (x: number, z: number) => Math.max(c.heightAt(x, z), 0.3);
+  // ---- 城内平缓地面 G′（2026-12-02 用户：侧面看河床不对、河的颜色突然变化）----
+  // 原始地形是今天的高程扣掉房屋算的，城里高高低低（同一条河两岸差 6–8 米），河面跟着起伏、交汇处对不上。
+  // 1915 年城内除吴山外基本是平地：原始地形（水面按 1 米）做大范围平滑（盒式模糊半径 12 格 ≈ 150 米，两遍），
+  // 山脚过渡：原始 ≥ 12 米处取原值，8–12 米之间线性过渡。城墙、城门、城内地面、河岸、河面都按它放。
+  const { x0: TX0, z0: TZ0, cell: TC } = c.terrainMeta;
+  let bx0 = Infinity, bx1 = -Infinity, bz0 = Infinity, bz1 = -Infinity;
+  for (const w of d.wall) for (const [x, z] of w.pts) { bx0 = Math.min(bx0, x); bx1 = Math.max(bx1, x); bz0 = Math.min(bz0, z); bz1 = Math.max(bz1, z); }
+  const GI0 = Math.floor((bx0 - 400 - TX0) / TC), GI1 = Math.ceil((bx1 + 400 - TX0) / TC), GJ0 = Math.floor((bz0 - 400 - TZ0) / TC), GJ1 = Math.ceil((bz1 + 400 - TZ0) / TC);
+  const GW = GI1 - GI0 + 1, GH = GJ1 - GJ0 + 1;
+  const raw = new Float32Array(GW * GH);
+  for (let j = 0; j < GH; j++) for (let i = 0; i < GW; i++) raw[j * GW + i] = Math.max(c.heightAt(TX0 + (GI0 + i) * TC, TZ0 + (GJ0 + j) * TC), 1.0);
+  const blur = (a: Float32Array, r: number) => {
+    const t = new Float32Array(a.length), o = new Float32Array(a.length);
+    for (let j = 0; j < GH; j++) { let sum = 0, n = 0; for (let i = -r; i < GW + r; i++) { const add = i + r, rem = i - r - 1; if (add >= 0 && add < GW) { sum += a[j * GW + add]; n++; } if (rem >= 0 && rem < GW) { sum -= a[j * GW + rem]; n--; } if (i >= 0 && i < GW) t[j * GW + i] = sum / n; } }
+    for (let i = 0; i < GW; i++) { let sum = 0, n = 0; for (let j = -r; j < GH + r; j++) { const add = j + r, rem = j - r - 1; if (add >= 0 && add < GH) { sum += t[add * GW + i]; n++; } if (rem >= 0 && rem < GH) { sum -= t[rem * GW + i]; n--; } if (j >= 0 && j < GH) o[j * GW + i] = sum / n; } }
+    return o;
+  };
+  const sm = blur(blur(raw, 12), 12);
+  const Gg = new Float32Array(GW * GH);
+  for (let k = 0; k < Gg.length; k++) { const h0 = raw[k], w = Math.min(1, Math.max(0, (h0 - 8) / 4)); Gg[k] = sm[k] * (1 - w) + h0 * w; }
+  const Gat = (x: number, z: number) => {
+    const fx = (x - TX0) / TC - GI0, fz = (z - TZ0) / TC - GJ0;
+    if (fx < 0 || fz < 0 || fx >= GW - 1 || fz >= GH - 1) return Math.max(c.heightAt(x, z), 0.3);
+    const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j;
+    return Gg[j * GW + i] * (1 - u) * (1 - v) + Gg[j * GW + i + 1] * u * (1 - v) + Gg[(j + 1) * GW + i] * (1 - u) * v + Gg[(j + 1) * GW + i + 1] * u * v;
+  };
+  const ground = Gat;
+  grp.userData.groundAt = Gat; // 以后放院落、城里的树用
   const H = 8, BOT = 7, TOP = 5, PARA = 1.2;
 
   // ---- 城墙：每段沿线每 4 米取一点，断面梯形 + 外侧垛墙 ----
@@ -154,19 +183,19 @@ export function createCity(d: CityData, c: {
   canals.forEach((cn, ci) => {
     const p = cn.pts;
     for (let i = 1; i < p.length; i++) {
-      const [ax, az] = p[i - 1], [bx, bz] = p[i], m = cn.w / 2 + 20;
+      const [ax, az] = p[i - 1], [bx, bz] = p[i], m = cn.w / 2 + 40; // 外扩 40 米：岸带重叠判断要看到 36 米
       for (let gx = Math.floor((Math.min(ax, bx) - m) / CG); gx <= Math.floor((Math.max(ax, bx) + m) / CG); gx++)
         for (let gz = Math.floor((Math.min(az, bz) - m) / CG); gz <= Math.floor((Math.max(az, bz) + m) / CG); gz++) {
           const k = gx + ',' + gz; let b2 = buckets.get(k); if (!b2) { b2 = []; buckets.set(k, b2); } b2.push([ax, az, bx, bz, cn.w / 2, ci]);
         }
     }
   });
-  const canalDist = (x: number, z: number, skip = -1) => {
+  const canalDist = (x: number, z: number, skip = -1, only = -1) => {
     const segs = buckets.get(Math.floor(x / CG) + ',' + Math.floor(z / CG));
     if (!segs) return Infinity;
     let best = Infinity;
     for (const [ax, az, bx, bz, hw, ci] of segs) {
-      if (ci === skip) continue;
+      if (ci === skip || (only >= 0 && ci !== only)) continue;
       const L2 = (bx - ax) ** 2 + (bz - az) ** 2 || 1e-6, t = Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / L2));
       best = Math.min(best, Math.hypot(ax + t * (bx - ax) - x, az + t * (bz - az) - z) - hw);
     }
@@ -182,13 +211,13 @@ export function createCity(d: CityData, c: {
     for (const [x, z] of poly) { minX = Math.min(minX, x); maxX = Math.max(maxX, x); minZ = Math.min(minZ, z); maxZ = Math.max(maxZ, z); }
     const i0 = Math.floor((minX - x0) / cell), i1 = Math.ceil((maxX - x0) / cell), j0 = Math.floor((minZ - z0) / cell), j1 = Math.ceil((maxZ - z0) / cell);
     const pos: number[] = [], uv: number[] = [];
-    const Y = (x: number, z: number) => c.heightAt(x, z) + 0.12;
+    const Y = (x: number, z: number) => Gat(x, z) + 0.12;
     for (let j = j0; j < j1; j++) for (let i = i0; i < i1; i++) {
       const xa = x0 + i * cell, za = z0 + j * cell, xb = xa + cell, zb = za + cell;
       const cx = xa + cell / 2, cz = za + cell / 2;
       if (!inside(cx, cz)) continue;
       const hs = [c.heightAt(xa, za), c.heightAt(xb, za), c.heightAt(xb, zb), c.heightAt(xa, zb)];
-      if (Math.max(...hs) > 12 || Math.min(...hs) < 0.3) continue; // 山坡、水面不铺
+      if (Math.max(...hs) > 12 || Math.min(...hs) < 0.3) continue; // 山坡、水面不铺（按原始地形判断）
       if (canalDist(cx, cz) < cell * 0.72) continue; // 河道上留空：格子中心离水边不到半条对角线（9 米）就整格不铺，格子边由河岸带盖住（只按 2 米留空，窄河被格子盖住一段段看不见）
       const q = [[xa, za], [xb, za], [xb, zb], [xa, zb]].map(([x, z]) => [x, Y(x, z), z]);
       pos.push(...q[0], ...q[2], ...q[1], ...q[0], ...q[3], ...q[2]);
@@ -226,26 +255,27 @@ export function createCity(d: CityData, c: {
     const waterPos: number[] = [], wallPos: number[] = [], wallUv: number[] = [];
     const bankIn = { pos: [] as number[], col: [] as number[] }, bankOut = { pos: [] as number[], col: [] as number[], splat: [] as number[] };
     const BANK = 36;
+    // 岸面高：城墙圈里按平缓地面 G′，城外按原来的地形（城外的地形没压平，岸带要和它接平）
+    const bankY = (x: number, z: number) => (inRing(x, z) ? Gat(x, z) : Math.max(c.heightAt(x, z), 0.3));
     canals.forEach((cn, ci) => {
       const p = cn.pts, n = p.length, hw = cn.w / 2;
       const nrm = (i: number) => { const a = p[Math.max(0, i - 1)], b = p[Math.min(n - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [-(b[1] - a[1]) / l, (b[0] - a[0]) / l]; };
       // 两岸地面高（原始地面，前后 25 个点平均）→ 水面
-      const g0 = p.map(([x, z]) => Math.max(c.heightAt(x, z), 0.3));
-      const gs = g0.map((_, i) => { let s2 = 0, k2 = 0; for (let k = Math.max(0, i - 12); k <= Math.min(n - 1, i + 12); k++) { s2 += g0[k]; k2++; } return s2 / k2; });
-      const wy = gs.map((g) => g - 1.2);
-      const outside = !inRing(p[Math.floor(n / 2)][0], p[Math.floor(n / 2)][1]);
+      const g0 = p.map(([x, z]) => Gat(x, z));
+      const gs = g0.map((_, i) => { let s2 = 0, k2 = 0; for (let k = Math.max(0, i - 25); k <= Math.min(n - 1, i + 25); k++) { s2 += g0[k]; k2++; } return s2 / k2; });
+      const wy = gs.map((g) => g - 1.5); // 比平缓地面低 1.5 米，沿河前后 100 米平均
       const at = (i: number, o: number) => { const [ax, az] = nrm(i); return [p[i][0] + ax * o, p[i][1] + az * o]; };
       for (let i = 0; i < n - 1; i++) {
         // 水面（只在别的河岸带外的部分也画：汇流处两条河的水面同高附近，略错开 1 厘米免得叠面）
         const [lx0, lz0] = at(i, -hw - 0.3), [rx0, rz0] = at(i, hw + 0.3), [lx1, lz1] = at(i + 1, -hw - 0.3), [rx1, rz1] = at(i + 1, hw + 0.3);
-        const y0 = wy[i] + ci * 0.01, y1 = wy[i + 1] + ci * 0.01;
+        const y0 = wy[i] + ci * 0.03, y1 = wy[i + 1] + ci * 0.03; // 汇流处两条河水面错开 3 厘米，不叠面
         waterPos.push(lx0, y0, lz0, rx1, y1, rz1, rx0, y0, rz0, lx0, y0, lz0, lx1, y1, lz1, rx1, y1, rz1);
         for (const sg of [-1, 1]) {
           const [ax, az] = at(i, sg * hw), [bx, bz] = at(i + 1, sg * hw);
           const mx = (ax + bx) / 2, mz = (az + bz) / 2;
           if (canalDist(mx, mz, ci) < 0.5) continue; // 汇流口：这段岸是别的河的水面，不砌墙、不铺岸
           // 驳岸：竖直墙，水下 1.5 米到岸带面上 0.08
-          const top0 = Math.max(c.heightAt(ax, az), 0.3) + 0.26, top1 = Math.max(c.heightAt(bx, bz), 0.3) + 0.26, b0 = wy[i] - 1.5, b1 = wy[i + 1] - 1.5;
+          const top0 = bankY(ax, az) + 0.26, top1 = bankY(bx, bz) + 0.26, b0 = wy[i] - 1.5, b1 = wy[i + 1] - 1.5;
           wallPos.push(ax, b0, az, bx, b1, bz, bx, top1, bz, ax, b0, az, bx, top1, bz, ax, top0, az);
           const u0 = i * 2 / 4, u1 = (i + 1) * 2 / 4; wallUv.push(u0, b0 / 4, u1, b1 / 4, u1, top1 / 4, u0, b0 / 4, u1, top1 / 4, u0, top0 / 4);
           // 岸带：墙外 0 → BANK 米，横向每 4 米一条
@@ -255,10 +285,11 @@ export function createCity(d: CityData, c: {
             const q = [at(i, o0), at(i + 1, o0), at(i + 1, o1), at(i, o1)];
             const cxq = (q[0][0] + q[2][0]) / 2, czq = (q[0][1] + q[2][1]) / 2;
             if (canalDist(cxq, czq, ci) < 0.3 || canalDist(cxq, czq) < -0.1) continue; // 别的河的水面上不铺
-            if (c.heightAt(cxq, czq) < 0.3 && !inRing(cxq, czq)) continue; // 湖面上不铺
-            const ys = q.map(([x, z]) => Math.max(c.heightAt(x, z), 0.3) + (k === 0 ? 0.24 : 0.18)); // 贴墙那一条是压顶石，略高
+
+            if (c.inLake?.(cxq, czq)) continue; // 西湖湖面上不铺（原来按"原地形是水"判断，护城河两岸今天也是水格子，被跳过、露出挖开的泥地）
+            const ys = q.map(([x, z]) => bankY(x, z) + (k === 0 ? 0.24 : 0.18) + ci * 0.03); // 每条河的岸带错开 3 厘米：汇流处两条河的岸带重叠，同高会叠面闪（Z01）；按"让编号靠前的铺"在河的尽头会漏一块 // 贴墙那一条是压顶石，略高
             const tri = [0, 2, 1, 0, 3, 2];
-            const useIn = !outside || inRing(cxq, czq);
+            const useIn = inRing(cxq, czq); // 按这块岸带自己在不在城墙圈里定（东河出艮山水门那一小段在城外）
             const tgt = useIn || !tSplat ? bankIn : bankOut;
             // 正面朝上：按叉积定顶点顺序（城外岸带用地形材质，单面）
             const cy = (q[1][1] - q[0][1]) * (q[2][0] - q[0][0]) - (q[1][0] - q[0][0]) * (q[2][1] - q[0][1]);
@@ -287,5 +318,20 @@ export function createCity(d: CityData, c: {
       const m = new THREE.Mesh(g, tm.material); m.name = '河道岸带（城外）'; m.receiveShadow = true; grp.add(m);
     }
   }
+  // ---- 地形让位（运行时改地形网格）：城墙圈里压平到平缓地面；河道两侧 w/2 + 20 米压到地面以下 3 米。
+  //      随机植被、自查用的是原始高度（vegHeightAt / heightAt），不受影响；城里的随机树在 main.ts 里缩成 0 ----
+  if (c.terrainMesh) {
+    const g = c.terrainMesh.geometry as THREE.BufferGeometry, pa = g.getAttribute('position') as THREE.BufferAttribute, { nx: NX } = c.terrainMeta;
+    let changed = 0;
+    for (let j = GJ0; j <= GJ1; j++) for (let i = GI0; i <= GI1; i++) {
+      const k = j * NX + i; if (i < 0 || j < 0 || i >= NX || k >= pa.count) continue;
+      const x = pa.getX(k), z = pa.getZ(k), y = pa.getY(k), G = Gat(x, z);
+      const lim = canalDist(x, z) < 20 ? G - 3 : inRing(x, z) ? G : Infinity; // 城里压平到 G′（城内地面在 G′ + 0.12 盖住；没铺地面的格子也不会是坑）
+      if (y > lim) { pa.setY(k, lim); changed++; }
+    }
+    if (changed) { pa.needsUpdate = true; g.computeVertexNormals(); g.computeBoundingSphere(); }
+  }
+  grp.userData.flatAt = (x: number, z: number) => inRing(x, z) && c.heightAt(x, z) < 12; // 城内平地（铺了地面的地方）
+  grp.userData.canalDist = canalDist; // 离河边多远（< 0 在水里）
   return grp;
 }

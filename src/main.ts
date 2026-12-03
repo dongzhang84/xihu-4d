@@ -1238,8 +1238,25 @@ async function build() {
   {
     const cityWall = (bridgeMats.wall as THREE.MeshStandardMaterial).clone();
     cityWall.color.multiplyScalar(0.85); // 城砖、条石比桥石旧、暗一点
-    const city = createCity(cityData as unknown as CityData, { heightAt: vegHeightAt, wallMat: cityWall, terrainMeta: terrain.meta, terrainMesh: terrain.mesh }); // 原始地面高：河道格子挖下去了，城墙、城门、地面按原来的高度放
+    // 西湖外环（面积最大的那个环）：河岸带不铺进湖
+    const lakeRing = geo.lake.outer.reduce((a, r) => (r.length > a.length ? r : a), geo.lake.outer[0]) as [number, number][];
+    const inLake = (x: number, z: number) => { let c2 = false; for (let i = 0, j = lakeRing.length - 1; i < lakeRing.length; j = i++) { const [xi, zi] = lakeRing[i], [xj, zj] = lakeRing[j]; if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c2 = !c2; } return c2; };
+    const city = createCity(cityData as unknown as CityData, { heightAt: vegHeightAt, wallMat: cityWall, terrainMeta: terrain.meta, terrainMesh: terrain.mesh, inLake }); // 原始地面高：河道格子挖下去了，城墙、城门、地面按原来的高度放
     scene.add(city);
+    // 城内平地、河道里的随机树缩成 0（2026-12-02 用户：为什么有些树在河里）。随机树按原始地形种，城里地面改成平缓地面后会悬空或埋住；
+    // 以后放院落时再统一种城里的树。只缩不删（T03）
+    const flatAt = city.userData.flatAt as (x: number, z: number) => boolean, cd = city.userData.canalDist as (x: number, z: number) => number;
+    const m4 = new THREE.Matrix4(), zero = new THREE.Matrix4().makeScale(0, 0, 0), v = new THREE.Vector3();
+    vegGroup.traverse((o) => {
+      if (!(o instanceof THREE.InstancedMesh)) return;
+      let ch = false;
+      for (let i = 0; i < o.count; i++) {
+        o.getMatrixAt(i, m4); v.setFromMatrixPosition(m4);
+        if (v.x < 0 || v.x > 4000) continue;
+        if (flatAt(v.x, v.z) || cd(v.x, v.z) < 3) { o.setMatrixAt(i, zero); ch = true; }
+      }
+      if (ch) o.instanceMatrix.needsUpdate = true;
+    });
   }
 
   // 保俶塔（1933 年重修以前；data/features/baochuta.json）
