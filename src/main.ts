@@ -380,7 +380,13 @@ async function build() {
   };
   const bp = sdp.bridge as ArchBridgeParams;
   const sudiBridges = new THREE.Group();
-  const sudiS = geo.sudiBridges.map((b) => sudiAt(b));
+  const sudiS0 = geo.sudiBridges.map((b) => sudiAt(b)); // OSM 原来的桥位：随机植被按它算（改了会让全场随机树错位，T03）
+  // 个别桥沿堤挪位（sudi.json 的 bridgeShift，米，负数往北）：东浦桥往北 12 米，下桥先走一段苏堤路再拐进金沙堤（2026-12-02 用户）
+  const shiftOf = (name: string) => ((sdp as unknown as { bridgeShift?: Record<string, number> }).bridgeShift?.[name] ?? 0);
+  const sudiS = sudiS0.map((s, i) => s + shiftOf(geo.sudiBridges[i].name));
+  geo.sudiBridges.forEach((b, i) => { const d = shiftOf(b.name); if (d) { const q = sudiPoint(sudiS[i]); b.x = q.x; b.z = q.z; } });
+  /** 挪过位的桥：新桥身范围（自查、清树用） */
+  const movedBridges = geo.sudiBridges.filter((b) => shiftOf(b.name)).map((b) => ({ x: b.x, z: b.z, r: bp.length / 2 + 2 }));
   geo.sudiBridges.forEach((b, i) => {
     const br = createArchBridge({ ...bp, profile: 'arc' as const }, bridgeMats, 20 + i);
     br.position.set(b.x, 0, b.z);
@@ -513,7 +519,7 @@ async function build() {
     clearings: [{ x: -1280, z: 746, r: 34 }, { x: -1236, z: 786, r: 10 }, { x: pinghu.placement.x, z: pinghu.placement.z, r: pinghu.clearing.r },
       // 苏堤春晓房子周围 8 米不种随机的树（桥头大柳、堤边的树伸进屋里，用户 2026-12-02：树叶穿墙）；房前两棵大树单独放
       { x: hall.position.x, z: hall.position.z, r: 8 }],
-    sudi: { line: sudiLine, gaps: sudiS.map((s) => [s - bp.length / 2, s + bp.length / 2] as [number, number]), big: sudiBig, height: sdp.causeway.height },
+    sudi: { line: sudiLine, gaps: sudiS0.map((s) => [s - bp.length / 2, s + bp.length / 2] as [number, number]), big: sudiBig, height: sdp.causeway.height }, // 随机植被按原桥位（T03）
   });
   scene.add(vegGroup);
   {
@@ -541,6 +547,8 @@ async function build() {
         o.getMatrixAt(i, m4);
         v.setFromMatrixPosition(m4);
         if (hideAt.some((c) => Math.hypot(v.x - c.x, v.z - c.z) < c.r)) o.setMatrixAt(i, zero);
+        // 挪过位的苏堤桥（东浦桥）：随机树按原桥位种，新桥身上的树缩成 0
+        else if (movedBridges.some((c) => Math.hypot(v.x - c.x, v.z - c.z) < c.r)) o.setMatrixAt(i, zero);
         // 定香桥东头（H2-2）：苏堤上挡住桥口的树；只清桥这一侧（苏堤中线以西），东侧的树留着，树廊不断（H3-1）
         else if (Math.hypot(v.x - dxEnd[0], v.z - dxEnd[1]) < 14 && sudiSide(v.x, v.z) === dxSide) o.setMatrixAt(i, zero);
         // 三潭印月：原来长在格子锯齿地上、现在落在水里的随机树（R2-3）
@@ -605,7 +613,7 @@ async function build() {
     // 楼后长屋（落在孤山地面上）
     const bh = pinghu.backHouse;
     // 门厅：白堤在建筑群背后登上孤山，游人从这面进来——正面转向白堤，中间一间开门（[推测]：这一面没有照片）
-    const back = createSmallHall({ width: bh.width, depth: bh.depth, wallHeight: bh.wallHeight, roofHeight: bh.roofHeight, door: true, baseMaterial: bridgeMats.deck });
+    const back = createSmallHall({ width: bh.width, depth: bh.depth, wallHeight: bh.wallHeight, roofHeight: bh.roofHeight, door: true, baseMaterial: bridgeMats.deck, aged: 0.3 }); // 轻度做旧（2026-12-02）
     const backY = top; // 坐在门前平台上
     back.position.set(0, backY, bh.z);
     back.rotation.y = Math.PI;

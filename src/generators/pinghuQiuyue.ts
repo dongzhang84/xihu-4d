@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createHall } from './hall';
+import { ageWalls } from './gardenWall';
 
 /**
  * 平湖秋月（1915 年前后）：临水石台、二层重檐御书楼、楼前回纹矮栏、白墙围起的御碑亭、楼后长屋。
@@ -80,6 +81,7 @@ export function createPinghuQiuyue(p: PinghuParams, m: PinghuMaterials): THREE.G
     width: H.width, depth: H.depth, bays: 5, storeys: 2, storey1: H.storey1, storey2: H.storey2, upperInset: H.upperInset,
     skirtOver: H.skirtOver, veranda: ver, roofOver: H.roofOver, roofHeight: H.roofHeight, lift: H.lift,
     front: 'lattice', back: 'lattice', doorBays: [2], plaque: '平湖秋月',
+    aged: 0.3, agedSeed: 41, // 轻度做旧（2026-12-02 用户：稍微做旧一点点）
   });
   hall.position.set(0, y0, H.z);
   g.add(hall);
@@ -95,7 +97,7 @@ export function createPinghuQiuyue(p: PinghuParams, m: PinghuMaterials): THREE.G
 }
 
 /** 白墙围院：四面墙，正面（+z）中间留门洞，墙头盖瓦 */
-export function createWalledCourt(size: number, height: number, door = 1.6): THREE.Group {
+export function createWalledCourt(size: number, height: number, door = 1.6, aged = 0): THREE.Group {
   const g = new THREE.Group();
   const white = new THREE.MeshStandardMaterial({ color: '#cbc6b8', roughness: 0.95 });
   const cap = new THREE.MeshStandardMaterial({ color: '#1a1b1c', roughness: 0.9 });
@@ -111,6 +113,7 @@ export function createWalledCourt(size: number, height: number, door = 1.6): THR
   seg(side, t, -(door / 2 + side / 2), h);
   seg(side, t, door / 2 + side / 2, h);
   const wm = new THREE.Mesh(mergeGeometries(ws), white), cm = new THREE.Mesh(mergeGeometries(cs), cap);
+  if (aged) ageWalls(wm, aged, 43); // 轻度做旧
   g.add(wm, cm);
   g.traverse((o) => { if (o instanceof THREE.Mesh) { o.castShadow = true; o.receiveShadow = true; } });
   return g;

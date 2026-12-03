@@ -122,6 +122,17 @@ export function wallUV(g: THREE.BufferGeometry, y0: number, h: number): THREE.Bu
   return g;
 }
 
+/** 给一块已经建好的白墙网格做旧（构件库通用）：按米重算贴图坐标、换上 agedWallTexture。strength 见 agedWallTexture */
+export function ageWalls(mesh: THREE.Mesh, strength: number, seed = 3): void {
+  const g = mesh.geometry;
+  if (!g.getAttribute('normal')) g.computeVertexNormals();
+  g.computeBoundingBox();
+  wallUV(g, g.boundingBox!.min.y, g.boundingBox!.max.y - g.boundingBox!.min.y);
+  const m = mesh.material as THREE.MeshStandardMaterial;
+  m.map = agedWallTexture(seed, strength, 0);
+  m.needsUpdate = true;
+}
+
 /** 沿折线、每点给底和顶，放样一条墙体（两侧面 + 顶面 + 两头封口）；UV：u 沿墙（米 / 6），v 从底到顶 0→1 */
 function wallBody(pts: [number, number][], half: number, y0: number[], y1: number[]): THREE.BufferGeometry {
   const pos: number[] = [], uv: number[] = [];

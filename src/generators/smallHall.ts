@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { addRoofUV, tileTexture } from './pavilion';
+import { ageWalls } from './gardenWall';
 
 /**
  * 单间小屋（“苏堤春晓”碑亭，1924 年重建以前）：白墙、正面花格门窗、歇山顶。
@@ -8,6 +9,8 @@ import { addRoofUV, tileTexture } from './pavilion';
  * 原点在地面中心，正面朝 +z。
  */
 export interface SmallHallParams {
+  /** 做旧程度（0–1，可选） */
+  aged?: number;
   width: number;
   depth: number;
   wallHeight: number;
@@ -110,7 +113,9 @@ export function createSmallHall(p: SmallHallParams): THREE.Group {
     if (hz > hx) for (const s of [1, -1]) box(w - 0.6, hz, 0.25, 0, y0 + hz / 2, s * (d / 2 - 0.13));
     else for (const s of [1, -1]) box(0.25, hx, d - 0.6, s * (w / 2 - 0.13), y0 + hx / 2, 0);
   }
-  g.add(new THREE.Mesh(mergeGeometries(walls), white));
+  const wm = new THREE.Mesh(mergeGeometries(walls), white);
+  if (p.aged) ageWalls(wm, p.aged, 47); // 做旧（可选，2026-12-02）
+  g.add(wm);
   const posts: THREE.BufferGeometry[] = [];
   for (const x of [-w / 2 + 0.2, -w / 6, w / 6, w / 2 - 0.2]) {
     const c = new THREE.BoxGeometry(0.22, H, 0.22);
