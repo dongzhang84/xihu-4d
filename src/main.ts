@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { pip } from './geo/pip';
 import { DEFAULT_TIME, parseLocalTime, sunPosition } from './scene/sun';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSM } from 'three/addons/csm/CSM.js';
@@ -1094,7 +1095,7 @@ async function build() {
     }
     // 岛面上成片的树（老照片里小瀛洲林木茂密）：在岛的范围里随机撒，离水 5 米以上、离房子亭子远
     {
-      const inRing = (r: number[][], x: number, z: number) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const [xi, zi] = r[i], [xj, zj] = r[j]; if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c = !c; } return c; };
+      const inRing = (r: number[][], x: number, z: number) => pip(r)(x, z);
       for (let k = 0; k < 900; k++) {
         const x = -800 + rr() * 340, z = 2015 + rr() * 345;
         if (!isl || !inRing(isl, x, z) || (pond && inRing(pond, x, z))) continue;
@@ -1258,7 +1259,7 @@ async function build() {
     cityWall.color.multiplyScalar(0.85); // 城砖、条石比桥石旧、暗一点
     // 西湖外环（面积最大的那个环）：河岸带不铺进湖
     const lakeRing = geo.lake.outer.reduce((a, r) => (r.length > a.length ? r : a), geo.lake.outer[0]) as [number, number][];
-    const inLake = (x: number, z: number) => { let c2 = false; for (let i = 0, j = lakeRing.length - 1; i < lakeRing.length; j = i++) { const [xi, zi] = lakeRing[i], [xj, zj] = lakeRing[j]; if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c2 = !c2; } return c2; };
+    const inLake = pip(lakeRing); // 点在西湖里：分带加速（原来每次过 1,197 条边，加载时 3.3 秒），结果逐位相同（geo/pip.ts）
     const cityWallTop = (bridgeMats.deck as THREE.MeshStandardMaterial).clone();
     cityWallTop.color.multiplyScalar(0.85); cityWallTop.side = THREE.DoubleSide; // 城墙顶：桥面那张铺地条石，和城墙一样旧暗一点
     const city = createCity(cityData as unknown as CityData, { heightAt: vegHeightAt, wallMat: cityWall, wallTopMat: cityWallTop, terrainMeta: terrain.meta, terrainMesh: terrain.mesh, inLake, lakeRings: geo.lake.outer as [number, number][][], canalWater: water.calmMaterial(), innerWaterExternal: true, roadTex: { dirt: cwTex.dirt, dirtNormal: cwTex.dirtNormal, worn: cwTex.worn } }); // 原始地面高：河道格子挖下去了，城墙、城门、地面按原来的高度放
@@ -1848,7 +1849,8 @@ async function build() {
       requestAnimationFrame(() => { tmark('第一帧画完'); const rows = timing.map(([l, ms], k) => `${l} ${ms} ms（+${k ? ms - timing[k - 1][1] : ms}）`); console.log('[timing]\n' + rows.join('\n')); (window as unknown as { __timing: unknown }).__timing = timing; });
     }
     // 自查截图时冻住云和湖面（三张图之间云会飘，云边会被误当成屋顶像素）
-    if (!(window as unknown as { __xihuFrozen?: boolean }).__xihuFrozen) {
+    const freezeAt = (window as unknown as { __xihuFreezeAt?: number }).__xihuFreezeAt; // 回归截图：云和湖面冻在固定时间点（tools/snap.mjs），两次截图逐像素相同
+    if (freezeAt !== undefined) { water.update(freezeAt); atmo.update(freezeAt); } else if (!(window as unknown as { __xihuFrozen?: boolean }).__xihuFrozen) {
       water.update(t);
       atmo.update(t);
     }

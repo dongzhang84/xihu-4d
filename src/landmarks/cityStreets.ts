@@ -9,6 +9,7 @@
  * （岸带以上），主街一律 G′ + 0.70；平行面都错开 ≥ 5 厘米（Z01）。同一类路彼此交叉处同高，但颜色按位置算、两条一模一样，不闪。
  */
 import * as THREE from 'three';
+import { pip } from '../geo/pip';
 import { slabTexture } from '../generators/courtyard';
 
 export type P2 = [number, number];
@@ -35,7 +36,7 @@ export interface StreetsInput {
   tex?: { dirt: THREE.Texture; dirtNormal: THREE.Texture; worn: THREE.Texture };
 }
 
-const inPoly = (poly: P2[], x: number, z: number) => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [xi, zi] = poly[i], [xj, zj] = poly[j]; if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c = !c; } return c; };
+const inPoly = (poly: P2[], x: number, z: number) => pip(poly)(x, z); // 分带加速，结果逐位相同（geo/pip.ts）
 const segDist = (x: number, z: number, ax: number, az: number, bx: number, bz: number) => { const dx = bx - ax, dz = bz - az, L = dx * dx + dz * dz; const t = L > 0 ? Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L)) : 0; return Math.hypot(x - ax - t * dx, z - az - t * dz); };
 
 /** 按固定步长重新取点（折线，拐角保留） */

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { pip } from '../geo/pip';
 import { buildStreets } from './cityStreets';
 import { buildHouses } from './cityHouses';
 import { buildCityTrees } from './cityTrees';
@@ -303,7 +304,7 @@ export function createCity(d: CityData, c: {
   const groundCol = (x: number, z: number): [number, number, number] => { const f = 0.78 + 0.28 * vn(x / 140, z / 140) + 0.14 * vn(x / 35 + 9, z / 35 + 9); return [0.19 * f, 0.172 * f, 0.145 * f]; };
   const groundMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, userData: { envScale: 0.3 } });
   const ringPoly = ring;
-  const inRing = (x: number, z: number) => { let c2 = false; for (let i = 0, j = ringPoly.length - 1; i < ringPoly.length; j = i++) { const [xi, zi] = ringPoly[i], [xj, zj] = ringPoly[j]; if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c2 = !c2; } return c2; };
+  const inRing = pip(ringPoly); // 点在多边形里：分带加速，结果逐位相同（geo/pip.ts）
   // 河道：中线用向心 Catmull-Rom 重新取点（每 2 米），光滑；水面、驳岸、岸带见下
   const canals = (d.canals ?? []).map((cn) => {
     const curve = new THREE.CatmullRomCurve3(cn.pts.map(([x, z]) => new THREE.Vector3(x, 0, z)), false, 'centripetal');
@@ -313,19 +314,20 @@ export function createCity(d: CityData, c: {
   // 到最近一条河岸线的距离（< 0 = 在水里）。只用来和 ≤ 10 米的阈值比，所以离河 20 米以外一律返回 Infinity。
   // 河道小段按 40 米网格分桶（每段放进它外扩 20 米的包围盒碰到的格子），一次查询只看所在格子里的几段——
   // 原来每次都把 12 条河几千段从头算一遍，城内地面 8 万格、岸带每段十几条都要问，页面要 64 秒才起来（2026-12-02 用户：load 不出来了）
-  const CG = 40, buckets = new Map<string, [number, number, number, number, number, number][]>(); // [ax, az, bx, bz, 半宽, 河序号]
+  const CG = 40, buckets = new Map<number, [number, number, number, number, number, number][]>(); // [ax, az, bx, bz, 半宽, 河序号]。键是整数（格子号 + 1000 后拼成一个数）：原来拼字符串，每次查询都新建字符串，加载时 1.7 秒（12-03）
+  const bkey = (gx: number, gz: number) => (gx + 1000) * 4096 + (gz + 1000);
   canals.forEach((cn, ci) => {
     const p = cn.pts;
     for (let i = 1; i < p.length; i++) {
       const [ax, az] = p[i - 1], [bx, bz] = p[i], m = cn.w / 2 + 40; // 外扩 40 米：岸带重叠判断要看到 36 米
       for (let gx = Math.floor((Math.min(ax, bx) - m) / CG); gx <= Math.floor((Math.max(ax, bx) + m) / CG); gx++)
         for (let gz = Math.floor((Math.min(az, bz) - m) / CG); gz <= Math.floor((Math.max(az, bz) + m) / CG); gz++) {
-          const k = gx + ',' + gz; let b2 = buckets.get(k); if (!b2) { b2 = []; buckets.set(k, b2); } b2.push([ax, az, bx, bz, cn.w / 2, ci]);
+          const k = bkey(gx, gz); let b2 = buckets.get(k); if (!b2) { b2 = []; buckets.set(k, b2); } b2.push([ax, az, bx, bz, cn.w / 2, ci]);
         }
     }
   });
   const canalDist = (x: number, z: number, skip = -1, only = -1) => {
-    const segs = buckets.get(Math.floor(x / CG) + ',' + Math.floor(z / CG));
+    const segs = buckets.get(bkey(Math.floor(x / CG), Math.floor(z / CG)));
     if (!segs) return Infinity;
     let best = Infinity;
     for (const [ax, az, bx, bz, hw, ci] of segs) {
@@ -337,7 +339,7 @@ export function createCity(d: CityData, c: {
   };
   /** 到河的距离，但不算河两头外面（尽头外的半圆）：地形只在河的两侧挖低（12-03：河的尽头外被挖成泥坑，岸带盖不到） */
   const canalSideDist = (x: number, z: number) => {
-    const segs = buckets.get(Math.floor(x / CG) + ',' + Math.floor(z / CG));
+    const segs = buckets.get(bkey(Math.floor(x / CG), Math.floor(z / CG)));
     if (!segs) return Infinity;
     let best = Infinity;
     for (const [ax, az, bx, bz, hw] of segs) {
@@ -352,7 +354,7 @@ export function createCity(d: CityData, c: {
   // ---- 城内地面：墙圈（含已拆西墙线）里，按地形格点铺一层灰土色面，抬 0.12 米；12 米以上的坡不铺 ----
   {
     const poly = ring;
-    const inside = (x: number, z: number) => { let c2 = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [xi, zi] = poly[i], [xj, zj] = poly[j]; if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c2 = !c2; } return c2; };
+    const inside = pip(poly);
     const { x0, z0, cell } = c.terrainMeta;
     let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
     for (const [x, z] of poly) { minX = Math.min(minX, x); maxX = Math.max(maxX, x); minZ = Math.min(minZ, z); maxZ = Math.max(maxZ, z); }
@@ -378,7 +380,7 @@ export function createCity(d: CityData, c: {
     const col: number[] = [];
     // 旗营旧址（新市场）：营内建筑 1914 年拆光，照片上是荒地、菜地 → 底色偏土绿（12-03）
     const qp = d.qiying?.polygon ?? [];
-    const inQY = (x: number, z: number) => { let c2 = false; for (let i = 0, j = qp.length - 1; i < qp.length; j = i++) { const [xi, zi] = qp[i], [xj, zj] = qp[j]; if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c2 = !c2; } return c2; };
+    const inQY = pip(qp);
     for (let k = 0; k < pos.length; k += 3) { const gc = groundCol(pos[k], pos[k + 2]); col.push(...(inQY(pos[k], pos[k + 2]) ? [gc[0] * 0.82, gc[1] * 0.98, gc[2] * 0.66] : gc)); }
     g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
     const mat = groundMat;
@@ -572,7 +574,7 @@ if (c.innerWaterExternal) grp.userData.innerWaterPos = waterPos; else {     cons
     grp.userData.streets = st;
     // ---- 第 4 步：院落（cityHouses.ts）。密度：城西（沿湖、湖滨、吴山脚下）铺满，往东到贴沙河逐渐稀到 0.75（12-03 由 0.5 提高：用户问为什么有空地）----
     const nmPoly = d.qiying.polygon;
-    const inNM = (x: number, z: number) => { let c2 = false; for (let i = 0, j = nmPoly.length - 1; i < nmPoly.length; j = i++) { const [xi, zi] = nmPoly[i], [xj, zj] = nmPoly[j]; if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c2 = !c2; } return c2; };
+    const inNM = pip(nmPoly);
     // 旗营营墙（2026-12-03 用户：把内墙线画起来；照片里营内是菜地、散落的房子，一道矮墙横过去）：1864 年重建时是约 3 米高的土墙。
     // 北、东、南三面立（新市场范围的前 7 个点），西面临湖段 1912–1914 已拆（湖滨路）。路穿过的地方断开
     const qyWall = nmPoly.slice(0, 7) as [number, number][];
@@ -627,7 +629,7 @@ if (c.innerWaterExternal) grp.userData.innerWaterPos = waterPos; else {     cons
       cx /= r.length; cz /= r.length;
       return allWall.some(([p, q]) => { const dx = q[0] - p[0], dz = q[1] - p[1], L2 = dx * dx + dz * dz, t = Math.max(0, Math.min(1, ((cx - p[0]) * dx + (cz - p[1]) * dz) / L2)); return Math.hypot(p[0] + t * dx - cx, p[1] + t * dz - cz) < 250; });
     }).map((r) => { let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity; for (const [x, z] of r) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); } return { r, x0: x0 - 15, x1: x1 + 15, z0: z0 - 15, z1: z1 + 15 }; });
-    const inPolyR = (r: [number, number][], x: number, z: number) => { let c2 = false; for (let a = 0, b = r.length - 1; a < r.length; b = a++) { const [xi, zi] = r[a], [xj, zj] = r[b]; if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c2 = !c2; } return c2; };
+    const inPolyR = (r: [number, number][], x: number, z: number) => pip(r)(x, z);
     const nearR = (r: [number, number][], x: number, z: number, e: number) => { for (let a = 0; a < r.length; a++) { const p = r[a], q = r[(a + 1) % r.length], dx = q[0] - p[0], dz = q[1] - p[1], L2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - p[0]) * dx + (z - p[1]) * dz) / L2)); if (Math.hypot(p[0] + t * dx - x, p[1] + t * dz - z) < e) return true; } return false; };
     const sp = g.getAttribute('splat') as THREE.BufferAttribute | undefined;
     const canalEnds = canals.flatMap((cn) => [cn.pts[0], cn.pts[cn.pts.length - 1]]);
