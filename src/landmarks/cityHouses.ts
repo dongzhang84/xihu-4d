@@ -115,15 +115,49 @@ export function buildHouses(c: HousesInput) {
     yardTree(t, cx, cz, Xx, Xz, Zx, Zz, cg.spec.width, D, y);
   };
 
-  /** 这块地按什么朝向放：返回正面朝向 Z 和院门开在哪面墙。n = 从路指向地块里面 */
-  const orient = (r: Road, t: CourtyardTemplate, nx: number, nz: number): { Zx: number; Zz: number; gate: GateSide } => {
-    if (r.kind === 'riverhouse') return { Zx: nx, Zz: nz, gate: 'front' }; // 背朝河：正面朝街坊里面
-    if (t === 'T5' || r.kind === 'riverside') return { Zx: -nx, Zz: -nz, gate: 'front' }; // 店屋朝街；河街边面朝河
-    const d = nx * SX + nz * SZ; // 地块在路的南边 → d > 0
-    if (d < -0.7) return { Zx: SX, Zz: SZ, gate: 'front' }; // 路在南边：正门朝路
-    if (d > 0.7) return { Zx: SX, Zz: SZ, gate: 'back' }; // 路在北边：后门
-    const Xx = SZ, Xz = -SX; // 局部 +x（东）
-    return { Zx: SX, Zz: SZ, gate: Xx * -nx + Xz * -nz > 0 ? 'right' : 'left' };
+  // ---- 朝向和院门（12-03 第二版）----
+  // 用户："有些临着街道的房子，和街道不平行"：原来住宅一律正南，斜街、弯街边的房子就斜着。
+  // 改：房子顺着它临的那条街（正面 = 沿街方向 u、−u、离街 n、朝街 −n 四个里），挑最接近城的南向的那个。巷子是正南北东西的，结果和原来一样。
+  const orientZ = (r: Road, t: CourtyardTemplate, ux: number, uz: number, nx: number, nz: number): [number, number] => {
+    if (r.kind === 'riverhouse') return [nx, nz]; // 背朝河：正面朝街坊里面
+    if (t === 'T5' || r.kind === 'riverside') return [-nx, -nz]; // 店屋朝街；河街边面朝河
+    let best: [number, number] = [-nx, -nz], bd = -2;
+    for (const z of [[ux, uz], [-ux, -uz], [nx, nz], [-nx, -nz]] as [number, number][]) { const d = z[0] * SX + z[1] * SZ; if (d > bd) { bd = d; best = z; } }
+    return best;
+  };
+  // 用户："有些房屋的院落没有门"：原来门按"朝放它的那条巷子"开，街坊里面补的院落门对着前排的后墙；转角的院落门有时开在不临街那面。
+  // 改：放好以后看四面墙外 1.5–3.5 米有没有路（路面网格 roadM），门开在临路的那面：正面 > 东西侧 > 后面。四面都不临路（街坊里面）：
+  // 门开在朝原来那条巷子的一面，门前画一条 1.3 米的窄弄（第一排后面那 1.5 米的缝），窄弄也记进路面网格
+  const roadM = new Uint8Array(OW * OH);
+  for (const r of c.roads) {
+    if (r.kind === 'riverhouse') continue;
+    for (let k = 1; k < r.pts.length; k++) {
+      const [ax, az] = r.pts[k - 1], [bx, bz] = r.pts[k], L = Math.hypot(bx - ax, bz - az), n2 = Math.ceil(L), rr = r.width / 2 + 0.6;
+      for (let q = 0; q <= n2; q++) { const x = ax + ((bx - ax) * q) / n2, z = az + ((bz - az) * q) / n2; for (let dx = -rr; dx <= rr; dx += 1) for (let dz = -rr; dz <= rr; dz += 1) if (dx * dx + dz * dz <= rr * rr) { const kk = oIdx(x + dx, z + dz); if (kk >= 0) roadM[kk] = 1; } }
+    }
+  }
+  const alleys: { cx: number; cz: number; ax: number; az: number; L: number }[] = []; // 窄弄：中心、沿弄方向、长
+  let alleyN = 0;
+  /** 一面墙外有没有路：沿墙三点、离墙 1.5 / 2.5 / 3.5 米 */
+  const sideOpen = (cx: number, cz: number, dx: number, dz: number, half: number, along: [number, number], ext: number) => {
+    for (const f of [-0.6, 0, 0.6]) for (const o of [1.5, 2.5, 3.5]) { const k = oIdx(cx + dx * (half + o) + along[0] * ext * f, cz + dz * (half + o) + along[1] * ext * f); if (k >= 0 && roadM[k]) return true; }
+    return false;
+  };
+  const chooseGate = (cx: number, cz: number, Xx: number, Xz: number, Zx: number, Zz: number, W: number, D: number, nx: number, nz: number): GateSide => {
+    const X: [number, number] = [Xx, Xz], Z: [number, number] = [Zx, Zz];
+    if (sideOpen(cx, cz, Zx, Zz, D / 2, X, W / 2)) return 'front';
+    const rOpen = sideOpen(cx, cz, Xx, Xz, W / 2, Z, D / 2), lOpen = sideOpen(cx, cz, -Xx, -Xz, W / 2, Z, D / 2);
+    if (rOpen || lOpen) return rOpen && lOpen ? (rnd() < 0.5 ? 'right' : 'left') : rOpen ? 'right' : 'left';
+    if (sideOpen(cx, cz, -Zx, -Zz, D / 2, X, W / 2)) return 'back';
+    // 四面都不临路：门朝原来那条巷子（−n），门前画窄弄
+    const ex = -nx, ez = -nz, dF = ex * Zx + ez * Zz, dR = ex * Xx + ez * Xz;
+    const side: GateSide = Math.abs(dF) >= Math.abs(dR) ? (dF > 0 ? 'front' : 'back') : dR > 0 ? 'right' : 'left';
+    const [ox, oz, half, len, ax, az] = side === 'front' ? [Zx, Zz, D / 2, W, Xx, Xz] : side === 'back' ? [-Zx, -Zz, D / 2, W, Xx, Xz] : side === 'right' ? [Xx, Xz, W / 2, D, Zx, Zz] : [-Xx, -Xz, W / 2, D, Zx, Zz];
+    const acx = cx + ox * (half + 0.75), acz = cz + oz * (half + 0.75);
+    alleys.push({ cx: acx, cz: acz, ax, az, L: len });
+    for (let q = -len / 2; q <= len / 2; q += 1) for (const w of [-0.5, 0, 0.5]) { const k = oIdx(acx + ax * q + ox * w, acz + az * q + oz * w); if (k >= 0) { roadM[k] = 1; occ[k] = 1; } }
+    alleyN++;
+    return side;
   };
 
   // 次序：河边 → 主街、新市场路 → 巷子（随机次序，免得某一片总是先占）
@@ -172,8 +206,8 @@ export function buildHouses(c: HousesInput) {
           tried++;
           const t = tr < 3 ? pick(weights) : 'T1';
           const i = Math.floor(rnd() * COURTYARD_VARIANTS[t]);
-          const o = orient(r, t, nx, nz), Zx = o.Zx, Zz = o.Zz, Xx = Zz, Xz = -Zx;
-          const cg = geo(t, i, o.gate), W = cg.spec.width, D = cg.spec.depth;
+          const Z0 = orientZ(r, t, ux, uz, nx, nz), Zx = Z0[0], Zz = Z0[1], Xx = Zz, Xz = -Zx;
+          const cg0 = geo(t, i), W = cg0.spec.width, D = cg0.spec.depth; // 宽深和院门开在哪无关
           const eu = Math.abs(Xx * ux + Xz * uz) * W + Math.abs(Zx * ux + Zz * uz) * D; // 沿路占多长
           const en = Math.abs(Xx * nx + Xz * nz) * W + Math.abs(Zx * nx + Zz * nz) * D; // 往里占多深
           let cx = fx0 + ux * (eu / 2) + nx * (en / 2), cz = fz0 + uz * (eu / 2) + nz * (en / 2);
@@ -187,9 +221,11 @@ export function buildHouses(c: HousesInput) {
           fits(cx, cz, Xx, Xz, Zx, Zz, W, D, true);
           const y = c.Gat(cx, cz) + (c.canalDist(cx, cz) < 40 ? 0.62 : 0.18);
           const m = new THREE.Matrix4().makeBasis(new THREE.Vector3(Xx, 0, Xz), new THREE.Vector3(0, 1, 0), new THREE.Vector3(Zx, 0, Zz)).setPosition(cx + Zx * (D / 2), y, cz + Zz * (D / 2));
-          const key = `${t}-${i}-${o.gate}`; if (!inst.has(key)) inst.set(key, []); inst.get(key)!.push(m);
+          const gate: GateSide = t === 'T5' || r.kind === 'riverside' || r.kind === 'riverhouse' ? 'front' : chooseGate(cx, cz, Xx, Xz, Zx, Zz, W, D, nx, nz);
+          geo(t, i, gate);
+          const key = `${t}-${i}-${gate}`; if (!inst.has(key)) inst.set(key, []); inst.get(key)!.push(m);
           yardTree(t, cx, cz, Xx, Xz, Zx, Zz, W, D, y);
-          count[t]++; gateCount[o.gate]++; if (pass > 0) inner++; if (r.kind === 'riverside' || r.kind === 'riverhouse') river++;
+          count[t]++; gateCount[gate]++; if (pass > 0) inner++; if (r.kind === 'riverside' || r.kind === 'riverhouse') river++;
           placed = true;
           if (!step(eu + 0.3 + (rnd() < 0.05 ? 2 + rnd() * 4 : 0))) segI = P.length;
         }
@@ -211,7 +247,7 @@ export function buildHouses(c: HousesInput) {
       const t = pick({ T1: 0.6, T2: 0.3, T3: 0.1 }), i = Math.floor(rnd() * COURTYARD_VARIANTS[t]), cg = geo(t, i);
       const cx = p0[0] + (rnd() - 0.5) * 70, cz = p0[1] + (rnd() - 0.5) * 70;
       if (!inNM(cx, cz) || !fits(cx, cz, SZ, -SX, SX, SZ, cg.spec.width, cg.spec.depth, false)) continue;
-      put(t, i, 'front', cx, cz, SX, SZ); got++; nmHouses++;
+      put(t, i, chooseGate(cx, cz, SZ, -SX, SX, SZ, cg.spec.width, cg.spec.depth, -SX, -SZ), cx, cz, SX, SZ); got++; nmHouses++;
     }
   }
   // ---- 菜地、荒地、工地：新市场里大片铺（方向顺新市场的路网）；老城里剩下的空地铺菜地 ----
@@ -236,6 +272,19 @@ export function buildHouses(c: HousesInput) {
     }
   }
   buildGrounds(grp, fields, sheds, c, rnd);
+  if (alleys.length) { // 窄弄：和巷子同色、同高（G′+0.20；离河 40 米内 +0.62）
+    const pos: number[] = [], col: number[] = [];
+    for (const a of alleys) {
+      const px = -a.az, pz = a.ax, h = 0.65, q = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, w]) => { const x = a.cx + a.ax * u * a.L / 2 + px * w * h, z = a.cz + a.az * u * a.L / 2 + pz * w * h; return [x, c.Gat(x, z) + (c.canalDist(x, z) < 40 ? 0.62 : 0.2), z]; });
+      for (const k of [0, 2, 1, 0, 3, 2]) { pos.push(...q[k]); col.push(0.235, 0.22, 0.195); }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(pos.length).map((_, k) => (k % 3 === 1 ? 1 : 0)), 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    const am = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: THREE.DoubleSide, userData: { envScale: 0.3 } }));
+    am.name = '窄弄'; am.receiveShadow = true; am.userData.noCastShadow = true; grp.add(am);
+  }
 
   // ---- 绿化（12-03）：河边柳、菜地空地边的树丛、新市场路边树苗、旗营临湖树带。院子里的树在放院落时就记下了 ----
   for (const r of c.roads) {
@@ -320,7 +369,7 @@ export function buildHouses(c: HousesInput) {
     tier.forEach((tr) => tierCount[tr]++);
     n += ms.length; tris += cg.triangles * ms.length;
   }
-  const stats = { courtyards: n, tiers: tierCount, inner, river, newMarket: nmHouses, sheds: sheds.length, fields: [0, 1, 2].map((k) => fields.filter((f) => f.kind === k).length), byTemplate: count, gates: gateCount, variants: inst.size, triangles: tris, drawCalls: calls, tried, ms: Math.round(performance.now() - T0) };
+  const stats = { courtyards: n, alleys: alleyN, tiers: tierCount, inner, river, newMarket: nmHouses, sheds: sheds.length, fields: [0, 1, 2].map((k) => fields.filter((f) => f.kind === k).length), byTemplate: count, gates: gateCount, variants: inst.size, triangles: tris, drawCalls: calls, tried, ms: Math.round(performance.now() - T0) };
   return { group: grp, stats, instances: inst, trees };
 }
 
