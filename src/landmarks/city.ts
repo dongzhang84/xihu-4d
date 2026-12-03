@@ -64,9 +64,49 @@ export function createCity(d: CityData, c: {
   };
   const ground = Gat;
   grp.userData.groundAt = Gat; // 以后放院落、城里的树用
-  const H = 8, BOT = 7, TOP = 5, PARA = 1.2;
+  // 城墙尺寸（2026-12-03 用户："城墙靠外面的应该有城垛子""城墙高度是否正确？"）：调研——清代城高约 9 米（英文维基）、照片里城台 7–9 米。
+  // 墙身 7.5 米 + 外侧垛墙 1 米 + 垛子 0.9 米 → 垛子顶 9.4 米。底宽 7、顶宽 5 [推测]
+  const H = 7.5, BOT = 7, TOP = 5, PARA = 1.0;
+  const MERLON = { len: 1.6, gap: 1.0, h: 0.9, t: 0.48, inset: 0.06 }; // 垛子：长 1.6、垛口 1.0、高 0.9、厚 0.48，比垛墙外皮往里收 6 厘米（不共面，Z01）
 
-  // ---- 城墙：每段沿线每 4 米取一点，断面梯形 + 外侧垛墙 ----
+  // ---- 城门的位置（12-03 用户："有些城门为什么不在城墙，而在外面"）：骨架里城门是在老地图上单独点的，没和描的城墙线对齐，
+  //      武林门离墙 70 米、凤山门 30、庆春门 26、艮山门 14。改：挪到墙上——旱门挪到 120 米内主街穿墙的那一点（门正对着街），没有就挪到最近的墙上；
+  //      水门挪到 120 米内河道穿墙的那一点。120 米内没有立着的墙（城墙已拆的那段）就不建 ----
+  const standing = d.wall.filter((w) => w.standing);
+  const segX = (a: [number, number], b: [number, number], c2: [number, number], e: [number, number]): [number, number] | null => {
+    const dx = b[0] - a[0], dz = b[1] - a[1], fx = e[0] - c2[0], fz = e[1] - c2[1], den = dx * fz - dz * fx;
+    if (Math.abs(den) < 1e-9) return null;
+    const t = ((c2[0] - a[0]) * fz - (c2[1] - a[1]) * fx) / den, u = ((c2[0] - a[0]) * dz - (c2[1] - a[1]) * dx) / den;
+    return t >= 0 && t <= 1 && u >= 0 && u <= 1 ? [a[0] + dx * t, a[1] + dz * t] : null;
+  };
+  const nearestOnWall = (x: number, z: number): { p: [number, number]; dir: [number, number]; d: number } => {
+    let best = { p: [x, z] as [number, number], dir: [1, 0] as [number, number], d: Infinity };
+    for (const w of standing) for (let k = 1; k < w.pts.length; k++) {
+      const [ax, az] = w.pts[k - 1], [bx, bz] = w.pts[k], L = Math.hypot(bx - ax, bz - az), t = Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / (L * L)));
+      const px = ax + t * (bx - ax), pz = az + t * (bz - az), dd = Math.hypot(px - x, pz - z);
+      if (dd < best.d) best = { p: [px, pz], dir: [(bx - ax) / L, (bz - az) / L], d: dd };
+    }
+    return best;
+  };
+  const gateSpots: { name: string; kind: string; exists: boolean | null; x: number; z: number; dir: [number, number]; moved: number }[] = [];
+  for (const gt of d.gates) {
+    if (gt.exists_1915 === false) continue;
+    const lines = gt.kind === '旱门' ? (d.streets ?? []).map((st) => st.pts) : (d.canals ?? []).map((cn) => cn.pts);
+    let cand: [number, number] | null = null, cd = 120;
+    for (const w of standing) for (let k = 1; k < w.pts.length; k++) for (const ln of lines) for (let q = 1; q < ln.length; q++) {
+      const X = segX(w.pts[k - 1], w.pts[k], ln[q - 1], ln[q]);
+      if (X) { const dd = Math.hypot(X[0] - gt.x, X[1] - gt.z); if (dd < cd) { cd = dd; cand = X; } }
+    }
+    const nw = nearestOnWall(cand ? cand[0] : gt.x, cand ? cand[1] : gt.z);
+    if (!cand && nw.d > 120) continue; // 120 米内没有立着的墙（城墙已拆的那段）
+    const p0 = nw.p;
+    gateSpots.push({ name: gt.name, kind: gt.kind, exists: gt.exists_1915, x: p0[0], z: p0[1], dir: nw.dir, moved: Math.round(Math.hypot(p0[0] - gt.x, p0[1] - gt.z)) });
+  }
+  grp.userData.gates = gateSpots.map((g) => ({ name: g.name, moved: g.moved }));
+  const TW = 24; // 城台沿墙长
+  const nearGate = (x: number, z: number) => gateSpots.some((g) => g.kind === '旱门' && Math.hypot(g.x - x, g.z - z) < TW / 2 - 0.5);
+
+  // ---- 城墙：每段沿线每 4 米取一点，断面梯形 + 外侧垛墙；旱门处断开（断头藏在城台里）；垛墙上一排垛子 ----
   const wallGeo: THREE.BufferGeometry[] = [];
   const sample = (pts: [number, number][], step: number) => {
     const out: [number, number][] = [];
@@ -81,73 +121,102 @@ export function createCity(d: CityData, c: {
   let area = 0;
   for (let i = 0; i < ring.length; i++) { const [x1, z1] = ring[i], [x2, z2] = ring[(i + 1) % ring.length]; area += x1 * z2 - x2 * z1; }
   const outSign = area > 0 ? -1 : 1; // 法向 (−dz, dx) 乘这个符号指向圈外
-  for (const w of d.wall) {
-    if (!w.standing) continue;
-    const pts = sample(w.pts, 4);
-    const g0 = pts.map(([x, z]) => ground(x, z));
-    const gs = g0.map((_, i) => { let s = 0, n = 0; for (let k = Math.max(0, i - 3); k <= Math.min(g0.length - 1, i + 3); k++) { s += g0[k]; n++; } return s / n; });
-    const pos: number[] = [];
-    const nrm = (i: number) => { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]); return [(-(b[1] - a[1]) / l) * outSign, ((b[0] - a[0]) / l) * outSign]; };
-    // 断面（相对中线的偏移 o（正 = 外侧），高 y）：内墙脚 → 内墙顶 → 外墙顶（垛墙内侧脚）→ 垛墙顶 → 外墙顶外沿 → 外墙脚
-    const prof = (g: number): [number, number][] => [
-      [-BOT / 2, g - 1], [-TOP / 2, g + H], [TOP / 2 - 0.5, g + H], [TOP / 2 - 0.5, g + H + PARA], [TOP / 2, g + H + PARA], [BOT / 2, g - 1],
-    ];
-    const P = (i: number, o: number, y: number) => { const [nx, nz] = nrm(i); return [pts[i][0] + nx * o, y, pts[i][1] + nz * o]; };
-    for (let i = 0; i < pts.length - 1; i++) {
-      const pa = prof(gs[i]), pb = prof(gs[i + 1]);
-      for (let k = 0; k < pa.length - 1; k++) {
-        const a0 = P(i, ...pa[k]), a1 = P(i, ...pa[k + 1]), b0 = P(i + 1, ...pb[k]), b1 = P(i + 1, ...pb[k + 1]);
-        pos.push(...a0, ...b0, ...b1, ...a0, ...b1, ...a1);
+  const merlons: THREE.BufferGeometry[] = [];
+  let merlonN = 0;
+  for (const w of standing) {
+    const all = sample(w.pts, 2);
+    // 按城门切成几段
+    const runs: [number, number][][] = []; let cur: [number, number][] = [];
+    for (const p0 of all) { if (nearGate(p0[0], p0[1])) { if (cur.length > 1) runs.push(cur); cur = []; } else cur.push(p0); }
+    if (cur.length > 1) runs.push(cur);
+    for (const run of runs) {
+      const pts = run.filter((_, k) => k % 2 === 0 || k === run.length - 1);
+      if (pts.length < 2) continue;
+      const g0 = pts.map(([x, z]) => ground(x, z));
+      const gs = g0.map((_, i) => { let s2 = 0, n = 0; for (let k = Math.max(0, i - 3); k <= Math.min(g0.length - 1, i + 3); k++) { s2 += g0[k]; n++; } return s2 / n; });
+      const pos: number[] = [];
+      const nrm = (i: number) => { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]); return [(-(b[1] - a[1]) / l) * outSign, ((b[0] - a[0]) / l) * outSign]; };
+      // 断面（相对中线的偏移 o（正 = 外侧），高 y）：内墙脚 → 内墙顶 → 外墙顶（垛墙内侧脚）→ 垛墙顶 → 外墙顶外沿 → 外墙脚
+      const prof = (g: number): [number, number][] => [
+        [-BOT / 2, g - 1], [-TOP / 2, g + H], [TOP / 2 - 0.6, g + H], [TOP / 2 - 0.6, g + H + PARA], [TOP / 2, g + H + PARA], [BOT / 2, g - 1],
+      ];
+      const P = (i: number, o: number, y: number) => { const [nx, nz] = nrm(i); return [pts[i][0] + nx * o, y, pts[i][1] + nz * o]; };
+      for (let i = 0; i < pts.length - 1; i++) {
+        const pa = prof(gs[i]), pb = prof(gs[i + 1]);
+        for (let k = 0; k < pa.length - 1; k++) {
+          const a0 = P(i, ...pa[k]), a1 = P(i, ...pa[k + 1]), b0 = P(i + 1, ...pb[k]), b1 = P(i + 1, ...pb[k + 1]);
+          pos.push(...a0, ...b0, ...b1, ...a0, ...b1, ...a1);
+        }
+      }
+      for (const e of [0, pts.length - 1]) { // 两头封口（城墙拆掉的地方、城门里）
+        const pr = prof(gs[e]).map(([o, y]) => P(e, o, y));
+        for (let k = 1; k < pr.length - 1; k++) pos.push(...pr[0], ...pr[k], ...pr[k + 1]);
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      g.computeVertexNormals();
+      wallGeo.push(g);
+      // 垛子：沿墙每 2.6 米一个（墙两头各留半个垛口）
+      let acc = MERLON.gap / 2;
+      for (let i = 0; i < pts.length - 1; i++) {
+        const [ax, az] = pts[i], [bx, bz] = pts[i + 1], L = Math.hypot(bx - ax, bz - az);
+        while (acc + MERLON.len <= L) {
+          const t = (acc + MERLON.len / 2) / L, x = ax + (bx - ax) * t, z = az + (bz - az) * t, [nx, nz] = nrm(i);
+          const off = TOP / 2 - MERLON.inset - MERLON.t / 2, y = gs[i] + (gs[i + 1] - gs[i]) * t + H + PARA - 0.05;
+          const m = new THREE.BoxGeometry(MERLON.len, MERLON.h + 0.05, MERLON.t).toNonIndexed();
+          m.rotateY(Math.atan2(-(bz - az), bx - ax)).translate(x + nx * off, y + (MERLON.h + 0.05) / 2, z + nz * off);
+          m.deleteAttribute('uv');
+          merlons.push(m); merlonN++;
+          acc += MERLON.len + MERLON.gap;
+        }
+        acc -= L;
       }
     }
-    // 两头封口（城墙在拆掉的地方断开）
-    for (const e of [0, pts.length - 1]) {
-      const pr = prof(gs[e]).map(([o, y]) => P(e, o, y));
-      for (let k = 1; k < pr.length - 1; k++) pos.push(...pr[0], ...pr[k], ...pr[k + 1]);
-    }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.computeVertexNormals();
-    // 贴图坐标：u 沿墙（米 / 4），v = 高（米 / 4）——块石贴图一块约 4 米见方
-    const uv: number[] = [];
-    for (let i = 0; i < pos.length; i += 3) uv.push((pos[i] + pos[i + 2]) / 4, pos[i + 1] / 4);
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-    wallGeo.push(g);
   }
-  const wallMesh = new THREE.Mesh(mergeGeometries(wallGeo), c.wallMat);
+  const wallAll = mergeGeometries([...wallGeo, ...(merlons.length ? [mergeGeometries(merlons)!] : [])].map((g) => { const q = g.index ? g.toNonIndexed() : g; if (q.getAttribute('uv')) q.deleteAttribute('uv'); return q; }))!;
+  { // 贴图坐标：u 沿墙（米 / 4），v = 高（米 / 4）——块石贴图一块约 4 米见方
+    const pa = wallAll.getAttribute('position'), uv = new Float32Array(pa.count * 2);
+    for (let k = 0; k < pa.count; k++) { uv[k * 2] = (pa.getX(k) + pa.getZ(k)) / 4; uv[k * 2 + 1] = pa.getY(k) / 4; }
+    wallAll.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  }
+  const wallMesh = new THREE.Mesh(wallAll, c.wallMat);
   wallMesh.name = '城墙'; wallMesh.castShadow = true; wallMesh.receiveShadow = true;
   grp.add(wallMesh);
+  grp.userData.merlons = merlonN;
 
-  // ---- 城门：城台 + 城楼（1915 年在的旱门）；水门低拱口 ----
+  // ---- 城门：城台（带拱洞，门洞是真的通道）+ 两扇向里开的门 + 城楼；水门低拱口 ----
+  // 12-03 用户："城门太假，就是一个黑洞，因为是白天，城门应该打开的"
   const dark = new THREE.MeshStandardMaterial({ color: '#141210', roughness: 1 });
-  const nearestDir = (x: number, z: number) => { // 城门所在那段墙的走向
-    let best = Infinity, dir: [number, number] = [1, 0];
-    for (const w of d.wall) for (let i = 1; i < w.pts.length; i++) {
-      const [ax, az] = w.pts[i - 1], [bx, bz] = w.pts[i], L = Math.hypot(bx - ax, bz - az), t = Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / (L * L)));
-      const dd = Math.hypot(ax + t * (bx - ax) - x, az + t * (bz - az) - z);
-      if (dd < best) { best = dd; dir = [(bx - ax) / L, (bz - az) / L]; }
-    }
-    return dir;
-  };
-  for (const gt of d.gates) {
-    if (gt.exists_1915 === false) continue;
-    const [dx, dz] = nearestDir(gt.x, gt.z), ang = Math.atan2(dx, dz); // 局部 z 沿墙
+  const doorWood = new THREE.MeshStandardMaterial({ color: '#4a3424', roughness: 0.9 });
+  const PW = 4.6, PS = 4.2, PF = 0.75; // 门洞宽、起拱高（拱脚）、门洞地面比城门处地面高（主街 G′ + 0.7 在门洞地面下 5 厘米）
+  for (const gt of gateSpots) {
+    const [dx, dz] = gt.dir, ang = Math.atan2(dx, dz); // 局部 z 沿墙
     const g = new THREE.Group();
     const y0 = ground(gt.x, gt.z);
     if (gt.kind === '旱门') {
-      const tw = 24, td = BOT + 4, th = H + 1.5; // 城台：沿墙 24 米、厚 11 米、高 9.5 米 [推测]
-      const tai = new THREE.Mesh(new THREE.BoxGeometry(td, th + 1, tw), c.wallMat);
-      tai.position.y = y0 + (th + 1) / 2 - 1;
+      const tw = TW, td = BOT + 4, th = H + 1.5; // 城台：沿墙 24 米、厚 11 米、高 9 米 [推测]
+      // 城台 = 正面轮廓（沿墙 × 高）挖一个拱形门洞，沿穿墙方向挤出
+      const sh = new THREE.Shape();
+      sh.moveTo(-tw / 2, -1); sh.lineTo(tw / 2, -1); sh.lineTo(tw / 2, th); sh.lineTo(-tw / 2, th); sh.lineTo(-tw / 2, -1);
+      const hole = new THREE.Path();
+      hole.moveTo(-PW / 2, PF); hole.lineTo(PW / 2, PF); hole.lineTo(PW / 2, PS); hole.absarc(0, PS, PW / 2, 0, Math.PI, false); hole.lineTo(-PW / 2, PF);
+      sh.holes.push(hole);
+      const tg = new THREE.ExtrudeGeometry(sh, { depth: td, bevelEnabled: false, curveSegments: 14 }).translate(0, 0, -td / 2).rotateY(Math.PI / 2).toNonIndexed();
+      { const pa = tg.getAttribute('position'), uv = new Float32Array(pa.count * 2); for (let k = 0; k < pa.count; k++) { uv[k * 2] = (pa.getX(k) + pa.getZ(k)) / 4; uv[k * 2 + 1] = pa.getY(k) / 4; } tg.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); tg.computeVertexNormals(); }
+      const tai = new THREE.Mesh(tg, c.wallMat);
+      tai.position.y = y0;
       g.add(tai);
-      for (const s of [-1, 1]) { // 两面门洞（深色拱形面片，贴在城台外 5 厘米）
-        const sh = new THREE.Shape(); const w = 4.5, h = 6;
-        sh.moveTo(-w / 2, 0); sh.lineTo(w / 2, 0); sh.lineTo(w / 2, h - w / 2); sh.absarc(0, h - w / 2, w / 2, 0, Math.PI, false); sh.lineTo(-w / 2, 0);
-        const m = new THREE.Mesh(new THREE.ShapeGeometry(sh, 12), dark);
-        m.rotation.y = s > 0 ? Math.PI / 2 : -Math.PI / 2;
-        m.position.set(s * (td / 2 + 0.05), y0, 0);
+      // 两扇门：在城外那头往里 1.2 米处装门，白天开着，门扇转到贴着门洞两侧墙（离墙 8 厘米）
+      const dh = PS + PW / 2 - 0.6, leaf = PW / 2 - 0.05;
+      // 城外在局部 x 的哪一边：局部 +x 转到世界是 (dz, −dx)，城墙外法向是 outSign·(−dz, dx)，所以 outSign = −1 时 +x 朝外
+      const xo = -outSign;
+      for (const sz of [-1, 1]) {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(leaf, dh, 0.12), doorWood);
+        m.rotation.y = Math.PI / 2; // 门扇平面转到顺着门洞（贴墙）
+        m.position.set(xo * (td / 2 - 1.2 - leaf / 2), y0 + PF + dh / 2, sz * (PW / 2 - 0.14));
         g.add(m);
       }
-      if (gt.exists_1915) { // 城楼：两层重檐（照片：钱塘门、清泰门城楼）[推测：尺寸]
+      if (gt.exists) { // 城楼：两层重檐（照片：钱塘门、清泰门城楼）[推测：尺寸]
         const hall = createHall({ width: 16, depth: 8, bays: 5, storeys: 2, storey1: 3.6, storey2: 3.0, upperInset: 0.6, skirtOver: 1.0, veranda: 0, roofOver: 1.1, roofHeight: 2.8, lift: 0.7, front: 'window', back: 'window', sillHeight: 1.0, aged: 0.4, agedSeed: 71 });
         hall.rotation.y = Math.PI / 2; // 厅的面阔（x）沿墙
         hall.position.y = y0 + th;
@@ -156,10 +225,10 @@ export function createCity(d: CityData, c: {
     } else {
       const sh = new THREE.Shape(); const w = 6, h = 4;
       sh.moveTo(-w / 2, 0); sh.lineTo(w / 2, 0); sh.lineTo(w / 2, h - w / 2); sh.absarc(0, h - w / 2, w / 2, 0, Math.PI, false); sh.lineTo(-w / 2, 0);
-      for (const s of [-1, 1]) {
+      for (const s2 of [-1, 1]) {
         const m = new THREE.Mesh(new THREE.ShapeGeometry(sh, 12), dark);
-        m.rotation.y = s > 0 ? Math.PI / 2 : -Math.PI / 2;
-        m.position.set(s * (BOT / 2 + 0.3), Math.max(0, y0 - 1), 0);
+        m.rotation.y = s2 > 0 ? Math.PI / 2 : -Math.PI / 2;
+        m.position.set(s2 * (BOT / 2 + 0.3), Math.max(0, y0 - 1), 0);
         g.add(m);
       }
     }
@@ -328,6 +397,42 @@ export function createCity(d: CityData, c: {
       const m = new THREE.Mesh(g, tm.material); m.name = '河道岸带（城外）'; m.receiveShadow = true; m.userData.noCastShadow = true; grp.add(m);
     }
   }
+  // ---- 城门外过护城河的桥（12-03）：从门洞往城外走，碰到河就搭一座条石平桥到对岸外 4 米，桥面从门洞地面（G′ + 0.7）顺到对岸地面，两边 0.5 米矮栏 ----
+  {
+    const bridges: THREE.BufferGeometry[] = [];
+    let nb = 0;
+    for (const gt of gateSpots) {
+      if (gt.kind !== '旱门') continue;
+      const [dx, dz] = gt.dir, ox = -dz * outSign, oz = dx * outSign; // 城外方向
+      let wIn = -1, wOut = -1;
+      for (let s2 = (BOT + 4) / 2; s2 < 120; s2 += 1) { const w = canalDist(gt.x + ox * s2, gt.z + oz * s2) < 0; if (w && wIn < 0) wIn = s2; if (!w && wIn >= 0) { wOut = s2; break; } }
+      if (wIn < 0 || wOut < 0) continue;
+      const s0 = (BOT + 4) / 2 - 0.3, s1 = wOut + 4, y0 = ground(gt.x, gt.z) + 0.7, y1 = Math.max(c.heightAt(gt.x + ox * s1, gt.z + oz * s1), 0.3) + 0.15;
+      const yb = Math.max(y0, y1); // 过水那段平的，两头顺坡
+      const n = Math.ceil((s1 - s0) / 2), hwB = 3.2;
+      const yAt = (s2: number) => (s2 < wIn - 2 ? y0 + (yb - y0) * Math.max(0, (s2 - s0) / Math.max(1, wIn - 2 - s0)) : s2 > wOut + 1 ? yb + (y1 - yb) * (s2 - wOut - 1) / Math.max(1, s1 - wOut - 1) : yb);
+      const pos: number[] = [];
+      const Pp = (s2: number, o: number, y: number) => [gt.x + ox * s2 + dx * o, y, gt.z + oz * s2 + dz * o];
+      for (let k = 0; k < n; k++) {
+        const a = s0 + ((s1 - s0) * k) / n, b = s0 + ((s1 - s0) * (k + 1)) / n, ya = yAt(a), yb2 = yAt(b);
+        const quad = (p1: number[], p2: number[], p3: number[], p4: number[]) => pos.push(...p1, ...p2, ...p3, ...p1, ...p3, ...p4);
+        quad(Pp(a, -hwB, ya), Pp(a, hwB, ya), Pp(b, hwB, yb2), Pp(b, -hwB, yb2)); // 桥面
+        for (const sg of [-1, 1]) {
+          quad(Pp(a, sg * hwB, ya - 0.8), Pp(b, sg * hwB, yb2 - 0.8), Pp(b, sg * hwB, yb2), Pp(a, sg * hwB, ya)); // 桥身侧面
+          const o1 = sg * (hwB - 0.3), o2 = sg * hwB;
+          quad(Pp(a, o1, ya), Pp(b, o1, yb2), Pp(b, o1, yb2 + 0.5), Pp(a, o1, ya + 0.5)); // 矮栏内侧
+          quad(Pp(a, o1, ya + 0.5), Pp(b, o1, yb2 + 0.5), Pp(b, o2, yb2 + 0.5), Pp(a, o2, ya + 0.5)); // 栏顶
+          quad(Pp(a, o2, ya + 0.5), Pp(b, o2, yb2 + 0.5), Pp(b, o2, yb2), Pp(a, o2, ya)); // 栏外侧
+        }
+      }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
+      const pa = g.getAttribute('position'), na = g.getAttribute('normal'), uv = new Float32Array(pa.count * 2); for (let k = 0; k < pa.count; k++) { const flat = Math.abs(na.getY(k)) > 0.5; uv[k * 2] = (flat ? pa.getX(k) : pa.getX(k) + pa.getZ(k)) / 4; uv[k * 2 + 1] = (flat ? pa.getZ(k) : pa.getY(k)) / 4; } g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); // 桥面按水平铺（按竖墙算会拉成条纹）
+      bridges.push(g); nb++;
+    }
+    if (bridges.length) { const bmat = c.wallMat.clone(); bmat.side = THREE.DoubleSide; const bm = new THREE.Mesh(mergeGeometries(bridges), bmat); bm.name = '城门外的桥'; bm.castShadow = true; bm.receiveShadow = true; grp.add(bm); }
+    grp.userData.gateBridges = nb;
+  }
+
   // ---- 第 3 步：街道、巷子、街坊（cityStreets.ts）----
   if (d.streets && d.qiying) {
     const st = buildStreets({

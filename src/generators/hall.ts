@@ -222,7 +222,11 @@ export function createHall(p: HallParams): THREE.Group {
   // ---- 底层 ----
   // 单层时墙顶就是屋檐处，屋面在墙线上的高度由下面的屋顶部分算；两层时墙伸进腰檐 0.3 米，墙顶和屋面之间不留缝
   // 构件顶面都比屋面在墙线处低一点（单层墙顶低 6 厘米、柱和额枋低 8 厘米），屋面完全盖住，不露出红线白点（用户 2026-12-02：屋檐上有杂色）
-  const S1 = two ? p.storey1 + 0.3 : p.storey1 - 0.06;
+  // 两层：墙顶不能高过腰檐瓦面在墙外皮处的高度（腰檐从檐口 storey1 − 0.35 斜到上层墙脚 storey1 + 0.75，墙外皮在檐口往里 skO 处）。
+  // 原来一律 storey1 + 0.3，杭州城城楼（腰檐出挑 0.6、上层缩进 0.6）瓦面在墙外皮只有 storey1 + 0.2，墙顶从瓦里戳出一道道白（用户 2026-12-03）。
+  const skO0 = (p.veranda ?? 0) + (p.skirtOver ?? 1.4) * 0.6, inset0 = p.upperInset ?? 1;
+  const skirtAtWall = p.storey1 - 0.35 + 1.1 * (skO0 / (skO0 + inset0));
+  const S1 = two ? Math.min(p.storey1 + 0.3, skirtAtWall - 0.06) : p.storey1 - 0.06;
   if (p.sides === 'open' && !two) woods.push(box(0.3, 0.4, p.depth - 0.24, -hw, p.storey1 - 0.28, 0), box(0.3, 0.4, p.depth - 0.24, hw, p.storey1 - 0.28, 0)); // 两山额枋（柱子由正背面出）
   else walls.push(box(0.3, S1, p.depth, -hw + 0.15, S1 / 2, 0), box(0.3, S1, p.depth, hw - 0.15, S1 / 2, 0)); // 两山白墙
   // 正面、背面：柱、额枋、每间门窗

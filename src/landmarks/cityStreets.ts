@@ -154,9 +154,17 @@ export function buildStreets(c: StreetsInput) {
   const pos: number[] = [], nor: number[] = [], col: number[] = [];
   const push = (p: number[], n: number[], cc: number[]) => { pos.push(...p); nor.push(...n); col.push(...cc); };
   let laneLen = 0, mainLen = 0;
+  // 主街只画到城墙为止（12-03：主街伸出城门，在护城河上悬着一块板、到水中间就断了）；出城门过护城河的是城门外的桥（city.ts）
+  const drawList: { r: Road; P: P2[] }[] = [];
   for (const r of roads) {
     if (r.kind === 'riverhouse') continue;
-    const P = r.kind === 'lane' || r.kind === 'riverside' ? r.pts : resample(r.pts, 4);
+    const P0 = r.kind === 'lane' || r.kind === 'riverside' ? r.pts : resample(r.pts, 4);
+    if (r.kind !== 'main') { drawList.push({ r, P: P0 }); continue; }
+    let run: P2[] = [];
+    for (const q of P0) { if (c.inRing(q[0], q[1])) run.push(q); else { if (run.length > 1) drawList.push({ r, P: run }); run = []; } }
+    if (run.length > 1) drawList.push({ r, P: run });
+  }
+  for (const { r, P } of drawList) {
     if (P.length < 2) continue;
     const hw = r.width / 2;
     const L: number[][] = [], R: number[][] = [];
