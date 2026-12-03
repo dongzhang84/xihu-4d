@@ -381,8 +381,8 @@ async function build() {
   const bp = sdp.bridge as ArchBridgeParams;
   const sudiBridges = new THREE.Group();
   const sudiS0 = geo.sudiBridges.map((b) => sudiAt(b)); // OSM 原来的桥位：随机植被按它算（改了会让全场随机树错位，T03）
-  // 个别桥沿堤挪位（sudi.json 的 bridgeShift，米，负数往北）：东浦桥往北 12 米，下桥先走一段苏堤路再拐进金沙堤（2026-12-02 用户）
-  const shiftOf = (name: string) => ((sdp as unknown as { bridgeShift?: Record<string, number> }).bridgeShift?.[name] ?? 0);
+  // 个别桥沿堤挪位（sudi.json 的 bridgeShift，米；苏堤中线从南往北排，正数往北）：东浦桥往北 14 米，下桥先走一段苏堤路再拐进金沙堤（2026-12-02 用户）
+  const shiftOf = (name: string) => ((sudiData as unknown as { bridgeShift?: Record<string, number> }).bridgeShift?.[name] ?? 0); // 在 sudi.json 最外层（第一次写成读 states[0].params，读到 0，桥一直没动）
   const sudiS = sudiS0.map((s, i) => s + shiftOf(geo.sudiBridges[i].name));
   geo.sudiBridges.forEach((b, i) => { const d = shiftOf(b.name); if (d) { const q = sudiPoint(sudiS[i]); b.x = q.x; b.z = q.z; } });
   /** 挪过位的桥：新桥身范围（自查、清树用） */
