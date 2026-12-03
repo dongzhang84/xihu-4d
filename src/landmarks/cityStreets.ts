@@ -181,11 +181,14 @@ export function buildStreets(c: StreetsInput) {
   };
   void nearCanal;
   // 路面三种（12-03 用户："大路用石板路，小路类似白堤苏堤上的泥土路，但是没有砖块"；新市场保持碎石、河街石板）：
-  // stone = 主街、城门直街、河街（条石横铺，院子那张错缝条石贴图，一张 4 米）；dirt = 巷子（白堤苏堤的泥路贴图，不要石径）；gravel = 新市场碎石（平色块）。
+  // stone = 主街、城门直街、河街（条石横铺，院子那张错缝条石贴图，一张 4 米）；dirt = 巷子（白堤苏堤的泥路贴图，不要石径）；gravel = 没贴图时的平色块（新市场原来也是，12-03 改按宽分石板、泥路）。
   // 贴图坐标按沿路距离铺（u 横向、v 沿路，米），石缝、泥纹顺着路走（同城墙，R12）
   type Buf = { pos: number[]; nor: number[]; col: number[]; uv: number[] };
   const bufs: Record<'stone' | 'dirt' | 'gravel', Buf> = { stone: { pos: [], nor: [], col: [], uv: [] }, dirt: { pos: [], nor: [], col: [], uv: [] }, gravel: { pos: [], nor: [], col: [], uv: [] } };
-  const surf = (k: Road['kind']) => (!c.tex ? 'gravel' : k === 'lane' ? 'dirt' : k === 'newmarket' ? 'gravel' : 'stone');
+  // 12-03 用户："优化满城（旗下）里的街道，主干道是石路，小路是泥土路"：新市场的路按宽分，≥ 8 米（湖滨、延龄、平海、迎紫、兴武）石板，6 米泥路；颜色跟城里的大路、巷子一样。路高、侧面不变
+  const nmMain = (r: Road) => r.width >= 8;
+  const surf = (r: Road) => (!c.tex ? 'gravel' : r.kind === 'lane' ? 'dirt' : r.kind === 'newmarket' ? (nmMain(r) ? 'stone' : 'dirt') : 'stone');
+  const colKind = (r: Road): Road['kind'] => (c.tex && r.kind === 'newmarket' ? (nmMain(r) ? 'main' : 'lane') : r.kind);
   let cur: Buf = bufs.gravel;
   const push = (p: number[], n: number[], cc: number[], uv: number[] = [0, 0]) => { cur.pos.push(...p); cur.nor.push(...n); cur.col.push(...cc); cur.uv.push(...uv); };
   let laneLen = 0, mainLen = 0;
@@ -202,7 +205,8 @@ export function buildStreets(c: StreetsInput) {
   for (const { r, P } of drawList) {
     if (P.length < 2) continue;
     const hw = r.width / 2;
-    cur = bufs[surf(r.kind)];
+    cur = bufs[surf(r)];
+    const ck = colKind(r);
     const sAt: number[] = [0]; for (let i = 1; i < P.length; i++) sAt.push(sAt[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]));
     const L: number[][] = [], R: number[][] = [];
     for (let i = 0; i < P.length; i++) {
@@ -215,12 +219,12 @@ export function buildStreets(c: StreetsInput) {
       const seg = Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]);
       if (r.kind === 'lane') laneLen += seg; else mainLen += seg;
       const q = [L[i - 1], R[i - 1], R[i], L[i]];
-      const cs = q.map((p) => roadCol(p[0], p[2], r.kind));
+      const cs = q.map((p) => roadCol(p[0], p[2], ck));
       const quv = [[hw, sAt[i - 1]], [-hw, sAt[i - 1]], [-hw, sAt[i]], [hw, sAt[i]]];
       for (const k of [0, 2, 1, 0, 3, 2]) push(q[k], [0, 1, 0], cs[k], quv[k]);
       if (r.kind === 'main' || r.kind === 'newmarket') for (const [A, B, s] of [[L, L, 1], [R, R, -1]] as [number[][], number[][], number][]) { // 两侧侧面
         const a0 = A[i - 1], a1 = B[i], dx = a1[0] - a0[0], dz = a1[2] - a0[2], n = Math.hypot(dx, dz) || 1, nn = [(-dz / n) * s, 0, (dx / n) * s];
-        const sc = roadCol(a0[0], a0[2], r.kind).map((v) => v * 0.7);
+        const sc = roadCol(a0[0], a0[2], ck).map((v) => v * 0.7);
         const v4 = [a0, a1, [a1[0], a1[1] - 0.6, a1[2]], [a0[0], a0[1] - 0.6, a0[2]]];
         const suv = [[sAt[i - 1], 0.6], [sAt[i], 0.6], [sAt[i], 0], [sAt[i - 1], 0]];
         for (const k of [0, 1, 2, 0, 2, 3]) push(v4[k], nn, sc, suv[k]);
