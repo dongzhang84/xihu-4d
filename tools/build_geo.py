@@ -534,6 +534,24 @@ def main():
         h = h * (1 - w) + lowered * w
         print(f"  限高 {lw['name']}：{int(m.sum())} 格，水边 {lw['y0']} 米、每米升 {lw['rise']}、最高 {lw['ymax']} 米")
 
+    # 杭州城河道（2026-12-02 杭州城第 2 步）：data/geo/city-1915.json 的城墙圈、河道中线。
+    # ① 城墙圈里不属于这些河的水格子（今天 OSM 的河，12.5 米格子画成阶梯）填成陆地 1.5 米；
+    # ② 河道中线两侧 w/2 + 18 米内的格点压低 3 米（河面由 src/landmarks/city.ts 另做光滑的水面、驳岸和岸带，岸带盖住挖开的格子）
+    cityp = ROOT / "data" / "geo" / "city-1915.json"
+    if cityp.exists():
+        city = json.loads(cityp.read_text())
+        ring = [p for w in city["wall"] for p in w["pts"]]
+        ring = ring + [ring[0]]
+        inside = rasterize([ring], X[0], Z[:, 0])
+        corridor = np.zeros_like(inside)
+        for cn in city["canals"]:
+            dd = dist_to_polyline(cn["pts"], X[0], Z[:, 0])
+            corridor |= dd < cn.get("width", 8) / 2 + 18
+        fill = inside & (h < 0.3) & ~corridor
+        h = np.where(fill, 1.5, h)
+        h = np.where(corridor, h - 3.0, h)
+        print(f"  杭州城：城内填平水格 {int(fill.sum())} 格，河道压低 {int(corridor.sum())} 格")
+
     # 多边形压平：建筑自带石驳岸平台的地方（平湖秋月石台、门前平台），平台底下的格子整块压到 y（湖面以下），
     # 外面不留一圈平地（2026-12-01 用户：平台下的陆地是多余的；圆形台基在 12.5 米格子上会留一圈绿边）
     for fl in json.loads((ROOT / "data" / "geo" / "pads.json").read_text()).get("flats", []):

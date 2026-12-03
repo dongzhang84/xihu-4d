@@ -1238,7 +1238,7 @@ async function build() {
   {
     const cityWall = (bridgeMats.wall as THREE.MeshStandardMaterial).clone();
     cityWall.color.multiplyScalar(0.85); // 城砖、条石比桥石旧、暗一点
-    const city = createCity(cityData as unknown as CityData, { heightAt: terrain.heightAt, wallMat: cityWall, terrainMeta: terrain.meta });
+    const city = createCity(cityData as unknown as CityData, { heightAt: vegHeightAt, wallMat: cityWall, terrainMeta: terrain.meta, terrainMesh: terrain.mesh }); // 原始地面高：河道格子挖下去了，城墙、城门、地面按原来的高度放
     scene.add(city);
   }
 
