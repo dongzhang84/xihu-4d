@@ -19,6 +19,8 @@ import { createStelePavilion, type PavilionParams } from './generators/pavilion'
 import { createScreenWall } from './generators/screenWall';
 import { createBaochuPagoda, createLeifengRuin, type BaochuParams, type LeifengParams } from './generators/brickPagoda';
 import leifengta from '../data/features/leifengta.json';
+import jingcisi from '../data/features/jingcisi.json';
+import { createJingciFootprint, inJingci, type JingciData } from './landmarks/jingci';
 import baochuta from '../data/features/baochuta.json';
 import duanqiao from '../data/features/duanqiao.json';
 import jindaiqiao from '../data/features/jindaiqiao.json';
@@ -1335,6 +1337,21 @@ async function build() {
     lfGrp.add(createScreenWall({ x: np.x + lx * sw.left - fx * sw.back, z: np.z + lz * sw.left - fz * sw.back, facing: [fx, fz], length: sw.length, height: sw.height, tablets: sw.tablets }, (x, z) => terrain.heightAt(x, z)));
   }
   scene.add(lfGrp);
+  // 净慈寺：第一步只勾地基轮廓（1937 年地图；data/features/jingcisi.json）
+  scene.add(createJingciFootprint(jingcisi as unknown as JingciData, (x, z) => terrain.heightAt(x, z), bridgeMats.deck));
+  { // 寺院范围里的随机树、灌木缩成 0（只缩不删，T03）
+    const jd = jingcisi as unknown as JingciData, m4 = new THREE.Matrix4(), zero = new THREE.Matrix4().makeScale(0, 0, 0), v = new THREE.Vector3();
+    vegGroup.traverse((o) => {
+      if (!(o instanceof THREE.InstancedMesh)) return;
+      let ch = false;
+      for (let i = 0; i < o.count; i++) {
+        o.getMatrixAt(i, m4); v.setFromMatrixPosition(m4);
+        if (v.x < -370 || v.x > -70 || v.z < 3220 || v.z > 3410) continue;
+        if (inJingci(jd, v.x, v.z)) { o.setMatrixAt(i, zero); ch = true; }
+      }
+      if (ch) o.instanceMatrix.needsUpdate = true;
+    });
+  }
 
   // 调试：?shadowtest 在相机目标处放一个红方块（投影）和一块普通白板（受影）
   if (query.has('shadowtest')) {
