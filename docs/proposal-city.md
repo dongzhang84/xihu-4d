@@ -35,8 +35,8 @@
 | 城 2 | 河道：12 条河光滑水面、驳岸、岸带 | 完成 | `43159e6` |
 | 城 2 补 | 河道第二版：城内平缓地面 G′（河面水平、交汇对齐）、河里的树、岸带颜色和叠面；加载 64 秒 → 5 秒 | 待审 | `8d5f3e4`、`ceec2ca` |
 | 院落构件 | `courtyard.ts` 五种模板 18 个变体 + 展示页；第二版石板、门窗细节 | 用户认可 | `021f2ab`、`94afa85` |
-| **城 3** | **街道和街坊**：主街、新市场方格路铺平色块；主街之间按城走向（偏东约 9°）每 80–120 米补巷子（2–4 米宽，碰河停）；划街坊 | 下一步 | |
-| 城 4 | 铺院落：街坊沿街巷切地块，按位置和占比选模板，避让河、路、城墙、景点；实例化；城里零星种树 | | |
+| 城 3 | 街道和街坊：主街 7 条、新市场路 11 条铺平色块（过河是平板桥）；巷子 362 段 150 公里（偏东 8.9°，每 80–120 米，2–4 米宽，碰河停）；街坊 625 块 10.0 平方公里；顺手修城内地面远看同心纹（贴地大平面不投影） | 待审 | 见 CHANGELOG |
+| **城 4** | **铺院落**：街坊沿街巷切地块，按位置和占比选模板，避让河、路、城墙、景点；实例化；城里零星种树 | | |
 | 城 5 | 按用户意见调（从湖上、吴山、宝石山看） | | |
 
 预计：城 3 约 1–1.5 小时，城 4 约 2 小时，城 5 每轮半小时到 1 小时（12-02 估）。
@@ -46,6 +46,7 @@
 - `data/geo/city-1915.json`：1915 年骨架（每项带出处、可信度）。`tools/city_1915.py` 生成，`data/geo/gcp-1915-maps.json` 控制点。
 - `tools/build_geo.py`：地形东扩到 x = 4000；城内不属于 12 条河的水格子填平；河道中线两侧压低（城 2）。改动格子的原高度追加进 `data/geo/veg-terrain-before.json`（随机树不变，T03）。
 - `src/landmarks/city.ts`：城墙、城门、城内平缓地面 G′、城内地面、河道（水面、驳岸、岸带）；运行时把城里的地形网格压平到 G′。`userData.groundAt`（G′）、`flatAt`、`canalDist` 给以后放院落、种树用。
+- `src/landmarks/cityStreets.ts`：街道、巷子、街坊（城 3）。`city.userData.streets` = { roads, blocks, blockAt, grid, stats }；调试 `?cityblocks` 盖街坊图。
 - `src/generators/courtyard.ts`：院落构件（`courtyardVariant`、`courtyardMaterials`、`doorAtlasTexture`、`slabTexture`）。展示页 `showcase.html` + `src/showcase.ts`，截图 `tools/showcase_shots.mjs`。
 - 主场景标签栏"杭州城"机位。
 

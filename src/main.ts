@@ -1243,6 +1243,19 @@ async function build() {
     const inLake = (x: number, z: number) => { let c2 = false; for (let i = 0, j = lakeRing.length - 1; i < lakeRing.length; j = i++) { const [xi, zi] = lakeRing[i], [xj, zj] = lakeRing[j]; if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c2 = !c2; } return c2; };
     const city = createCity(cityData as unknown as CityData, { heightAt: vegHeightAt, wallMat: cityWall, terrainMeta: terrain.meta, terrainMesh: terrain.mesh, inLake }); // 原始地面高：河道格子挖下去了，城墙、城门、地面按原来的高度放
     scene.add(city);
+    { // 第 3 步街巷：统计和街坊网格挂到 window 上，给自查、截图街坊图用
+      const st = city.userData.streets as { stats: Record<string, number>; grid: { x0: number; z0: number; cell: number; W: number; H: number; ids: Int32Array }; roads: { kind: string; width: number; pts: [number, number][] }[] } | undefined;
+      if (st) { console.log('[city] 街巷', JSON.stringify(st.stats)); (window as unknown as { __cityStreets: unknown }).__cityStreets = st; }
+      if (st && query.has('cityblocks')) { // 调试：?cityblocks 盖一张街坊图（每块一种颜色，路黑、主街白），截图用
+        const { x0, z0, cell, W, H, ids } = st.grid, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+        const g2 = cv.getContext('2d')!, im = g2.createImageData(W, H);
+        for (let k = 0; k < ids.length; k++) { const id = ids[k]; const h = id ? Math.sin(id * 12.9898) * 43758.5453 : 0, f = h - Math.floor(h); const [r, gg, bb] = id ? [90 + 150 * f, 120 + 110 * ((f * 7) % 1), 110 + 130 * ((f * 13) % 1)] : [235, 232, 225]; im.data.set([r, gg, bb, 255], k * 4); }
+        g2.putImageData(im, 0, 0);
+        for (const r of st.roads) { g2.strokeStyle = r.kind === 'lane' ? '#555' : '#000'; g2.lineWidth = Math.max(1, r.width / cell); g2.beginPath(); r.pts.forEach(([x, z], i) => (i ? g2.lineTo((x - x0) / cell, (z - z0) / cell) : g2.moveTo((x - x0) / cell, (z - z0) / cell))); g2.stroke(); }
+        Object.assign(cv.style, { position: 'fixed', inset: '0', margin: 'auto', height: '100vh', zIndex: '99', background: '#fff' });
+        document.body.appendChild(cv);
+      }
+    }
     // 城内平地、河道里的随机树缩成 0（2026-12-02 用户：为什么有些树在河里）。随机树按原始地形种，城里地面改成平缓地面后会悬空或埋住；
     // 以后放院落时再统一种城里的树。只缩不删（T03）
     const flatAt = city.userData.flatAt as (x: number, z: number) => boolean, cd = city.userData.canalDist as (x: number, z: number) => number;
@@ -1286,7 +1299,7 @@ async function build() {
   const done = new Set<THREE.Material>();
   scene.traverse((o) => {
     if (!(o instanceof THREE.Mesh) || o === water.mesh || o === atmo.sky) return;
-    if (o !== terrain.mesh) { o.castShadow = true; o.receiveShadow = true; }
+    if (o !== terrain.mesh) { o.castShadow = !o.userData.noCastShadow; o.receiveShadow = true; } // 贴地的大平面（城内地面、街巷、岸带）不投影：远处级联分辨率低，自己挡自己出同心纹（阴影痤疮）
     for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
       if (m instanceof THREE.MeshStandardMaterial && !done.has(m)) {
         // CSM 会覆盖 onBeforeCompile；地形材质原来的（混合贴图）要接在后面

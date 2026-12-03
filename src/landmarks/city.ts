@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { buildStreets } from './cityStreets';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createHall } from '../generators/hall';
 
@@ -16,6 +17,9 @@ export interface CityData {
   wall: { name: string; standing: boolean; pts: [number, number][] }[];
   canals?: { name: string; width?: number; pts: [number, number][] }[];
   gates: { name: string; kind: string; exists_1915: boolean | null; x: number; z: number }[];
+  streets?: { name: string; width?: number; pts: [number, number][] }[];
+  qiying?: { polygon: [number, number][]; newmarket_roads: { name: string; width?: number; pts: [number, number][] }[] };
+  extent?: { axis_bearing_deg?: number };
 }
 
 export function createCity(d: CityData, c: {
@@ -233,7 +237,7 @@ export function createCity(d: CityData, c: {
     g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
     const mat = groundMat;
     const m = new THREE.Mesh(g, mat);
-    m.name = '城内地面'; m.receiveShadow = true;
+    m.name = '城内地面'; m.receiveShadow = true; m.userData.noCastShadow = true;
     grp.add(m);
   }
 
@@ -306,17 +310,26 @@ export function createCity(d: CityData, c: {
     const up = (n: number) => new Float32Array(n).map((_, i) => (i % 3 === 1 ? 1 : 0));
     const mk = (pos: number[]) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); return g; };
     const water = mk(waterPos); water.setAttribute('normal', new THREE.Float32BufferAttribute(up(waterPos.length), 3));
-    const wm = new THREE.Mesh(water, waterMat); wm.name = '城内河道水面'; wm.receiveShadow = true; grp.add(wm);
+    const wm = new THREE.Mesh(water, waterMat); wm.name = '城内河道水面'; wm.receiveShadow = true; wm.userData.noCastShadow = true; grp.add(wm);
     const wl = mk(wallPos); wl.setAttribute('uv', new THREE.Float32BufferAttribute(wallUv, 2)); wl.computeVertexNormals();
     const wlm = new THREE.Mesh(wl, c.wallMat); wlm.name = '河道驳岸'; wlm.castShadow = true; wlm.receiveShadow = true; grp.add(wlm);
     if (bankIn.pos.length) {
       const g = mk(bankIn.pos); g.setAttribute('normal', new THREE.Float32BufferAttribute(up(bankIn.pos.length), 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(bankIn.col, 3));
-      const m = new THREE.Mesh(g, groundMat); m.name = '河道岸带（城内）'; m.receiveShadow = true; grp.add(m);
+      const m = new THREE.Mesh(g, groundMat); m.name = '河道岸带（城内）'; m.receiveShadow = true; m.userData.noCastShadow = true; grp.add(m);
     }
     if (bankOut.pos.length && tm) {
       const g = mk(bankOut.pos); g.setAttribute('normal', new THREE.Float32BufferAttribute(up(bankOut.pos.length), 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(bankOut.col, 3)); g.setAttribute('splat', new THREE.Float32BufferAttribute(bankOut.splat, 4));
-      const m = new THREE.Mesh(g, tm.material); m.name = '河道岸带（城外）'; m.receiveShadow = true; grp.add(m);
+      const m = new THREE.Mesh(g, tm.material); m.name = '河道岸带（城外）'; m.receiveShadow = true; m.userData.noCastShadow = true; grp.add(m);
     }
+  }
+  // ---- 第 3 步：街道、巷子、街坊（cityStreets.ts）----
+  if (d.streets && d.qiying) {
+    const st = buildStreets({
+      streets: d.streets, newmarketRoads: d.qiying.newmarket_roads, newmarketPoly: d.qiying.polygon, ring, axisBearingDeg: d.extent?.axis_bearing_deg ?? 8.9,
+      Gat, heightAt: c.heightAt, inRing, canalDist: (x, z) => canalDist(x, z), canalWidthMax: Math.max(...(d.canals ?? []).map((cn) => cn.width ?? 8)),
+    });
+    grp.add(st.group);
+    grp.userData.streets = st;
   }
   // ---- 地形让位（运行时改地形网格）：城墙圈里压平到平缓地面；河道两侧 w/2 + 20 米压到地面以下 3 米。
   //      随机植被、自查用的是原始高度（vegHeightAt / heightAt），不受影响；城里的随机树在 main.ts 里缩成 0 ----
