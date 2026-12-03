@@ -41,6 +41,7 @@ import huagangData from '../data/features/huagang.json';
 import yudaiData from '../data/features/yudaiqiao.json';
 import { createHuagang, createYudai, type HuagangData, type YudaiData } from './landmarks/huagang';
 import { createCity, type CityData } from './landmarks/city';
+import { HOUSE_LAYER } from './landmarks/cityHouses';
 import cityData from '../data/geo/city-1915.json';
 
 const BASE = import.meta.env.BASE_URL;
@@ -126,6 +127,9 @@ csm.fade = true;
 const bounce = new THREE.HemisphereLight(new THREE.Color(0xb4bcc4).multiplyScalar(query.get('skyfill') ? Number(query.get('skyfill')) : 0), 0x9a967f, query.get('bounce') ? Number(query.get('bounce')) : 14); // 晴天天光加强后地面反光 40 → 14（否则背光面比向阳面还亮） // 只留地面反光一侧（照竖直面和朝下的面）；天空侧补光会照亮所有朝上的面、把地面冲白，去掉（2026-12-01）。实测：泥土路 178（同调光前）、桥背光墙 107 // 2026-12-01 从 6 逐步提到 24：背光的竖直墙面主要靠它（用户多次说背光面太黑）
 scene.add(bounce);
 for (const l of csm.lights) l.color.set(0xfff1dc);
+// 杭州城院落的墙和屋面在 HOUSE_LAYER：主相机看得见；只有最近一层级联阴影画它们的影子（12-03 实测：两层 37 帧、一层 59 帧）（远处一两公里外的房子影子看不清，两万个院落全画影子帧率掉一半）
+camera.layers.enable(HOUSE_LAYER);
+csm.lights.forEach((l, i) => { if (i < (query.get('houseShadowCascades') ? Number(query.get('houseShadowCascades')) : 1)) l.shadow.camera.layers.enable(HOUSE_LAYER); });
 controls.enableDamping = true;
 controls.maxPolarAngle = Math.PI / 2 - 0.02;
 controls.minDistance = 5;
@@ -1253,7 +1257,7 @@ async function build() {
         const g2 = cv.getContext('2d')!, im = g2.createImageData(W, H);
         for (let k = 0; k < ids.length; k++) { const id = ids[k]; const h = id ? Math.sin(id * 12.9898) * 43758.5453 : 0, f = h - Math.floor(h); const [r, gg, bb] = id ? [90 + 150 * f, 120 + 110 * ((f * 7) % 1), 110 + 130 * ((f * 13) % 1)] : [235, 232, 225]; im.data.set([r, gg, bb, 255], k * 4); }
         g2.putImageData(im, 0, 0);
-        for (const r of st.roads) { g2.strokeStyle = r.kind === 'lane' ? '#555' : '#000'; g2.lineWidth = Math.max(1, r.width / cell); g2.beginPath(); r.pts.forEach(([x, z], i) => (i ? g2.lineTo((x - x0) / cell, (z - z0) / cell) : g2.moveTo((x - x0) / cell, (z - z0) / cell))); g2.stroke(); }
+        for (const r of st.roads) { g2.strokeStyle = r.kind === 'lane' ? '#555' : r.kind === 'riverside' ? '#e00' : r.kind === 'riverhouse' ? '#00e' : '#000'; g2.lineWidth = Math.max(1, r.width / cell); g2.beginPath(); r.pts.forEach(([x, z], i) => (i ? g2.lineTo((x - x0) / cell, (z - z0) / cell) : g2.moveTo((x - x0) / cell, (z - z0) / cell))); g2.stroke(); }
         Object.assign(cv.style, { position: 'fixed', inset: '0', margin: 'auto', height: '100vh', zIndex: '99', background: '#fff' });
         document.body.appendChild(cv);
       }

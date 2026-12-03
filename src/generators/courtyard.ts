@@ -49,6 +49,11 @@ export interface CourtyardParams {
   frontWings?: 'both' | 'left' | 'right' | 'none';
   /** T5 户数（4–10） */
   units?: number;
+  /**
+   * 院门开在哪面墙（合院 T1–T4）：'front' 前墙（默认，带门头）；'back' 后墙、'left' / 'right' 西 / 东侧墙（简单木门，不带门头——门里挨着房子，门垛会戳进去）。
+   * 2026-12-03 用户同意：住宅一律坐北朝南（正面 +z 朝南），巷子在北边就开后门、在东西边开侧门。
+   */
+  gateSide?: 'front' | 'back' | 'left' | 'right';
 }
 
 /** 解析后的参数（随机取值之后），写进 userData，文档里报 */
@@ -408,8 +413,16 @@ export function courtyardGeometry(params: CourtyardParams): CourtyardGeometry {
     wallH = params.wallHeight ?? Math.min(U(h0, h1), wallMax, gateMax);
     const xo = W / 2 - 0.05 - T / 2, zo0 = -0.05 - T / 2, zo1 = -D + 0.05 + T / 2;
     col.add(wallRun([[-xo, zo0], [xo, zo0], [xo, zo1], [-xo, zo1]], { H: wallH, T, closed: true }), null, wallH);
-    const g = gate({ T, wallH, gw: t === 'T4' ? 1.8 : t === 'T1' ? 1.2 : 1.5, withHead: t !== 'T1', inner: gateInner, pitch });
-    col.add(g.part, rot(gx, zo0, 0), g.height);
+    const side = params.gateSide ?? 'front';
+    if (side === 'front') {
+      const g = gate({ T, wallH, gw: t === 'T4' ? 1.8 : t === 'T1' ? 1.2 : 1.5, withHead: t !== 'T1', inner: gateInner, pitch });
+      col.add(g.part, rot(gx, zo0, 0), g.height);
+    } else {
+      // 后门、侧门：只在墙外面贴一樘木门（门里是房子或厢房的墙，不贴里面）
+      const g = gate({ T, wallH, gw: 1.1, withHead: false, inner: false, pitch });
+      if (side === 'back') col.add(g.part, rot(Math.max(-xo + 1.2, Math.min(xo - 1.2, gx)), zo1, Math.PI), g.height);
+      else col.add(g.part, rot(side === 'right' ? xo : -xo, zo0 + (zo1 - zo0) * 0.35, side === 'right' ? Math.PI / 2 : -Math.PI / 2), g.height);
+    }
     col.add(yardPart(-xo, xo, zo1, zo0), null, 1, yardColor);
   }
 
@@ -437,8 +450,8 @@ export function courtyardVariantParams(t: CourtyardTemplate, i: number): Courtya
   return base;
 }
 
-export function courtyardVariant(t: CourtyardTemplate, i: number): CourtyardGeometry {
-  return courtyardGeometry(courtyardVariantParams(t, i));
+export function courtyardVariant(t: CourtyardTemplate, i: number, gateSide: CourtyardParams['gateSide'] = 'front'): CourtyardGeometry {
+  return courtyardGeometry({ ...courtyardVariantParams(t, i), gateSide });
 }
 
 /**

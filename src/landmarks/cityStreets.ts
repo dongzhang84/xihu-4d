@@ -11,7 +11,8 @@
 import * as THREE from 'three';
 
 export type P2 = [number, number];
-export interface Road { name: string; kind: 'main' | 'newmarket' | 'lane'; width: number; pts: P2[] }
+/** riverside 河街（河边石板路，房子沿河排、面朝河）；riverhouse 河房（不画路，这条线是房子后墙临水的位置，房子背朝河）。plotSide：只在这一侧放房子（走向的左法向 × plotSide） */
+export interface Road { name: string; kind: 'main' | 'newmarket' | 'lane' | 'riverside' | 'riverhouse'; width: number; pts: P2[]; plotSide?: 1 | -1 }
 export interface CityBlock { id: number; area: number; cx: number; cz: number; x0: number; x1: number; z0: number; z1: number; newMarket: boolean }
 
 export interface StreetsInput {
@@ -25,6 +26,8 @@ export interface StreetsInput {
   inRing: (x: number, z: number) => boolean;
   canalDist: (x: number, z: number) => number;
   canalWidthMax: number;
+  /** 河道中线（每 2 米一点）和宽：沿河铺河街、河房 */
+  canals: { name: string; w: number; pts: P2[] }[];
 }
 
 const inPoly = (poly: P2[], x: number, z: number) => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [xi, zi] = poly[i], [xj, zj] = poly[j]; if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c = !c; } return c; };
@@ -67,6 +70,13 @@ export function buildStreets(c: StreetsInput) {
     if (!c.inRing(x, z) || c.heightAt(x, z) >= 12 || inPoly(c.newmarketPoly, x, z)) return false;
     if (c.canalDist(x, z) < w / 2 + 1.5) return false;
     if (ringDist(x, z) < 14) return false;
+    for (const cs of canalSegs) { // 和河几乎平行、离河 35 米以内：不补（留给沿河的房子，12-03）
+      if (x < cs[4] || x > cs[5] || z < cs[6] || z > cs[7]) continue;
+      const d = segDist(x, z, cs[0], cs[1], cs[2], cs[3]);
+      if (d > 35) continue;
+      const sx = cs[2] - cs[0], sz = cs[3] - cs[1], L = Math.hypot(sx, sz) || 1;
+      if (Math.abs((sx * dx + sz * dz) / L) > 0.8) return false;
+    }
     for (const s of majorSegs) {
       const d = segDist(x, z, s[0], s[1], s[2], s[3]);
       if (d > 40) continue;
@@ -75,6 +85,8 @@ export function buildStreets(c: StreetsInput) {
     }
     return true;
   };
+  const canalSegs: number[][] = []; // 河道每 10 米一段，带外扩 40 米的包围盒
+  for (const cn of c.canals) for (let i = 5; i < cn.pts.length; i += 5) { const [ax0, az0] = cn.pts[i - 5], [bx, bz] = cn.pts[i]; const e = 40 + cn.w / 2; canalSegs.push([ax0, az0, bx, bz, Math.min(ax0, bx) - e, Math.max(ax0, bx) + e, Math.min(az0, bz) - e, Math.max(az0, bz) + e]); }
   const STEP = 8;
   const addLaneRuns = (line: P2[], w: number, dir: P2, name: string, dropP: number, chunk: [number, number]) => {
     // 先按 chunk 长度随机断开，再按 laneOK 切成连续段
@@ -103,15 +115,36 @@ export function buildStreets(c: StreetsInput) {
   }
 
   tm.lanes = Math.round(performance.now() - T0);
+  // ---- 河街、河房（2026-12-03 用户同意：沿河的房子和河平行；河边一条河街、偶尔一段房子后墙直接临水）----
+  // 每条河两岸各走一遍，按 60–200 米一段随机：75% 河街（中心离河边 1.8 米、宽 3 米），25% 河房（线在河边外 0.4 米）。
+  // 只在城里、平地、离城墙 14 米外、不落进别的河里的地方有
+  let nRiver = 0;
+  for (const cn of c.canals) {
+    for (const sg of [1, -1] as const) {
+      let left = 0, house = false, run: P2[] = [];
+      const flush = () => { if (run.length >= 15) roads.push(house ? { name: `${cn.name}河房${++nRiver}`, kind: 'riverhouse', width: 0, pts: run, plotSide: sg } : { name: `${cn.name}河街${++nRiver}`, kind: 'riverside', width: 3, pts: run, plotSide: sg }); run = []; };
+      for (let i = 0; i < cn.pts.length; i++) {
+        const a = cn.pts[Math.max(0, i - 1)], bb = cn.pts[Math.min(cn.pts.length - 1, i + 1)];
+        let dx = bb[0] - a[0], dz = bb[1] - a[1]; const L = Math.hypot(dx, dz) || 1; dx /= L; dz /= L;
+        left -= 2;
+        if (left <= 0) { flush(); left = 60 + rnd() * 140; house = rnd() < 0.25; }
+        const off = cn.w / 2 + (house ? 0.4 : 1.8), x = cn.pts[i][0] - dz * off * sg, z = cn.pts[i][1] + dx * off * sg;
+        const ok = c.inRing(x, z) && c.heightAt(x, z) < 12 && ringDist(x, z) > 14 && c.canalDist(x, z) > (house ? 0.2 : 1.6) - 0.01 && !inPoly(c.newmarketPoly, x, z);
+        if (ok) { if (i % 3 === 0) run.push([x, z]); } else flush(); // 每 6 米一点
+      }
+      flush();
+    }
+  }
   // ---- 画路：平色块（顶面朝上）+ 主街两侧 0.6 米厚的侧面（过河处就是平板桥）----
   const hsh = (i: number, j: number) => { const h = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return h - Math.floor(h); };
   const vn = (x: number, z: number) => { const i = Math.floor(x), j = Math.floor(z), fx = x - i, fz = z - j, ux = fx * fx * (3 - 2 * fx), uz = fz * fz * (3 - 2 * fz); return (hsh(i, j) * (1 - ux) + hsh(i + 1, j) * ux) * (1 - uz) + (hsh(i, j + 1) * (1 - ux) + hsh(i + 1, j + 1) * ux) * uz; };
   // 比城内地面（0.19, 0.172, 0.145）浅：远看看得出路网。主街、新市场路再浅一点
-  const BASE = { lane: [0.255, 0.238, 0.21], main: [0.29, 0.274, 0.245], newmarket: [0.29, 0.274, 0.245] } as const;
+  const BASE = { lane: [0.255, 0.238, 0.21], main: [0.29, 0.274, 0.245], newmarket: [0.29, 0.274, 0.245], riverside: [0.27, 0.26, 0.235], riverhouse: [0, 0, 0] } as const;
   const roadCol = (x: number, z: number, k: Road['kind']): [number, number, number] => { const f = 0.86 + 0.2 * vn(x / 140, z / 140) + 0.08 * vn(x / 30 + 5, z / 30 + 5); const B = BASE[k]; return [B[0] * f, B[1] * f, B[2] * f]; };
   const nearCanal = c.canalWidthMax / 2 + 45;
   const yAt = (x: number, z: number, k: Road['kind']) => {
     const G = c.inRing(x, z) ? c.Gat(x, z) : Math.max(c.Gat(x, z), c.heightAt(x, z));
+    if (k === 'riverside') return G + 0.68; // 河边巷子 +0.62，河街高 6 厘米
     if (k !== 'lane') return G + 0.7;
     const d = c.canalDist(x, z);
     const t = d < 45 ? 1 : d < 60 ? 1 - (d - 45) / 15 : 0; // 河边 45 米内（岸带）抬高，45–60 米过渡
@@ -122,7 +155,8 @@ export function buildStreets(c: StreetsInput) {
   const push = (p: number[], n: number[], cc: number[]) => { pos.push(...p); nor.push(...n); col.push(...cc); };
   let laneLen = 0, mainLen = 0;
   for (const r of roads) {
-    const P = r.kind === 'lane' ? r.pts : resample(r.pts, 4);
+    if (r.kind === 'riverhouse') continue;
+    const P = r.kind === 'lane' || r.kind === 'riverside' ? r.pts : resample(r.pts, 4);
     if (P.length < 2) continue;
     const hw = r.width / 2;
     const L: number[][] = [], R: number[][] = [];
@@ -138,7 +172,7 @@ export function buildStreets(c: StreetsInput) {
       const q = [L[i - 1], R[i - 1], R[i], L[i]];
       const cs = q.map((p) => roadCol(p[0], p[2], r.kind));
       for (const k of [0, 2, 1, 0, 3, 2]) push(q[k], [0, 1, 0], cs[k]);
-      if (r.kind !== 'lane') for (const [A, B, s] of [[L, L, 1], [R, R, -1]] as [number[][], number[][], number][]) { // 两侧侧面
+      if (r.kind === 'main' || r.kind === 'newmarket') for (const [A, B, s] of [[L, L, 1], [R, R, -1]] as [number[][], number[][], number][]) { // 两侧侧面
         const a0 = A[i - 1], a1 = B[i], dx = a1[0] - a0[0], dz = a1[2] - a0[2], n = Math.hypot(dx, dz) || 1, nn = [(-dz / n) * s, 0, (dx / n) * s];
         const sc = roadCol(a0[0], a0[2], r.kind).map((v) => v * 0.7);
         const v4 = [a0, a1, [a1[0], a1[1] - 0.6, a1[2]], [a0[0], a0[1] - 0.6, a0[2]]];
@@ -172,7 +206,7 @@ export function buildStreets(c: StreetsInput) {
   };
   for (const s of ringSegs) stamp(s[0], s[1], s[2], s[3], 10);
   const base = ids.slice(); // 没扣路的可建格子（城里、平地、不在河里、离城墙 10 米外）：院落用它 + 自己的 2 米网格避让路面
-  for (const r of roads) for (let i = 1; i < r.pts.length; i++) stamp(r.pts[i - 1][0], r.pts[i - 1][1], r.pts[i][0], r.pts[i][1], Math.max(r.width / 2 + 1, CS * 0.75)); // 至少 0.75 格：斜着的窄巷也要把格子切断（4 连通）
+  for (const r of roads) if (r.kind !== 'riverhouse') for (let i = 1; i < r.pts.length; i++) stamp(r.pts[i - 1][0], r.pts[i - 1][1], r.pts[i][0], r.pts[i][1], Math.max(r.width / 2 + 1, CS * 0.75)); // 至少 0.75 格：斜着的窄巷也要把格子切断（4 连通）
   const blocks: CityBlock[] = [];
   const stack: number[] = [];
   for (let s0 = 0; s0 < ids.length; s0++) {
@@ -195,6 +229,7 @@ export function buildStreets(c: StreetsInput) {
   const baseAt = (x: number, z: number) => { const i = Math.floor((x - bx0) / CS), j = Math.floor((z - bz0) / CS); return i >= 0 && j >= 0 && i < W && j < Hh && base[j * W + i] !== 0; };
   const blockAt = (x: number, z: number) => { const i = Math.floor((x - bx0) / CS), j = Math.floor((z - bz0) / CS); return i < 0 || j < 0 || i >= W || j >= Hh ? 0 : ids[j * W + i]; };
 
-  const stats = { lanes: roads.filter((r) => r.kind === 'lane').length, laneKm: +(laneLen / 1000).toFixed(1), mainKm: +(mainLen / 1000).toFixed(1), blocks: blocks.length, blockAreaKm2: +(blocks.reduce((s, bk) => s + bk.area, 0) / 1e6).toFixed(2), triangles: pos.length / 9, msLanes: tm.lanes, msMesh: tm.mesh, msTotal: Math.round(performance.now() - T0) };
+  const rl = (k: string) => +(roads.filter((r) => r.kind === k).reduce((a, r) => a + r.pts.length * 6, 0) / 1000).toFixed(1);
+  const stats = { riversideKm: rl('riverside'), riverhouseKm: rl('riverhouse'), lanes: roads.filter((r) => r.kind === 'lane').length, laneKm: +(laneLen / 1000).toFixed(1), mainKm: +(mainLen / 1000).toFixed(1), blocks: blocks.length, blockAreaKm2: +(blocks.reduce((s, bk) => s + bk.area, 0) / 1e6).toFixed(2), triangles: pos.length / 9, msLanes: tm.lanes, msMesh: tm.mesh, msTotal: Math.round(performance.now() - T0) };
   return { group: grp, roads, blocks, blockAt, baseAt, grid: { x0: bx0, z0: bz0, cell: CS, W, H: Hh, ids }, stats };
 }
