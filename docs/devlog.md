@@ -8,6 +8,10 @@
 
 ---
 
+## 2026-12-03 下午：加载优化第 5 步——下载并行、JPEG 无损重编码
+
+- 贴图、地形、湖岸数据一开始同时请求；14 张 JPEG `jpegtran` 无损重编码（3.97 → 3.67 MB，解码逐像素相同）。`tools/perf.mjs --slow` 模拟 20 Mbps：能拖动 4.45 → 4.05 秒。画面 0 像素差异。
+
 ## 2026-12-03 下午：加载优化第 4 步——加载画面、杭州城后加载（西湖 1.8 秒能拖动，杭州城 5.0 秒出齐）
 
 - 加载画面：开场静帧 `public/loading.webp` + 进度提示（index.html `#loading`、`#loading-msg`；main.ts `loadingMsg`、`loadingDone`）。

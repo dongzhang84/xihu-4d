@@ -10,6 +10,7 @@
 //   node tools/perf.mjs                  本地（先 npm run build && npx vite preview --port 4179）
 //   node tools/perf.mjs --live           线上 GitHub Pages
 //   node tools/perf.mjs --cpu            加 CPU 采样（本地未压缩版：先 npx vite build --minify false --outDir dist-prof，再 npx vite preview --outDir dist-prof --port 4181，用 --prof）
+//   node tools/perf.mjs --slow           模拟一般网速（20 Mbps 下行、40 毫秒延迟，关缓存），看下载的影响
 //   node tools/perf.mjs --json out.json  结果另存一份 JSON（docs/加载优化.md 记数字用）
 // 默认无头 Chrome + Metal（和用户的机器接近）；--soft 用软件渲染。
 import { spawn } from 'node:child_process';
@@ -49,6 +50,7 @@ try {
       const o = C.prototype[fn]; if (!o) continue;
       C.prototype[fn] = function (...a) { if (window.__perf.firstDraw === null) window.__perf.firstDraw = Math.round(performance.now()); return o.apply(this, a); };
     }` });
+  if (flag('slow')) { await send('Network.enable'); await send('Network.setCacheDisabled', { cacheDisabled: true }); await send('Network.emulateNetworkConditions', { offline: false, latency: 40, downloadThroughput: (20e6 / 8), uploadThroughput: (5e6 / 8) }); }
   if (flag('cpu')) { await send('Profiler.enable'); await send('Profiler.setSamplingInterval', { interval: 200 }); await send('Profiler.start'); }
   await send('Page.navigate', { url: URL0 });
   const t0 = Date.now();

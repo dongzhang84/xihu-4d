@@ -5,7 +5,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSM } from 'three/addons/csm/CSM.js';
 import { createAtmosphere, DEFAULT_ATMOSPHERE } from './scene/atmosphere';
 import { createCanalWater, createWater } from './scene/water';
-import { loadTerrain, createOuterGround } from './scene/terrain';
+import { loadTerrain, createOuterGround, fetchTerrainData } from './scene/terrain';
 import { createCauseway, type CausewayHead } from './scene/causeway';
 import { createVegetation, createLeafMaterial } from './scene/vegetation';
 import { createWeeds } from './scene/weeds';
@@ -175,6 +175,17 @@ async function build() {
   rockWalk(huagangData);
   const taihuReady = prebuildTaihu(taihuList);
   setMaxAnisotropy(renderer.capabilities.getMaxAnisotropy());
+  // 后面要用的贴图、数据一开始就同时发出请求（12-03 加载优化：原来一批下完再下一批，石径贴图还在生成断桥以后才开始下），下面照原来的顺序 await
+  const preStone = Promise.all([
+    loadTiled('textures/stone/wall.jpg', 3),
+    loadTiled('textures/stone/wall_nor.jpg', 3, false),
+    loadTiled('textures/stone/deck.jpg', 2.5),
+    loadTiled('textures/stone/deck_nor.jpg', 2.5, false),
+  ]);
+  const preTerrain = fetchTerrainData(BASE);
+  const preGeo: Promise<Geo> = fetch(`${BASE}data/geo.json?v=${__DATA_VERSION__}`).then((r) => r.json());
+  const preNormals = new THREE.TextureLoader().loadAsync(`${BASE}textures/waternormals.jpg`);
+  const prePath = Promise.all([loadTiled('textures/ground/path.jpg', 1), loadTiled('textures/ground/path_nor.jpg', 1, false), loadTiled('textures/ground/path_worn.jpg', 1)]);
   const [grass, forest, rock, mud, revetment, revetmentNormal] = await Promise.all([
     loadTiled('textures/ground/grass.jpg', 1),
     loadTiled('textures/ground/forest.jpg', 1),
@@ -183,12 +194,7 @@ async function build() {
     loadTiled('textures/ground/revetment.jpg', 2.5),
     loadTiled('textures/ground/revetment_nor.jpg', 2.5, false),
   ]);
-  const [wallTex, wallNor, deckTex, deckNor] = await Promise.all([
-    loadTiled('textures/stone/wall.jpg', 3),
-    loadTiled('textures/stone/wall_nor.jpg', 3, false),
-    loadTiled('textures/stone/deck.jpg', 2.5),
-    loadTiled('textures/stone/deck_nor.jpg', 2.5, false),
-  ]);
+  const [wallTex, wallNor, deckTex, deckNor] = await preStone;
   const stoneStd = { roughness: 0.92, metalness: 0 };
   // 贴图反照率偏低（2026-12-01 实测：stone/wall.jpg 平均线性反照率只有 0.09，deck.jpg 0.23）。
   // 真实石头 0.2–0.35，背光面会塌成黑色，所以材质颜色按线性值乘回来：颜色 = 目标反照率 / 贴图反照率
@@ -206,8 +212,8 @@ async function build() {
     vine: createLeafMaterial('#7f8d5c'), // 2026-12-01 调浅：背光面上一颗颗黑点
   };
   const [geo, terrain]: [Geo, Awaited<ReturnType<typeof loadTerrain>>] = await Promise.all([
-    fetch(`${BASE}data/geo.json?v=${__DATA_VERSION__}`).then((r) => r.json()),
-    loadTerrain(BASE, { grass, forest, rock, mud }),
+    preGeo,
+    loadTerrain(BASE, { grass, forest, rock, mud }, preTerrain),
   ]);
   scene.add(terrain.mesh);
   scene.add(createOuterGround(terrain.meta, new THREE.Color('#7d8669')));
@@ -219,7 +225,7 @@ async function build() {
   for (const ring of geo.lake.outer) for (const [x, z] of ring) {
     minX = Math.min(minX, x); maxX = Math.max(maxX, x); minZ = Math.min(minZ, z); maxZ = Math.max(maxZ, z);
   }
-  const normals = await new THREE.TextureLoader().loadAsync(`${BASE}textures/waternormals.jpg`);
+  const normals = await preNormals;
   const water = createWater({
     width: maxX - minX + 400, depth: maxZ - minZ + 400,
     normals, sunDir: atmo.sunDir, waterColor: WATER,
@@ -367,9 +373,9 @@ async function build() {
   // 石径用桥面的条石贴图，按原尺度铺（一块约 0.6 米），接缝看得见；白堤、苏堤共用
   const cwTex = {
     grass,
-    dirt: await loadTiled('textures/ground/path.jpg', 1),
-    dirtNormal: await loadTiled('textures/ground/path_nor.jpg', 1, false),
-    worn: await loadTiled('textures/ground/path_worn.jpg', 1),
+    dirt: (await prePath)[0],
+    dirtNormal: (await prePath)[1],
+    worn: (await prePath)[2],
     revetment, revetmentNormal, slab: deckTex,
   };
   scene.add(createCauseway({

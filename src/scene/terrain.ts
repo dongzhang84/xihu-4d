@@ -24,9 +24,16 @@ export interface GroundTextures {
   mud: THREE.Texture;
 }
 
-export async function loadTerrain(base: string, tex: GroundTextures): Promise<Terrain> {
-  const meta: TerrainMeta = await (await fetch(`${base}data/terrain.json?v=${__DATA_VERSION__}`)).json();
-  const buf = await (await fetch(`${base}data/terrain.bin?v=${__DATA_VERSION__}`)).arrayBuffer();
+/** 地形数据的两个文件同时下载（12-03 加载优化）；main.ts 一开始就调它，不等贴图 */
+export function fetchTerrainData(base: string): Promise<[TerrainMeta, ArrayBuffer]> {
+  return Promise.all([
+    fetch(`${base}data/terrain.json?v=${__DATA_VERSION__}`).then((r) => r.json() as Promise<TerrainMeta>),
+    fetch(`${base}data/terrain.bin?v=${__DATA_VERSION__}`).then((r) => r.arrayBuffer()),
+  ]);
+}
+
+export async function loadTerrain(base: string, tex: GroundTextures, pre?: Promise<[TerrainMeta, ArrayBuffer]>): Promise<Terrain> {
+  const [meta, buf] = await (pre ?? fetchTerrainData(base));
   const raw = new Int16Array(buf);
   const { nx, nz, x0, z0, cell, unit } = meta;
   const h = new Float32Array(raw.length);
