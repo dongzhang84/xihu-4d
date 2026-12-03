@@ -12,9 +12,46 @@ import { rng } from './tree';
  * 加了随机凹陷后接缝处裂开，处处漏光。改成隐式造型：几团椭球沿一条歪扭的脊柱平滑并起来，挖几条穿透的洞，加皱纹噪声，
  * 用 Marching Cubes 一次抽出封闭表面（整块连在一起，不会裂）。原点在湖面（或地面）。
  */
+/** 后台线程预先算好的太湖石（2026-12-03 加载优化：主线程现场算 6 块要 2 秒）。
+ * 开页面时 prebuildTaihu() 把每块交给一个 Web Worker（taihuStone.worker.ts），和主线程的下载、生成同时进行；
+ * 用到之前 await 它，createTaihuStone 直接取结果。Worker 跑的是同一个 taihuStoneArrays，同一个 V8，结果逐位相同。
+ * 查不到（没登记或 Worker 不可用）就现场算，画面一样，只是慢。键 = `高度|种子`。 */
+export type TaihuArrays = { pos: Float32Array; nrm: Float32Array; col: Float32Array };
+const baked = new Map<string, TaihuArrays>();
+export const taihuKey = (height: number, seed: number) => `${height}|${seed}`;
+export function prebuildTaihu(list: [number, number][]): Promise<void> {
+  const jobs = list.filter(([h, s], k) => list.findIndex(([h2, s2]) => h2 === h && s2 === s) === k).map(([h, s]) => new Promise<void>((res) => {
+    let w: Worker;
+    try { w = new Worker(new URL('./taihuStone.worker.ts', import.meta.url), { type: 'module' }); } catch { res(); return; }
+    w.onmessage = (e: MessageEvent<TaihuArrays>) => { baked.set(taihuKey(h, s), e.data); w.terminate(); res(); };
+    w.onerror = () => { w.terminate(); res(); }; // 失败就留给主线程现场算
+    w.postMessage([h, s]);
+  }));
+  return Promise.all(jobs).then(() => undefined);
+}
+
 export function createTaihuStone(height = 3.6, seed = 7): THREE.Group {
-  const r = rng(seed);
   const grp = new THREE.Group();
+  let arr = baked.get(taihuKey(height, seed));
+  if (!arr) { // 没预先算（新加了石头或改了尺寸却没重跑 tools/bake-taihu.mjs）：现场算，画面一样，只是慢
+    if (baked.size) console.warn(`太湖石 ${taihuKey(height, seed)} 没有在后台预先算，现场生成（main.ts 的 prebuildTaihu 清单漏了它）`);
+    arr = taihuStoneArrays(height, seed);
+  }
+  const { pos, nrm, col } = arr;
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0, userData: { envScale: 0.35 } }); // 天光压低，不泛白
+  const mesh = new THREE.Mesh(g, mat);
+  mesh.castShadow = true; mesh.receiveShadow = true;
+  grp.add(mesh);
+  return grp;
+}
+
+/** 太湖石的顶点位置、法线、颜色（纯计算，不碰 DOM；主线程和后台线程共用这一份）。 */
+export function taihuStoneArrays(height = 3.6, seed = 7): TaihuArrays {
+  const r = rng(seed);
 
   // ---- 造型：椭球（中心、半径）+ 穿透的洞（胶囊） ----
   type Blob = { c: THREE.Vector3; rad: THREE.Vector3 };
@@ -135,11 +172,9 @@ export function createTaihuStone(height = 3.6, seed = 7): THREE.Group {
     for (let t = 0; t < tri.length; t++) if ((size.get(find(tri[t])) ?? 0) >= keep) { pos.copyWithin(w * 9, t * 9, t * 9 + 9); w++; }
     cnt = w * 3;
   }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(pos.subarray(0, cnt * 3), 3));
-  g.computeVertexNormals();
   // 法线：按隐式函数梯度（三角形各自算的法线是平的，梯度法线圆滑，石面是水蚀的圆角）
-  const nrm = g.getAttribute('normal') as THREE.BufferAttribute;
+  // （原来先 computeVertexNormals 再逐个覆盖；每个顶点都被覆盖，直接写数组，结果相同）
+  const nrmA = new Float32Array(cnt * 3);
   const q = new THREE.Vector3(), e = 0.02;
   const col = new Float32Array(cnt * 3);
   for (let v = 0; v < cnt; v++) {
@@ -149,7 +184,7 @@ export function createTaihuStone(height = 3.6, seed = 7): THREE.Group {
     const gz = sdf(p.set(q.x, q.y, q.z + e)) - sdf(p.set(q.x, q.y, q.z - e));
     const L = Math.hypot(gx, gy, gz) || 1;
     const nx = gx / L, ny = gy / L, nz = gz / L;
-    nrm.setXYZ(v, nx, ny, nz);
+    nrmA[v * 3] = nx; nrmA[v * 3 + 1] = ny; nrmA[v * 3 + 2] = nz;
     // 颜色：中灰石；凹处（沿法线出去 0.25 米还靠近石头）、朝下的面更暗；水线以下发黑、略带绿
     const occ = Math.max(0, Math.min(1, 1 - sdf(p.set(q.x + nx * 0.25, q.y + ny * 0.25, q.z + nz * 0.25)) / 0.25));
     let c = 0.42 + 0.06 * vnoise(q.x * 3, q.y * 3, q.z * 3) + 0.04 * vnoise(q.x * 9, q.y * 9, q.z * 9) - 0.16 * occ - 0.07 * Math.max(0, -ny);
@@ -160,10 +195,5 @@ export function createTaihuStone(height = 3.6, seed = 7): THREE.Group {
   }
   // 颜色是 sRGB 值，转线性
   for (let v = 0; v < col.length; v++) col[v] = Math.pow(Math.max(0, col[v]), 2.2);
-  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0, userData: { envScale: 0.35 } }); // 天光压低，不泛白
-  const mesh = new THREE.Mesh(g, mat);
-  mesh.castShadow = true; mesh.receiveShadow = true;
-  grp.add(mesh);
-  return grp;
+  return { pos: pos.slice(0, cnt * 3), nrm: nrmA, col };
 }

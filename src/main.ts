@@ -34,7 +34,7 @@ import santan from '../data/features/santanyinyue.json';
 import vegTerrainBefore from '../data/geo/veg-terrain-before.json';
 import { createStonePagoda } from './generators/stonePagoda';
 import { createFlatBridge, attachToSeat, attachToRect, seatRotation, inSeat, type PavilionSeat, type BridgeEndInfo } from './generators/flatBridge';
-import { createTaihuStone } from './generators/taihuStone';
+import { createTaihuStone, prebuildTaihu } from './generators/taihuStone';
 import { createCorridor } from './generators/corridor';
 import { createStonePath } from './generators/stonePath';
 import { buildIslandLand } from './landmarks/santanLand';
@@ -145,6 +145,20 @@ const CITY_REFLECT = 4;
 let citySurfaceAt: (x: number, z: number) => number = () => -Infinity;
 const tmark = (label: string) => timing.push([label, Math.round(performance.now())]);
 async function build() {
+  // 太湖石交给后台线程先算（12-03 加载优化：主线程现场算 6 块要 2 秒），和下面的下载、生成同时进行；三潭印月之前等它
+  const taihuList: [number, number][] = [[santan.rock.height, 11]];
+  const rockWalk = (o: unknown): void => {
+    if (Array.isArray(o)) { o.forEach(rockWalk); return; }
+    if (!o || typeof o !== 'object') return;
+    for (const [k, v] of Object.entries(o as Record<string, unknown>)) {
+      const r = v as { height?: unknown; seed?: unknown };
+      if (k === 'rock' && r && typeof r.height === 'number' && typeof r.seed === 'number') taihuList.push([r.height, r.seed]);
+      if (k === 'rocks' && Array.isArray(v)) for (const q of v as { height?: unknown; seed?: unknown }[]) if (typeof q.height === 'number' && typeof q.seed === 'number') taihuList.push([q.height, q.seed]);
+      rockWalk(v);
+    }
+  };
+  rockWalk(huagangData);
+  const taihuReady = prebuildTaihu(taihuList);
   setMaxAnisotropy(renderer.capabilities.getMaxAnisotropy());
   const [grass, forest, rock, mud, revetment, revetmentNormal] = await Promise.all([
     loadTiled('textures/ground/grass.jpg', 1),
@@ -653,6 +667,8 @@ async function build() {
   }
 
   tmark('平湖秋月');
+  await taihuReady;
+  tmark('等后台太湖石');
   // 三潭印月（小瀛洲）：三座石塔、曲桥平桥、亭、厅堂、九狮石、岛上的树（data/features/santanyinyue.json、docs/research/三潭印月.md）
   // 自查用：每座桥两头接没接上（[桥名, 哪头, 离接点 / 陆地的距离（米）]），check.mjs 读，> 0.1 米报错（踩坑清单 B01）
   const bridgeJoints: [string, string, number][] = [];
