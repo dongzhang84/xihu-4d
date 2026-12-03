@@ -165,30 +165,47 @@ export function createHuagang(d: HuagangData, c: Ctx): THREE.Group {
     hg.name = jg.name;
     hg.userData.kind = '房屋';
     grp.add(hg);
-    // 白墙围院：每段墙按地面高放，墙顶一道黑瓦压顶；门口留空
-    const white = new THREE.MeshStandardMaterial({ color: '#c9c4b6', roughness: 0.95 });
-    const capMat = new THREE.MeshStandardMaterial({ color: '#1b1c1d', roughness: 0.9, userData: { envScale: 0.25, roof: true } });
+    // 白墙围院：墙脚、墙顶都顺着地面连续走（H2-3 用户：墙顶斜着上去，不要一级一级的台阶），墙顶一道黑瓦压顶；门口留空
+    const white = new THREE.MeshStandardMaterial({ color: '#c9c4b6', roughness: 0.95, side: THREE.DoubleSide });
+    const capMat = new THREE.MeshStandardMaterial({ color: '#1b1c1d', roughness: 0.9, side: THREE.DoubleSide, userData: { envScale: 0.25, roof: true } });
     const W = jg.wall, [ga, gb] = W.gate;
+    // 沿墙线每 1 米取一点（门口断开成几段）
+    const runs: [number, number][][] = [];
+    let cur: [number, number][] = [];
+    const inGate = (x: number, z: number) => Math.abs(x - ga[0]) < 0.6 && z > Math.min(ga[1], gb[1]) && z < Math.max(ga[1], gb[1]);
     for (let i = 0; i < W.path.length - 1; i++) {
-      const [ax, az] = W.path[i], [bx, bz] = W.path[i + 1], L = Math.hypot(bx - ax, bz - az);
-      const n = Math.max(1, Math.round(L / 4));
-      for (let k = 0; k < n; k++) {
-        const t0 = k / n, t1 = (k + 1) / n;
-        const x0 = ax + (bx - ax) * t0, z0 = az + (bz - az) * t0, x1 = ax + (bx - ax) * t1, z1 = az + (bz - az) * t1;
-        const mx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
-        // 门口：门两点之间的墙段不砌
-        const inGate = Math.abs(mx - ga[0]) < 0.6 && mz > Math.min(ga[1], gb[1]) && mz < Math.max(ga[1], gb[1]);
-        if (inGate) continue;
-        const y = Math.max(G, c.heightAt(mx, mz));
-        const seg = Math.hypot(x1 - x0, z1 - z0) + 0.02;
-        const w = new THREE.Mesh(new THREE.BoxGeometry(0.3, W.height + 0.8, seg), white);
-        w.position.set(mx, y - 0.8 + (W.height + 0.8) / 2, mz);
-        w.rotation.y = Math.atan2(x1 - x0, z1 - z0);
-        const cap = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.18, seg + 0.04), capMat);
-        cap.position.set(mx, y + W.height + 0.09, mz);
-        cap.rotation.y = w.rotation.y;
-        grp.add(w, cap);
+      const [ax, az] = W.path[i], [bx, bz] = W.path[i + 1], L = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.ceil(L));
+      for (let k = i === 0 ? 0 : 1; k <= n; k++) {
+        const x = ax + (bx - ax) * k / n, z = az + (bz - az) * k / n;
+        if (inGate(x, z)) { if (cur.length > 1) runs.push(cur); cur = []; continue; }
+        cur.push([x, z]);
       }
+    }
+    if (cur.length > 1) runs.push(cur);
+    /** 沿折线放样一条带子：half 半厚，y0、y1 是每点的底和顶 */
+    const ribbon = (pts: [number, number][], half: number, y0: number[], y1: number[]) => {
+      const pos: number[] = [];
+      const nrm = (i: number) => { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]); return [-(b[1] - a[1]) / l, (b[0] - a[0]) / l]; };
+      const P = (i: number, sg: number, y: number) => { const [nx, nz] = nrm(i); return [pts[i][0] + nx * half * sg, y, pts[i][1] + nz * half * sg]; };
+      const quad = (a: number[], b: number[], c2: number[], d2: number[]) => pos.push(...a, ...b, ...c2, ...a, ...c2, ...d2);
+      for (let i = 0; i < pts.length - 1; i++) {
+        for (const sg of [-1, 1]) quad(P(i, sg, y0[i]), P(i + 1, sg, y0[i + 1]), P(i + 1, sg, y1[i + 1]), P(i, sg, y1[i]));
+        quad(P(i, -1, y1[i]), P(i + 1, -1, y1[i + 1]), P(i + 1, 1, y1[i + 1]), P(i, 1, y1[i]));
+      }
+      for (const e of [0, pts.length - 1]) quad(P(e, -1, y0[e]), P(e, 1, y0[e]), P(e, 1, y1[e]), P(e, -1, y1[e])); // 两头封口
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      g.computeVertexNormals();
+      return g;
+    };
+    for (const pts of runs) {
+      // 地面高度沿墙稍微平滑（前后各 2 米平均），墙顶是一条顺滑的斜线
+      const g0 = pts.map(([x, z]) => Math.max(G, c.heightAt(x, z)));
+      const gs = g0.map((_, i) => { let s2 = 0, n = 0; for (let k = Math.max(0, i - 2); k <= Math.min(g0.length - 1, i + 2); k++) { s2 += g0[k]; n++; } return s2 / n; });
+      const wall = new THREE.Mesh(ribbon(pts, 0.15, gs.map((y) => y - 0.8), gs.map((y) => y + W.height)), white);
+      const cap = new THREE.Mesh(ribbon(pts, 0.28, gs.map((y) => y + W.height), gs.map((y) => y + W.height + 0.18)), capMat);
+      wall.castShadow = cap.castShadow = true;
+      grp.add(wall, cap);
     }
   }
   // ---- 古鱼池（H1-1）：按 OSM way 161451426 的轮廓和位置（碑西北，约 28 × 24 米，御碑在池子东南角）。

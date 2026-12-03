@@ -499,6 +499,41 @@ def main():
         h = h * (1 - w) + pad["y"] * w
         print(f"  台基 {pad['name']}：半径 {pad['r']} 米内取 {pad['y']} 米")
 
+    # 限高区（2026-12-02 花港观鱼 H2-4，用户："花港观鱼没有这么大的坡度，你把坡度减小"）：DEM 是今天花港公园堆过土山的地形，
+    # 1915 年是湖边平地。区内陆地削到 y0 + rise × 离水距离，最高 ymax；区边 blend 米内和原地形渐变接上。只往下削，不动水面格子
+    for lw in json.loads((ROOT / "data" / "geo" / "pads.json").read_text()).get("lowers", []):
+        m = rasterize([lw["ring"]], X[0], Z[:, 0])
+        water = h <= 0
+        # 离最近水格的距离（米）：逐步膨胀
+        dist = np.where(water, 0.0, np.inf)
+        frontier = water.copy()
+        for k in range(1, 40):
+            grown = frontier.copy()
+            for dj in (-1, 0, 1):
+                for di in (-1, 0, 1):
+                    grown |= np.roll(np.roll(frontier, dj, 0), di, 1)
+            new = grown & np.isinf(dist)
+            dist[new] = k * CELL
+            frontier = grown
+        dist = np.where(np.isinf(dist), 40 * CELL, dist)
+        cap = np.minimum(lw["y0"] + lw["rise"] * dist, lw["ymax"])
+        # 区边渐变：到区边界的距离（格内往里），用区掩膜的膨胀次数近似
+        inside = np.zeros_like(h)
+        cur = m.copy()
+        nb = max(1, int(round(lw["blend"] / CELL)))
+        for k in range(nb):
+            inside += cur
+            er = cur.copy()
+            for dj in (-1, 0, 1):
+                for di in (-1, 0, 1):
+                    er &= np.roll(np.roll(cur, dj, 0), di, 1)
+            cur = er
+        w = inside / nb
+        w = w * w * (3 - 2 * w)
+        lowered = np.where(~water & (h > cap), cap, h)
+        h = h * (1 - w) + lowered * w
+        print(f"  限高 {lw['name']}：{int(m.sum())} 格，水边 {lw['y0']} 米、每米升 {lw['rise']}、最高 {lw['ymax']} 米")
+
     # 多边形压平：建筑自带石驳岸平台的地方（平湖秋月石台、门前平台），平台底下的格子整块压到 y（湖面以下），
     # 外面不留一圈平地（2026-12-01 用户：平台下的陆地是多余的；圆形台基在 12.5 米格子上会留一圈绿边）
     for fl in json.loads((ROOT / "data" / "geo" / "pads.json").read_text()).get("flats", []):

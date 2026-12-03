@@ -533,6 +533,11 @@ async function build() {
         if (hideAt.some((c) => Math.hypot(v.x - c.x, v.z - c.z) < c.r)) o.setMatrixAt(i, zero);
         // 三潭印月：原来长在格子锯齿地上、现在落在水里的随机树（R2-3）
         else if (v.x > -850 && v.x < -410 && v.z > 1970 && v.z < 2510 && !islandLand.inside(v.x, v.z)) o.setMatrixAt(i, zero);
+        // 花港观鱼限高区（H2-4）：地面压低了，随机树（按改前高度种的）跟着落到新地面上，不缩不删
+        else if (v.x > -1080 && v.x < -880 && v.z > 2920 && v.z < 3110) {
+          const dy = Math.max(terrain.heightAt(v.x, v.z), 0) - Math.max(vegHeightAt(v.x, v.z), 0);
+          if (Math.abs(dy) > 0.01) { m4.elements[13] += dy; o.setMatrixAt(i, m4); }
+        }
       }
       o.instanceMatrix.needsUpdate = true;
     });
