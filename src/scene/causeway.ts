@@ -34,6 +34,8 @@ export interface CausewayOptions {
   walls?: THREE.Material;
   /** 端墙材质（不给用水边块石的材质） */
   capMaterial?: THREE.Material;
+  /** 这一点（驳岸墙外皮上）不砌墙：岔堤接主堤时，落在主堤堤身范围里的那一截墙不要（2026-12-02 金沙堤接苏堤，用户：岔路在苏堤边缘终止） */
+  wallSkip?: (x: number, z: number) => boolean;
   /** 堤头八字收口（2026-12-02 三潭印月 R4-1，用户选方案 A）：最后 length 米中线弯向 tip，末端方向 dir（往堤外、对着桥），
    *  两边驳岸按余弦曲线收到 halfWidth（两头斜率为 0：和堤身相切、到头和桥轴平行，没有棱角） */
   heads?: { start?: CausewayHead; end?: CausewayHead };
@@ -188,6 +190,7 @@ export function createCauseway(o: CausewayOptions): THREE.Group {
         const off0 = sg * (bw(i) + 0.05), off1 = sg * (bw(i + 1) + 0.05), ci0 = sg * (tw(i) - 0.2), ci1 = sg * (tw(i + 1) - 0.2);
         const p0 = a.clone().addScaledVector(n0, off0), p1 = b.clone().addScaledVector(n1, off1);
         const q0 = a.clone().addScaledVector(n0, ci0), q1 = b.clone().addScaledVector(n1, ci1);
+        if (o.wallSkip && (o.wallSkip(p0.x, p0.y) || o.wallSkip(p1.x, p1.y))) { u += L; continue; }
         const T = H + 0.03, B = -1.2;
         pos.push(p0.x, B, p0.y, p1.x, B, p1.y, p1.x, T, p1.y, p0.x, B, p0.y, p1.x, T, p1.y, p0.x, T, p0.y);
         uvs.push(u, B, u + L, B, u + L, T, u, B, u + L, T, u, T);

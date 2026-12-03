@@ -1125,7 +1125,41 @@ async function build() {
   {
     const cw = yudaiData.causeway;
     const cwGray = (bridgeMats.wall as THREE.MeshStandardMaterial).clone(); cwGray.side = THREE.DoubleSide; // 端墙砌到湖底（R2-2）
-    const cwE = createCauseway({ tex: cwTex, line: cw.line as [number, number][], topWidth: cw.topWidth, bottomWidth: cw.bottomWidth, height: cw.height, gaps: [], caps: 'start', capMaterial: cwGray, walls: cwGray }); // Y2-1：对着桥那头不封，接雁翅驳岸
+    // Y3-1（2026-12-02 用户：金沙堤不合理地插进苏堤，苏堤是主干道，岔路在苏堤右边边缘终止）：
+    // 金沙堤起点从苏堤中线退到苏堤堤面边线里 0.2 米（堤面接上、不留缝），起头不封端墙；落在苏堤堤身（中线 7.5 米以内，含草坡）里的驳岸墙不砌；
+    // 石路在起点用一小段条石接到苏堤中间的石径（丁字口）
+    const sudiDist = (x: number, z: number) => {
+      let best = Infinity;
+      for (let i = 1; i < sudiLine.length; i++) {
+        const [ax, az] = sudiLine[i - 1], [bx, bz] = sudiLine[i], len = Math.hypot(bx - ax, bz - az);
+        const t = Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / (len * len)));
+        best = Math.min(best, Math.hypot(ax + t * (bx - ax) - x, az + t * (bz - az) - z));
+      }
+      return best;
+    };
+    const sTop = sdp.causeway.topWidth / 2, sFoot = sdp.causeway.bottomWidth / 2;
+    const cwLine = (() => {
+      const L0 = cw.line as [number, number][], [ax, az] = L0[0], [bx, bz] = L0[1], len = Math.hypot(bx - ax, bz - az);
+      let t = 0;
+      while (t < len && sudiDist(ax + ((bx - ax) * t) / len, az + ((bz - az) * t) / len) < sTop - 0.2) t += 0.05;
+      return [[ax + ((bx - ax) * t) / len, az + ((bz - az) * t) / len] as [number, number], ...L0.slice(1)];
+    })();
+    const cwE = createCauseway({ tex: cwTex, line: cwLine, topWidth: cw.topWidth, bottomWidth: cw.bottomWidth, height: cw.height, gaps: [], walls: cwGray,
+      wallSkip: (x, z) => sudiDist(x, z) < sFoot }); // Y2-1：对着桥那头不封，接雁翅驳岸；Y3-1：对着苏堤那头也不封
+    {
+      // 丁字口：金沙堤起点 → 苏堤中线，条石小路（同苏堤石径宽 0.7）
+      const [sx, sz] = cwLine[0];
+      let best: [number, number] = [sx, sz], bd = Infinity;
+      for (let i = 1; i < sudiLine.length; i++) {
+        const [ax, az] = sudiLine[i - 1], [bx, bz] = sudiLine[i], len = Math.hypot(bx - ax, bz - az);
+        const t = Math.max(0, Math.min(1, ((sx - ax) * (bx - ax) + (sz - az) * (bz - az)) / (len * len)));
+        const px = ax + t * (bx - ax), pz = az + t * (bz - az), d = Math.hypot(px - sx, pz - sz);
+        if (d < bd) { bd = d; best = [px, pz]; }
+      }
+      const ux = (best[0] - sx) / bd, uz = (best[1] - sz) / bd;
+      const link = createStonePath([[[sx - ux * 0.6, sz - uz * 0.6], [best[0] - ux * 0.4, best[1] - uz * 0.4]]], 0.7, () => sdp.causeway.height, bridgeMats.deck);
+      if (link) { link.name = '金沙堤接苏堤石径'; scene.add(link); }
+    }
     const cwW = createCauseway({ tex: cwTex, line: yudaiData.causewayWest.line as [number, number][], topWidth: cw.topWidth, bottomWidth: cw.bottomWidth, height: yudaiData.causewayWest.height, gaps: [], caps: 'end', capMaterial: cwGray, walls: cwGray });
     scene.add(cwE, cwW);
     // 自查（Y2-1）：桥脚、雁翅驳岸一带向下打点，必须先打到桥面 / 铺面 / 堤面（高于水面 0.3 米），不许有缝、露水；
@@ -1151,10 +1185,19 @@ async function build() {
           if (!rc.intersectObjects(objs, true).length) out.push(`雁翅墙 ${sx > 0 ? '东' : '西'} ${x.toFixed(1)} ${zs > 0 ? '南' : '北'}：水下没墙`);
         }
       }
+      // Y3-1：岔口一带的苏堤堤面上，往下打点第一下不许打到驳岸墙、端墙（userData.revet），高度要是堤面（0.75–0.95）
+      const [jx, jz] = cwLine[0];
+      for (let dx = -12; dx <= 12; dx += 1.5) for (let dz = -12; dz <= 12; dz += 1.5) {
+        const x = jx + dx, z = jz + dz;
+        if (sudiDist(x, z) > sTop - 0.3) continue;
+        rc.set(new THREE.Vector3(x, 5, z), new THREE.Vector3(0, -1, 0)); rc.far = 10;
+        const hit = rc.intersectObjects(scene.children, true).find((h) => { const m = (h.object as THREE.Mesh).material as THREE.Material | undefined; return h.object.visible && !(m && ((m as THREE.MeshStandardMaterial).alphaTest || m.transparent || m.userData?.vege)) && !h.object.userData.vege && !(h.object instanceof THREE.InstancedMesh); });
+        if (hit && (hit.object.userData.revet || hit.point.y < 0.7 || hit.point.y > 1.0)) out.push(`苏堤堤面 ${x.toFixed(1)},${z.toFixed(1)}：${hit.object.userData.revet ? '打到驳岸墙' : '高度 ' + hit.point.y.toFixed(2)}`);
+      }
       return out;
     };
     // 堤上两排柳树（[推测]：西湖各堤都是桃柳，1912 明信片里桥头有树），间距约 10 米、交替两侧
-    const line = cw.line as [number, number][];
+    const line = cwLine; // Y3-1：起点已退到苏堤边上，树不会种到苏堤堤面上
     let k = 0;
     for (let i = 0; i < line.length - 1; i++) {
       const [ax, az] = line[i], [bx, bz] = line[i + 1], L = Math.hypot(bx - ax, bz - az), nx = -(bz - az) / L, nz = (bx - ax) / L;
