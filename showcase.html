@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>院落样板 · 西湖 4D</title>
+    <style>
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #c9d3d8; }
+      canvas { display: block; }
+      #hud { position: fixed; left: 12px; bottom: 10px; font: 12px/1.5 system-ui, sans-serif; color: #2b3338; opacity: .8; pointer-events: none; }
+      #views { position: fixed; left: 12px; top: 10px; font: 13px system-ui, sans-serif; }
+      #views a { display: inline-block; margin-right: 6px; padding: 3px 8px; border-radius: 3px; background: rgba(30,34,36,.55); color: #f2efe6; text-decoration: none; }
+    </style>
+  </head>
+  <body>
+    <div id="views"></div>
+    <div id="hud">院落样板（C 类城市背景）：T1 小户 · T2 三合院 · T3 四合院 · T4 两进宅院 · T5 沿街店屋排；每种前排变体 0、后排变体 1、2 · 拖动旋转，滚轮缩放，右键平移 · ?view=all|T1…T5|top|far</div>
+    <script type="module" src="/src/showcase.ts"></script>
+  </body>
+</html>
