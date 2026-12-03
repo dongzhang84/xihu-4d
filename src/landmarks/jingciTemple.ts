@@ -25,6 +25,8 @@ export interface JingciDesign {
   halls: { name: string; x: number; z: number; plinth?: number; hall: Omit<HallParams, never> }[];
   houses: { name: string; x: number; z: number; rot: number; house: GableHouseParams }[];
   well: { name: string; x: number; z: number; span: number };
+  /** 东边小院落的台面（本地 y）；不给 = 前院台面。主场景按那块地的地形定（它在坡上，比前院高） */
+  eastBlockY?: number;
   /** 墙色：寺院黄墙（2026-12-03 用户） */
   colors?: { wall: string; aged?: { wall: number } };
 }
@@ -104,7 +106,8 @@ export function createJingciTemple(D: JingciDesign, stone?: THREE.Material): THR
     floorParts.push(top.toNonIndexed());
   };
   for (const t of D.terraces) addSlab(clipBand(D.ring, t.z0, t.z1), t.y);
-  addSlab(D.eastBlock, D.terraces[0].y);
+  const eastY = D.eastBlockY ?? D.terraces[0].y;
+  addSlab(D.eastBlock, eastY);
   const p = D.plaza;
   addSlab([[p.x0, p.z0], [p.x1, p.z0], [p.x1, p.z1], [p.x0, p.z1]], 0.05);
   // 台阶：在下一级台地上，每级高 ≤ 0.16、深 0.32
@@ -121,7 +124,7 @@ export function createJingciTemple(D: JingciDesign, stone?: THREE.Material): THR
 
   // ---- 院墙：外圈（北墙正中留山门）、台地之间的横墙（正中留台阶口） ----
   // 墙脚按前后 3 米内最低的台面算：跨台地时墙脚不悬在低的那级上（院墙构件会把地面高度前后平均，按台面原样给会在台地边露出一道缝）
-  const groundAt = (_x: number, z: number) => Math.min(terraceY(z - 3), terraceY(z), terraceY(z + 3));
+  const groundAt = (x: number, z: number) => (x > D.ring.reduce((m, q) => Math.max(m, q[0]), -Infinity) + 5 ? eastY : Math.min(terraceY(z - 3), terraceY(z), terraceY(z + 3)));
   const ring = D.ring, gw = D.wall.gateWidth / 2;
   const [f0, f1] = [ring[0], ring[1]]; // 北墙：ring 前两个点（西 → 东）
   const onFront = (x: number): [number, number] => [x, f0[1] + ((f1[1] - f0[1]) * (x - f0[0])) / (f1[0] - f0[0])];
@@ -204,7 +207,7 @@ export function createJingciTemple(D: JingciDesign, stone?: THREE.Material): THR
   }
   // ---- 厢房、寮舍：createGableHouse 正面 +z，rot 度 ----
   for (const h of D.houses) {
-    const y = terraceY(h.z), house = createGableHouse({ ...h.house, wallColor: yellow ?? h.house.wallColor, base: 0.4, sink: 1 }, stoneMat);
+    const y = h.x > D.ring.reduce((m, q) => Math.max(m, q[0]), -Infinity) + 5 ? eastY : terraceY(h.z), house = createGableHouse({ ...h.house, wallColor: yellow ?? h.house.wallColor, base: 0.4, sink: 1 }, stoneMat);
     house.position.set(h.x, y + 0.4, h.z);
     house.rotation.y = THREE.MathUtils.degToRad(h.rot);
     house.name = h.name;
@@ -228,4 +231,44 @@ export function createJingciTemple(D: JingciDesign, stone?: THREE.Material): THR
     grp.add(water);
   }
   return grp;
+}
+
+/**
+ * 主场景：寺院范围（主院、东院、门前广场，外加一格网格的余量）里的地形点压到各级台面以下 0.25 米，台地不被地形顶穿。
+ * 照杭州城的做法在运行时改地形网格（不重新生成高度图）；heightAt、随机植被用的是原始高度，不受影响。
+ * origin：寺院本地原点的世界坐标；yBase：本地 y = 0（路面）的世界高度。返回改了几个点。
+ */
+export function carveTerrainForTemple(D: JingciDesign, mesh: THREE.Mesh, meta: { nx: number; nz: number; x0: number; z0: number; cell: number }, origin: [number, number], yBase: number): number {
+  const g = mesh.geometry as THREE.BufferGeometry, pa = g.getAttribute('position') as THREE.BufferAttribute;
+  const p = D.plaza, plaza: [number, number][] = [[p.x0, p.z0], [p.x1, p.z0], [p.x1, p.z1], [p.x0, p.z1]];
+  const regions = [D.ring, D.eastBlock, plaza];
+  const inside = (r: [number, number][], x: number, z: number) => { let c = false; for (let a = 0, b = r.length - 1; a < r.length; b = a++) { const [xi, zi] = r[a], [xj, zj] = r[b]; if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c = !c; } return c; };
+  const near = (r: [number, number][], x: number, z: number, e: number) => r.some((a, k) => { const b = r[(k + 1) % r.length], dx = b[0] - a[0], dz = b[1] - a[1], L2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / L2)); return Math.hypot(a[0] + t * dx - x, a[1] + t * dz - z) < e; });
+  const zs = D.terraces.map((t) => [t.z0, t.z1]).flat(), zMin = Math.min(...zs), zMax = Math.max(...zs);
+  const tY = (z: number) => { const zc = Math.max(zMin, Math.min(zMax - 0.01, z)); return D.terraces.find((t) => zc >= t.z0 && zc < t.z1)?.y ?? 0; };
+  const all = regions.flat(), e = meta.cell * 1.05;
+  const X0 = Math.min(...all.map((q) => q[0])) - e + origin[0], X1 = Math.max(...all.map((q) => q[0])) + e + origin[0];
+  const Z0 = Math.min(...all.map((q) => q[1])) - e + origin[1], Z1 = Math.max(...all.map((q) => q[1])) + e + origin[1];
+  let n = 0;
+  for (let j = Math.max(0, Math.floor((Z0 - meta.z0) / meta.cell)); j <= Math.min(meta.nz - 1, Math.ceil((Z1 - meta.z0) / meta.cell)); j++) {
+    for (let i = Math.max(0, Math.floor((X0 - meta.x0) / meta.cell)); i <= Math.min(meta.nx - 1, Math.ceil((X1 - meta.x0) / meta.cell)); i++) {
+      const k = j * meta.nx + i, x = pa.getX(k) - origin[0], z = pa.getZ(k) - origin[1];
+      const hit = regions.find((r) => inside(r, x, z) || near(r, x, z, e));
+      if (!hit) continue;
+      const lim = yBase + (hit === plaza && !inside(D.ring, x, z) ? 0.05 : hit === D.eastBlock ? D.eastBlockY ?? D.terraces[0].y : tY(z)) - 0.25;
+      if (pa.getY(k) > lim) { pa.setY(k, lim); n++; }
+    }
+  }
+  if (n) { pa.needsUpdate = true; g.computeVertexNormals(); }
+  return n;
+}
+
+/** 点在寺院范围（主院、东院、门前广场）里或离边 margin 米内：清随机植被用（压地形的余量里树会悬空） */
+export function nearTemple(D: JingciDesign, origin: [number, number], wx: number, wz: number, margin: number): boolean {
+  const x = wx - origin[0], z = wz - origin[1], p = D.plaza;
+  const regions: [number, number][][] = [D.ring, D.eastBlock, [[p.x0, p.z0], [p.x1, p.z0], [p.x1, p.z1], [p.x0, p.z1]]];
+  return regions.some((r) => {
+    let c = false; for (let a = 0, b = r.length - 1; a < r.length; b = a++) { const [xi, zi] = r[a], [xj, zj] = r[b]; if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c = !c; }
+    return c || r.some((a, k) => { const b = r[(k + 1) % r.length], dx = b[0] - a[0], dz = b[1] - a[1], L2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / L2)); return Math.hypot(a[0] + t * dx - x, a[1] + t * dz - z) < margin; });
+  });
 }

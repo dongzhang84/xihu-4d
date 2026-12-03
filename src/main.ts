@@ -20,7 +20,7 @@ import { createScreenWall } from './generators/screenWall';
 import { createBaochuPagoda, createLeifengRuin, type BaochuParams, type LeifengParams } from './generators/brickPagoda';
 import leifengta from '../data/features/leifengta.json';
 import jingcisi from '../data/features/jingcisi.json';
-import { createJingciFootprint, inJingci, type JingciData } from './landmarks/jingci';
+import { createJingciTemple, carveTerrainForTemple, nearTemple, type JingciDesign } from './landmarks/jingciTemple';
 import baochuta from '../data/features/baochuta.json';
 import duanqiao from '../data/features/duanqiao.json';
 import jindaiqiao from '../data/features/jindaiqiao.json';
@@ -1337,17 +1337,27 @@ async function build() {
     lfGrp.add(createScreenWall({ x: np.x + lx * sw.left - fx * sw.back, z: np.z + lz * sw.left - fz * sw.back, facing: [fx, fz], length: sw.length, height: sw.height, tablets: sw.tablets }, (x, z) => terrain.heightAt(x, z)));
   }
   scene.add(lfGrp);
-  // 净慈寺：第一步只勾地基轮廓（1937 年地图；data/features/jingcisi.json）
-  scene.add(createJingciFootprint(jingcisi as unknown as JingciData, (x, z) => terrain.heightAt(x, z), bridgeMats.deck));
-  { // 寺院范围里的随机树、灌木缩成 0（只缩不删，T03）
-    const jd = jingcisi as unknown as JingciData, m4 = new THREE.Matrix4(), zero = new THREE.Matrix4().makeScale(0, 0, 0), v = new THREE.Vector3();
+  // 净慈寺（2026-12-03 用户审过设计稿 jingci.html 后入库；data/features/jingcisi.json 的 design）：本地原点 = 北墙正中，
+  // 路面高度取门前广场北边的地形；寺院范围里的地形压到各级台面以下（carveTerrainForTemple）
+  const jcD = (jingcisi as unknown as { design: JingciDesign & { origin: [number, number] } }).design;
+  const jcBase = terrain.heightAt(jcD.origin[0], jcD.origin[1] + jcD.plaza.z0);
+  { // 东边小院落在坡上：台面取那块地里地形的最低处（不往下挖坑）
+    let lo = Infinity; for (const [x, z] of jcD.eastBlock) lo = Math.min(lo, terrain.heightAt(jcD.origin[0] + x, jcD.origin[1] + z));
+    jcD.eastBlockY = Math.max(jcD.terraces[0].y, Math.round((lo - jcBase) * 10) / 10);
+  }
+  const jingci = createJingciTemple(jcD, bridgeMats.deck);
+  jingci.position.set(jcD.origin[0], jcBase, jcD.origin[1]);
+  scene.add(jingci);
+  carveTerrainForTemple(jcD, terrain.mesh, terrain.meta, jcD.origin, jcBase);
+  { // 寺院范围和外面 14 米（压地形的余量）里的随机树、灌木缩成 0（只缩不删，T03）
+    const m4 = new THREE.Matrix4(), zero = new THREE.Matrix4().makeScale(0, 0, 0), v = new THREE.Vector3();
     vegGroup.traverse((o) => {
       if (!(o instanceof THREE.InstancedMesh)) return;
       let ch = false;
       for (let i = 0; i < o.count; i++) {
         o.getMatrixAt(i, m4); v.setFromMatrixPosition(m4);
-        if (v.x < -370 || v.x > -70 || v.z < 3220 || v.z > 3410) continue;
-        if (inJingci(jd, v.x, v.z)) { o.setMatrixAt(i, zero); ch = true; }
+        if (v.x < -390 || v.x > -50 || v.z < 3195 || v.z > 3420) continue;
+        if (nearTemple(jcD, jcD.origin, v.x, v.z, 14)) { o.setMatrixAt(i, zero); ch = true; }
       }
       if (ch) o.instanceMatrix.needsUpdate = true;
     });
@@ -1434,6 +1444,9 @@ async function build() {
     { name: '雷峰塔', x: leifeng.position.x, z: leifeng.position.z, radius: 60,
       // 从湖上往南看，和二我轩《雷峰夕照》那张差不多的方向
       view: { position: V(leifeng.position.x - 60, 12, leifeng.position.z - 420), target: V(leifeng.position.x, leifeng.position.y + 18, leifeng.position.z) } },
+    { name: '净慈寺', x: jingci.position.x, z: jingci.position.z + 70, radius: 110,
+      // 从西北高处往东南看整座寺，南屏晚钟碑亭在左前
+      view: { position: V(jingci.position.x - 150, jcBase + 95, jingci.position.z - 110), target: V(jingci.position.x + 5, jcBase + 4, jingci.position.z + 70) } },
     { name: '苏堤', x: geo.sudiBridges[yadiI].x, z: geo.sudiBridges[yadiI].z, radius: 40,
       // 压堤桥和碑亭：从外湖（东边）水上看，和二我轩、1911 年那两张差不多的方向
       // 和三张老照片同方向：从西里湖水上往东看，桥在左、碑亭在右
@@ -1466,7 +1479,7 @@ async function build() {
   const nav = new Navigator({
     camera, controls, dom: renderer.domElement,
     heightAt: terrain.heightAt,
-    pickables: [bridge, jdb, xlb, tomb, pagoda, leifeng, sudiBridges, hall, santanGrp, huagangGrp, yudaiGrp, ...(pav ? [pav] : [])],
+    pickables: [bridge, jdb, xlb, tomb, pagoda, leifeng, jingci, sudiBridges, hall, santanGrp, huagangGrp, yudaiGrp, ...(pav ? [pav] : [])],
     landmarks,
     overview: { position: V(700, 2200, 3000), target: V(-600, 0, 1300) }, // 和标签栏“全景”同一个
     bounds: {
@@ -1484,7 +1497,7 @@ async function build() {
   });
 
   // 景点标签栏：用户定的 9 个，一排平铺，按游湖路线排（东 → 西 → 南）
-  const TAB_ORDER = ['全景', '断桥', '白堤', '锦带桥', '平湖秋月', '西泠桥', '苏堤', '三潭印月', '花港观鱼', '玉带桥', '雷峰塔', '保俶塔', '杭州城'];
+  const TAB_ORDER = ['全景', '断桥', '白堤', '锦带桥', '平湖秋月', '西泠桥', '苏堤', '三潭印月', '花港观鱼', '玉带桥', '雷峰塔', '净慈寺', '保俶塔', '杭州城'];
   const overview = { position: V(700, 2200, 3000), target: V(-600, 0, 1300) };
   const goTo = (name: string) => {
     if (name === '全景') return nav.flyTo(overview.position, overview.target, '全景');
