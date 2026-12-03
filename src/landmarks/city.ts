@@ -147,19 +147,29 @@ export function createCity(d: CityData, c: {
     const n = Math.max(8, Math.round(curve.getLength() / 2));
     return { name: cn.name, w: cn.width ?? 8, pts: curve.getSpacedPoints(n).map((v) => [v.x, v.z] as [number, number]) };
   });
-  const canalDist = (x: number, z: number, skip = -1) => { // 到最近一条河岸线的距离（< 0 = 在水里）
+  // 到最近一条河岸线的距离（< 0 = 在水里）。只用来和 ≤ 10 米的阈值比，所以离河 20 米以外一律返回 Infinity。
+  // 河道小段按 40 米网格分桶（每段放进它外扩 20 米的包围盒碰到的格子），一次查询只看所在格子里的几段——
+  // 原来每次都把 12 条河几千段从头算一遍，城内地面 8 万格、岸带每段十几条都要问，页面要 64 秒才起来（2026-12-02 用户：load 不出来了）
+  const CG = 40, buckets = new Map<string, [number, number, number, number, number, number][]>(); // [ax, az, bx, bz, 半宽, 河序号]
+  canals.forEach((cn, ci) => {
+    const p = cn.pts;
+    for (let i = 1; i < p.length; i++) {
+      const [ax, az] = p[i - 1], [bx, bz] = p[i], m = cn.w / 2 + 20;
+      for (let gx = Math.floor((Math.min(ax, bx) - m) / CG); gx <= Math.floor((Math.max(ax, bx) + m) / CG); gx++)
+        for (let gz = Math.floor((Math.min(az, bz) - m) / CG); gz <= Math.floor((Math.max(az, bz) + m) / CG); gz++) {
+          const k = gx + ',' + gz; let b2 = buckets.get(k); if (!b2) { b2 = []; buckets.set(k, b2); } b2.push([ax, az, bx, bz, cn.w / 2, ci]);
+        }
+    }
+  });
+  const canalDist = (x: number, z: number, skip = -1) => {
+    const segs = buckets.get(Math.floor(x / CG) + ',' + Math.floor(z / CG));
+    if (!segs) return Infinity;
     let best = Infinity;
-    canals.forEach((cn, ci) => {
-      if (ci === skip) return;
-      const p = cn.pts;
-      for (let i = 1; i < p.length; i++) {
-        const [ax, az] = p[i - 1], [bx, bz] = p[i];
-        if (Math.abs(x - ax) > 60 && Math.abs(x - bx) > 60) continue;
-        if (Math.abs(z - az) > 60 && Math.abs(z - bz) > 60) continue;
-        const L2 = (bx - ax) ** 2 + (bz - az) ** 2 || 1e-6, t = Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / L2));
-        best = Math.min(best, Math.hypot(ax + t * (bx - ax) - x, az + t * (bz - az) - z) - cn.w / 2);
-      }
-    });
+    for (const [ax, az, bx, bz, hw, ci] of segs) {
+      if (ci === skip) continue;
+      const L2 = (bx - ax) ** 2 + (bz - az) ** 2 || 1e-6, t = Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / L2));
+      best = Math.min(best, Math.hypot(ax + t * (bx - ax) - x, az + t * (bz - az) - z) - hw);
+    }
     return best;
   };
 

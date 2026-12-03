@@ -152,6 +152,12 @@ def landmark(dirp: Path, name: str) -> int:
         if nfl > EAVE_FLICKER_MAX:
             hints.append(f'檐角 {i}（{nm}）：镜头挪 2 厘米有 {nfl} 个像素成块变化（叠面闪？格子窗细纹也会变）→ 看 _闪烁_檐角{i}.png')
             mark(nv, blob, dirp / f'_闪烁_檐角{i}.png')
+    # 页面加载时间（P01）：超过 20 秒报错（--gpu 下正常 5–8 秒）
+    ls = sc_pre.get('loadSeconds')
+    if ls is not None:
+        lines += ['', f'页面加载 {ls} 秒']
+        if ls > 20:
+            problems.append(f'页面加载要 {ls} 秒（> 20 秒），用户会以为打不开（踩坑清单 P01）')
     # 叠面（Z01，几何检查）：同一平面上互相盖住的两个面
     for nm, npair, where, *_ in sc_pre.get('coplanar', []):
         hints.append(f'{nm}：有 {npair} 对三角形在同一平面上（或差不到 1 厘米）互相盖住，可能叠面闪烁（踩坑清单 Z01），一处在 {where}')

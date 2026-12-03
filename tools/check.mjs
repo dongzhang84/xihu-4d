@@ -51,7 +51,10 @@ try {
   await send('Page.enable');
   await send('Page.navigate', { url: URL0 });
   let ok = false;
-  for (let i = 0; i < 600 && !ok; i++) { await sleep(500); try { ok = await ev('!!window.__xihu'); } catch {} }
+  const tLoad = Date.now(); // 页面加载时间（2026-12-02：河道距离计算没建索引，页面要 64 秒才起来，用户以为打不开）
+  for (let i = 0; i < 600 && !ok; i++) { await sleep(250); try { ok = await ev('!!window.__xihu'); } catch {} }
+  const loadSeconds = +((Date.now() - tLoad) / 1000).toFixed(1);
+  console.log(`页面加载 ${loadSeconds} 秒`);
   if (!ok) throw new Error('页面没有准备好（window.__xihu 不存在）');
   await ev(`for (const id of ['tabs','compass','hud','toast']) { const e = document.getElementById(id); if (e) e.style.display = 'none'; }`);
   await ev('window.__xihuFrozen = true'); // 冻住云和湖面，几张对比图之间画面不动
@@ -125,7 +128,7 @@ try {
     const yudai = await ev(`window.__xihu.yudaiCheck ? window.__xihu.yudaiCheck() : []`);
     const coplanar = await ev(`window.__xihu.coplanar ? window.__xihu.coplanar(${tx}, ${tz}, ${Math.max(30, lm.radius * 1.5)}) : []`);
     writeFileSync(join(dir, 'views.json'), JSON.stringify(meta, null, 1));
-    writeFileSync(join(dir, 'scene.json'), JSON.stringify({ kinds, treeClash: clash, bridgeJoints: joints, railJoints: railJ, revetBottoms: revet, headCheck: heads, yudaiCheck: yudai, coplanar }, null, 1));
+    writeFileSync(join(dir, 'scene.json'), JSON.stringify({ kinds, treeClash: clash, bridgeJoints: joints, railJoints: railJ, revetBottoms: revet, headCheck: heads, yudaiCheck: yudai, coplanar, loadSeconds }, null, 1));
     const py = spawnSync(process.env.PYTHON || 'python3.12', ['-I', join(ROOT, 'tools', 'check_analyze.py'), 'landmark', dir, name], { stdio: 'inherit' });
     process.exitCode = py.status ?? 1;
   }
