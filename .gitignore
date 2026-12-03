@@ -6,3 +6,4 @@ tools/.cache/
 videos/frames/
 videos/*.mp4
 checks/
+dist-prof

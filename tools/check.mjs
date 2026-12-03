@@ -19,7 +19,7 @@ const args = process.argv.slice(2);
 const flag = (k) => args.includes('--' + k);
 const name = args.find((a) => !a.startsWith('--'));
 const W = 1200, H = 800;
-const URL0 = 'http://localhost:4179/xihu-4d/';
+const URL0 = 'http://localhost:4179/xihu-4d/?nostage'; // 一口气生成（12-03 分阶段出图以后：软件渲染下每段之间画一帧要好几秒）
 const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const PORT = 9400 + Math.floor(Math.random() * 400);
 if (!name && !flag('global')) { console.log('用法：node tools/check.mjs <景点名> | --global [--update-baseline] [--gpu]'); process.exit(1); }
@@ -52,7 +52,7 @@ try {
   await send('Page.navigate', { url: URL0 });
   let ok = false;
   const tLoad = Date.now(); // 页面加载时间（2026-12-02：河道距离计算没建索引，页面要 64 秒才起来，用户以为打不开）
-  for (let i = 0; i < 600 && !ok; i++) { await sleep(250); try { ok = await ev('!!window.__xihu'); } catch {} }
+  for (let i = 0; i < 600 && !ok; i++) { await sleep(250); try { ok = await ev('!!window.__xihu && (!("__xihuReady" in window) || !!window.__xihuReady)'); } catch {} }
   const loadSeconds = +((Date.now() - tLoad) / 1000).toFixed(1);
   console.log(`页面加载 ${loadSeconds} 秒`);
   if (!ok) throw new Error('页面没有准备好（window.__xihu 不存在）');

@@ -28,7 +28,9 @@ function sdRing(ring: Ring, x: number, z: number): number {
     if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside;
     const dx = xj - xi, dz = zj - zi, L2 = dx * dx + dz * dz || 1e-9;
     const t = Math.max(0, Math.min(1, ((x - xi) * dx + (z - zi) * dz) / L2));
-    d = Math.min(d, Math.hypot(xi + t * dx - x, zi + t * dz - z));
+    const ex = xi + t * dx - x, ez = zi + t * dz - z;
+    if (Math.max(Math.abs(ex), Math.abs(ez)) >= d) continue; // hypot ≥ max(|ex|, |ez|)：不可能更小，省掉 hypot（12-03 加载优化，结果逐位不变）
+    d = Math.min(d, Math.hypot(ex, ez));
   }
   return inside ? d : -d;
 }

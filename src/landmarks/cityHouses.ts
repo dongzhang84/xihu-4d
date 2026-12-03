@@ -11,6 +11,7 @@
  * 高度：院地在原点上 0.02；城内地面 G′+0.12、巷子 G′+0.20、河岸带 ≤ G′+0.54 → 原点 G′+0.18，离河 40 米内 G′+0.62（Z01）。
  */
 import * as THREE from 'three';
+import { pip } from '../geo/pip';
 import { ATLAS, COURTYARD_VARIANTS, cottageGeometry, courtyardMaterials, courtyardVariant, courtyardWallTier, plankTexture, shedGeometry, thatchTexture, type CourtyardGeometry, type CourtyardParams, type CourtyardTemplate } from '../generators/courtyard';
 import type { Road } from './cityStreets';
 import { createStelePavilion } from '../generators/pavilion';
@@ -241,7 +242,7 @@ export function buildHouses(c: HousesInput) {
 
   // ---- 旗营旧址（新市场）营内：三五成群的院落（照片：营墙里菜地中散落的房子），坐北朝南 ----
   const nmP = c.newmarketPoly;
-  const inNM = (x: number, z: number) => { let k2 = false; for (let a = 0, b2 = nmP.length - 1; a < nmP.length; b2 = a++) { const [xi, zi] = nmP[a], [xj, zj] = nmP[b2]; if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) k2 = !k2; } return k2; };
+  const inNM = pip(nmP);
   let nx0 = Infinity, nx1 = -Infinity, nz0 = Infinity, nz1 = -Infinity;
   for (const [x, z] of nmP) { nx0 = Math.min(nx0, x); nx1 = Math.max(nx1, x); nz0 = Math.min(nz0, z); nz1 = Math.max(nz1, z); }
   const rndIn = (): [number, number] | null => { for (let k = 0; k < 50; k++) { const x = nx0 + rnd() * (nx1 - nx0), z = nz0 + rnd() * (nz1 - nz0); if (inNM(x, z) && c.baseAt(x, z) && occ[oIdx(x, z)] === 0) return [x, z]; } return null; };
