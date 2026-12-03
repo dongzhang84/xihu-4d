@@ -3,7 +3,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createAtmosphere, DEFAULT_ATMOSPHERE } from './scene/atmosphere';
 import { DEFAULT_TIME, parseLocalTime, sunPosition } from './scene/sun';
 import { rng } from './generators/tree';
-import { COURTYARD_VARIANTS, courtyardMaterials, courtyardVariant, courtyardVariantParams, type CourtyardGeometry, type CourtyardTemplate } from './generators/courtyard';
+import { COURTYARD_VARIANTS, slabTexture, courtyardMaterials, courtyardVariant, courtyardVariantParams, type CourtyardGeometry, type CourtyardTemplate } from './generators/courtyard';
 
 /**
  * 院落样板展示页（showcase.html）：五种院落模板排成一排（T1 … T5），每种前排变体 0、后排变体 1、2，前面各一条巷子。
@@ -36,7 +36,7 @@ const LANE = 5.5;
 const placed: { t: CourtyardTemplate; i: number; cg: CourtyardGeometry; x: number; z: number }[] = [];
 const columns: Record<string, { x0: number; x1: number; z0: number; z1: number }> = {};
 let cx = 0;
-const laneMat = new THREE.MeshStandardMaterial({ color: '#7d766a', roughness: 1 });
+const laneMat = new THREE.MeshStandardMaterial({ map: slabTexture(), color: '#cfc9bd', roughness: 0.95 }); // 巷子也是石板（2026-12-02 用户）
 for (const t of TEMPLATES) {
   const cgs = [0, 1, 2].map((i) => courtyardVariant(t, i));
   const colW = Math.max(...cgs.map((c) => c.spec.width));
@@ -45,7 +45,9 @@ for (const t of TEMPLATES) {
   for (let i = 0; i < 3; i++) {
     placed.push({ t, i, cg: cgs[i], x, z });
     // 巷子：院落正面前 0.3–5.3 米（比地面高 4 厘米，院地 2 厘米，互不叠）
-    const lane = new THREE.Mesh(new THREE.PlaneGeometry(colW + 8, LANE - 0.6).rotateX(-Math.PI / 2), laneMat);
+    const laneG = new THREE.PlaneGeometry(colW + 8, LANE - 0.6).rotateX(-Math.PI / 2);
+    { const uv = laneG.getAttribute('uv') as THREE.BufferAttribute; for (let k = 0; k < uv.count; k++) uv.setXY(k, uv.getX(k) * (colW + 8) / 4, uv.getY(k) * (LANE - 0.6) / 4); } // 石板按米：一张 4 米
+    const lane = new THREE.Mesh(laneG, laneMat);
     lane.position.set(x, 0.04, z + 0.3 + (LANE - 0.6) / 2);
     lane.receiveShadow = true;
     scene.add(lane);

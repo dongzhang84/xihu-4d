@@ -81,14 +81,26 @@ type P3 = [number, number, number];
 type Key = 'wall' | 'tile' | 'dark' | 'door' | 'yard';
 
 /** 一个部件（一栋房子、一圈墙、一个门头）：各材质的三角形，最后整体变换、算贴图坐标再并进去 */
+/** 门窗贴图（`doorAtlasTexture`）里的四格：院门、房门（槅扇）、木格窗、店屋排门板。u0, v0, u1, v1 */
+export const ATLAS = { gate: [0.004, 0.504, 0.496, 0.996], house: [0.504, 0.504, 0.996, 0.996], window: [0.004, 0.004, 0.496, 0.496], boards: [0.504, 0.004, 0.996, 0.496] } as const;
+type AtlasKey = keyof typeof ATLAS;
+
 class Part {
   a: Record<Key, number[]> = { wall: [], tile: [], dark: [], door: [], yard: [] };
+  /** 门窗的贴图坐标（每个顶点两个数），和 a.door 一一对应 */
+  doorUV: number[] = [];
   tri(k: Key, p: P3, q: P3, r: P3) { this.a[k].push(...p, ...q, ...r); }
   quad(k: Key, p: P3, q: P3, r: P3, s: P3) { this.tri(k, p, q, r); this.tri(k, p, r, s); }
+  /** 门窗面：p 左下、q 右下、r 右上、s 左上（从外面看），贴图取 ATLAS 里的一格 */
+  opening(kind: AtlasKey, p: P3, q: P3, r: P3, s: P3) {
+    this.quad('door', p, q, r, s);
+    const [u0, v0, u1, v1] = ATLAS[kind];
+    this.doorUV.push(u0, v0, u1, v0, u1, v1, u0, v0, u1, v1, u0, v1);
+  }
 }
 
-const YARD_EARTH = new THREE.Color('#71675a');
-const YARD_STONE = new THREE.Color('#84817a');
+const YARD_EARTH = new THREE.Color('#d8d2c6'); // 石板院子（用户 2026-12-02：院落里基本上是石板）——顶点色只微调深浅，纹理在石板贴图
+const YARD_STONE = new THREE.Color('#ebe7de');
 
 class Collector {
   g: Record<Key, THREE.BufferGeometry[]> = { wall: [], tile: [], dark: [], door: [], yard: [] };
@@ -103,10 +115,15 @@ class Collector {
       g.computeVertexNormals();
       if (k === 'wall') wallUV(g, 0, wallH);
       if (k === 'tile') addRoofUV(g);
+      if (k === 'door') g.setAttribute('uv', new THREE.Float32BufferAttribute(p.doorUV, 2));
       if (k === 'yard') {
         const c = new Float32Array((arr.length / 3) * 3);
         for (let i = 0; i < c.length; i += 3) { c[i] = yardColor.r; c[i + 1] = yardColor.g; c[i + 2] = yardColor.b; }
         g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+        // 石板贴图坐标：按米，一张贴图 4 米见方（院落坐标）
+        const ps = g.getAttribute('position'), uv = new Float32Array(ps.count * 2);
+        for (let i = 0; i < ps.count; i++) { uv[i * 2] = ps.getX(i) / 4; uv[i * 2 + 1] = ps.getZ(i) / 4; }
+        g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
       }
       this.g[k].push(g);
     }
@@ -157,16 +174,23 @@ function house(o: HouseOpts): Part {
   const zf = hd + 0.06; // 门窗贴墙外 6 厘米
   if (o.door) {
     const dw = o.door, dx = o.doorX ?? 0, dh = Math.min(2.5, H - 0.8);
-    p.quad('door', [dx - dw / 2, 0.05, zf], [dx + dw / 2, 0.05, zf], [dx + dw / 2, dh, zf], [dx - dw / 2, dh, zf]);
+    p.opening('house', [dx - dw / 2, 0.05, zf], [dx + dw / 2, 0.05, zf], [dx + dw / 2, dh, zf], [dx - dw / 2, dh, zf]);
+    // 门两边各一樘木格窗（2026-12-02 用户：门窗不要一块黑），窗台 0.9 米，放得下才放
+    const ww = Math.min(1.5, (hw - Math.abs(dx) - dw / 2) * 0.55), wy0 = 0.95, wy1 = Math.min(dh, H - 0.7);
+    if (ww > 0.7 && wy1 - wy0 > 0.8) for (const sg of [-1, 1]) {
+      const cx = dx + sg * (dw / 2 + 0.55 + ww / 2);
+      if (Math.abs(cx) + ww / 2 > hw - 0.4) continue;
+      p.opening('window', [cx - ww / 2, wy0, zf], [cx + ww / 2, wy0, zf], [cx + ww / 2, wy1, zf], [cx - ww / 2, wy1, zf]);
+    }
   }
   if (o.shopUnit) {
     const n = Math.round(o.w / o.shopUnit), u = o.w / n;
     const w0 = 0.05, w1 = Math.min(2.9, H * 0.45), v0 = H * 0.6, v1 = Math.min(H - 0.55, v0 + 1.1);
     for (let k = 0; k < n; k++) {
       const xc = -hw + u * (k + 0.5);
-      p.quad('door', [xc - u / 2 + 0.22, w0, zf], [xc + u / 2 - 0.22, w0, zf], [xc + u / 2 - 0.22, w1, zf], [xc - u / 2 + 0.22, w1, zf]); // 排门板
-      p.quad('door', [xc - u / 2 + 0.45, v0, zf], [xc + u / 2 - 0.45, v0, zf], [xc + u / 2 - 0.45, v1, zf], [xc - u / 2 + 0.45, v1, zf]); // 二层窗带
-      p.quad('door', [xc + 0.5, 0.05, -zf], [xc - 0.5, 0.05, -zf], [xc - 0.5, 2.2, -zf], [xc + 0.5, 2.2, -zf]); // 后门（通后院）
+      p.opening('boards', [xc - u / 2 + 0.22, w0, zf], [xc + u / 2 - 0.22, w0, zf], [xc + u / 2 - 0.22, w1, zf], [xc - u / 2 + 0.22, w1, zf]); // 排门板
+      p.opening('window', [xc - u / 2 + 0.45, v0, zf], [xc + u / 2 - 0.45, v0, zf], [xc + u / 2 - 0.45, v1, zf], [xc - u / 2 + 0.45, v1, zf]); // 二层木格窗
+      p.opening('house', [xc + 0.5, 0.05, -zf], [xc - 0.5, 0.05, -zf], [xc - 0.5, 2.2, -zf], [xc + 0.5, 2.2, -zf]); // 后门（通后院）
     }
   }
   return p;
@@ -244,7 +268,7 @@ function gate(o: { T: number; wallH: number; gw: number; withHead: boolean; inne
   if (!o.withHead) {
     for (const s of o.inner ? [1, -1] : [1]) {
       const z = s * (o.T / 2 + 0.06);
-      p.quad('door', [-o.gw / 2, 0.05, z], [o.gw / 2, 0.05, z], [o.gw / 2, dh, z], [-o.gw / 2, dh, z]);
+      p.opening('gate', s > 0 ? [-o.gw / 2, 0.05, z] : [o.gw / 2, 0.05, z], s > 0 ? [o.gw / 2, 0.05, z] : [-o.gw / 2, 0.05, z], s > 0 ? [o.gw / 2, dh, z] : [-o.gw / 2, dh, z], s > 0 ? [-o.gw / 2, dh, z] : [o.gw / 2, dh, z]);
     }
     return { part: p, height: o.wallH };
   }
@@ -258,7 +282,7 @@ function gate(o: { T: number; wallH: number; gw: number; withHead: boolean; inne
   const dh2 = Math.min(2.6, Hg - 0.7);
   for (const s of o.inner ? [1, -1] : [1]) {
     const z = s * (bt + 0.06);
-    p.quad('door', [-o.gw / 2, 0.05, z], [o.gw / 2, 0.05, z], [o.gw / 2, dh2, z], [-o.gw / 2, dh2, z]);
+    p.opening('gate', s > 0 ? [-o.gw / 2, 0.05, z] : [o.gw / 2, 0.05, z], s > 0 ? [o.gw / 2, 0.05, z] : [-o.gw / 2, 0.05, z], s > 0 ? [o.gw / 2, dh2, z] : [-o.gw / 2, dh2, z], s > 0 ? [-o.gw / 2, dh2, z] : [o.gw / 2, dh2, z]);
   }
   return { part: p, height: Hg + bt * Math.tan(THREE.MathUtils.degToRad(o.pitch + 2)) + 0.1 };
 }
@@ -417,6 +441,92 @@ export function courtyardVariant(t: CourtyardTemplate, i: number): CourtyardGeom
   return courtyardGeometry(courtyardVariantParams(t, i));
 }
 
+/**
+ * 门窗贴图（四格，见 ATLAS）。2026-12-02 用户："门怎么就是一块黑色？稍微做一下门的细节。窗户也都是黑色的"。
+ * 依据：用户给的宅院照片（墙门、槅扇、木格窗）、类型卡附录的店屋照片（排门板）。颜色：门板栗褐、门框深褐、格心浅褐、格后暗。
+ */
+export function doorAtlasTexture(): THREE.CanvasTexture {
+  const S = 512, c = document.createElement('canvas'); c.width = c.height = S;
+  const g = c.getContext('2d')!;
+  const cell = (u0: number, v0: number, f: (x: number, y: number, w: number, h: number) => void) => { const x = u0 * S, y = (1 - v0 - 0.5) * S; g.save(); g.translate(x, y); f(0, 0, S / 2, S / 2); g.restore(); };
+  const wood = '#5a3a26', frame = '#2e1d13', light = '#7a5638', dark = '#140d09';
+  // 院门：门框、门楣、两扇木板门（竖向拼板 + 三道横档）、门环、石门槛
+  cell(0, 0.5, (_x, _y, w, h) => {
+    g.fillStyle = frame; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#6e6a62'; g.fillRect(0, h - 14, w, 14); // 石门槛
+    g.fillStyle = '#3a2618'; g.fillRect(10, 10, w - 20, 26); // 门楣
+    for (const k of [0, 1]) {
+      const lx = 16 + k * ((w - 32) / 2 + 2), lw = (w - 32) / 2 - 2, ly = 40, lh = h - 58;
+      g.fillStyle = wood; g.fillRect(lx, ly, lw, lh);
+      g.strokeStyle = '#3d2719'; g.lineWidth = 2;
+      for (let p = lx + 14; p < lx + lw; p += 16) { g.beginPath(); g.moveTo(p, ly); g.lineTo(p, ly + lh); g.stroke(); } // 拼板缝
+      g.fillStyle = '#4a2f1f'; for (const t of [0.15, 0.5, 0.85]) g.fillRect(lx, ly + lh * t - 5, lw, 10); // 横档
+      g.strokeStyle = '#b08a4a'; g.lineWidth = 3; g.beginPath(); g.arc(k ? lx + 14 : lx + lw - 14, ly + lh * 0.5, 7, 0, Math.PI * 2); g.stroke(); // 门环
+    }
+    g.fillStyle = dark; g.fillRect(w / 2 - 2, 40, 4, h - 58); // 两扇之间的缝
+  });
+  // 房门：槅扇两扇（上格心、下裙板）
+  cell(0.5, 0.5, (_x, _y, w, h) => {
+    g.fillStyle = frame; g.fillRect(0, 0, w, h);
+    for (const k of [0, 1]) {
+      const lx = 10 + k * (w / 2 - 5), lw = w / 2 - 15, ly = 10, lh = h - 20;
+      g.fillStyle = wood; g.fillRect(lx, ly, lw, lh);
+      const gx = lx + 10, gy = ly + 10, gw = lw - 20, gh = lh * 0.55;
+      g.fillStyle = dark; g.fillRect(gx, gy, gw, gh); // 格心后面暗
+      g.strokeStyle = light; g.lineWidth = 3;
+      for (let p = gx; p <= gx + gw; p += gw / 5) { g.beginPath(); g.moveTo(p, gy); g.lineTo(p, gy + gh); g.stroke(); }
+      for (let p = gy; p <= gy + gh; p += gh / 8) { g.beginPath(); g.moveTo(gx, p); g.lineTo(gx + gw, p); g.stroke(); }
+      g.fillStyle = '#4a2f1f'; g.fillRect(gx, gy + gh + 12, gw, 10); // 腰串
+      g.strokeStyle = '#3d2719'; g.lineWidth = 2; g.strokeRect(gx + 6, gy + gh + 32, gw - 12, lh - gh - 52); // 裙板线脚
+    }
+  });
+  // 木格窗：窗框 + 方格（照片里的格子窗）
+  cell(0, 0, (_x, _y, w, h) => {
+    g.fillStyle = frame; g.fillRect(0, 0, w, h);
+    const gx = 18, gy = 18, gw = w - 36, gh = h - 36;
+    g.fillStyle = dark; g.fillRect(gx, gy, gw, gh);
+    g.strokeStyle = light; g.lineWidth = 3;
+    for (let p = gx; p <= gx + gw + 0.5; p += gw / 8) { g.beginPath(); g.moveTo(p, gy); g.lineTo(p, gy + gh); g.stroke(); }
+    for (let p = gy; p <= gy + gh + 0.5; p += gh / 8) { g.beginPath(); g.moveTo(gx, p); g.lineTo(gx + gw, p); g.stroke(); }
+    g.fillStyle = '#4a2f1f'; g.fillRect(w / 2 - 4, gy, 8, gh); // 两扇窗之间的竖框
+  });
+  // 店屋排门板：一块块竖板，上面一道横楣
+  cell(0.5, 0, (_x, _y, w, h) => {
+    g.fillStyle = frame; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#3a2618'; g.fillRect(0, 0, w, 22);
+    const n = 8, bw = (w - 16) / n;
+    for (let k = 0; k < n; k++) {
+      g.fillStyle = k % 2 ? '#5d3d28' : '#563824'; g.fillRect(8 + k * bw + 2, 26, bw - 4, h - 34);
+      g.fillStyle = 'rgba(255,240,200,0.12)'; g.fillRect(8 + k * bw + 2, 26, 3, h - 34);
+    }
+  });
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  return t;
+}
+
+/** 石板铺地贴图（一张 4 米见方）：长条石错缝铺（照片里院子的石板），深浅不一、石缝发暗。院子和巷子共用 */
+export function slabTexture(): THREE.CanvasTexture {
+  const S = 512, c = document.createElement('canvas'); c.width = c.height = S;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#3e3c38'; g.fillRect(0, 0, S, S); // 石缝
+  let sd = 3; const r = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+  const rowH = S / 8; // 一行 0.5 米
+  for (let row = 0; row < 8; row++) {
+    let x = -r() * 60;
+    while (x < S) {
+      const w = 70 + r() * 70; // 0.55–1.1 米长
+      const v = 112 + r() * 40, tint = r() * 10;
+      g.fillStyle = `rgb(${v + tint},${v + tint * 0.6},${v - 4})`;
+      g.fillRect(x + 2, row * rowH + 2, w - 4, rowH - 4);
+      if (x + w > S) { g.fillRect(x + 2 - S, row * rowH + 2, w - 4, rowH - 4); } // 横向无缝
+      for (let k = 0; k < 6; k++) { g.fillStyle = `rgba(${r() < 0.5 ? '60,58,52' : '190,185,175'},${0.08 + r() * 0.1})`; g.fillRect(x + 4 + r() * (w - 12), row * rowH + 4 + r() * (rowH - 12), 4 + r() * 10, 3 + r() * 6); }
+      x += w;
+    }
+  }
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  return t;
+}
+
 export interface CourtyardMaterials {
   wall: THREE.MeshStandardMaterial;
   tile: THREE.MeshStandardMaterial;
@@ -437,8 +547,8 @@ export function courtyardMaterials(aged: number): CourtyardMaterials {
     shared = {
       tile: new THREE.MeshStandardMaterial({ map: tileTexture(), roughness: 0.9, side: THREE.DoubleSide, userData: { envScale: 0.25, roof: true } }),
       dark: new THREE.MeshStandardMaterial({ color: '#1b1b1c', roughness: 0.92, side: THREE.DoubleSide, userData: { envScale: 0.3 } }),
-      door: new THREE.MeshStandardMaterial({ color: '#241812', roughness: 0.9, side: THREE.DoubleSide, userData: { envScale: 0.3 } }),
-      yard: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: THREE.DoubleSide, userData: { envScale: 0.6 } }),
+      door: new THREE.MeshStandardMaterial({ map: doorAtlasTexture(), roughness: 0.85, side: THREE.DoubleSide, userData: { envScale: 0.3 } }),
+      yard: new THREE.MeshStandardMaterial({ map: slabTexture(), vertexColors: true, roughness: 0.95, side: THREE.DoubleSide, userData: { envScale: 0.4 } }),
     };
   }
   const wall = new THREE.MeshStandardMaterial({ map: agedWallTexture(17 + Math.round(lv * 100), lv, 0), color: '#dcd7cc', roughness: 0.95, side: THREE.DoubleSide });
