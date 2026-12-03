@@ -35,6 +35,8 @@ export function createCity(d: CityData, c: {
   inLake?: (x: number, z: number) => boolean;
   /** 湖面数据的所有外环（今天地图上的水面）：城墙边今天才有的小水面要填掉 */
   lakeRings?: [number, number][][];
+  /** 城里的河、护城河的水面材质（西湖的静水版，见 water.ts calmMaterial）；不给就用原来的深色、偏蓝材质 */
+  canalWater?: THREE.Material;
 }): THREE.Group {
   const grp = new THREE.Group();
   grp.name = '杭州城';
@@ -430,11 +432,11 @@ export function createCity(d: CityData, c: {
     const up = (n: number) => new Float32Array(n).map((_, i) => (i % 3 === 1 ? 1 : 0));
     const mk = (pos: number[]) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); return g; };
     const water = mk(waterPos); water.setAttribute('normal', new THREE.Float32BufferAttribute(up(waterPos.length), 3));
-    const wm = new THREE.Mesh(water, waterMat); wm.name = '城内河道水面'; wm.receiveShadow = true; wm.userData.noCastShadow = true; grp.add(wm);
+    const wm = new THREE.Mesh(water, c.canalWater ?? waterMat); wm.name = '城内河道水面'; wm.receiveShadow = true; wm.userData.noCastShadow = true; grp.add(wm);
     if (waterPosOut.length) { // 护城河：偏蓝、反光强一些，接近西湖（城里的河窄、两岸有房，才用深色）
       const wo = mk(waterPosOut); wo.setAttribute('normal', new THREE.Float32BufferAttribute(up(waterPosOut.length), 3));
       const outMat = new THREE.MeshStandardMaterial({ color: '#1d3647', roughness: 0.28, metalness: 0, side: THREE.DoubleSide, userData: { envScale: 0.3 } });
-      const wom = new THREE.Mesh(wo, outMat); wom.name = '护城河水面'; wom.receiveShadow = true; wom.userData.noCastShadow = true; grp.add(wom);
+      const wom = new THREE.Mesh(wo, c.canalWater ?? outMat); wom.name = '护城河水面'; wom.receiveShadow = true; wom.userData.noCastShadow = true; grp.add(wom);
     }
     const wl = mk(wallPos); wl.setAttribute('uv', new THREE.Float32BufferAttribute(wallUv, 2)); wl.computeVertexNormals();
     const wlm = new THREE.Mesh(wl, c.wallMat); wlm.name = '河道驳岸'; wlm.castShadow = true; wlm.receiveShadow = true; grp.add(wlm);

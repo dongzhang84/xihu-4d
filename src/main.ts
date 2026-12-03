@@ -1245,7 +1245,7 @@ async function build() {
     // 西湖外环（面积最大的那个环）：河岸带不铺进湖
     const lakeRing = geo.lake.outer.reduce((a, r) => (r.length > a.length ? r : a), geo.lake.outer[0]) as [number, number][];
     const inLake = (x: number, z: number) => { let c2 = false; for (let i = 0, j = lakeRing.length - 1; i < lakeRing.length; j = i++) { const [xi, zi] = lakeRing[i], [xj, zj] = lakeRing[j]; if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c2 = !c2; } return c2; };
-    const city = createCity(cityData as unknown as CityData, { heightAt: vegHeightAt, wallMat: cityWall, terrainMeta: terrain.meta, terrainMesh: terrain.mesh, inLake, lakeRings: geo.lake.outer as [number, number][][] }); // 原始地面高：河道格子挖下去了，城墙、城门、地面按原来的高度放
+    const city = createCity(cityData as unknown as CityData, { heightAt: vegHeightAt, wallMat: cityWall, terrainMeta: terrain.meta, terrainMesh: terrain.mesh, inLake, lakeRings: geo.lake.outer as [number, number][][], canalWater: water.calmMaterial() }); // 原始地面高：河道格子挖下去了，城墙、城门、地面按原来的高度放
     scene.add(city);
     { // 第 3 步街巷：统计和街坊网格挂到 window 上，给自查、截图街坊图用
       const st = city.userData.streets as { stats: Record<string, number>; grid: { x0: number; z0: number; cell: number; W: number; H: number; ids: Int32Array }; roads: { kind: string; width: number; pts: [number, number][] }[] } | undefined;
