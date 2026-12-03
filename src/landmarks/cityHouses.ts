@@ -228,11 +228,20 @@ export function buildHouses(c: HousesInput) {
   let tris = 0, n = 0, calls = 0;
   for (const [key, ms] of inst) {
     const [t, i, g] = key.split('-');
-    const cg = geo(t as CourtyardTemplate, Number(i), g as GateSide), m = courtyardMaterials(cg.spec.aged);
+    // 做旧（12-03 用户：现在的房子都崭新的，按不同程度的折旧做旧）：墙面贴图加重（变体自己的 0.2–0.4 再 + 0.5：雨痕、墙脚泛潮），
+    // 每个院落再乘一个颜色——旧的程度 a 随机，旗营一带、城东旧一些，沿街店屋新一些；墙发灰发黄，瓦只在黑里深浅（屋顶只用黑瓦）
+    const cg = geo(t as CourtyardTemplate, Number(i), g as GateSide), m = courtyardMaterials(Math.min(0.95, cg.spec.aged + 0.5));
+    const age = ms.map((mt) => {
+      const x = mt.elements[12], z = mt.elements[14];
+      const bias = (inNM(x, z) ? 0.15 : 0) + Math.max(0, Math.min(0.15, (x - 2300) / 6000)) - (t === 'T5' ? 0.15 : 0);
+      return Math.max(0, Math.min(1, 0.45 + (rnd() - 0.5) * 0.7 + bias));
+    });
     for (const k of ['wall', 'tile', 'dark', 'door', 'yard'] as const) {
       if (!cg[k].getAttribute('position').count) continue;
       const im = new THREE.InstancedMesh(cg[k], m[k], ms.length);
       ms.forEach((mt, j) => im.setMatrixAt(j, mt));
+      if (k === 'wall') ms.forEach((_, j) => { const a = age[j], v = 0.84 - a * 0.42; im.setColorAt(j, new THREE.Color(v, v * (0.97 - a * 0.07), v * (0.92 - a * 0.2))); }); // 白墙在阳光下亮到饱和，0.8 以上看不出差别（12-03 实测）：亮部被色调映射压扁（压一半只暗 8%，12-03 实测），旧的程度主要靠偏黄灰的色相看出来
+      if (k === 'tile') ms.forEach((_, j) => { const v = 0.82 + (1 - age[j]) * 0.18; im.setColorAt(j, new THREE.Color(v, v, v)); });
       im.computeBoundingSphere();
       im.receiveShadow = true;
       if (k === 'door' || k === 'yard') im.userData.noCastShadow = true; // 贴墙、贴地的面不投影
