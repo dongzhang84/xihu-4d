@@ -658,7 +658,7 @@ async function build() {
   {
     const sp = santan.pagodas;
     for (const q of sp.list) {
-      const pg = createStonePagoda({ height: sp.height, sphere: sp.sphere, turn: q.turn }, wallTex);
+      const pg = createStonePagoda({ height: sp.height, sphere: sp.sphere, waterline: sp.waterline, turn: q.turn }, wallTex);
       pg.position.set(q.x, 0, q.z);
       santanGrp.add(pg);
     }
