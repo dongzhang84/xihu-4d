@@ -63,7 +63,7 @@ West Lake in Hangzhou as a 4D model: 3D space plus time. v1 rebuilds the 1910s B
 | [`CHANGELOG.md`](CHANGELOG.md) | 更新记录：每个景点每一版看得见的变化 |
 | [`docs/devlog.md`](docs/devlog.md) | 开发日志：每一步做了什么、为什么、踩过的坑 |
 | [`docs/research/`](docs/research/) | 考据笔记：断桥、白堤、锦带桥、西泠桥、苏小小墓、保俶塔、雷峰塔、苏堤、平湖秋月、三潭印月、花港观鱼、玉带桥；三个景点的修改记录 |
-| [`docs/调研/`](docs/调研/) | 景点调研（建景点的副产品）：花港观鱼 |
+| [`docs/调研/`](docs/调研/) | 景点调研（建景点的副产品）：花港观鱼、杭州城（1915 年前后的老城：范围、城门、街道河道、房屋类型） |
 
 ## 怎么建新景点（用 Claude Code）
 
