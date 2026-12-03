@@ -37,6 +37,8 @@ export function createCity(d: CityData, c: {
   lakeRings?: [number, number][][];
   /** 城里的河、护城河的水面材质（西湖的静水版，见 water.ts calmMaterial）；不给就用原来的深色、偏蓝材质 */
   canalWater?: THREE.Material;
+  /** 城里的河水面由外面做（单独一面镜子，main.ts createCanalWater）：给了就不在这里建城里河道的水面网格，几何放在 userData.innerWaterPos */
+  innerWaterExternal?: boolean;
   /** 泥路贴图（白堤苏堤那几张），城里巷子、窄弄用 */
   roadTex?: { dirt: THREE.Texture; dirtNormal: THREE.Texture; worn: THREE.Texture };
 }): THREE.Group {
@@ -459,7 +461,7 @@ export function createCity(d: CityData, c: {
     const up = (n: number) => new Float32Array(n).map((_, i) => (i % 3 === 1 ? 1 : 0));
     const mk = (pos: number[]) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); return g; };
     const water = mk(waterPos); water.setAttribute('normal', new THREE.Float32BufferAttribute(up(waterPos.length), 3));
-    const wm = new THREE.Mesh(water, c.canalWater ?? waterMat); wm.name = '城内河道水面'; wm.receiveShadow = true; wm.userData.noCastShadow = true; grp.add(wm);
+if (c.innerWaterExternal) grp.userData.innerWaterPos = waterPos; else {     const wm = new THREE.Mesh(water, c.canalWater ?? waterMat); wm.name = '城内河道水面'; wm.receiveShadow = true; wm.userData.noCastShadow = true; grp.add(wm); }
     if (waterPosOut.length) { // 护城河：偏蓝、反光强一些，接近西湖（城里的河窄、两岸有房，才用深色）
       const wo = mk(waterPosOut); wo.setAttribute('normal', new THREE.Float32BufferAttribute(up(waterPosOut.length), 3));
       const outMat = new THREE.MeshStandardMaterial({ color: '#1d3647', roughness: 0.28, metalness: 0, side: THREE.DoubleSide, userData: { envScale: 0.3 } });
@@ -654,5 +656,8 @@ export function createCity(d: CityData, c: {
   grp.userData.timing = ctime;
   grp.userData.flatAt = (x: number, z: number) => inRing(x, z) && c.heightAt(x, z) < 12; // 城内平地（铺了地面的地方）
   grp.userData.canalDist = canalDist; // 离河边多远（< 0 在水里）
+  // 城里能站人的面有多高（相机限高用，12-03 用户："为什么可以点到马路下面或者河水下面"）：河里是水面（G′ − 1.5），
+  // 城墙圈里是路面（G′ + 0.7，比城内地面、巷子都高）；城外返回 −Infinity（按地形）
+  grp.userData.surfaceAt = (x: number, z: number) => (!inRing(x, z) ? -Infinity : canalDist(x, z) < 0 ? Gat(x, z) - 1.5 : Gat(x, z) + 0.7);
   return grp;
 }

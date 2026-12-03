@@ -3,7 +3,7 @@ import { DEFAULT_TIME, parseLocalTime, sunPosition } from './scene/sun';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSM } from 'three/addons/csm/CSM.js';
 import { createAtmosphere, DEFAULT_ATMOSPHERE } from './scene/atmosphere';
-import { createWater } from './scene/water';
+import { createCanalWater, createWater } from './scene/water';
 import { loadTerrain, createOuterGround } from './scene/terrain';
 import { createCauseway, type CausewayHead } from './scene/causeway';
 import { createVegetation, createLeafMaterial } from './scene/vegetation';
@@ -137,6 +137,10 @@ controls.maxDistance = 8000;
 
 // 加载分段计时（2026-12-03 讨论加载慢）：从页面开始导航算起（performance.now），每段结束时记一笔，第一帧画完打印并挂到 window.__timing
 const timing: [string, number][] = [['脚本开始执行', Math.round(performance.now())]];
+/** 城里的河那面镜子只画这个图层（城里的东西 + 天空） */
+const CITY_REFLECT = 4;
+/** 城里能站人的面（路面、河水面）有多高：相机限高用，杭州城建好以后换成 city.userData.surfaceAt */
+let citySurfaceAt: (x: number, z: number) => number = () => -Infinity;
 const tmark = (label: string) => timing.push([label, Math.round(performance.now())]);
 async function build() {
   setMaxAnisotropy(renderer.capabilities.getMaxAnisotropy());
@@ -1256,8 +1260,21 @@ async function build() {
     const inLake = (x: number, z: number) => { let c2 = false; for (let i = 0, j = lakeRing.length - 1; i < lakeRing.length; j = i++) { const [xi, zi] = lakeRing[i], [xj, zj] = lakeRing[j]; if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c2 = !c2; } return c2; };
     const cityWallTop = (bridgeMats.deck as THREE.MeshStandardMaterial).clone();
     cityWallTop.color.multiplyScalar(0.85); cityWallTop.side = THREE.DoubleSide; // 城墙顶：桥面那张铺地条石，和城墙一样旧暗一点
-    const city = createCity(cityData as unknown as CityData, { heightAt: vegHeightAt, wallMat: cityWall, wallTopMat: cityWallTop, terrainMeta: terrain.meta, terrainMesh: terrain.mesh, inLake, lakeRings: geo.lake.outer as [number, number][][], canalWater: water.calmMaterial(), roadTex: { dirt: cwTex.dirt, dirtNormal: cwTex.dirtNormal, worn: cwTex.worn } }); // 原始地面高：河道格子挖下去了，城墙、城门、地面按原来的高度放
+    const city = createCity(cityData as unknown as CityData, { heightAt: vegHeightAt, wallMat: cityWall, wallTopMat: cityWallTop, terrainMeta: terrain.meta, terrainMesh: terrain.mesh, inLake, lakeRings: geo.lake.outer as [number, number][][], canalWater: water.calmMaterial(), innerWaterExternal: true, roadTex: { dirt: cwTex.dirt, dirtNormal: cwTex.dirtNormal, worn: cwTex.worn } }); // 原始地面高：河道格子挖下去了，城墙、城门、地面按原来的高度放
     scene.add(city);
+    citySurfaceAt = city.userData.surfaceAt;
+    { // 城里的河：单独一面镜子，只画城里的东西和天空（图层 CITY_REFLECT）；镜头离城 300 米以内、高度 300 米以下才更新倒影图
+      const cityBox = new THREE.Box3().setFromObject(city);
+      city.traverse((o) => o.layers.enable(CITY_REFLECT));
+      atmo.sky.layers.enable(CITY_REFLECT);
+      const iw = city.userData.innerWaterPos as number[] | undefined;
+      if (iw?.length) {
+        const cw = createCanalWater(iw, { normals, sunDir: atmo.sunDir, waterColor: WATER, layer: CITY_REFLECT, near: (p) => p.y < 300 && cityBox.distanceToPoint(p) < 300 }); // 12-03 实测 1 公里时断桥也在画，帧率 20.5 → 17.5，收紧到 300 米
+        cw.layers.enable(HOUSE_LAYER);
+        scene.add(cw);
+        water.hideInReflection.push(cw);
+      }
+    }
     { // 第 3 步街巷：统计和街坊网格挂到 window 上，给自查、截图街坊图用
       const st = city.userData.streets as { stats: Record<string, number>; grid: { x0: number; z0: number; cell: number; W: number; H: number; ids: Int32Array }; roads: { kind: string; width: number; pts: [number, number][] }[] } | undefined;
       const hs = city.userData.houses as { stats: unknown } | undefined;
@@ -1827,9 +1844,9 @@ async function build() {
     // 不许钻到地下：相机至少在地面（或水面）以上 1.5 米，目标点不低于地面。
     // 否则往下一拖就进了山体，从背面看山是透明的，只剩树浮在空中（用户 2026-12-01）
     {
-      const gC = Math.max(terrain.heightAt(camera.position.x, camera.position.z), 0) + 1.5;
+      const gC = Math.max(terrain.heightAt(camera.position.x, camera.position.z), 0, citySurfaceAt(camera.position.x, camera.position.z)) + 1.5; // 城里按路面、河水面（12-03）
       if (camera.position.y < gC) camera.position.y = gC;
-      const gT = Math.max(terrain.heightAt(controls.target.x, controls.target.z), 0);
+      const gT = Math.max(terrain.heightAt(controls.target.x, controls.target.z), 0, citySurfaceAt(controls.target.x, controls.target.z));
       if (controls.target.y < gT) controls.target.y = gT;
     }
     compass.update();

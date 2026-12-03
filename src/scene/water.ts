@@ -4,8 +4,10 @@ import { Water as ThreeWater } from 'three/addons/objects/Water.js';
 export interface Water {
   mesh: ThreeWater;
   update(time: number): void;
-  /** 城里的河用的静水材质：和西湖同一套算法、借西湖的倒影图（不多画一遍场景），没有波浪（2026-12-03 用户） */
+  /** 护城河用的静水材质：和西湖同一套算法、借西湖的倒影图（不多画一遍场景），没有波浪（2026-12-03 用户） */
   calmMaterial(): THREE.ShaderMaterial;
+  /** 画西湖倒影时要藏起来的物件（城里的河自己是一面镜子，倒影里再画它就是嵌套） */
+  hideInReflection: THREE.Object3D[];
 }
 
 /**
@@ -47,6 +49,7 @@ export function createWater(opts: {
   // 城里的河要倒影：湖面网格平时被视锥裁掉时不更新倒影图，城里的河就没倒影了——一律更新（湖大部分时候本来就在画面里）
   mesh.frustumCulled = false;
   let calm: THREE.ShaderMaterial | null = null;
+  const hideInReflection: THREE.Object3D[] = [];
   // 画西湖倒影的那一下把城里的河藏起来：河面在读这张倒影图，倒影里再画河就是边读边写（WebGL 反馈回路）
   const origBefore = mesh.onBeforeRender;
   mesh.onBeforeRender = function (...args: Parameters<typeof origBefore>) {
@@ -56,10 +59,12 @@ export function createWater(opts: {
     const r0 = renderer.render;
     renderer.render = function (sc: THREE.Object3D, cam: THREE.Camera) { cam.layers.mask = camera.layers.mask; return r0.call(renderer, sc, cam); };
     if (calm) calm.visible = false;
-    try { origBefore.apply(this, args); } finally { renderer.render = r0; if (calm) calm.visible = true; }
+    const hidden = hideInReflection.filter((o) => o.visible); hidden.forEach((o) => (o.visible = false));
+    try { origBefore.apply(this, args); } finally { renderer.render = r0; if (calm) calm.visible = true; hidden.forEach((o) => (o.visible = true)); }
   };
   return {
     mesh,
+    hideInReflection,
     update(time: number) {
       u.time.value = time / 2;
     },
@@ -81,4 +86,45 @@ export function createWater(opts: {
       return calm;
     },
   };
+}
+
+/**
+ * 城里的河：单独一面镜子（2026-12-03 用户："河岸是石板，直接倒映石板"——借西湖倒影图的办法镜面差一米多，紧贴驳岸的那条取错内容、显成咖啡色）。
+ * - 镜面放在城里河水面高度的中位数（各条河 0.5–2 米，误差半米内），倒影准：驳岸条石从水面线起倒映，柳树、房子位置对。
+ * - 和西湖同一套着色器，法线扰动压到 1/10（静水），水色同西湖。
+ * - 省开销：只画"城市倒影"图层（城里的东西 + 天空，`layer`），分辨率 512；镜头离城里 `near()` 返回 false 时不更新倒影图。
+ * 几何：传进来的是世界坐标三角形（x, y, z），转成 Water 要的局部坐标（镜面在局部 XY、法线 +Z）：局部 (x, −z, y − h)，网格转 −90° 放在 y = h
+ */
+export function createCanalWater(pos: number[], o: { normals: THREE.Texture; sunDir: THREE.Vector3; waterColor: THREE.Color; layer: number; near: (cam: THREE.Vector3) => boolean }): ThreeWater {
+  const ys: number[] = []; for (let k = 1; k < pos.length; k += 9) ys.push(pos[k]);
+  ys.sort((a, b) => a - b);
+  const h = ys[Math.floor(ys.length / 2)] ?? 0;
+  const loc = new Float32Array(pos.length);
+  for (let k = 0; k < pos.length; k += 3) { loc[k] = pos[k]; loc[k + 1] = -pos[k + 2]; loc[k + 2] = pos[k + 1] - h; }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(loc, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(loc.length).map((_, i) => (i % 3 === 2 ? 1 : 0)), 3));
+  g.computeBoundingSphere();
+  const mesh = new ThreeWater(g, {
+    textureWidth: 512, textureHeight: 512, waterNormals: o.normals, sunDirection: o.sunDir.clone().normalize(),
+    sunColor: 0x8a8578, waterColor: o.waterColor, distortionScale: 0.02, fog: true,
+  });
+  mesh.rotation.x = -Math.PI / 2;
+  mesh.position.y = h;
+  const mat = mesh.material as THREE.ShaderMaterial;
+  mat.side = THREE.DoubleSide;
+  mat.fragmentShader = mat.fragmentShader
+    .replace('noise.xzy * vec3( 1.5, 1.0, 1.5 )', 'noise.xzy * vec3( 0.045, 1.0, 0.045 )')
+    .replace('vec3 outgoingLight = albedo;', 'vec3 outgoingLight = mix( albedo, waterColor * 1.6, 0.35 );');
+  mat.uniforms.size.value = 10;
+  mesh.name = '城里的河水面';
+  const origBefore = mesh.onBeforeRender;
+  mesh.onBeforeRender = function (...args: Parameters<typeof origBefore>) {
+    const [renderer, , camera] = args;
+    if (!o.near(camera.position)) return; // 镜头离城远：不更新倒影图（远看河面只有几个像素）
+    const r0 = renderer.render;
+    renderer.render = function (sc: THREE.Object3D, cam: THREE.Camera) { cam.layers.set(o.layer); return r0.call(renderer, sc, cam); };
+    try { origBefore.apply(this, args); } finally { renderer.render = r0; }
+  };
+  return mesh;
 }
