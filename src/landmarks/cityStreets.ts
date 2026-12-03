@@ -9,6 +9,7 @@
  * （岸带以上），主街一律 G′ + 0.70；平行面都错开 ≥ 5 厘米（Z01）。同一类路彼此交叉处同高，但颜色按位置算、两条一模一样，不闪。
  */
 import * as THREE from 'three';
+import { slabTexture } from '../generators/courtyard';
 
 export type P2 = [number, number];
 /** riverside 河街（河边石板路，房子沿河排、面朝河）；riverhouse 河房（不画路，这条线是房子后墙临水的位置，房子背朝河）。plotSide：只在这一侧放房子（走向的左法向 × plotSide） */
@@ -30,6 +31,8 @@ export interface StreetsInput {
   canals: { name: string; w: number; pts: P2[] }[];
   /** 城门（旱门）：门洞中心、往城里的方向；hasStreet = 骨架里有主街穿过；bridge = 门外有过护城河的桥 */
   gates?: { name: string; x: number; z: number; ix: number; iz: number; hasStreet: boolean; bridge: boolean }[];
+  /** 泥路贴图（白堤、苏堤那几张：泥、泥的法线、踩出的旧痕）；不给就用平色块 */
+  tex?: { dirt: THREE.Texture; dirtNormal: THREE.Texture; worn: THREE.Texture };
 }
 
 const inPoly = (poly: P2[], x: number, z: number) => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [xi, zi] = poly[i], [xj, zj] = poly[j]; if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c = !c; } return c; };
@@ -162,7 +165,9 @@ export function buildStreets(c: StreetsInput) {
   const hsh = (i: number, j: number) => { const h = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return h - Math.floor(h); };
   const vn = (x: number, z: number) => { const i = Math.floor(x), j = Math.floor(z), fx = x - i, fz = z - j, ux = fx * fx * (3 - 2 * fx), uz = fz * fz * (3 - 2 * fz); return (hsh(i, j) * (1 - ux) + hsh(i + 1, j) * ux) * (1 - uz) + (hsh(i, j + 1) * (1 - ux) + hsh(i + 1, j + 1) * ux) * uz; };
   // 比城内地面（0.19, 0.172, 0.145）浅：远看看得出路网。主街再浅一点；新市场路是新铺的碎石路，灰白（照片《新市场新路基》，12-03）
-  const BASE = { lane: [0.255, 0.238, 0.21], main: [0.29, 0.274, 0.245], newmarket: [0.34, 0.335, 0.32], riverside: [0.27, 0.26, 0.235], riverhouse: [0, 0, 0] } as const;
+  const BASE = c.tex
+    ? { lane: [0.62, 0.6, 0.57], main: [0.6, 0.6, 0.59], newmarket: [0.34, 0.335, 0.32], riverside: [0.58, 0.58, 0.57], riverhouse: [0, 0, 0] } as const // 有贴图时顶点色只调深浅（乘贴图）
+    : { lane: [0.255, 0.238, 0.21], main: [0.29, 0.274, 0.245], newmarket: [0.34, 0.335, 0.32], riverside: [0.27, 0.26, 0.235], riverhouse: [0, 0, 0] } as const;
   const roadCol = (x: number, z: number, k: Road['kind']): [number, number, number] => { const f = 0.86 + 0.2 * vn(x / 140, z / 140) + 0.08 * vn(x / 30 + 5, z / 30 + 5); const B = BASE[k]; return [B[0] * f, B[1] * f, B[2] * f]; };
   const nearCanal = c.canalWidthMax / 2 + 45;
   const yAt = (x: number, z: number, k: Road['kind']) => {
@@ -174,8 +179,14 @@ export function buildStreets(c: StreetsInput) {
     return G + 0.2 + 0.42 * t;
   };
   void nearCanal;
-  const pos: number[] = [], nor: number[] = [], col: number[] = [];
-  const push = (p: number[], n: number[], cc: number[]) => { pos.push(...p); nor.push(...n); col.push(...cc); };
+  // 路面三种（12-03 用户："大路用石板路，小路类似白堤苏堤上的泥土路，但是没有砖块"；新市场保持碎石、河街石板）：
+  // stone = 主街、城门直街、河街（条石横铺，院子那张错缝条石贴图，一张 4 米）；dirt = 巷子（白堤苏堤的泥路贴图，不要石径）；gravel = 新市场碎石（平色块）。
+  // 贴图坐标按沿路距离铺（u 横向、v 沿路，米），石缝、泥纹顺着路走（同城墙，R12）
+  type Buf = { pos: number[]; nor: number[]; col: number[]; uv: number[] };
+  const bufs: Record<'stone' | 'dirt' | 'gravel', Buf> = { stone: { pos: [], nor: [], col: [], uv: [] }, dirt: { pos: [], nor: [], col: [], uv: [] }, gravel: { pos: [], nor: [], col: [], uv: [] } };
+  const surf = (k: Road['kind']) => (!c.tex ? 'gravel' : k === 'lane' ? 'dirt' : k === 'newmarket' ? 'gravel' : 'stone');
+  let cur: Buf = bufs.gravel;
+  const push = (p: number[], n: number[], cc: number[], uv: number[] = [0, 0]) => { cur.pos.push(...p); cur.nor.push(...n); cur.col.push(...cc); cur.uv.push(...uv); };
   let laneLen = 0, mainLen = 0;
   // 主街只画到城墙为止（12-03：主街伸出城门，在护城河上悬着一块板、到水中间就断了）；出城门过护城河的是城门外的桥（city.ts）
   const drawList: { r: Road; P: P2[] }[] = [];
@@ -190,6 +201,8 @@ export function buildStreets(c: StreetsInput) {
   for (const { r, P } of drawList) {
     if (P.length < 2) continue;
     const hw = r.width / 2;
+    cur = bufs[surf(r.kind)];
+    const sAt: number[] = [0]; for (let i = 1; i < P.length; i++) sAt.push(sAt[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]));
     const L: number[][] = [], R: number[][] = [];
     for (let i = 0; i < P.length; i++) {
       const a = P[Math.max(0, i - 1)], bb = P[Math.min(P.length - 1, i + 1)];
@@ -202,23 +215,31 @@ export function buildStreets(c: StreetsInput) {
       if (r.kind === 'lane') laneLen += seg; else mainLen += seg;
       const q = [L[i - 1], R[i - 1], R[i], L[i]];
       const cs = q.map((p) => roadCol(p[0], p[2], r.kind));
-      for (const k of [0, 2, 1, 0, 3, 2]) push(q[k], [0, 1, 0], cs[k]);
+      const quv = [[hw, sAt[i - 1]], [-hw, sAt[i - 1]], [-hw, sAt[i]], [hw, sAt[i]]];
+      for (const k of [0, 2, 1, 0, 3, 2]) push(q[k], [0, 1, 0], cs[k], quv[k]);
       if (r.kind === 'main' || r.kind === 'newmarket') for (const [A, B, s] of [[L, L, 1], [R, R, -1]] as [number[][], number[][], number][]) { // 两侧侧面
         const a0 = A[i - 1], a1 = B[i], dx = a1[0] - a0[0], dz = a1[2] - a0[2], n = Math.hypot(dx, dz) || 1, nn = [(-dz / n) * s, 0, (dx / n) * s];
         const sc = roadCol(a0[0], a0[2], r.kind).map((v) => v * 0.7);
         const v4 = [a0, a1, [a1[0], a1[1] - 0.6, a1[2]], [a0[0], a0[1] - 0.6, a0[2]]];
-        for (const k of [0, 1, 2, 0, 2, 3]) push(v4[k], nn, sc);
+        const suv = [[sAt[i - 1], 0.6], [sAt[i], 0.6], [sAt[i], 0], [sAt[i - 1], 0]];
+        for (const k of [0, 1, 2, 0, 2, 3]) push(v4[k], nn, sc, suv[k]);
       }
     }
   }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: THREE.DoubleSide, userData: { envScale: 0.3 } });
-  const mesh = new THREE.Mesh(g, mat);
-  mesh.name = '杭州城街巷'; mesh.receiveShadow = true; mesh.userData.noCastShadow = true;
-  grp.add(mesh);
+  const mats = roadMaterials(c.tex);
+  let triCount = 0;
+  for (const k of ['stone', 'dirt', 'gravel'] as const) {
+    const b = bufs[k]; if (!b.pos.length) continue;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(b.pos, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(b.nor, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(b.col, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(b.uv, 2));
+    const mesh = new THREE.Mesh(g, mats[k]);
+    mesh.name = { stone: '杭州城石板路', dirt: '杭州城泥路', gravel: '杭州城碎石路' }[k]; mesh.receiveShadow = true; mesh.userData.noCastShadow = true;
+    grp.add(mesh);
+    triCount += b.pos.length / 9;
+  }
 
   tm.mesh = Math.round(performance.now() - T0);
   // ---- 街坊：5 米网格，路（含两边 1 米）、河、城墙边 10 米、山坡挖掉，剩下的连通块 ----
@@ -261,6 +282,37 @@ export function buildStreets(c: StreetsInput) {
   const blockAt = (x: number, z: number) => { const i = Math.floor((x - bx0) / CS), j = Math.floor((z - bz0) / CS); return i < 0 || j < 0 || i >= W || j >= Hh ? 0 : ids[j * W + i]; };
 
   const rl = (k: string) => +(roads.filter((r) => r.kind === k).reduce((a, r) => a + r.pts.length * 6, 0) / 1000).toFixed(1);
-  const stats = { gateStreets: gateLog, riversideKm: rl('riverside'), riverhouseKm: rl('riverhouse'), lanes: roads.filter((r) => r.kind === 'lane').length, laneKm: +(laneLen / 1000).toFixed(1), mainKm: +(mainLen / 1000).toFixed(1), blocks: blocks.length, blockAreaKm2: +(blocks.reduce((s, bk) => s + bk.area, 0) / 1e6).toFixed(2), triangles: pos.length / 9, msLanes: tm.lanes, msMesh: tm.mesh, msTotal: Math.round(performance.now() - T0) };
-  return { group: grp, roads, blocks, blockAt, baseAt, grid: { x0: bx0, z0: bz0, cell: CS, W, H: Hh, ids }, stats };
+  const stats = { gateStreets: gateLog, riversideKm: rl('riverside'), riverhouseKm: rl('riverhouse'), lanes: roads.filter((r) => r.kind === 'lane').length, laneKm: +(laneLen / 1000).toFixed(1), mainKm: +(mainLen / 1000).toFixed(1), blocks: blocks.length, blockAreaKm2: +(blocks.reduce((s, bk) => s + bk.area, 0) / 1e6).toFixed(2), triangles: triCount, msLanes: tm.lanes, msMesh: tm.mesh, msTotal: Math.round(performance.now() - T0) };
+  return { group: grp, dirtMaterial: mats.dirt, roads, blocks, blockAt, baseAt, grid: { x0: bx0, z0: bz0, cell: CS, W, H: Hh, ids }, stats };
+}
+
+/** 街巷三种路面材质。石板：院子那张错缝条石贴图（一张 4 米），顶点色调深浅。泥路：白堤苏堤的泥、泥法线、踩痕三张（克隆一份，不改白堤苏堤的重复次数），
+ *  一张 2.5 米，按位置混一点踩痕、深浅斑块；不要石径（用户："没有砖块"）。碎石：平色块 */
+function roadMaterials(tex?: { dirt: THREE.Texture; dirtNormal: THREE.Texture; worn: THREE.Texture }) {
+  const stoneMap = slabTexture();
+  stoneMap.repeat.set(1 / 4, 1 / 4);
+  const stone = new THREE.MeshStandardMaterial({ map: stoneMap, vertexColors: true, roughness: 0.95, side: THREE.DoubleSide, userData: { envScale: 0.3 } });
+  const gravel = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: THREE.DoubleSide, userData: { envScale: 0.3 } });
+  if (!tex) return { stone: gravel, dirt: gravel, gravel };
+  const TILE = 2.5;
+  const dm = tex.dirt.clone(), dn = tex.dirtNormal.clone(), dw = tex.worn.clone();
+  for (const t of [dm, dn, dw]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(1 / TILE, 1 / TILE); t.needsUpdate = true; }
+  const dirt = new THREE.MeshStandardMaterial({ map: dm, normalMap: dn, normalScale: new THREE.Vector2(0.9, 0.9), vertexColors: true, roughness: 1, metalness: 0, side: THREE.DoubleSide, userData: { envScale: 0.3 } });
+  dirt.onBeforeCompile = (sh) => {
+    sh.uniforms.tWorn = { value: dw };
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>
+uniform sampler2D tWorn;
+float h21(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float vn(vec2 p) { vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f); return mix(mix(h21(i), h21(i + vec2(1, 0)), u.x), mix(h21(i + vec2(0, 1)), h21(i + vec2(1, 1)), u.x), u.y); }`)
+      .replace('#include <map_fragment>', `
+vec2 m = vMapUv * ${TILE.toFixed(1)};
+vec3 dirtC = texture2D(map, vMapUv).rgb;
+float wornW = smoothstep(0.35, 0.75, vn(m * 0.35 + 3.0)) * (1.0 - smoothstep(0.4, 1.0, abs(m.x)));
+dirtC = mix(dirtC, texture2D(tWorn, m / 2.0).rgb * 1.15, wornW * 0.5);
+dirtC *= 0.82 + 0.3 * vn(m * 0.45 + 11.0);
+diffuseColor.rgb *= dirtC * vec3(0.95, 0.9, 0.85);`);
+  };
+  dirt.customProgramCacheKey = () => 'city-dirt-road';
+  return { stone, dirt, gravel };
 }

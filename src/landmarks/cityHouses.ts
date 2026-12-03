@@ -40,6 +40,8 @@ export interface HousesInput {
   /** 原始地形高（城墙圈外，湖边树带用）、是不是西湖湖面 */
   terrainAt: (x: number, z: number) => number;
   inLake?: (x: number, z: number) => boolean;
+  /** 窄弄的材质（和巷子同一种泥路）；不给就用平色块 */
+  alleyMaterial?: THREE.Material;
 }
 
 export function buildHouses(c: HousesInput) {
@@ -345,16 +347,18 @@ export function buildHouses(c: HousesInput) {
   buildGrounds(grp, fields, sheds, c, rnd);
   buildMinor(grp, minor, c);
   if (alleys.length) { // 窄弄：和巷子同色、同高（G′+0.20；离河 40 米内 +0.62）
-    const pos: number[] = [], col: number[] = [];
+    const pos: number[] = [], col: number[] = [], uv: number[] = [];
+    const tinted = !!c.alleyMaterial;
     for (const a of alleys) {
-      const px = -a.az, pz = a.ax, h = 0.65, q = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, w]) => { const x = a.cx + a.ax * u * a.L / 2 + px * w * h, z = a.cz + a.az * u * a.L / 2 + pz * w * h; return [x, c.Gat(x, z) + (c.canalDist(x, z) < 40 ? 0.62 : 0.2), z]; });
-      for (const k of [0, 2, 1, 0, 3, 2]) { pos.push(...q[k]); col.push(0.235, 0.22, 0.195); }
+      const px = -a.az, pz = a.ax, h = 0.65, Q = [[-1, -1], [1, -1], [1, 1], [-1, 1]], q = Q.map(([u, w]) => { const x = a.cx + a.ax * u * a.L / 2 + px * w * h, z = a.cz + a.az * u * a.L / 2 + pz * w * h; return [x, c.Gat(x, z) + (c.canalDist(x, z) < 40 ? 0.62 : 0.2), z]; });
+      for (const k of [0, 2, 1, 0, 3, 2]) { pos.push(...q[k]); if (tinted) col.push(0.6, 0.58, 0.55); else col.push(0.235, 0.22, 0.195); uv.push(Q[k][1] * h, Q[k][0] * a.L / 2 + a.cx * 0.37 + a.cz * 0.61); } // 贴图：u 横向、v 沿弄（米），各弄错开起点
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(pos.length).map((_, k) => (k % 3 === 1 ? 1 : 0)), 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-    const am = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: THREE.DoubleSide, userData: { envScale: 0.3 } }));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    const am = new THREE.Mesh(g, c.alleyMaterial ?? new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: THREE.DoubleSide, userData: { envScale: 0.3 } }));
     am.name = '窄弄'; am.receiveShadow = true; am.userData.noCastShadow = true; grp.add(am);
   }
 

@@ -27,7 +27,7 @@ export interface CityData {
 
 export function createCity(d: CityData, c: {
   /** 原始地面高（不含为河道挖下去的格子；main.ts 传 vegHeightAt） */
-  heightAt: (x: number, z: number) => number; wallMat: THREE.Material; groundTex?: THREE.Texture;
+  heightAt: (x: number, z: number) => number; wallMat: THREE.Material; /** 城墙顶走道、垛墙顶（铺地条石） */ wallTopMat?: THREE.Material; groundTex?: THREE.Texture;
   terrainMeta: { x0: number; z0: number; cell: number; nx: number; nz: number };
   /** 地形网格（城外岸带用地形自己的材质、splat 权重和顶点色，接缝看不出） */
   terrainMesh?: THREE.Mesh;
@@ -37,6 +37,8 @@ export function createCity(d: CityData, c: {
   lakeRings?: [number, number][][];
   /** 城里的河、护城河的水面材质（西湖的静水版，见 water.ts calmMaterial）；不给就用原来的深色、偏蓝材质 */
   canalWater?: THREE.Material;
+  /** 泥路贴图（白堤苏堤那几张），城里巷子、窄弄用 */
+  roadTex?: { dirt: THREE.Texture; dirtNormal: THREE.Texture; worn: THREE.Texture };
 }): THREE.Group {
   const grp = new THREE.Group();
   grp.name = '杭州城';
@@ -136,6 +138,7 @@ export function createCity(d: CityData, c: {
   const outSign = area > 0 ? -1 : 1; // 法向 (−dz, dx) 乘这个符号指向圈外
   const merlons: THREE.BufferGeometry[] = [];
   let merlonN = 0;
+  const topPos: number[] = [], topUv: number[] = []; // 墙顶走道、垛墙顶
   for (const w of standing) {
     const all = sample(w.pts, 2);
     // 按城门切成几段
@@ -163,8 +166,17 @@ export function createCity(d: CityData, c: {
         const pa = prof(gs[i]), pb = prof(gs[i + 1]);
         for (let k = 0; k < pa.length - 1; k++) {
           const a0 = P(i, ...pa[k]), a1 = P(i, ...pa[k + 1]), b0 = P(i + 1, ...pb[k]), b1 = P(i + 1, ...pb[k + 1]);
+          // 墙顶、垛墙顶单独一块，用铺地条石贴图（桥面 deck.jpg，石块约 0.6 米、两个方向都是短缝），坐标 (沿墙, 离中线) 米。
+          // 12-03 用户两次说山上城墙有黑条纹：用竖墙那张贴图（大石块、贯穿的水平灰缝）铺墙顶，按世界方向铺出斜纹、按离中线铺出贯穿全长的长线、
+          // 固定一行取样又抹成一格一格的横纹——竖墙贴图不适合铺地面
+          if (flatK[k]) {
+            topPos.push(...a0, ...b0, ...b1, ...a0, ...b1, ...a1);
+            const T = (si: number, pr: [number, number]) => [sAt[si], pr[0]];
+            topUv.push(...T(i, pa[k]), ...T(i + 1, pb[k]), ...T(i + 1, pb[k + 1]), ...T(i, pa[k]), ...T(i + 1, pb[k + 1]), ...T(i, pa[k + 1]));
+            continue;
+          }
           pos.push(...a0, ...b0, ...b1, ...a0, ...b1, ...a1);
-          const U = (si: number, pr: [number, number]) => [sAt[si] / 4, (flatK[k] ? pr[0] : pr[1]) / 4];
+          const U = (si: number, pr: [number, number]) => [sAt[si] / 4, pr[1] / 4];
           uvs.push(...U(i, pa[k]), ...U(i + 1, pb[k]), ...U(i + 1, pb[k + 1]), ...U(i, pa[k]), ...U(i + 1, pb[k + 1]), ...U(i, pa[k + 1]));
         }
       }
@@ -200,6 +212,8 @@ export function createCity(d: CityData, c: {
   const wallMesh = new THREE.Mesh(wallAll, c.wallMat);
   wallMesh.name = '城墙'; wallMesh.castShadow = true; wallMesh.receiveShadow = true;
   grp.add(wallMesh);
+  { const tg = new THREE.BufferGeometry(); tg.setAttribute('position', new THREE.Float32BufferAttribute(topPos, 3)); tg.setAttribute('uv', new THREE.Float32BufferAttribute(topUv, 2)); tg.computeVertexNormals();
+    const tm2 = new THREE.Mesh(tg, c.wallTopMat ?? c.wallMat); tm2.name = '城墙顶'; tm2.castShadow = true; tm2.receiveShadow = true; grp.add(tm2); }
   grp.userData.merlons = merlonN;
 
   // ---- 城门：城台（带拱洞，门洞是真的通道）+ 两扇向里开的门 + 城楼；水门低拱口 ----
@@ -533,7 +547,7 @@ export function createCity(d: CityData, c: {
     const gateIn = gateSpots.filter((g) => g.kind === '旱门').map((g) => { const ix = dzOut(g.dir)[0], iz = dzOut(g.dir)[1]; return { name: g.name, x: g.x, z: g.z, ix, iz, hasStreet: g.hasStreet, bridge: bridged.has(g.name) }; });
     const st = buildStreets({
       streets: d.streets, newmarketRoads: d.qiying.newmarket_roads, newmarketPoly: d.qiying.polygon, ring, axisBearingDeg: d.extent?.axis_bearing_deg ?? 8.9,
-      Gat, heightAt: c.heightAt, inRing, canalDist: (x, z) => canalDist(x, z), canalWidthMax: Math.max(...(d.canals ?? []).map((cn) => cn.width ?? 8)), canals, gates: gateIn,
+      Gat, heightAt: c.heightAt, inRing, canalDist: (x, z) => canalDist(x, z), canalWidthMax: Math.max(...(d.canals ?? []).map((cn) => cn.width ?? 8)), canals, gates: gateIn, tex: c.roadTex,
     });
     grp.add(st.group);
     grp.userData.streets = st;
@@ -571,7 +585,7 @@ export function createCity(d: CityData, c: {
     }
     const hs = buildHouses({
       roads: st.roads, baseAt: st.baseAt, newMarketAt: inNM, Gat, canalDist: (x, z) => canalDist(x, z), grid: st.grid,
-      gates: gateSpots.map((g) => ({ x: g.x, z: g.z })), newmarketPoly: nmPoly, walls: [qyWall, ...ruinFoot], terrainAt: c.heightAt, inLake: c.inLake, density: (x) => (x < 1700 ? 1 : Math.max(0.75, 1 - ((x - 1700) / 1500) * 0.25)), axisBearingDeg: d.extent?.axis_bearing_deg ?? 8.9,
+      gates: gateSpots.map((g) => ({ x: g.x, z: g.z })), newmarketPoly: nmPoly, walls: [qyWall, ...ruinFoot], terrainAt: c.heightAt, inLake: c.inLake, alleyMaterial: st.dirtMaterial, density: (x) => (x < 1700 ? 1 : Math.max(0.75, 1 - ((x - 1700) / 1500) * 0.25)), axisBearingDeg: d.extent?.axis_bearing_deg ?? 8.9,
     });
     grp.add(hs.group);
     grp.userData.houses = hs;
