@@ -92,7 +92,7 @@ export function createWater(opts: {
  * 城里的河：单独一面镜子（2026-12-03 用户："河岸是石板，直接倒映石板"——借西湖倒影图的办法镜面差一米多，紧贴驳岸的那条取错内容、显成咖啡色）。
  * - 镜面放在城里河水面高度的中位数（各条河 0.5–2 米，误差半米内），倒影准：驳岸条石从水面线起倒映，柳树、房子位置对。
  * - 和西湖同一套着色器，法线扰动压到 1/10（静水），水色同西湖。
- * - 省开销：只画"城市倒影"图层（城里的东西 + 天空，`layer`），分辨率 512；镜头离城里 `near()` 返回 false 时不更新倒影图。
+ * - 省开销：只画"城市倒影"图层（城里的东西 + 天空，`layer`），分辨率 1024（和西湖一样）；镜头离城里 `near()` 返回 false 时不更新倒影图。
  * 几何：传进来的是世界坐标三角形（x, y, z），转成 Water 要的局部坐标（镜面在局部 XY、法线 +Z）：局部 (x, −z, y − h)，网格转 −90° 放在 y = h
  */
 export function createCanalWater(pos: number[], o: { normals: THREE.Texture; sunDir: THREE.Vector3; waterColor: THREE.Color; layer: number; near: (cam: THREE.Vector3) => boolean }): ThreeWater {
@@ -106,7 +106,7 @@ export function createCanalWater(pos: number[], o: { normals: THREE.Texture; sun
   g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(loc.length).map((_, i) => (i % 3 === 2 ? 1 : 0)), 3));
   g.computeBoundingSphere();
   const mesh = new ThreeWater(g, {
-    textureWidth: 512, textureHeight: 512, waterNormals: o.normals, sunDirection: o.sunDir.clone().normalize(),
+    textureWidth: 1024, textureHeight: 1024, waterNormals: o.normals, // 12-03 用户："城市里的河水倒映清晰度太差了"——原来 512 省帧率，倒影一块块方格；改成和西湖一样 sunDirection: o.sunDir.clone().normalize(),
     sunColor: 0x8a8578, waterColor: o.waterColor, distortionScale: 0.02, fog: true,
   });
   mesh.rotation.x = -Math.PI / 2;
