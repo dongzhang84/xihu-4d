@@ -19,7 +19,7 @@ import { createHall } from '../generators/hall';
 export interface CityData {
   wall: { name: string; standing: boolean; pts: [number, number][] }[];
   canals?: { name: string; width?: number; pts: [number, number][] }[];
-  gates: { name: string; kind: string; exists_1915: boolean | null; x: number; z: number }[];
+  gates: { name: string; kind: string; exists_1915: boolean | null; ruin?: boolean; x: number; z: number }[];
   streets?: { name: string; width?: number; pts: [number, number][] }[];
   qiying?: { polygon: [number, number][]; newmarket_roads: { name: string; width?: number; pts: [number, number][] }[] };
   extent?: { axis_bearing_deg?: number };
@@ -397,6 +397,46 @@ export function createCity(d: CityData, c: {
       const m = new THREE.Mesh(g, tm.material); m.name = '河道岸带（城外）'; m.receiveShadow = true; m.userData.noCastShadow = true; grp.add(m);
     }
   }
+  // ---- 城门遗址（12-03 用户："涌金门用一个遗址，钱塘门不要了"）：城墙临湖段 1912–1914 刚拆，残城台两截（高低不一、几块错落叠着）+ 周围碎石城砖堆。
+  //      方向顺原来的城墙线（含已拆段）。院落、菜地让开（ruinFoot 记进 cityHouses 的 walls）----
+  const ruinFoot: [number, number][][] = [];
+  for (const gt of d.gates) {
+    if (!gt.ruin) continue;
+    let best = Infinity, dir: [number, number] = [0, 1];
+    for (const w of d.wall) for (let k = 1; k < w.pts.length; k++) {
+      const [ax, az] = w.pts[k - 1], [bx, bz] = w.pts[k], L = Math.hypot(bx - ax, bz - az), t = Math.max(0, Math.min(1, ((gt.x - ax) * (bx - ax) + (gt.z - az) * (bz - az)) / (L * L)));
+      const dd = Math.hypot(ax + t * (bx - ax) - gt.x, az + t * (bz - az) - gt.z);
+      if (dd < best) { best = dd; dir = [(bx - ax) / L, (bz - az) / L]; }
+    }
+    let sd2 = 1912; const rr = () => ((sd2 = (sd2 * 16807) % 2147483647) / 2147483647);
+    const g = new THREE.Group(), y0 = Math.max(ground(gt.x, gt.z), c.heightAt(gt.x, gt.z)), td = BOT + 4; // 遗址在原来的城墙线上、湖边草地里：按 G′ 放会被草地埋一截
+    const parts: THREE.BufferGeometry[] = [];
+    const block = (z0: number, z1: number, h: number, x0: number, x1: number, yb: number, tilt: number) => parts.push(new THREE.BoxGeometry(x1 - x0, h, z1 - z0).rotateX(tilt).rotateZ(tilt * 0.6).translate((x0 + x1) / 2, yb + h / 2, (z0 + z1) / 2).toNonIndexed());
+    // 两截残城台（局部 z 沿墙、x 穿墙）：北一截高 3.5 米上面再错落两块，南一截低 2 米
+    block(-12, -3.5, 3.5, -td / 2, td / 2, -1, 0);
+    block(-11, -5, 1.4, -td / 2 + 1, td / 2 - 2.5, 2.5, 0.05);
+    block(-9.5, -6.5, 0.9, -1, td / 2 - 4, 3.9, -0.08);
+    block(4, 12, 2, -td / 2, td / 2 - 1, -1, 0);
+    block(6, 10, 0.8, -td / 2 + 1.5, 1.5, 1, 0.06);
+    // 碎石、城砖堆
+    for (let k = 0; k < 14; k++) {
+      const z = (rr() - 0.5) * 34, x = (rr() - 0.5) * 22, w = 1.2 + rr() * 2.8, h = 0.35 + rr() * 0.8;
+      parts.push(new THREE.BoxGeometry(w, h, w * (0.6 + rr() * 0.6)).rotateY(rr() * Math.PI).rotateX((rr() - 0.5) * 0.3).translate(x, -0.15 + h / 2, z).toNonIndexed());
+    }
+    const geo = mergeGeometries(parts.map((q) => { q.deleteAttribute('uv'); return q; }))!;
+    { const pa = geo.getAttribute('position'), uv = new Float32Array(pa.count * 2); for (let k = 0; k < pa.count; k++) { uv[k * 2] = (pa.getX(k) + pa.getZ(k)) / 4; uv[k * 2 + 1] = pa.getY(k) / 4; } geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); }
+    const m = new THREE.Mesh(geo, c.wallMat); m.castShadow = true; m.receiveShadow = true;
+    g.add(m);
+    g.position.set(gt.x, y0, gt.z);
+    g.rotation.y = Math.atan2(dir[0], dir[1]);
+    g.name = `${gt.name}遗址`;
+    grp.add(g);
+    // 让开：遗址外圈（沿墙 ±18、穿墙 ±12）
+    const [ux, uz] = dir, px = -uz, pz = ux, Q = (a: number, b: number): [number, number] => [gt.x + ux * a + px * b, gt.z + uz * a + pz * b];
+    ruinFoot.push([Q(-18, -12), Q(18, -12), Q(18, 12), Q(-18, 12), Q(-18, -12)], [Q(-18, 0), Q(18, 0)], [Q(0, -12), Q(0, 12)]);
+  }
+  grp.userData.ruins = ruinFoot.length / 3;
+
   // ---- 城门外过护城河的桥（12-03）：从门洞往城外走，碰到河就搭一座条石平桥到对岸外 4 米，桥面从门洞地面（G′ + 0.7）顺到对岸地面，两边 0.5 米矮栏 ----
   {
     const bridges: THREE.BufferGeometry[] = [];
@@ -475,7 +515,7 @@ export function createCity(d: CityData, c: {
     }
     const hs = buildHouses({
       roads: st.roads, baseAt: st.baseAt, newMarketAt: inNM, Gat, canalDist: (x, z) => canalDist(x, z), grid: st.grid,
-      gates: d.gates.filter((g) => g.exists_1915 !== false), newmarketPoly: nmPoly, walls: [qyWall], terrainAt: c.heightAt, inLake: c.inLake, density: (x) => (x < 1700 ? 1 : Math.max(0.75, 1 - ((x - 1700) / 1500) * 0.25)), axisBearingDeg: d.extent?.axis_bearing_deg ?? 8.9,
+      gates: gateSpots.map((g) => ({ x: g.x, z: g.z })), newmarketPoly: nmPoly, walls: [qyWall, ...ruinFoot], terrainAt: c.heightAt, inLake: c.inLake, density: (x) => (x < 1700 ? 1 : Math.max(0.75, 1 - ((x - 1700) / 1500) * 0.25)), axisBearingDeg: d.extent?.axis_bearing_deg ?? 8.9,
     });
     grp.add(hs.group);
     grp.userData.houses = hs;

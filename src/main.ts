@@ -1251,7 +1251,7 @@ async function build() {
       const st = city.userData.streets as { stats: Record<string, number>; grid: { x0: number; z0: number; cell: number; W: number; H: number; ids: Int32Array }; roads: { kind: string; width: number; pts: [number, number][] }[] } | undefined;
       const hs = city.userData.houses as { stats: unknown } | undefined;
       if (hs) { console.log('[city] 院落', JSON.stringify(hs.stats), '树', JSON.stringify(city.userData.trees)); (window as unknown as { __cityHouses: unknown; __cityMinor: unknown }).__cityHouses = hs.stats; (window as unknown as { __cityMinor: unknown }).__cityMinor = (hs as unknown as { minor: unknown }).minor; }
-      console.log('[city] 城门', JSON.stringify(city.userData.gates), '垛子', city.userData.merlons, '城门外的桥', city.userData.gateBridges);
+      console.log('[city] 城门', JSON.stringify(city.userData.gates), '垛子', city.userData.merlons, '城门外的桥', city.userData.gateBridges, '遗址', city.userData.ruins);
       if (st) { console.log('[city] 街巷', JSON.stringify(st.stats)); (window as unknown as { __cityStreets: unknown }).__cityStreets = st; }
       if (st && query.has('cityblocks')) { // 调试：?cityblocks 盖一张街坊图（每块一种颜色，路黑、主街白），截图用
         const { x0, z0, cell, W, H, ids } = st.grid, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
