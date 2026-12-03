@@ -138,8 +138,8 @@ export function buildStreets(c: StreetsInput) {
   // ---- 画路：平色块（顶面朝上）+ 主街两侧 0.6 米厚的侧面（过河处就是平板桥）----
   const hsh = (i: number, j: number) => { const h = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return h - Math.floor(h); };
   const vn = (x: number, z: number) => { const i = Math.floor(x), j = Math.floor(z), fx = x - i, fz = z - j, ux = fx * fx * (3 - 2 * fx), uz = fz * fz * (3 - 2 * fz); return (hsh(i, j) * (1 - ux) + hsh(i + 1, j) * ux) * (1 - uz) + (hsh(i, j + 1) * (1 - ux) + hsh(i + 1, j + 1) * ux) * uz; };
-  // 比城内地面（0.19, 0.172, 0.145）浅：远看看得出路网。主街、新市场路再浅一点
-  const BASE = { lane: [0.255, 0.238, 0.21], main: [0.29, 0.274, 0.245], newmarket: [0.29, 0.274, 0.245], riverside: [0.27, 0.26, 0.235], riverhouse: [0, 0, 0] } as const;
+  // 比城内地面（0.19, 0.172, 0.145）浅：远看看得出路网。主街再浅一点；新市场路是新铺的碎石路，灰白（照片《新市场新路基》，12-03）
+  const BASE = { lane: [0.255, 0.238, 0.21], main: [0.29, 0.274, 0.245], newmarket: [0.34, 0.335, 0.32], riverside: [0.27, 0.26, 0.235], riverhouse: [0, 0, 0] } as const;
   const roadCol = (x: number, z: number, k: Road['kind']): [number, number, number] => { const f = 0.86 + 0.2 * vn(x / 140, z / 140) + 0.08 * vn(x / 30 + 5, z / 30 + 5); const B = BASE[k]; return [B[0] * f, B[1] * f, B[2] * f]; };
   const nearCanal = c.canalWidthMax / 2 + 45;
   const yAt = (x: number, z: number, k: Road['kind']) => {

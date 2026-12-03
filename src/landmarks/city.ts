@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { buildStreets } from './cityStreets';
 import { buildHouses } from './cityHouses';
+import { createGardenWall } from '../generators/gardenWall';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createHall } from '../generators/hall';
 
@@ -234,7 +235,10 @@ export function createCity(d: CityData, c: {
     // 法线一律朝上：按格子各算会一格一格明暗不连续（远看是方格网）
     g.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(pos.length).map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
     const col: number[] = [];
-    for (let k = 0; k < pos.length; k += 3) col.push(...groundCol(pos[k], pos[k + 2]));
+    // 旗营旧址（新市场）：营内建筑 1914 年拆光，照片上是荒地、菜地 → 底色偏土绿（12-03）
+    const qp = d.qiying?.polygon ?? [];
+    const inQY = (x: number, z: number) => { let c2 = false; for (let i = 0, j = qp.length - 1; i < qp.length; j = i++) { const [xi, zi] = qp[i], [xj, zj] = qp[j]; if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c2 = !c2; } return c2; };
+    for (let k = 0; k < pos.length; k += 3) { const gc = groundCol(pos[k], pos[k + 2]); col.push(...(inQY(pos[k], pos[k + 2]) ? [gc[0] * 0.82, gc[1] * 0.98, gc[2] * 0.66] : gc)); }
     g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
     const mat = groundMat;
     const m = new THREE.Mesh(g, mat);
@@ -334,9 +338,38 @@ export function createCity(d: CityData, c: {
     // ---- 第 4 步：院落（cityHouses.ts）。密度：城西（沿湖、湖滨、吴山脚下）铺满，往东到贴沙河逐渐稀到 0.75（12-03 由 0.5 提高：用户问为什么有空地）----
     const nmPoly = d.qiying.polygon;
     const inNM = (x: number, z: number) => { let c2 = false; for (let i = 0, j = nmPoly.length - 1; i < nmPoly.length; j = i++) { const [xi, zi] = nmPoly[i], [xj, zj] = nmPoly[j]; if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c2 = !c2; } return c2; };
+    // 旗营营墙（2026-12-03 用户：把内墙线画起来；照片里营内是菜地、散落的房子，一道矮墙横过去）：1864 年重建时是约 3 米高的土墙。
+    // 北、东、南三面立（新市场范围的前 7 个点），西面临湖段 1912–1914 已拆（湖滨路）。路穿过的地方断开
+    const qyWall = nmPoly.slice(0, 7) as [number, number][];
+    {
+      const gaps: { a: [number, number]; b: [number, number] }[] = [];
+      for (let k = 1; k < qyWall.length; k++) {
+        const [ax, az] = qyWall[k - 1], [bx, bz] = qyWall[k], dx = bx - ax, dz = bz - az, L = Math.hypot(dx, dz);
+        for (const r of st.roads) for (let q = 1; q < r.pts.length; q++) {
+          if (r.kind === 'riverhouse') continue;
+          const [cx, cz] = r.pts[q - 1], [ex, ez] = r.pts[q], fx = ex - cx, fz = ez - cz, den = dx * fz - dz * fx;
+          if (Math.abs(den) < 1e-9) continue;
+          const t = ((cx - ax) * fz - (cz - az) * fx) / den, u = ((cx - ax) * dz - (cz - az) * dx) / den;
+          if (t < 0 || t > 1 || u < 0 || u > 1) continue;
+          const half = (r.width / 2 + 1.5) / L;
+          gaps.push({ a: [ax + dx * Math.max(0, t - half), az + dz * Math.max(0, t - half)], b: [ax + dx * Math.min(1, t + half), az + dz * Math.min(1, t + half)] });
+        }
+      }
+      // 河穿过的地方也断开（水门）
+      for (let k = 1; k < qyWall.length; k++) {
+        const [ax, az] = qyWall[k - 1], [bx, bz] = qyWall[k], L = Math.hypot(bx - ax, bz - az);
+        let inW = false, t0 = 0;
+        for (let q = 0; q <= Math.ceil(L); q++) { const t = q / Math.ceil(L), w = canalDist(ax + (bx - ax) * t, az + (bz - az) * t) < 2; if (w && !inW) { inW = true; t0 = t; } if (!w && inW) { inW = false; gaps.push({ a: [ax + (bx - ax) * t0, az + (bz - az) * t0], b: [ax + (bx - ax) * t, az + (bz - az) * t] }); } }
+      }
+      const wall = createGardenWall({ path: qyWall, height: 3.2, thick: 0.8, gates: gaps, seed: 1864 }, (x, z) => Gat(x, z) + (canalDist(x, z) < 40 ? 0.6 : 0.15));
+      wall.name = '旗营营墙';
+      wall.traverse((o) => { if (o instanceof THREE.Mesh && (o.material as THREE.MeshStandardMaterial).map && !(o.material as THREE.MeshStandardMaterial).userData.roof) (o.material as THREE.MeshStandardMaterial).color.set('#9c9182'); }); // 土墙：灰土色，不是白粉墙
+      grp.add(wall);
+      grp.userData.qyWallGaps = gaps.length;
+    }
     const hs = buildHouses({
       roads: st.roads, baseAt: st.baseAt, newMarketAt: inNM, Gat, canalDist: (x, z) => canalDist(x, z), grid: st.grid,
-      gates: d.gates.filter((g) => g.exists_1915 !== false), density: (x) => (x < 1700 ? 1 : Math.max(0.75, 1 - ((x - 1700) / 1500) * 0.25)), axisBearingDeg: d.extent?.axis_bearing_deg ?? 8.9,
+      gates: d.gates.filter((g) => g.exists_1915 !== false), newmarketPoly: nmPoly, walls: [qyWall], density: (x) => (x < 1700 ? 1 : Math.max(0.75, 1 - ((x - 1700) / 1500) * 0.25)), axisBearingDeg: d.extent?.axis_bearing_deg ?? 8.9,
     });
     grp.add(hs.group);
     grp.userData.houses = hs;

@@ -31,6 +31,10 @@ export interface HousesInput {
   density: (x: number, z: number) => number;
   /** 城的走向（北偏东，度）：住宅朝南 = 这个方向的反向 */
   axisBearingDeg: number;
+  /** 新市场（旗营旧址）范围：营内散落院落群、席棚、菜地、工地 */
+  newmarketPoly: [number, number][];
+  /** 不能压的墙（旗营营墙）：两边各让 2.5 米 */
+  walls: [number, number][][];
 }
 
 export function buildHouses(c: HousesInput) {
@@ -64,6 +68,10 @@ export function buildHouses(c: HousesInput) {
     }
   }
 
+  for (const w of c.walls) for (let k = 1; k < w.length; k++) {
+    const [ax, az] = w[k - 1], [bx, bz] = w[k], L = Math.hypot(bx - ax, bz - az), n = Math.ceil(L / 1);
+    for (let q = 0; q <= n; q++) { const x = ax + ((bx - ax) * q) / n, z = az + ((bz - az) * q) / n; for (let dx = -2.5; dx <= 2.5; dx += 1) for (let dz = -2.5; dz <= 2.5; dz += 1) { const kk = oIdx(x + dx, z + dz); if (kk >= 0) occ[kk] = 1; } }
+  }
   /** 地块（中心 C、局部 x 轴 X、正面朝向 Z、宽 W、深 D）：每 2 米取点都可建、没被占、四角高差 < 0.8 米。mark = 占上 */
   const fits = (cx: number, cz: number, Xx: number, Xz: number, Zx: number, Zz: number, W: number, D: number, mark: boolean) => {
     if (mark) { for (let s = -W / 2 + 0.5; s < W / 2; s += 1) for (let t = -D / 2 + 0.5; t < D / 2; t += 1) { const k = oIdx(cx + Xx * s + Zx * t, cz + Xz * s + Zz * t); if (k >= 0) occ[k] = 1; } return true; }
@@ -83,7 +91,17 @@ export function buildHouses(c: HousesInput) {
   const inst = new Map<string, THREE.Matrix4[]>();
   const count: Record<string, number> = { T1: 0, T2: 0, T3: 0, T4: 0, T5: 0 };
   const gateCount: Record<GateSide, number> = { front: 0, back: 0, left: 0, right: 0 };
-  let inner = 0, river = 0, tried = 0;
+  let inner = 0, river = 0, tried = 0, nmHouses = 0;
+  const sheds: { cx: number; cz: number; Xx: number; Xz: number; Zx: number; Zz: number; L: number; D: number }[] = [];
+  const fields: { kind: 0 | 1 | 2; cx: number; cz: number; Xx: number; Xz: number; Zx: number; Zz: number; W: number; D: number }[] = []; // 0 菜地 1 荒地 2 工地
+  const put = (t: CourtyardTemplate, i: number, gate: GateSide, cx: number, cz: number, Zx: number, Zz: number) => {
+    const cg = geo(t, i, gate), D = cg.spec.depth, Xx = Zz, Xz = -Zx;
+    fits(cx, cz, Xx, Xz, Zx, Zz, cg.spec.width, D, true);
+    const y = c.Gat(cx, cz) + (c.canalDist(cx, cz) < 40 ? 0.62 : 0.18);
+    const m = new THREE.Matrix4().makeBasis(new THREE.Vector3(Xx, 0, Xz), new THREE.Vector3(0, 1, 0), new THREE.Vector3(Zx, 0, Zz)).setPosition(cx + Zx * (D / 2), y, cz + Zz * (D / 2));
+    const key = `${t}-${i}-${gate}`; if (!inst.has(key)) inst.set(key, []); inst.get(key)!.push(m);
+    count[t]++; gateCount[gate]++;
+  };
 
   /** 这块地按什么朝向放：返回正面朝向 Z 和院门开在哪面墙。n = 从路指向地块里面 */
   const orient = (r: Road, t: CourtyardTemplate, nx: number, nz: number): { Zx: number; Zz: number; gate: GateSide } => {
@@ -125,6 +143,11 @@ export function buildHouses(c: HousesInput) {
         const nm = c.newMarketAt(fx0, fz0);
         const dens0 = nm ? (r.kind === 'newmarket' ? (r.width >= 10 ? 0.4 : 0.25) : 0) : c.density(fx0, fz0);
         const dens = pass ? (nm ? 0 : dens0 * dens0 * 0.95) : dens0;
+        if (nm && pass === 0 && r.kind === 'newmarket' && rnd() < 0.3) { // 席棚：新路边临时搭的一长排棚屋铺子（照片《新市场修路与席棚戏院》）
+          const Ls = 14 + rnd() * 26, Ds = 5;
+          const cx = fx0 + ux * (Ls / 2) + nx * (Ds / 2), cz = fz0 + uz * (Ls / 2) + nz * (Ds / 2);
+          if (fits(cx, cz, ux, uz, -nx, -nz, Ls, Ds, false)) { fits(cx, cz, ux, uz, -nx, -nz, Ls, Ds, true); sheds.push({ cx, cz, Xx: ux, Xz: uz, Zx: -nx, Zz: -nz, L: Ls, D: Ds }); if (!step(Ls + 1 + rnd() * 6)) break; continue; }
+        }
         if (dens <= 0 || rnd() > dens) { if (!step(nm ? 30 : 6 + rnd() * 10)) break; continue; } // 留一小块空地（菜地、空院）
         if (nearGate(fx0, fz0)) { if (!step(8)) break; continue; }
         const weights: Partial<Record<CourtyardTemplate, number>> = nm ? { T5: 1 }
@@ -162,6 +185,45 @@ export function buildHouses(c: HousesInput) {
     }
   }
 
+  // ---- 旗营旧址（新市场）营内：三五成群的院落（照片：营墙里菜地中散落的房子），坐北朝南 ----
+  const nmP = c.newmarketPoly;
+  const inNM = (x: number, z: number) => { let k2 = false; for (let a = 0, b2 = nmP.length - 1; a < nmP.length; b2 = a++) { const [xi, zi] = nmP[a], [xj, zj] = nmP[b2]; if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) k2 = !k2; } return k2; };
+  let nx0 = Infinity, nx1 = -Infinity, nz0 = Infinity, nz1 = -Infinity;
+  for (const [x, z] of nmP) { nx0 = Math.min(nx0, x); nx1 = Math.max(nx1, x); nz0 = Math.min(nz0, z); nz1 = Math.max(nz1, z); }
+  const rndIn = (): [number, number] | null => { for (let k = 0; k < 50; k++) { const x = nx0 + rnd() * (nx1 - nx0), z = nz0 + rnd() * (nz1 - nz0); if (inNM(x, z) && c.baseAt(x, z) && occ[oIdx(x, z)] === 0) return [x, z]; } return null; };
+  for (let cl = 0; cl < 32; cl++) {
+    const p0 = rndIn(); if (!p0) continue;
+    const k = 3 + Math.floor(rnd() * 4);
+    for (let j = 0, got = 0; j < k * 4 && got < k; j++) {
+      const t = pick({ T1: 0.6, T2: 0.3, T3: 0.1 }), i = Math.floor(rnd() * COURTYARD_VARIANTS[t]), cg = geo(t, i);
+      const cx = p0[0] + (rnd() - 0.5) * 70, cz = p0[1] + (rnd() - 0.5) * 70;
+      if (!inNM(cx, cz) || !fits(cx, cz, SZ, -SX, SX, SZ, cg.spec.width, cg.spec.depth, false)) continue;
+      put(t, i, 'front', cx, cz, SX, SZ); got++; nmHouses++;
+    }
+  }
+  // ---- 菜地、荒地、工地：新市场里大片铺（方向顺新市场的路网）；老城里剩下的空地铺菜地 ----
+  const nmRoad = c.roads.filter((r) => r.kind === 'newmarket').map((r) => { const a = r.pts[0], b2 = r.pts[r.pts.length - 1]; return { L: Math.hypot(b2[0] - a[0], b2[1] - a[1]), ux: (b2[0] - a[0]), uz: (b2[1] - a[1]) }; }).sort((a, b2) => b2.L - a.L)[0];
+  const AX = nmRoad ? nmRoad.ux / nmRoad.L : 1, AZ = nmRoad ? nmRoad.uz / nmRoad.L : 0;
+  for (let k = 0; k < 4000; k++) { // 先大块、后小块，把空地铺到七八成
+    const p0 = rndIn(); if (!p0) continue;
+    const big = k < 2000, W = big ? 30 + rnd() * 50 : 12 + rnd() * 20, D = big ? 22 + rnd() * 35 : 10 + rnd() * 14;
+    if (!fits(p0[0], p0[1], AX, AZ, -AZ, AX, W, D, false)) continue;
+    fits(p0[0], p0[1], AX, AZ, -AZ, AX, W, D, true);
+    const q = rnd(); fields.push({ kind: q < 0.55 ? 0 : q < 0.82 ? 1 : 2, cx: p0[0], cz: p0[1], Xx: AX, Xz: AZ, Zx: -AZ, Zz: AX, W, D });
+  }
+  { // 老城空地：在城墙圈的包围盒里随机找，整块空着（16 × 12 米以上）就铺菜地或荒地
+    const gW = c.grid.W * c.grid.cell, gH = c.grid.H * c.grid.cell, CX = SZ, CZ = -SX; // 城的东向
+    for (let k = 0; k < 6000; k++) {
+      const x = gx0 + rnd() * gW, z = gz0 + rnd() * gH;
+      if (inNM(x, z) || !c.baseAt(x, z) || occ[oIdx(x, z)]) continue;
+      const W = 14 + rnd() * 26, D = 12 + rnd() * 20;
+      if (!fits(x, z, CX, CZ, SX, SZ, W, D, false)) continue;
+      fits(x, z, CX, CZ, SX, SZ, W, D, true);
+      fields.push({ kind: rnd() < 0.7 ? 0 : 1, cx: x, cz: z, Xx: CX, Xz: CZ, Zx: SX, Zz: SZ, W, D });
+    }
+  }
+  buildGrounds(grp, fields, sheds, c, rnd);
+
   // ---- 画：同一变体（模板 + 序号 + 院门位置）一次画 ----
   let tris = 0, n = 0, calls = 0;
   for (const [key, ms] of inst) {
@@ -181,6 +243,87 @@ export function buildHouses(c: HousesInput) {
     }
     n += ms.length; tris += cg.triangles * ms.length;
   }
-  const stats = { courtyards: n, inner, river, byTemplate: count, gates: gateCount, variants: inst.size, triangles: tris, drawCalls: calls, tried, ms: Math.round(performance.now() - T0) };
+  const stats = { courtyards: n, inner, river, newMarket: nmHouses, sheds: sheds.length, fields: [0, 1, 2].map((k) => fields.filter((f) => f.kind === k).length), byTemplate: count, gates: gateCount, variants: inst.size, triangles: tris, drawCalls: calls, tried, ms: Math.round(performance.now() - T0) };
   return { group: grp, stats, instances: inst };
+}
+
+// ---- 菜地、荒地、工地的贴图（按米：一张 8 米）和席棚、料堆 ----
+let fieldTex: THREE.CanvasTexture[] | null = null;
+function fieldTextures() {
+  if (fieldTex) return fieldTex;
+  const mk = (draw: (g: CanvasRenderingContext2D, S: number, r: () => number) => void) => {
+    const S = 256, cv = document.createElement('canvas'); cv.width = cv.height = S; const g = cv.getContext('2d')!;
+    let sd = 7; const r = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+    draw(g, S, r);
+    const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+  };
+  const speck = (g: CanvasRenderingContext2D, S: number, r: () => number, cols: string[], n: number) => { for (let k = 0; k < n; k++) { g.fillStyle = cols[Math.floor(r() * cols.length)]; g.fillRect(r() * S, r() * S, 1 + r() * 3, 1 + r() * 3); } };
+  fieldTex = [
+    mk((g, S, r) => { // 菜地：一畦一畦（每畦约 1.6 米），菜绿、土褐相间
+      g.fillStyle = '#5b4d3a'; g.fillRect(0, 0, S, S);
+      for (let y = 0; y < S; y += 51) { g.fillStyle = r() < 0.75 ? `rgb(${70 + r() * 20},${88 + r() * 25},${48 + r() * 12})` : '#6a5a43'; g.fillRect(0, y + 6, S, 38); }
+      speck(g, S, r, ['#3f5230', '#7d8f55', '#4a3f30'], 1500);
+    }),
+    mk((g, S, r) => { g.fillStyle = '#6f6f4c'; g.fillRect(0, 0, S, S); speck(g, S, r, ['#5f6a3e', '#857c58', '#78805a', '#5a5540'], 3000); }), // 荒地：杂草
+    mk((g, S, r) => { g.fillStyle = '#8a7a5c'; g.fillRect(0, 0, S, S); speck(g, S, r, ['#9a8a68', '#6f624a', '#a39a88', '#7a6b52'], 3000); }), // 工地：翻开的黄土、碎石
+  ];
+  return fieldTex;
+}
+
+function buildGrounds(grp: THREE.Group, fields: { kind: 0 | 1 | 2; cx: number; cz: number; Xx: number; Xz: number; Zx: number; Zz: number; W: number; D: number }[],
+  sheds: { cx: number; cz: number; Xx: number; Xz: number; Zx: number; Zz: number; L: number; D: number }[], c: HousesInput, rnd: () => number) {
+  const tex = fieldTextures();
+  // 地块高度：城内地面 G′+0.12 以上 5 厘米；河边（岸带 ≤ +0.54）抬到 +0.6
+  const yAt = (x: number, z: number) => c.Gat(x, z) + (c.canalDist(x, z) < 40 ? 0.6 : 0.17);
+  for (const kind of [0, 1, 2] as const) {
+    const pos: number[] = [], uv: number[] = [];
+    for (const f of fields) {
+      if (f.kind !== kind) continue;
+      const n = Math.max(1, Math.ceil(Math.max(f.W, f.D) / 12)); // 每 12 米一格，顺地面起伏
+      for (let a = 0; a < n; a++) for (let b = 0; b < n; b++) {
+        const q = [[a, b], [a + 1, b], [a + 1, b + 1], [a, b + 1]].map(([i, j]) => { const s = -f.W / 2 + (f.W * i) / n, t = -f.D / 2 + (f.D * j) / n, x = f.cx + f.Xx * s + f.Zx * t, z = f.cz + f.Xz * s + f.Zz * t; return [x, yAt(x, z), z, s / 8, t / 8]; });
+        for (const k of [0, 2, 1, 0, 3, 2]) { pos.push(q[k][0], q[k][1], q[k][2]); uv.push(q[k][3], q[k][4]); }
+      }
+    }
+    if (!pos.length) continue;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(pos.length).map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
+    const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: tex[kind], color: '#bdb6a8', roughness: 1, side: THREE.DoubleSide, userData: { envScale: 0.3 } }));
+    m.name = ['菜地', '荒地', '工地'][kind]; m.receiveShadow = true; m.userData.noCastShadow = true;
+    grp.add(m);
+  }
+  // 料堆（工地上 2–4 堆：碎石、砖）、席棚（木板墙 + 两坡席子顶）
+  const box = (out: THREE.BufferGeometry[], x: number, z: number, y: number, w: number, h: number, d: number, ang: number) => { out.push(new THREE.BoxGeometry(w, h, d).rotateY(ang).translate(x, y + h / 2, z)); };
+  const piles: THREE.BufferGeometry[] = [];
+  for (const f of fields) if (f.kind === 2) for (let k = 0, n = 2 + Math.floor(rnd() * 3); k < n; k++) {
+    const s = (rnd() - 0.5) * f.W * 0.7, t = (rnd() - 0.5) * f.D * 0.7, x = f.cx + f.Xx * s + f.Zx * t, z = f.cz + f.Xz * s + f.Zz * t;
+    box(piles, x, z, yAt(x, z) - 0.1, 2 + rnd() * 3, 0.6 + rnd() * 0.8, 1.5 + rnd() * 2.5, rnd() * Math.PI);
+  }
+  const shedWall: THREE.BufferGeometry[] = [], shedRoof: THREE.BufferGeometry[] = [];
+  for (const sh of sheds) {
+    const ang = Math.atan2(sh.Zx, sh.Zz), y = c.Gat(sh.cx, sh.cz) + (c.canalDist(sh.cx, sh.cz) < 40 ? 0.62 : 0.18);
+    const h = 2.5 + rnd() * 0.5;
+    box(shedWall, sh.cx, sh.cz, y - 0.2, sh.L - 0.4, h + 0.2, sh.D - 0.6, ang);
+    // 两坡顶：脊顺长边，出檐 0.4
+    const hw = sh.L / 2, hd = sh.D / 2 + 0.4, rise = 1.3;
+    const v = [[-hw, h, hd], [hw, h, hd], [hw, h + rise, 0], [-hw, h + rise, 0], [-hw, h, -hd], [hw, h, -hd]];
+    const idx = [0, 1, 2, 0, 2, 3, 5, 4, 3, 5, 3, 2];
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(idx.flatMap((k) => v[k]), 3)); g.computeVertexNormals();
+    shedRoof.push(g.rotateY(ang).translate(sh.cx, y, sh.cz));
+  }
+  const add = (gs: THREE.BufferGeometry[], col: string, name: string) => {
+    if (!gs.length) return;
+    const merged = gs.map((g) => g.index ? g.toNonIndexed() : g); merged.forEach((g) => { g.deleteAttribute('uv'); });
+    const pos: number[] = []; const nor: number[] = [];
+    for (const g of merged) { pos.push(...(g.getAttribute('position').array as Float32Array)); nor.push(...(g.getAttribute('normal').array as Float32Array)); }
+    const out = new THREE.BufferGeometry(); out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); out.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+    const m = new THREE.Mesh(out, new THREE.MeshStandardMaterial({ color: col, roughness: 1, side: THREE.DoubleSide, userData: { envScale: 0.3 } }));
+    m.name = name; m.castShadow = true; m.receiveShadow = true; m.layers.set(HOUSE_LAYER);
+    grp.add(m);
+  };
+  add(piles, '#7d756a', '工地料堆');
+  add(shedWall, '#5e5142', '席棚板墙');
+  add(shedRoof, '#8a806c', '席棚顶');
 }
