@@ -1334,9 +1334,9 @@ async function build() {
     scene.add(qt.group);
     const box = qt.bbox;
     // 水色（12-03 用户："钱塘江的颜色你看过没有，江水有这么深蓝吗？"）：含沙的潮水江，浑黄偏灰；本色占 0.8（西湖 0.35；?mud=、?mudcol= 调试），天光倒影压下去
-    const RIVER_MUD = new THREE.Color(Number(query.get('mudcol') ? '0x' + query.get('mudcol') : 0x9a8858)); // 浑黄偏灰（12-03 试了 6b5a3e 太暗发紫、a89462 太淡）
-    const river = createCanalWater(qt.waterPos, { normals, sunDir: atmo.sunDir, waterColor: RIVER_MUD, layer: 0, tex: 512, hide: [water.mesh], near: (p) => box.distanceToPoint(p) < 6000,
-      rough: { normalXZ: 2.2, size: 1.6, distortion: 3.5, speed: 1.0, body: Number(query.get('mud') ?? 0.8) } });
+    const RIVER_MUD = new THREE.Color(Number(query.get('mudcol') ? '0x' + query.get('mudcol') : 0x8c8a66)); // 浅黄灰（12-03 v2 9a8858 用户嫌太黄；更早试过 6b5a3e 太暗发紫、a89462 太淡）
+    const river = createCanalWater(qt.waterPos, { normals, sunDir: atmo.sunDir, waterColor: RIVER_MUD, layer: 0, tex: 1024, hide: [water.mesh], near: (p) => box.distanceToPoint(p) < 6000,
+      rough: { normalXZ: 2.2, size: 1.6, distortion: Number(query.get('rdist') ?? 1.5), speed: 1.0, body: Number(query.get('mud') ?? 0.6), shade: query.get('shade') !== '0', refl: Number(query.get('refl') ?? 0.5) } });
     river.name = '钱塘江水面';
     scene.add(river);
     water.hideInReflection.push(river);

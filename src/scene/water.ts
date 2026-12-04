@@ -137,6 +137,15 @@ export interface RoughWater {
   speed: number;
   /** 水本色占多少（西湖 0.35；钱塘江浑水 12-03 用户："江水有这么深蓝吗？"） */
   body?: number;
+  /** 水本色按浪面朝向分明暗（浪纹清楚） */
+  shade?: boolean;
+  /** 反射率乘多少（浑水不像清水那样斜看时整片映天；12-03 用户："朦朦的就像起雾了一样"） */
+  refl?: number;
+}
+function scaleReflectance(fs: string, k: number) {
+  const a = 'float reflectance = rf0 + ( 1.0 - rf0 ) * pow( ( 1.0 - theta ), 5.0 );';
+  if (!fs.includes(a)) throw new Error('Water 着色器里找不到 reflectance 那一句（three 升级了？）');
+  return fs.replace(a, `float reflectance = ( rf0 + ( 1.0 - rf0 ) * pow( ( 1.0 - theta ), 5.0 ) ) * ${k.toFixed(2)};`);
 }
 export function createCanalWater(pos: number[], o: { normals: THREE.Texture; sunDir: THREE.Vector3; waterColor: THREE.Color; layer: number; near: (cam: THREE.Vector3) => boolean; rough?: RoughWater; tex?: number; hide?: THREE.Object3D[] }): ThreeWater {
   const ys: number[] = []; for (let k = 1; k < pos.length; k += 9) ys.push(pos[k]);
@@ -158,8 +167,12 @@ export function createCanalWater(pos: number[], o: { normals: THREE.Texture; sun
   mat.side = THREE.DoubleSide;
   mat.fragmentShader = mat.fragmentShader
     .replace('noise.xzy * vec3( 1.5, 1.0, 1.5 )', `noise.xzy * vec3( ${(o.rough?.normalXZ ?? 0.045).toFixed(3)}, 1.0, ${(o.rough?.normalXZ ?? 0.045).toFixed(3)} )`)
-    .replace('vec3 outgoingLight = albedo;', `vec3 outgoingLight = mix( albedo, waterColor * 1.6, ${(o.rough?.body ?? 0.35).toFixed(2)} );`);
+    .replace('vec3 outgoingLight = albedo;', o.rough?.shade
+      // 浑水本色按浪面朝向分明暗（迎着太阳亮、背面暗），不然一整块平的颜色把浪盖住，看着发糊（12-03 用户："朦朦的就像起雾了一样"）
+      ? `vec3 outgoingLight = mix( albedo, waterColor * 1.6 * ( 0.45 + 0.9 * max( dot( normalize( noise.xzy * vec3( ${(o.rough.normalXZ).toFixed(2)}, 1.0, ${(o.rough.normalXZ).toFixed(2)} ) ), sunDirection ), 0.0 ) ), ${(o.rough.body ?? 0.35).toFixed(2)} );`
+      : `vec3 outgoingLight = mix( albedo, waterColor * 1.6, ${(o.rough?.body ?? 0.35).toFixed(2)} );`);
   mat.fragmentShader = addSunGlint(mat.fragmentShader);
+  if (o.rough?.refl !== undefined) mat.fragmentShader = scaleReflectance(mat.fragmentShader, o.rough.refl);
   mat.uniforms.size.value = o.rough?.size ?? 10;
   if (o.rough) { const sp = o.rough.speed; mesh.userData.update = (t: number) => { mat.uniforms.time.value = t * sp; }; }
   mesh.name = '城里的河水面';
