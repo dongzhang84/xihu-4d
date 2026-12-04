@@ -465,6 +465,7 @@ export async function createCity(d: CityData, c: {
             const cxq = (q[0][0] + q[2][0]) / 2, czq = (q[0][1] + q[2][1]) / 2;
             if (canalDist(cxq, czq, ci) < 0.3 || (!hidden && canalDist(cxq, czq) < -0.1)) continue; // 别的河的水面上不铺
 
+            if (cn.df && !inRing(cxq, czq)) continue; // 12-03 第四版：从闸口画起的河（涌金引水河），城墙圈外的岸带不铺。原来按原地形高（约 5 米）铺 36 米宽，盖住了闸北边 60 米南山路（路面 3.7 米），边上一圈锯齿（用户："南山路这段没有衔接上，很多锯齿状，草地"）
             if (c.inLake?.(cxq, czq) && !inRing(cxq, czq)) continue; // 城墙圈里不算（12-03：涌金闸东边一块按湖岸数据算在湖里，岸带没铺，露出压低的河槽） // 西湖湖面上不铺（原来按"原地形是水"判断，护城河两岸今天也是水格子，被跳过、露出挖开的泥地）
             const ys = q.map(([x, z]) => bankY(x, z) + (k === 0 && !hidden ? 0.24 : 0.18) + ci * 0.03); // 每条河的岸带错开 3 厘米：汇流处两条河的岸带重叠，同高会叠面闪（Z01）；按"让编号靠前的铺"在河的尽头会漏一块 // 贴墙那一条是压顶石，略高
             const tri = [0, 2, 1, 0, 3, 2];

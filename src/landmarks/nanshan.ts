@@ -48,6 +48,8 @@ export interface NanshanCtx {
   terrainNX: number;
   /** 随机植被：落在路上的缩成 0，推平范围里的按新地面重新落地 */
   vegGroup: THREE.Object3D;
+  /** 城里铺到城墙线的网格，伸到路上或路外的顶点收回去：城内地面（12.5 米格子）收到路临湖边以里（藏在路下），河道岸带（城内）收到路城一侧边外（它比路面高） */
+  cityGround?: { mesh: THREE.Mesh; lim: 'lake' | 'city' }[];
   /** 路边石用的条石材质 */
   stone: THREE.Material;
   /** 城里的河（路肩、城侧行道树不铺到河上） */
@@ -214,6 +216,27 @@ export function createNanshanRoad(line: P2[], d: NanshanData, c: NanshanCtx): { 
       if (hit) { o.instanceMatrix.needsUpdate = true; o.computeBoundingSphere(); }
     });
     grp.userData.veg = { hid, moved };
+  }
+
+  // ---- 城内地面伸出路临湖边的部分收回路底下（12-03 第四版，用户："南山路这段没有衔接上，很多锯齿状"）----
+  // 城内地面按 12.5 米格子铺，格子中心在城墙线里就整格铺，最多伸出城墙线（= 路中线）外 8 米多，在路临湖一侧露出一圈灰色台阶。
+  // 网格不共用顶点：凡是落在路临湖边以外的顶点，沿法向挪到路临湖边以里 0.3 米（三角形压扁、藏在路面底下）
+  if (c.cityGround) {
+    let pulled = 0;
+    for (const { mesh, lim: side } of c.cityGround) {
+      const pa = mesh.geometry.getAttribute('position') as THREE.BufferAttribute;
+      const lim = side === 'lake' ? -hw + 0.3 : hw + 0.3;
+      let any = false;
+      for (let k = 0; k < pa.count; k++) {
+        const x = pa.getX(k), z = pa.getZ(k);
+        if (x < xmin - 30 || x > xmax + 30 || z < zmin - 30 || z > zmax + 30) continue;
+        const q = nearest(x, z);
+        if ((q.i === 0 || q.i === n - 1) && Math.abs(q.along) > 2) continue;
+        if (q.off < lim && q.off > -30) { const s2 = lim - q.off; pa.setXYZ(k, x + N[q.i][0] * s2, pa.getY(k), z + N[q.i][1] * s2); pulled++; any = true; }
+      }
+      if (any) { pa.needsUpdate = true; mesh.geometry.computeBoundingSphere(); mesh.geometry.computeBoundingBox(); }
+    }
+    grp.userData.groundPulled = pulled;
   }
 
   // ---- 行道柳：临湖一侧路边石外 2.5 米，每 8 米一棵；citySide 时城一侧路肩上也一排（错开 4 米）----

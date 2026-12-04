@@ -1359,7 +1359,7 @@ async function build() {
       const gAt = city.userData.groundAt as (x: number, z: number) => number;
       const inCanal = (x: number, z: number) => { const sf = citySurfaceAt(x, z); return Number.isFinite(sf) && sf < gAt(x, z) - 1; }; // surfaceAt 在城墙圈里的河上返回 G′ − 1.5、圈外返回 −∞（不是河）
       const canalEdgeDist = (x: number, z: number) => { let best = Infinity; for (const cq of cd.canals ?? []) { const w = (cq.width ?? 8) / 2; for (let k = 1; k < cq.pts.length; k++) { const [ax, az] = cq.pts[k - 1], [bx, bz] = cq.pts[k], dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2)); best = Math.min(best, Math.hypot(ax + dx * t - x, az + dz * t - z) - w); } } return best; };
-      const road = createNanshanRoad(line, nd, { heightAt: terrain.heightAt, groundAt: gAt, terrainMesh: terrain.mesh, terrainNX: terrain.meta.nx, vegGroup, stone: bridgeMats.deck, inCanal, canalEdgeDist });
+      const road = createNanshanRoad(line, nd, { heightAt: terrain.heightAt, groundAt: gAt, terrainMesh: terrain.mesh, terrainNX: terrain.meta.nx, vegGroup, stone: bridgeMats.deck, inCanal, canalEdgeDist, cityGround: ([['城内地面', 'lake'], ['河道岸带（城内）', 'city']] as const).flatMap(([nm, lim]) => { const m = city.getObjectByName(nm) as THREE.Mesh | undefined; return m ? [{ mesh: m, lim }] : []; }) });
       scene.add(road.group);
       const hw = nd.road.width / 2;
       // 涌金闸：涌金引水河中线和路临湖边的交点
@@ -1373,7 +1373,7 @@ async function build() {
       const bay = createYongjinBay({ box: nd.bay!.box, heightAt: terrain.heightAt, landAt: road.heightAt, roadOffset: road.offsetAt, hw, terrainMesh: terrain.mesh, meta: terrain.meta, stone: bridgeMats.deck });
       scene.add(bay);
       (window as unknown as { __bay: unknown }).__bay = bay.userData; // 调试：湖湾等高线和驳岸段
-      console.log('[南山路] 地形格点', road.group.userData.terrainChanged, '随机树', JSON.stringify(road.group.userData.veg), '行道柳', road.group.userData.trees, '涌金闸', gate.map((v) => v.toFixed(1)).join(','), '湖湾驳岸', bay.userData.runs, '段', bay.userData.wallLen, '米，压低格点', bay.userData.terrainChanged);
+      console.log('[南山路] 地形格点', road.group.userData.terrainChanged, '随机树', JSON.stringify(road.group.userData.veg), '行道柳', road.group.userData.trees, '城内地面收回顶点', road.group.userData.groundPulled, '涌金闸', gate.map((v) => v.toFixed(1)).join(','), '湖湾驳岸', bay.userData.runs, '段', bay.userData.wallLen, '米，压低格点', bay.userData.terrainChanged);
     }
     { // 城里的河：单独一面镜子，只画城里的东西和天空（图层 CITY_REFLECT）；镜头离城 300 米以内、高度 300 米以下才更新倒影图
       const cityBox = new THREE.Box3().setFromObject(city);
