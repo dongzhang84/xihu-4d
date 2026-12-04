@@ -22,13 +22,24 @@ export interface HuxinData {
   huxin: { center: P2; ring: P2[]; land: number; wallInset: number; wallHeight: number };
   ruangong: { center: P2; ring: P2[]; land: number; trees: { willows: number; big: number } };
 }
-export interface HuxinCtx { stone: THREE.Material; grass?: THREE.Material; mud?: THREE.Material }
+export interface HuxinCtx {
+  stone: THREE.Material; grass?: THREE.Material; mud?: THREE.Material;
+  /** 全场地形材质（按世界坐标铺草地 / 泥地贴图，要 color + splat 顶点属性）。主场景传 terrain.mesh.material（12-03 用户："湖心亭的地面很假"） */
+  ground?: THREE.Material;
+}
+/** 给几何体加地形材质要的 color、splat：草 [1,0,0,0] → 泥 [0,0,0,1]，按 mudOf(y) 混 */
+function groundAttrs(g: THREE.BufferGeometry, mudOf: (y: number) => number) {
+  const pa = g.getAttribute('position'), col: number[] = [], spl: number[] = [];
+  for (let k = 0; k < pa.count; k++) { const m = Math.max(0, Math.min(1, mudOf(pa.getY(k)))); const v = 0.86 + 0.12 * Math.sin(pa.getX(k) * 0.37 + pa.getZ(k) * 0.23); col.push(v, v, v); spl.push(1 - m, 0, 0, m); }
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setAttribute('splat', new THREE.Float32BufferAttribute(spl, 4));
+  return g;
+}
 
 const shrink = (ring: P2[], c: P2, d: number): P2[] => ring.map(([x, z]) => { const dx = x - c[0], dz = z - c[1], r = Math.hypot(dx, dz) || 1, k = Math.max(0.2, (r - d) / r); return [c[0] + dx * k, c[1] + dz * k]; });
 /** 环上最靠某个方向的点（序号） */
 const extreme = (ring: P2[], dx: number, dz: number) => ring.reduce((bi, p, i) => (p[0] * dx + p[1] * dz > ring[bi][0] * dx + ring[bi][1] * dz ? i : bi), 0);
-function makeTree(kind: 'willow' | 'broad', seed: number, s: number, bark: THREE.Material) {
-  const { trunk, leaves } = buildTree(kind === 'willow' ? SHAPES.willow : SHAPES.broad, seed);
+function makeTree(kind: 'willow' | 'broad' | 'shrub', seed: number, s: number, bark: THREE.Material) {
+  const { trunk, leaves } = buildTree(SHAPES[kind], seed);
   const t = new THREE.Group();
   if (trunk) { const m = new THREE.Mesh(trunk, bark); m.castShadow = true; t.add(m); }
   const l = new THREE.Mesh(leaves, leafMaterial()); l.castShadow = true; t.add(l);
@@ -40,7 +51,10 @@ function islandGround(ring: P2[], top: number, stoneWall: boolean, c: HuxinCtx, 
   const grass = c.grass ?? new THREE.MeshStandardMaterial({ color: '#3b4a24', roughness: 1 }); // 第一稿 5a6342 太浅（照片里岛是深色的）；434d2f 在太阳下发灰，再绿一点
   const mud = c.mud ?? new THREE.MeshStandardMaterial({ color: '#33291c', roughness: 0.85 }); // 湿泥：深褐
   const sh = new THREE.Shape(ring.map(([x, z]) => new THREE.Vector2(x, -z)));
-  const top0 = new THREE.Mesh(new THREE.ShapeGeometry(sh).rotateX(-Math.PI / 2), grass);
+  const topG = new THREE.ShapeGeometry(sh).rotateX(-Math.PI / 2);
+  const mudOf = (y: number) => (0.35 - y) / 0.9; // 水面上 0.35 米以下渐渐是泥
+  if (c.ground) { topG.translate(0, top, 0); groundAttrs(topG, mudOf); topG.translate(0, -top, 0); const n = topG.getAttribute('normal'); for (let k = 0; k < n.count; k++) n.setXYZ(k, 0, 1, 0); }
+  const top0 = new THREE.Mesh(topG, c.ground ?? grass);
   top0.position.y = top; top0.receiveShadow = true; top0.name = '岛面'; grp.add(top0);
   // 岸：石岸 = 竖直条石墙到水下 1.5 米；土岸 = 两段缓坡——上段草地（岸线外 1.8 米降到水面上 0.08），下段湿泥（再外 2.2 米到水下 0.6）
   // （12-03 用户："湖心亭岸的边缘，你画的都是白色的，不对，应该是泥土和绿草延伸到水里"；一段泥坡在太阳下发灰白，看不出土和草）
@@ -52,7 +66,13 @@ function islandGround(ring: P2[], top: number, stoneWall: boolean, c: HuxinCtx, 
       for (const t of [0, 1, 2, 0, 2, 3]) pos.push(...q[t]);
     }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
-    const mm = (mat as THREE.MeshStandardMaterial).clone(); mm.side = THREE.DoubleSide;
+    let mm: THREE.Material;
+    if (c.ground && mat !== c.stone) { // 地形材质只画正面：三角形法向朝下就整体翻过来（第一次没翻，岸坡被剔掉，岛边成了硬边）
+      const pa = g.getAttribute('position') as THREE.BufferAttribute, v = (k: number) => new THREE.Vector3().fromBufferAttribute(pa, k);
+      if (v(1).sub(v(0)).cross(v(2).sub(v(0))).y < 0) { for (let k = 0; k < pa.count; k += 3) { const x = pa.getX(k + 1), y = pa.getY(k + 1), z = pa.getZ(k + 1); pa.setXYZ(k + 1, pa.getX(k + 2), pa.getY(k + 2), pa.getZ(k + 2)); pa.setXYZ(k + 2, x, y, z); } g.computeVertexNormals(); }
+      groundAttrs(g, mudOf); mm = c.ground;
+    }
+    else { mm = (mat as THREE.MeshStandardMaterial).clone(); mm.side = THREE.DoubleSide; }
     const m = new THREE.Mesh(g, mm); m.name = name; m.receiveShadow = true; m.castShadow = cast; grp.add(m);
   };
   if (stoneWall) band(ring, top, ring, -1.5, c.stone, '条石驳岸', true);
@@ -117,7 +137,8 @@ export function createHuxinting(d: HuxinData, c: HuxinCtx): THREE.Group {
   // 每棵都要在岸里 2 米以内（岛按 1937 面积缩小以后，第一稿排的有几棵落进水里）
   const landIn = shrink(H.ring, C, 2);
   const onLand = (x: number, z: number) => { let ins = false; for (let i = 0, j = landIn.length - 1; i < landIn.length; j = i++) if ((landIn[i][1] > z) !== (landIn[j][1] > z) && x < ((landIn[j][0] - landIn[i][0]) * (z - landIn[i][1])) / (landIn[j][1] - landIn[i][1]) + landIn[i][0]) ins = !ins; return ins; };
-  const spots: [number, number, number][] = [[-24, -4, 1.8], [-22, 10, 1.7], [-20, -21, 1.9], [23, -7, 1.8], [24, 8, 1.7], [21, -25, 1.75], [-8, -29, 1.65], [9, -30, 1.6], [-18, 22, 1.55], [19, 21, 1.55]];
+  const spots: [number, number, number][] = [[-24, -4, 1.8], [-22, 10, 1.7], [-20, -21, 1.9], [23, -7, 1.8], [24, 8, 1.7], [21, -25, 1.75], [-8, -29, 1.65], [9, -30, 1.6], [-18, 22, 1.55], [19, 21, 1.55],
+    [-27, -14, 1.7], [26, -17, 1.65]]; // 12-03 用户："再加一两棵树" → 西北、东北各加一棵
   let planted = 0;
   spots.forEach(([x, z, s], k) => {
     let px = C[0] + x, pz = C[1] + z;
@@ -126,6 +147,13 @@ export function createHuxinting(d: HuxinData, c: HuxinCtx): THREE.Group {
     const t = makeTree('broad', 1200 + k * 13, s, bark); t.position.set(px, Y - 0.1, pz); grp.add(t); planted++;
   });
   grp.userData.trees = planted;
+  // 灌木丛：围墙里外、房子之间零散十几丛（地面不再空荡荡）
+  for (let k = 0; k < 16; k++) {
+    const a = k * 2.399, r = 14 + ((k * 37) % 13);
+    const px = C[0] + Math.cos(a) * r, pz = C[1] + Math.sin(a) * r;
+    if (!onLand(px, pz) || (Math.abs(px - C[0]) < 13 && pz - C[1] > -20 && pz - C[1] < 9)) continue; // 房子那一块不种
+    const t = makeTree('shrub', 1300 + k * 7, 0.9 + ((k * 13) % 5) * 0.12, bark); t.position.set(px, Y - 0.05, pz); grp.add(t);
+  }
   grp.userData.center = C;
   return grp;
 }
@@ -144,6 +172,15 @@ export function createRuangongdun(d: HuxinData, c: HuxinCtx): THREE.Group {
     const [x, z] = at((k + 0.3) * L / R.trees.willows);
     if (x < xMin + 14) continue; // 西头留给大树
     const t = makeTree('willow', 1400 + k * 7, 0.9 + ((k * 37) % 10) * 0.04, bark); t.position.set(x, Y - 0.1, z); grp.add(t);
+  }
+  // 墩子中间：杂树、灌木（12-03 用户："阮公墩上什么都没有？"——荒墩不加房子，长满杂树和灌木）
+  for (let k = 0; k < 14; k++) {
+    const a = k * 2.399, r = 4 + ((k * 29) % 17);
+    const px = C[0] + Math.cos(a) * r, pz = C[1] + Math.sin(a) * r;
+    const kind = k % 3 === 0 ? 'mid' : 'shrub';
+    const t = new THREE.Group();
+    const { trunk, leaves } = buildTree(SHAPES[kind], 1600 + k * 5); if (trunk) { const m = new THREE.Mesh(trunk, bark); m.castShadow = true; t.add(m); } const l = new THREE.Mesh(leaves, leafMaterial()); l.castShadow = true; t.add(l);
+    t.scale.setScalar(kind === 'mid' ? 0.9 + (k % 4) * 0.08 : 1 + (k % 3) * 0.2); t.rotation.y = k * 1.3; t.position.set(px, Y - 0.05, pz); grp.add(t);
   }
   for (let k = 0; k < R.trees.big; k++) { const t = makeTree('broad', 1500 + k * 11, 1.6 + k * 0.15, bark); t.position.set(xMin + 8 + k * 5, Y - 0.1, C[1] - 6 + k * 7); grp.add(t); }
   grp.userData.center = C;

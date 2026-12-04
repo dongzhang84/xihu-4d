@@ -1352,7 +1352,7 @@ async function build() {
       for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, m4); v.setFromMatrixPosition(m4); if (zones.some(({ c, R }) => Math.hypot(v.x - c[0], v.z - c[1]) <= R)) { o.setMatrixAt(i, zero); ch = true; hid++; } }
       if (ch) { o.instanceMatrix.needsUpdate = true; o.computeBoundingSphere(); }
     });
-    const hx = createHuxinting(HX, { stone: bridgeMats.deck }), rg = createRuangongdun(HX, { stone: bridgeMats.deck });
+    const hx = createHuxinting(HX, { stone: bridgeMats.deck, ground: terrain.mesh.material as THREE.Material }), rg = createRuangongdun(HX, { stone: bridgeMats.deck, ground: terrain.mesh.material as THREE.Material }); // 地面用全场地形材质（草地 / 泥地贴图）
     scene.add(hx, rg);
     console.log('[湖心亭] 压低格点', n, '清树', hid, '湖心亭树', hx.userData.trees);
   }
