@@ -154,12 +154,22 @@ export function createLiuzhuang(d: LiuData, c: LiuCtx): THREE.Group {
       const g = new THREE.Group();
       const deck = meterUV(new THREE.BoxGeometry(PW, top + 1.6, depth - CW).translate(0, (top - 1.6) / 2, z0 + ws * (depth - CW) / 2), 4);
       g.add(new THREE.Mesh(deck, [edgeStone, edgeStone, slabTop, edgeStone, edgeStone, edgeStone])); // 只有顶面是条石铺面，四边是压暗的石
-      g.add(new THREE.Mesh(meterUV(new THREE.BoxGeometry(PW + 0.3, top + 0.08 + 1.6, CW).translate(0, (top + 0.08 - 1.6) / 2, z0 + ws * (depth - CW / 2)), 3), edgeStone)); // 压沿条石：比铺面高 8 厘米、两头各长 15 厘米
-      const rail: THREE.BufferGeometry[] = [], zr = z0 + ws * (depth - CW / 2), ry = top + 0.08;
-      const n2 = Math.max(2, Math.round(PW / 2)), L2 = (PW - 0.2) / n2;
-      for (let k = 0; k <= n2; k++) rail.push(new THREE.BoxGeometry(0.2, 0.95, 0.2).translate(-PW / 2 + 0.1 + k * L2, ry + 0.47, zr), new THREE.BoxGeometry(0.26, 0.1, 0.26).translate(-PW / 2 + 0.1 + k * L2, ry + 1.0, zr));
-      for (let k = 0; k < n2; k++) { const xm = -PW / 2 + 0.1 + (k + 0.5) * L2; rail.push(new THREE.BoxGeometry(L2 - 0.22, 0.11, 0.13).translate(xm, ry + 0.74, zr), new THREE.BoxGeometry(L2 - 0.22, 0.1, 0.11).translate(xm, ry + 0.22, zr)); }
+      // 12-04 用户："通道上去的栏杆全部封死了"——正对大门的外沿断开 2 米（压沿条石、石栏都断），石阶下到水面当小码头；平台两头各几级台阶下到岸上
+      const GAP = 1.0, zr = z0 + ws * (depth - CW / 2), ry = top + 0.08, zEdge = z0 + ws * (depth - CW);
+      for (const sx of [-1, 1]) { const x0 = sx * GAP, x1 = sx * (PW / 2 + 0.15), w2 = Math.abs(x1 - x0); g.add(new THREE.Mesh(meterUV(new THREE.BoxGeometry(w2, top + 0.08 + 1.6, CW).translate((x0 + x1) / 2, (top + 0.08 - 1.6) / 2, zr), 3), edgeStone)); } // 压沿条石：比铺面高 8 厘米、两头各长 15 厘米，当中断开
+      const rail: THREE.BufferGeometry[] = [];
+      for (const sx of [-1, 1]) { // 两段石栏：门口端头一根望柱离压沿石断口 15 厘米（不和断口端面同平面，Z01）
+        const xa = sx * (GAP + 0.15), xb = sx * (PW / 2 - 0.1), len = Math.abs(xb - xa), n2 = Math.max(1, Math.round(len / 2)), L2 = len / n2;
+        for (let k = 0; k <= n2; k++) { const x = xa + sx * k * L2; rail.push(new THREE.BoxGeometry(0.2, 0.95, 0.2).translate(x, ry + 0.47, zr), new THREE.BoxGeometry(0.26, 0.1, 0.26).translate(x, ry + 1.0, zr)); }
+        for (let k = 0; k < n2; k++) { const xm = xa + sx * (k + 0.5) * L2; rail.push(new THREE.BoxGeometry(L2 - 0.22, 0.11, 0.13).translate(xm, ry + 0.74, zr), new THREE.BoxGeometry(L2 - 0.22, 0.1, 0.11).translate(xm, ry + 0.22, zr)); }
+      }
       g.add(new THREE.Mesh(mergeGeometries(rail.map((q) => q.toNonIndexed())), oldStone));
+      { // 下水石阶：从平台外沿往湖里，一直下到水面上 0.15 米（园地高 GY，水面在局部 −GY）
+        const st = stairsGeo(2 * GAP - 0.1, top, -GY + 0.15, 0.34, 0.17, 0.6), m = new THREE.Mesh(meterUV(st.geo.clone(), 3), edgeStone);
+        if (ws < 0) m.rotation.y = Math.PI; m.position.z = zEdge; g.add(m); }
+      for (const sx of [-1, 1]) { // 平台两头：台阶下到岸上（驳岸石条顶 0.06）
+        const w3 = depth - CW - 0.1, st = stairsGeo(w3, top, 0.06), m = new THREE.Mesh(meterUV(st.geo.clone(), 3), edgeStone);
+        m.rotation.y = sx * Math.PI / 2; m.position.set(sx * PW / 2, 0, z0 + ws * (depth - CW) / 2); g.add(m); }
       g.position.set(b.x, GY, b.z); g.rotation.y = b.rot; add(g, `${b.name}临水平台`);
       paved.push(rect(b, -PW / 2, PW / 2, Math.min(z0, z0 + ws * depth), Math.max(z0, z0 + ws * depth)));
     }
@@ -295,7 +305,7 @@ export function createLiuzhuang(d: LiuData, c: LiuCtx): THREE.Group {
     for (const [s0, s1] of [[0, sg - Wl.gateHalf + 0.25], [sg + Wl.gateHalf - 0.25, total]]) /* 墙头插进门楼山墙 15 厘米（山墙厚 30）：端面藏在山墙里，不和山墙外皮同平面（Z01） */ { const pts = cutAt(P, s0, s1); if (pts.length > 1) add(createGardenWall({ path: pts, height: Wl.height, seed: 73 + Math.round(s0), aged: 0.75 }, GW), '丁家山脚院墙'); } }
 
   // ---- 岛岸：楼前、平台、桥头、码头处砌块石驳岸（一段段：岸线往里 2 米到往外 0.4 米，砌到水下 1.6 米）；其余是土岸、草坡入水（地形做） ----
-  { const rub = rubbleTexture(); const bankMat = new THREE.MeshStandardMaterial({ map: rub, color: '#77736a', roughness: 0.97, side: THREE.DoubleSide });
+  { const rub = rubbleTexture(); const bankMat = new THREE.MeshStandardMaterial({ map: rub, color: '#77736a', roughness: 0.97, side: THREE.DoubleSide }), capMat = new THREE.MeshStandardMaterial({ map: slabTex, color: '#8d887e', roughness: 0.92, side: THREE.DoubleSide }); // 顶面颜色同临水平台
     for (const ring of [d.islands.A, d.islands.B]) {
       let A2 = 0; for (let i = 0; i < ring.length; i++) { const a = ring[i], b = ring[(i + 1) % ring.length]; A2 += a[0] * b[1] - b[0] * a[1]; }
       const sOut: 1 | -1 = A2 > 0 ? -1 : 1; // offsetLine 的左手法向朝外为正
@@ -307,11 +317,13 @@ export function createLiuzhuang(d: LiuData, c: LiuCtx): THREE.Group {
       if (hard.every((h2) => h2)) runs.push([...dense, dense[0], dense[1]]); // 整圈都是硬岸：首尾接上（不然接口处留一道 1 米宽的缺口）
       else for (let k = 0; k <= dense.length; k++) { const i = (st + k) % dense.length; if (hard[i] && k < dense.length) cur.push(dense[i]); else { if (cur.length > 2) runs.push(cur); cur = []; } }
       for (const r of runs) { // 里外两条线都从岸线直接偏（原来先往里偏再往外偏回来，岸线急转处外立面折没了一段，露出后面的土坡）
-        const inn = offsetLine(r, -sOut * STRIP_IN), out = offsetLine(r, sOut * STRIP_OUT), top = GY + 0.06, bot = -1.6, pos: number[] = [];
-        const quad = (a2: number[], b2: number[], c2: number[], d2: number[]) => pos.push(...a2, ...b2, ...c2, ...a2, ...c2, ...d2);
-        for (let i = 0; i + 1 < r.length; i++) { quad([inn[i][0], top, inn[i][1]], [inn[i + 1][0], top, inn[i + 1][1]], [out[i + 1][0], top, out[i + 1][1]], [out[i][0], top, out[i][1]]); quad([out[i][0], top, out[i][1]], [out[i + 1][0], top, out[i + 1][1]], [out[i + 1][0], bot, out[i + 1][1]], [out[i][0], bot, out[i][1]]); }
-        for (const k of [0, r.length - 1]) quad([inn[k][0], top, inn[k][1]], [out[k][0], top, out[k][1]], [out[k][0], bot, out[k][1]], [inn[k][0], bot, inn[k][1]]);
-        const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); wallUV(g, -1.6, 3); add(new THREE.Mesh(g, bankMat), '块石驳岸'); }
+        const inn = offsetLine(r, -sOut * STRIP_IN), out = offsetLine(r, sOut * STRIP_OUT), top = GY + 0.06, bot = -1.6, pos: number[] = [], posT: number[] = [];
+        const quad = (arr: number[], a2: number[], b2: number[], c2: number[], d2: number[]) => arr.push(...a2, ...b2, ...c2, ...a2, ...c2, ...d2);
+        for (let i = 0; i + 1 < r.length; i++) { quad(posT, [inn[i][0], top, inn[i][1]], [inn[i + 1][0], top, inn[i + 1][1]], [out[i + 1][0], top, out[i + 1][1]], [out[i][0], top, out[i][1]]); quad(pos, [out[i][0], top, out[i][1]], [out[i + 1][0], top, out[i + 1][1]], [out[i + 1][0], bot, out[i + 1][1]], [out[i][0], bot, out[i][1]]); }
+        for (const k of [0, r.length - 1]) quad(pos, [inn[k][0], top, inn[k][1]], [out[k][0], top, out[k][1]], [out[k][0], bot, out[k][1]], [inn[k][0], bot, inn[k][1]]);
+        const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); wallUV(g, -1.6, 3); add(new THREE.Mesh(g, bankMat), '块石驳岸');
+        // 驳岸顶面单独做：条石铺面按米贴（原来和立面一起用 wallUV，水平面上被拉成一道道深色长条纹，12-04 用户："很假的黑色条纹"）
+        const gt = new THREE.BufferGeometry(); gt.setAttribute('position', new THREE.Float32BufferAttribute(posT, 3)); gt.computeVertexNormals(); add(new THREE.Mesh(meterUV(gt, 4), capMat), '驳岸顶条石'); }
     } }
 
 
