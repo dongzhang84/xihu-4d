@@ -87,3 +87,17 @@ export function pavedPatch(poly: [number, number][], y: number): THREE.BufferGeo
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   return g;
 }
+
+/**
+ * 方砖板：一块 w × d、厚 t 的板，顶面贴方砖（材质 0），四周侧面和底面用材质 1（石）。UV 用米。中心在原点、顶面 y = t/2。
+ * 用来代替"台基面上再贴一层方砖平面"——贴面只高几毫米会闪（踩坑 Z01），板有厚度、四边多出台基 5 厘米。
+ */
+export function tiledSlab(w: number, d: number, t: number): THREE.BufferGeometry {
+  const g = new THREE.BoxGeometry(w, t, d);
+  const uv = g.getAttribute('uv') as THREE.BufferAttribute, pos = g.getAttribute('position');
+  for (let k = 0; k < uv.count; k++) uv.setXY(k, pos.getX(k), pos.getZ(k));
+  // BoxGeometry 的分组：+x −x +y −y +z −z，顶面（+y）是第 2 组
+  g.clearGroups(); g.addGroup(0, 12, 1); g.addGroup(12, 6, 0); g.addGroup(18, 18, 1);
+  return g;
+}
+

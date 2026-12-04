@@ -5,7 +5,7 @@ import { createHall } from '../generators/hall';
 import { createCorridor } from '../generators/corridor';
 import { createGableHouse } from '../generators/gableHouse';
 import { createGardenWall, gableCap, ageWalls } from '../generators/gardenWall';
-import { pavedRibbon, pavedPatch, sideBrickTexture, pebbleTexture, squareTileTexture } from '../generators/paving';
+import { pavedRibbon, pavedPatch, tiledSlab, sideBrickTexture, pebbleTexture, squareTileTexture } from '../generators/paving';
 import { createTaihuStone } from '../generators/taihuStone';
 import { buildTree, SHAPES } from '../generators/tree';
 import { buildSpeciesTree, speciesLeafTexture, bambooCulmTexture } from '../generators/speciesTree';
@@ -36,7 +36,8 @@ export interface JiangCtx { stone: THREE.Material; groundAt: (x: number, z: numb
 /** 月洞门墙段：一块白墙开圆门、两侧宝瓶 / 葫芦漏窗，石框，顶上两坡瓦墙帽（和 createGardenWall 同样式） */
 function moonGatePanel(w: number, h: number, stoneMat: THREE.Material): THREE.Group {
   const g = new THREE.Group();
-  const sh = new THREE.Shape(); sh.moveTo(-w / 2, 0); sh.lineTo(w / 2, 0); sh.lineTo(w / 2, h); sh.lineTo(-w / 2, h); sh.closePath();
+  const hb = h + 0.35; // 月洞门这段墙比两边院墙高 35 厘米（门洞段墙头抬高，园林常见 [推测]；同高或只高几厘米时两边墙帽伸过来的檐和瓦脊叠在一起会闪，Z01）
+  const sh = new THREE.Shape(); sh.moveTo(-w / 2, 0); sh.lineTo(w / 2, 0); sh.lineTo(w / 2, hb); sh.lineTo(-w / 2, hb); sh.closePath();
   const R = 1.2, cy = 1.28;
   const circ = (r: number, y: number) => { const p = new THREE.Path(); p.absarc(0, y, r, 0, Math.PI * 2, true); return p; };
   sh.holes.push(circ(R, cy));
@@ -58,7 +59,7 @@ function moonGatePanel(w: number, h: number, stoneMat: THREE.Material): THREE.Gr
   const ring = new THREE.Shape(); ring.absarc(0, cy, R + 0.14, 0, Math.PI * 2, false); ring.holes.push(circ(R, cy));
   g.add(new THREE.Mesh(new THREE.ExtrudeGeometry(ring, { depth: T + 0.04, bevelEnabled: false, curveSegments: 40 }).translate(0, 0, -(T + 0.04) / 2), stoneMat));
   // 墙帽
-  const cap = gableCap([[-w / 2, 0], [w / 2, 0]], [h, h], T / 2 + 0.2, 0.2);
+  const cap = gableCap([[-w / 2, 0], [w / 2, 0]], [hb, hb], T / 2 + 0.25, 0.22, 0.18, 0.13);
   const tile = new THREE.MeshStandardMaterial({ map: tileTexture(), roughness: 0.9, side: THREE.DoubleSide, userData: { envScale: 0.25, roof: true } });
   const dark = new THREE.MeshStandardMaterial({ color: '#1a1b1c', roughness: 0.92, side: THREE.DoubleSide, userData: { envScale: 0.3 } });
   for (const [geo, m] of [[cap.roof, tile], [cap.under, dark], [cap.ridge, dark]] as const) g.add(new THREE.Mesh(geo, m));
@@ -102,6 +103,8 @@ function stoneRail(path: P2[], groundAt: (x: number, z: number) => number, mat: 
   return m;
 }
 
+/** 折线起点往里退 s 米（岔路起点不压在主路上，Z01） */
+const trimStart = (p: P2[], s: number): P2[] => { const [a, b] = p, L = Math.hypot(b[0] - a[0], b[1] - a[1]); return [[a[0] + ((b[0] - a[0]) * s) / L, a[1] + ((b[1] - a[1]) * s) / L], ...p.slice(1)]; };
 /** 寂照亭台面离水高（亭子、地基、台阶共用） */
 const TING_TOP = 1.05;
 /**
@@ -111,18 +114,18 @@ const TING_TOP = 1.05;
 export function jizhaoApproach(d: JiangData, G: (x: number, z: number) => number): THREE.BufferGeometry {
   const J = d.jizhao, P = d.paths[2], S = P[P.length - 1], gy = G(S[0], S[1]);
   const dx = J.x - S[0], dz = J.z - S[1], L = Math.hypot(dx, dz), ux = dx / L, uz = dz / L, ang = Math.atan2(ux, uz);
-  const edge = L - (J.depth + 1.2) / 2 + 0.05; // 亭台边（亭子转 90°，进深方向朝西）
+  const edge = L - (J.depth + 1.3) / 2; // 亭台边（亭子转 90°，进深方向朝西）；只接到边、不伸进亭台（同高的两个面叠在一起会闪，Z01）
   // 第一次从坡顶直接下台阶（踏面 0.6）：岸坡约 28°，比台阶还陡，台阶全埋进土里看不见 → 先一段和院子同高的条石平台架在坡上，到亭台边再下台阶（踏面 0.32）
   const drop = Math.max(0, gy - TING_TOP), n = Math.max(1, Math.round(drop / 0.16)), tread = 0.32, W = 1.8, parts: THREE.BufferGeometry[] = [];
   const seg = (s0: number, s1: number, top: number) => { const len = s1 - s0, m = (s0 + s1) / 2, h = top + 1.5; parts.push(new THREE.BoxGeometry(W, h, len).rotateY(ang).translate(S[0] + ux * m, top - h / 2, S[1] + uz * m)); };
   const s0 = Math.max(0, edge - n * tread);
   if (s0 > 0) seg(-0.1, s0, gy); // 平台
-  for (let k = 1; k <= n; k++) seg(s0 + (k - 1) * tread, s0 + k * tread + 0.02, gy - (k * drop) / n);
+  for (let k = 1; k <= n; k++) seg(s0 + (k - 1) * tread, s0 + k * tread + (k < n ? 0.02 : 0), gy - (k * drop) / n);
   return mergeGeometries(parts)!;
 }
 
 export function createJiangzhuang(d: JiangData, c: JiangCtx): THREE.Group {
-  const grp = new THREE.Group(); grp.name = '蒋庄（小万柳堂）';
+  const grp = new THREE.Group(); grp.name = '蒋庄（小万柳堂）'; grp.userData.kind = '园林'; // 整座园子当一个整体查叠面（__xihu.coplanar(x, z, r, ['园林'])）
   const G = c.groundAt;
   // ---- 主楼 ----
   const M = d.main;
@@ -138,23 +141,29 @@ export function createJiangzhuang(d: JiangData, c: JiangCtx): THREE.Group {
     o.position.set(h.x, G(h.x, h.z) - 0.05, h.z); o.rotation.y = h.rot; o.name = h.name; grp.add(o);
   });
   // ---- 游廊：西楼外廊 → 主楼外廊 ----
-  const cor = createCorridor({ path: d.corridor, width: 2.2, height: 2.8, roofHeight: 0.9 });
-  cor.position.y = G(d.corridor[0][0], d.corridor[0][1]) + 0.4; cor.name = '游廊'; grp.add(cor);
+  const cor = createCorridor({ path: d.corridor, width: 2.2, height: 2.7, roofHeight: 0.9 }); // 2.8 时瓦脊顶面正好和主楼二层楼板顶面同高（游廊一头伸进外廊），Z01
+  const cy0 = Math.max(G(d.corridor[0][0], d.corridor[0][1]), G(d.corridor[1][0], d.corridor[1][1]));
+  cor.position.y = cy0 + 0.25 - 0.02; cor.name = '游廊'; grp.add(cor); // 柱脚埋进基座 2 厘米
+  { // 游廊条石基座（原来游廊抬高 0.4 米和外廊齐平，下面没东西、柱脚悬空）
+    const [a, b] = d.corridor, L = Math.hypot(b[0] - a[0], b[1] - a[1]), h = 0.4 + 1.0;
+    const base = new THREE.Mesh(new THREE.BoxGeometry(2.6, h, L).rotateY(Math.atan2(b[0] - a[0], b[1] - a[1])).translate((a[0] + b[0]) / 2, cy0 + 0.25 - h / 2, (a[1] + b[1]) / 2), c.stone); // 顶面比楼的台基面（方砖面下 6 厘米）再低 9 厘米（同高会闪，Z01）
+    base.castShadow = true; base.receiveShadow = true; base.name = '游廊基座'; grp.add(base); }
   // ---- 寂照亭：单檐歇山，四面敞开，一半架在水上（条石台、石墩） ----
   { const J = d.jizhao, top = TING_TOP - 0.3; // 亭台面离水 1.05 米（第一次按岸上地面 1.6 算，台子高出水面将近 2 米）
     const t = new THREE.Group();
     t.add(createHall({ width: J.width, depth: J.depth, bays: 1, storeys: 1, storey1: 3.0, roofOver: 0.9, roofHeight: 1.8, lift: 0.55, front: 'open', back: 'open', sides: 'open', aged: 0.5, agedSeed: 4 }));
     const plat = new THREE.Mesh(new THREE.BoxGeometry(J.width + 1.2, 0.3, J.depth + 1.2), c.stone); plat.position.y = -0.15; t.add(plat);
-    { const hx = J.width / 2 + 0.5, hz = J.depth / 2 + 0.5, fl = new THREE.Mesh(pavedPatch([[-hx, -hz], [hx, -hz], [hx, hz], [-hx, hz]], 0.006), new THREE.MeshStandardMaterial({ map: squareTileTexture(), roughness: 0.92, side: THREE.DoubleSide })); fl.receiveShadow = true; t.add(fl); } // 亭内方砖
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) { const pier = new THREE.Mesh(new THREE.BoxGeometry(0.6, top + 1.5, 0.6), c.stone); pier.position.set(sx * (J.width / 2 + 0.3), -(top + 1.5) / 2 - 0.3, sz * (J.depth / 2 + 0.3)); t.add(pier); }
+    plat.position.y = -0.21; // 石台顶面比亭台面低 6 厘米，上面一块方砖板（Z01）
+    { const fl = new THREE.Mesh(tiledSlab(J.width + 1.3, J.depth + 1.3, 0.06).translate(0, -0.03, 0), [new THREE.MeshStandardMaterial({ map: squareTileTexture(), roughness: 0.92 }), c.stone]); fl.receiveShadow = true; t.add(fl); } // 亭内方砖
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) { const pier = new THREE.Mesh(new THREE.BoxGeometry(0.6, top + 1.5, 0.6), c.stone); pier.position.set(sx * (J.width / 2 + 0.15), -(top + 1.5) / 2 - 0.3, sz * (J.depth / 2 + 0.15)); t.add(pier); } // 石墩缩进石台边 15 厘米（原来外侧和石台侧面同平面，Z01）
     t.position.set(J.x, top + 0.3, J.z); t.rotation.y = J.rot; t.name = '寂照亭'; t.traverse((o) => { if (o instanceof THREE.Mesh) { o.castShadow = true; o.receiveShadow = true; } }); grp.add(t); }
   // ---- 院墙：北墙（中间月洞门段）、西墙（中段是西楼后墙） ----
   { const Wl = d.wall, [mx, mz] = Wl.moonGate, hp = Wl.panel / 2;
     const wingZ0 = Wd.z - Wd.width / 2 - 0.2, wingZ1 = Wd.z + Wd.width / 2 + 0.2;
     const paths: P2[][] = [
-      [[mx - hp, Wl.north], [Wl.west, Wl.north], [Wl.west, wingZ0]],
+      [[mx - hp + 0.04, Wl.north], [Wl.west, Wl.north], [Wl.west, wingZ0]], // 院墙两头伸进月洞门墙段 4 厘米（端面不贴在一起）
       [[Wl.west, wingZ1], [Wl.west, d.railing[d.railing.length - 1][1] - 0.3]],
-      [[mx + hp, Wl.north], [Wl.east, Wl.north]],
+      [[mx + hp - 0.04, Wl.north], [Wl.east, Wl.north]],
     ];
     paths.forEach((pth, k) => { const w = createGardenWall({ path: pth, height: Wl.height, seed: 61 + k, aged: 0.9 }, G); w.name = '院墙'; grp.add(w); });
     const pnl = moonGatePanel(Wl.panel, Wl.height, c.stone); pnl.position.set(mx, G(mx, mz), mz); pnl.name = '月洞门'; grp.add(pnl); }
@@ -167,18 +176,19 @@ export function createJiangzhuang(d: JiangData, c: JiangCtx): THREE.Group {
   const pv = (map: THREE.Texture, tone = '#ffffff') => new THREE.MeshStandardMaterial({ map, color: tone, roughness: 0.93, side: THREE.DoubleSide });
   const brickMat = pv(sideBrickTexture()), pebbleMat = pv(pebbleTexture()), edgeMat = pv(sideBrickTexture(), '#8c8c8c'), tileMat = pv(squareTileTexture());
   d.paths.forEach((pth, k) => {
-    const r = pavedRibbon(pth, k === 2 ? 1.3 : 1.5, G, 0.03, 0.12);
+    const r = pavedRibbon(k === 2 ? trimStart(pth, 0.75) : pth, k === 2 ? 1.3 : 1.5, G, 0.06, 0.12); // 离地 6 厘米（Z01）；岔出去的路起点退到主路边上，不和主路叠
     const m = new THREE.Mesh(r.surface, k === 2 ? pebbleMat : brickMat); m.receiveShadow = true; m.name = k === 2 ? '卵石花街' : '青砖路'; grp.add(m);
     if (r.edges) { const e = new THREE.Mesh(r.edges, edgeMat); e.receiveShadow = true; grp.add(e); }
   });
   { const ap = new THREE.Mesh(jizhaoApproach(d, G), c.stone); ap.castShadow = true; ap.receiveShadow = true; ap.name = '寂照亭台阶'; grp.add(ap); }
   // 铁门里一块方砖地坪
-  { const I = d.ironGate, y = G(I.x - 3, I.z) + 0.035; const m = new THREE.Mesh(pavedPatch([[I.x - 0.5, I.z - 2.6], [I.x - 4.5, I.z - 1.6], [I.x - 4.0, I.z + 2.4], [I.x - 0.3, I.z + 1.8]], y), tileMat); m.receiveShadow = true; m.name = '门内方砖'; grp.add(m); }
+  { const I = d.ironGate, y = G(I.x - 3, I.z) + 0.1; /* 比路面（+0.06）再高 4 厘米，又离地 10 厘米（Z01） */ const m = new THREE.Mesh(pavedPatch([[I.x - 0.5, I.z - 2.6], [I.x - 4.5, I.z - 1.6], [I.x - 4.0, I.z + 2.4], [I.x - 0.3, I.z + 1.8]], y), tileMat); m.receiveShadow = true; m.name = '门内方砖'; grp.add(m); }
   // 附属平房门口：两块条石踏步（后院是夯土地）
   d.service.forEach((h) => { for (const dx of [-0.7, 0.7]) { const sl = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.12, 0.7), c.stone); sl.position.set(h.x + dx, G(h.x, h.z) + 0.04, h.z + h.depth / 2 + 0.55); sl.receiveShadow = true; grp.add(sl); } });
   // ---- 树：广玉兰两棵（今天高 30 米、约百年，1915 年还小 → 6 米上下 [推测]）、湖边垂柳、北墙下竹丛 ----
   const bark = barkMaterial();
   const tree = (kind: keyof typeof SHAPES, seed: number, s: number, x: number, z: number, tint?: string) => {
+    for (let k = 0; k < 40 && G(x, z) < 0.5; k++) { x += (d.main.x - x) * 0.04; z += (d.main.z - z) * 0.04; } // 落在水里、岸坡下就往院子里挪
     const { trunk, leaves } = buildTree(SHAPES[kind], seed); const t = new THREE.Group();
     if (trunk) t.add(new THREE.Mesh(trunk, bark));
     const lm = tint ? createLeafMaterial(tint) : leafMaterial(); t.add(new THREE.Mesh(leaves, lm));
@@ -249,7 +259,7 @@ export function createJiangFoundations(d: JiangData, c: JiangCtx): THREE.Group {
   { const Wl = d.wall; strip([[Wl.east, Wl.north], [Wl.west, Wl.north], [Wl.west, d.railing[d.railing.length - 1][1] - 0.3]], 0.6, 0.25); } // 院墙墙基（北墙含月洞门段、西墙）
   geo.push(pavedRibbon(d.railing, 0.4, G, 0.12, 0).surface); // 南岸石栏基（贴着地面；起点在岸坡上，用方块会翘出一个楔形）
   { const I = d.ironGate, a = Math.atan2(-0.97, 0.244) + Math.PI / 2; for (const s of [-1, 1]) slab(I.x, I.z, a, 0.8, 0.8, 0.2, s * (I.width / 2 + 0.28), 0); } // 铁门柱础
-  for (const p of d.paths) light.push(pavedRibbon(p, 1.5, G, 0.04, 0).surface); // 路（浅色带，贴着地面铺；第一次用一段段方块，转弯和岔口两头多伸半个路宽、接缝有台阶，12-04 用户："交叉的地方怎么多出来了？"）
+  d.paths.forEach((p, k) => light.push(pavedRibbon(k === 2 ? trimStart(p, 0.75) : p, 1.5, G, 0.06, 0).surface)); // 路（浅色带，贴着地面铺；第一次用一段段方块，转弯和岔口两头多伸半个路宽、接缝有台阶，12-04 用户："交叉的地方怎么多出来了？"）
   const m = new THREE.Mesh(mergeGeometries(geo), c.stone); m.castShadow = true; m.receiveShadow = true; m.name = '台基、墙基'; grp.add(m);
   const lm = new THREE.Mesh(mergeGeometries(light), new THREE.MeshStandardMaterial({ color: '#b9b2a2', roughness: 0.95 })); lm.receiveShadow = true; lm.name = '路线'; grp.add(lm);
   return grp;

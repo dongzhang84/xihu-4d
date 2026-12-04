@@ -295,7 +295,7 @@ export function createHall(p: HallParams): THREE.Group {
       return m;
     };
     for (let i = 0; i <= bays; i++) woods.push(box(0.26, ph0, 0.26, -hw + i * bw, ph0 / 2, zf));
-    woods.push(box(p.width, 0.4, 0.3, 0, ph0 - 0.2, zf)); // 额枋
+    woods.push(box(p.width - 0.04, 0.4, 0.3, 0, ph0 - 0.2, zf)); // 额枋（两头各缩 2 厘米藏进山墙：原来端面和山墙外皮同平面，墙角檐下会闪，2026-12-04 Z01）
     if (two) walls.push(box(p.width, S1 - p.storey1 + 0.2, 0.28, 0, p.storey1 + (S1 - p.storey1) / 2 - 0.1, zf));
     const ph = p.storey1 - 0.4, tH = 0.7; // 门窗顶（额枋下），横披高
     for (let i = 0; i < bays; i++) {
@@ -352,7 +352,7 @@ export function createHall(p: HallParams): THREE.Group {
     }
     const ph0 = p.storey1 - 0.08;
     for (let i = 0; i <= bays; i++) woods.push(box(0.26, ph0, 0.26, -hw + i * bw, ph0 / 2, zf));
-    woods.push(box(p.width, 0.4, 0.3, 0, ph0 - 0.2, zf)); // 额枋
+    woods.push(box(p.width - 0.04, 0.4, 0.3, 0, ph0 - 0.2, zf)); // 额枋（两头各缩 2 厘米藏进山墙：原来端面和山墙外皮同平面，墙角檐下会闪，2026-12-04 Z01）
     if (two) walls.push(box(p.width, S1 - p.storey1 + 0.2, 0.28, 0, p.storey1 + (S1 - p.storey1) / 2 - 0.1, zf)); // 枋上到腰檐
     if (style === 'open') return;
     const sill = p.sillHeight ?? 0.9;

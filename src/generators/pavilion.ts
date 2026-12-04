@@ -232,7 +232,7 @@ export function createStelePavilion(
   // 方石柱，柱础略大
   const colParts: THREE.BufferGeometry[] = [];
   for (const c of cols) {
-    colParts.push(box(0.34, p.columnHeight, 0.34, c.x, top + p.columnHeight / 2, c.y));
+    colParts.push(box(0.34, p.columnHeight - 0.06, 0.34, c.x, top + (p.columnHeight - 0.06) / 2, c.y)); // 柱顶比额枋顶低 6 厘米（原来同高，额枋压在柱头上那块会闪，2026-12-04 Z01）
     colParts.push(box(0.5, 0.18, 0.5, c.x, top + 0.09, c.y));
   }
   grp.add(new THREE.Mesh(mergeGeometries(colParts), stone));
@@ -251,8 +251,8 @@ export function createStelePavilion(
   // 檐檩：柱顶一圈，托住屋面底板
   const eaveBeamY = top + p.columnHeight + 0.02;
   for (let k = 0; k < n; k++) {
-    const a = cols[k].clone().multiplyScalar(1.02), b = cols[(k + 1) % n].clone().multiplyScalar(1.02);
-    const g = new THREE.BoxGeometry(a.distanceTo(b) + 0.4, 0.22, 0.26);
+    const a = cols[k].clone().multiplyScalar(1.04), b = cols[(k + 1) % n].clone().multiplyScalar(1.04);
+    const g = new THREE.BoxGeometry(a.distanceTo(b) + 0.4, 0.22, 0.3); // 原来 ×1.02、厚 0.26：外皮正好和石柱外皮同平面（八角亭轴向那几根），会闪（2026-12-04 Z01）
     g.rotateY(-Math.atan2(b.y - a.y, b.x - a.x));
     g.translate((a.x + b.x) / 2, eaveBeamY, (a.y + b.y) / 2);
     beamParts.push(g);

@@ -200,9 +200,11 @@ export function gableCap(pts: [number, number][], yE: number[], eave: number, ri
     tri(ridge, at(i, -ridgeW / 2, yE[i] + rise + ridgeH), at(i + 1, -ridgeW / 2, yE[i + 1] + rise + ridgeH), at(i + 1, ridgeW / 2, yE[i + 1] + rise + ridgeH));
     tri(ridge, at(i, -ridgeW / 2, yE[i] + rise + ridgeH), at(i + 1, ridgeW / 2, yE[i + 1] + rise + ridgeH), at(i, ridgeW / 2, yE[i] + rise + ridgeH));
   }
-  // 两头山面（三角形封口）
+  // 两头山面（三角形封口）。山面往里缩 5 厘米：原来和瓦脊端面在同一平面、坡顶附近叠 3 厘米，会闪（2026-12-04 蒋庄叠面检查查出，踩坑 Z01）
+  const inw = (e: number) => { const o = e === 0 ? 1 : n - 2, l = Math.hypot(P2[o][0] - P2[e][0], P2[o][1] - P2[e][1]) || 1; return [((P2[o][0] - P2[e][0]) / l) * 0.05, ((P2[o][1] - P2[e][1]) / l) * 0.05]; };
   for (const e of [0, n - 1]) {
-    tri(under, at(e, -eave, yE[e]), at(e, eave, yE[e]), at(e, 0, yE[e] + rise));
+    const [ix, iz] = inw(e), sh = (q: number[]) => [q[0] + ix, q[1], q[2] + iz];
+    tri(under, sh(at(e, -eave, yE[e])), sh(at(e, eave, yE[e])), sh(at(e, 0, yE[e] + rise)));
     tri(ridge, at(e, -ridgeW / 2, yE[e] + rise - 0.03), at(e, ridgeW / 2, yE[e] + rise - 0.03), at(e, ridgeW / 2, yE[e] + rise + ridgeH));
     tri(ridge, at(e, -ridgeW / 2, yE[e] + rise - 0.03), at(e, ridgeW / 2, yE[e] + rise + ridgeH), at(e, -ridgeW / 2, yE[e] + rise + ridgeH));
   }
@@ -256,7 +258,10 @@ export function createGardenWall(p: GardenWallParams, groundAt: (x: number, z: n
   for (const pts of runs) {
     const gs = smooth(pts);
     bodies.push(wallBody(pts, T / 2, gs.map((y) => y - 0.8), gs.map((y) => y + H)));
-    corbels.push(wallBody(pts, T / 2 + 0.05, gs.map((y) => y + H - 0.14), gs.map((y) => y + H - 0.04))); // 檐下白粉线脚
+    // 檐下白粉线脚。断头处往里收 6 厘米：原来和墙身端面同平面会闪（2026-12-04，Z01）；闭合的一圈（首尾同点）不收
+    const shut = pts.length > 2 && pts[0][0] === pts[pts.length - 1][0] && pts[0][1] === pts[pts.length - 1][1];
+    const cut = (q: [number, number][], s: number): [number, number][] => { if (shut || q.length < 2) return q; const r2 = q.map((v) => [v[0], v[1]] as [number, number]); for (const [e, o] of [[0, 1], [r2.length - 1, r2.length - 2]]) { const l = Math.hypot(r2[o][0] - r2[e][0], r2[o][1] - r2[e][1]) || 1; r2[e] = [r2[e][0] + ((r2[o][0] - r2[e][0]) / l) * s, r2[e][1] + ((r2[o][1] - r2[e][1]) / l) * s]; } return r2; };
+    corbels.push(wallBody(cut(pts, 0.06), T / 2 + 0.05, gs.map((y) => y + H - 0.14), gs.map((y) => y + H - 0.04)));
     const cap = gableCap(pts, gs.map((y) => y + H), EAVE, RISE);
     roofs.push(cap.roof); unders.push(cap.under); ridges.push(cap.ridge);
     // 草：墙脚成丛（两侧），墙帽上偶尔几根
