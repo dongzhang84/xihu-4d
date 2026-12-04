@@ -22,7 +22,7 @@ export interface LingyinData {
   stairs: { name: string; x: number; z: number; w: number; from: string; to: string; ramp?: number; axis?: 'x' }[];
   halls: { name: string; x: number; z: number; rot?: number; plinth: number; steps: 'front' | 'both'; stepW: number; hall: HallParams }[];
   houses: { name: string; x: number; z: number; rot: number; width: number; depth: number; wallHeight: number; roofHeight: number }[];
-  walls: { height: number; heights?: number[]; color: string; lines: P2[][]; gates: { line: number; a: P2; b: P2 }[] };
+  walls: { height: number; heights?: number[]; color: string; lines: P2[][]; gates: { line: number; a: P2; b: P2 }[]; follow?: number[] }; /* follow：顺陡坡走的墙，墙脚只取墙两侧 3 米内最低（不取前后，前后取会把上坡那头整个埋进坡里） */
   pagodas: P2[]; pillars: P2[]; stream: P2[]; road: P2[];
   lengquan: { x: number; z: number }; helei: { x: number; z: number }; chuncong: { x: number; z: number }; ligong: { x: number; z: number }; gate: { x: number; z: number };
 }
@@ -54,21 +54,26 @@ export function lingyinGround(d: LingyinData, natural: (x: number, z: number) =>
   const roadH = (x: number) => { let s = 0, n = 0; for (let i = 0; i < xs.length; i++) if (Math.abs(xs[i] - x) <= 20) { s += hs[i]; n++; } return Math.max(n ? s / n : Y0, d.waterY + 1.0); };
   const terr = (lx: number, lz: number) => d.terraces.find((t) => lx >= t.x0 && lx <= t.x1 && lz >= t.z0 && lz <= t.z1);
   const rectD = (t: Terrace, x: number, z: number) => Math.hypot(Math.max(t.x0 - x, 0, x - t.x1), Math.max(t.z0 - z, 0, z - t.z1));
+  let cutDepth = 0; // 上一次 base() 里台地边削掉了多深（给护坡用）
   const base = (lx: number, lz: number) => {
     const [wx, wz] = F.toWorld(lx, lz);
     let n = natural(wx, wz);
     const rz = lerpAlong(roadPts, lx), rh = roadH(lx), dr = Math.abs(lz - rz);
     if (lz < rz + 9 && lz > -75) n = n + (rh - n) * (1 - sstep((dr - 5) / 6)); // 寺前路一带：顺成路面高
+    const n0 = n;
     for (const t of d.terraces) { const ty = Y0 + t.y, dt = rectD(t, lx, lz), bl = t.blend ?? 10; if (dt < bl && n > ty) n = ty + (n - ty) * sstep(dt / bl); } // 台地边：高出台面的坡削下来（后院高台 28 米慢慢接上后山，第三轮：原来 10 米内削出一道陡坡）
+    cutDepth = n0 - n;
     const dc = segDist(d.stream, lx, lz);
-    if (dc < HALF + 0.3) return d.waterY - BED;
-    if (dc < HALF + 6) n = Math.max(n, d.waterY + 0.9); // 岸顶比水面高
+    if (dc < HALF + 0.3) { cutDepth = 0; return d.waterY - BED; }
+    if (dc < HALF + 6) { cutDepth = 0; n = Math.max(n, d.waterY + 0.9); } // 岸顶比水面高
     return n;
   };
   return {
     ground: (lx: number, lz: number) => { const t = terr(lx, lz); return t ? Y0 + t.y : base(lx, lz); },
     terrain: (lx: number, lz: number) => { const t = terr(lx, lz); return t ? Math.min(Y0 + t.y - 0.4, base(lx, lz)) : base(lx, lz); }, /* 台地底下不抬高：抬到台面下时，斜着的地形格子从挡土墙外露出一圈锯齿 */
     terraceY: (name: string) => { const t = d.terraces.find((q) => q.name === name); return t ? Y0 + t.y : NaN; },
+    /** 台地外的地面高 + 台地边削掉的深度（护坡用；台地里、溪边削深算 0） */
+    cut: (lx: number, lz: number): [number, number] => { if (terr(lx, lz)) return [NaN, 0]; const h = base(lx, lz); return [h, cutDepth]; },
   };
 }
 
@@ -209,7 +214,13 @@ export function createLingyin(d: LingyinData, c: { stone: THREE.Material; ground
   // ---- 墙：地基版画墙基（贴地的条石带）；完整版画杏黄院墙 ----
   for (const [k, line] of d.walls.lines.entries()) {
     // 墙脚按前后 3 米内最低的地面（跨台地时墙脚不悬在低的那级上）
-    const WG = (x: number, z: number) => Math.max(Math.min(G(x, z), G(x + 3, z), G(x - 3, z), G(x, z + 3), G(x, z - 3)), d.waterY + 0.3); // 砌进溪里那截：按水面上 0.3 米算墙高、墙脚埋到水下（照蒋庄）
+    const WG0 = (x: number, z: number) => Math.max(Math.min(G(x, z), G(x + 3, z), G(x - 3, z), G(x, z + 3), G(x, z - 3)), d.waterY + 0.3); // 砌进溪里那截：按水面上 0.3 米算墙高、墙脚埋到水下（照蒋庄）
+    const WGf = (x: number, z: number) => { // 顺坡的墙：找最近的一段，只往两侧（垂直墙线）取最低
+      let best = 1e9, nx = 0, nz = 1;
+      for (let i = 0; i + 1 < line.length; i++) { const [ax, az] = line[i], [bx, bz] = line[i + 1], dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L2)), dd = Math.hypot(x - ax - dx * t, z - az - dz * t); if (dd < best) { best = dd; const l = Math.sqrt(L2); nx = -dz / l; nz = dx / l; } }
+      return Math.max(Math.min(G(x, z), G(x + nx * 3, z + nz * 3), G(x - nx * 3, z - nz * 3)), d.waterY + 0.3);
+    };
+    const WG = d.walls.follow?.includes(k) ? WGf : WG0;
     if (full) { const gates = d.walls.gates.filter((q) => q.line === k).map((q) => ({ a: q.a, b: q.b })); add(createGardenWall({ path: line, height: d.walls.heights?.[k] ?? d.walls.height, thick: 0.45, seed: 81 + k, color: d.walls.color, aged: 0.45, gates }, WG), `院墙 ${k + 1}`); }
     else { const r = pavedRibbon(line, 0.9, WG, 0.25 + 0.06 * k, 0); add(new THREE.Mesh(r.surface, c.stone), `墙基 ${k + 1}`); } /* 每道墙基高差 6 厘米：墙线在转角处相接，同高的两条带子叠在一起会闪（Z01） */
   }
@@ -295,15 +306,153 @@ export function createFeilaiRocks(D: LingyinData, terr: (lx: number, lz: number)
   return g;
 }
 /** 草丛：寺外草地、飞来峰脚；台地、寺前路、门前路、溪、陡坡不长（设计页、主场景共用；count 主场景按性能减） */
-export function createLingyinGrass(D: LingyinData, terr: (lx: number, lz: number) => number, count: number): THREE.InstancedMesh {
+export function createLingyinGrass(D: LingyinData, terr: (lx: number, lz: number) => number, count: number, skip?: (lx: number, lz: number) => boolean): THREE.InstancedMesh {
   const F = lingyinFrame(D);
   const weight = (x: number, z: number) => {
     const [lx, lz] = F.toLocal(x, z), h = terr(lx, lz);
     if (h < D.waterY + 0.6) return 0;
+    if (skip?.(lx, lz)) return 0; // 护坡上不长
     if (D.terraces.some((t) => lx > t.x0 - 0.5 && lx < t.x1 + 0.5 && lz > t.z0 - 0.5 && lz < t.z1 + 0.5)) return 0;
     if (Math.abs(lz + 40) < 3.2 || (Math.abs(lx) < 6 && lz > -40 && lz < -33)) return 0; // 寺前路、门前路
     const sl = Math.abs(terr(lx + 1, lz) - terr(lx - 1, lz)) + Math.abs(terr(lx, lz + 1) - terr(lx, lz - 1));
     return sl > 1.6 ? 0.15 : (1 - 0.8 * mudPatches(x, z)) * (lz < -60 ? 0.5 : 1);
   };
   return createGrassTufts({ box: { x0: -4990, x1: -4630, z0: 1900, z1: 2240 }, count, weight, height: (x, z) => terr(...F.toLocal(x, z)) });
+}
+
+/**
+ * 台地边削出来的坡（护坡）范围（2026-12-04 用户："斜面要有石头的质感"）。
+ * 本地 1 米格子：台地外、削深 > 0.3 米、周围 5 × 5 米平均坡度 > 0.3、离台地边 10 米以内的地方算护坡（f > 0）；台地里贴边 2 米内取外面的值（护坡一直铺到台地边，石板底下那截看不见）。
+ * 第一版用"附近 2 米内最大坡度"，最大值滤波出来的边是一排方齿；也没限离台地多远，后院高台背后 28 米的缓坡整片成了石头。
+ * cut = lingyinGround(...).cut。同一个 cut 函数只算一次。
+ */
+export interface SlopeMask { f: (lx: number, lz: number) => number; inBand: (lx: number, lz: number) => boolean; lines: P2[][] }
+const maskMemo = new WeakMap<object, SlopeMask>();
+export function lingyinSlopeMask(d: LingyinData, cut: (lx: number, lz: number) => [number, number]): SlopeMask {
+  const hit = maskMemo.get(cut); if (hit) return hit;
+  let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+  for (const t of d.terraces) { const b = Math.min(t.blend ?? 10, 20) + 3; x0 = Math.min(x0, t.x0 - b); x1 = Math.max(x1, t.x1 + b); z0 = Math.min(z0, t.z0 - b); z1 = Math.max(z1, t.z1 + b); }
+  x0 = Math.floor(x0); z0 = Math.floor(z0); const NX = Math.ceil(x1) - x0, NZ = Math.ceil(z1) - z0, W = NX + 1, N = W * (NZ + 1);
+  const h = new Float32Array(N), cd = new Float32Array(N), sl = new Float32Array(N), f = new Float32Array(N);
+  for (let j = 0; j <= NZ; j++) for (let i = 0; i <= NX; i++) { const [a, b] = cut(x0 + i, z0 + j); h[j * W + i] = a; cd[j * W + i] = b; }
+  const H = (i: number, j: number) => (i < 0 || j < 0 || i > NX || j > NZ ? NaN : h[j * W + i]);
+  for (let j = 0; j <= NZ; j++) for (let i = 0; i <= NX; i++) {
+    const c0 = H(i, j); if (Number.isNaN(c0)) { sl[j * W + i] = 0; continue; }
+    const g = (a: number, b: number) => (Number.isNaN(a) ? (Number.isNaN(b) ? 0 : b - c0) : Number.isNaN(b) ? c0 - a : (b - a) / 2);
+    sl[j * W + i] = Math.hypot(g(H(i - 1, j), H(i + 1, j)), g(H(i, j - 1), H(i, j + 1)));
+  }
+  for (let j = 0; j <= NZ; j++) for (let i = 0; i <= NX; i++) {
+    const k = j * W + i; if (Number.isNaN(h[k])) { f[k] = -1; continue; }
+    let S = 0, n = 0; for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) { const ii = i + a, jj = j + b; if (ii >= 0 && jj >= 0 && ii <= NX && jj <= NZ) { S += sl[jj * W + ii]; n++; } }
+    const lx = x0 + i, lz = z0 + j; let dt = 1e9; for (const t of d.terraces) dt = Math.min(dt, Math.hypot(Math.max(t.x0 - lx, 0, lx - t.x1), Math.max(t.z0 - lz, 0, lz - t.z1)));
+    f[k] = Math.min(cd[k] - 0.3, S / n - 0.3, (10 - dt) * 0.2);
+  }
+  { const f2 = f.slice(); // 台地里贴边：取 2 米内外面最大的值（护坡铺到台地边）；两块台地相接处四周都是台地，不会长出来
+    for (let j = 0; j <= NZ; j++) for (let i = 0; i <= NX; i++) { const k = j * W + i; if (!Number.isNaN(h[k])) continue; let m = -1; for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) { const ii = i + a, jj = j + b; if (ii >= 0 && jj >= 0 && ii <= NX && jj <= NZ && !Number.isNaN(h[jj * W + ii])) m = Math.max(m, f[jj * W + ii]); } f2[k] = m; }
+    f.set(f2); }
+  const F = (lx: number, lz: number) => {
+    const u = lx - x0, v = lz - z0; if (u < 0 || v < 0 || u >= NX || v >= NZ) return -1;
+    const i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, k = j * W + i;
+    return f[k] * (1 - a) * (1 - b) + f[k + 1] * a * (1 - b) + f[k + W] * (1 - a) * b + f[k + W + 1] * a * b;
+  };
+  // 坡顶线：等值线 f = 0 上、外侧比里侧高的那几段（压顶条石沿它铺）
+  const segs: [string, string, P2, P2][] = [];
+  const P = (k: number): P2 => [x0 + (k % W), z0 + Math.floor(k / W)];
+  const ek = (p: number, q: number) => (p < q ? p + ',' + q : q + ',' + p);
+  const cross = (p: number, q: number): P2 => { const t = f[p] / (f[p] - f[q]), A = P(p), B = P(q); return [A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t]; };
+  const tri = (A: number, B: number, C: number) => {
+    const ins = [A, B, C].filter((q) => f[q] > 0), out = [A, B, C].filter((q) => f[q] <= 0);
+    if (!ins.length || !out.length) return;
+    const [e1, e2] = ins.length === 1 ? [[ins[0], out[0]], [ins[0], out[1]]] : [[ins[0], out[0]], [ins[1], out[0]]];
+    const p1 = cross(e1[0], e1[1]), p2 = cross(e2[0], e2[1]), m: P2 = [(p1[0] + p2[0]) / 2, (p1[1] + p2[1]) / 2];
+    const ci = ins.reduce((s, q) => [s[0] + P(q)[0] / ins.length, s[1] + P(q)[1] / ins.length], [0, 0]);
+    let nx = m[0] - ci[0], nz = m[1] - ci[1]; const l = Math.hypot(nx, nz) || 1; nx /= l; nz /= l;
+    const [ho] = cut(m[0] + nx * 1.2, m[1] + nz * 1.2), [hi] = cut(m[0] - nx * 1.2, m[1] - nz * 1.2);
+    if (!Number.isNaN(ho) && !Number.isNaN(hi) && ho - hi > 0.3) segs.push([ek(e1[0], e1[1]), ek(e2[0], e2[1]), p1, p2]);
+  };
+  for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) { const a = j * W + i, b = a + 1, c = a + W, e = c + 1; tri(a, c, b); tri(b, c, e); }
+  // 串成折线
+  const byKey = new Map<string, number[]>(); segs.forEach((s, n) => { for (const key of [s[0], s[1]]) { const l = byKey.get(key) ?? []; l.push(n); byKey.set(key, l); } });
+  const used = new Uint8Array(segs.length), lines: P2[][] = [];
+  for (let s0 = 0; s0 < segs.length; s0++) {
+    if (used[s0]) continue; used[s0] = 1;
+    const line: P2[] = [segs[s0][2], segs[s0][3]];
+    for (const dir of [1, 0]) { // 1：从尾往后接；0：从头往前接
+      let key = dir ? segs[s0][1] : segs[s0][0];
+      for (;;) { const nxt = (byKey.get(key) ?? []).find((n) => !used[n]); if (nxt === undefined) break; used[nxt] = 1; const s = segs[nxt], fwd = s[0] === key; const p = fwd ? s[3] : s[2]; if (dir) line.push(p); else line.unshift(p); key = fwd ? s[1] : s[0]; }
+    }
+    // 磨圆：两遍三点平均，再按 1 米重采样；太短的（< 4 米）不要
+    let q = line; for (let it = 0; it < 3; it++) q = q.map((p, n) => (n === 0 || n === q.length - 1 ? p : [(q[n - 1][0] + 2 * p[0] + q[n + 1][0]) / 4, (q[n - 1][1] + 2 * p[1] + q[n + 1][1]) / 4] as P2));
+    let L = 0; for (let n = 1; n < q.length; n++) L += Math.hypot(q[n][0] - q[n - 1][0], q[n][1] - q[n - 1][1]);
+    if (L < 4) continue;
+    const r: P2[] = [q[0]], step = L / Math.ceil(L); let acc = 0, need = step;
+    for (let n = 1; n < q.length; n++) { const sl2 = Math.hypot(q[n][0] - q[n - 1][0], q[n][1] - q[n - 1][1]); while (acc + sl2 >= need - 1e-6 && r.length < Math.ceil(L)) { const t = (need - acc) / (sl2 || 1); r.push([q[n - 1][0] + (q[n][0] - q[n - 1][0]) * t, q[n - 1][1] + (q[n][1] - q[n - 1][1]) * t]); need += step; } acc += sl2; }
+    r.push(q[q.length - 1]); lines.push(r);
+  }
+  const out: SlopeMask = { f: F, inBand: (lx, lz) => F(lx, lz) > -0.15, lines };
+  maskMemo.set(cut, out); return out;
+}
+
+/**
+ * 护坡（块石贴面 + 坡顶压顶条石），2026-12-04。
+ * 贴面：把画出来的地形网格（世界坐标，terrainGeo）在护坡范围里的三角形抄一份、整体抬高 0.12 米（坡陡到 55° 时离地形面的垂直距离还有 7 厘米，Z01）。
+ *   这样贴面和地形处处平行，不会被地形格子顶穿（设计页地形 2 米一格、主场景约 1 米一格，各传各的）。
+ * 压顶：坡顶线（mask.lines）上铺一条 0.5 米宽的条石，顶面比两边地面高的那边再高 0.3 米，往下伸 0.7 米埋进土里。
+ * 返回世界坐标的一组（调用方用 attach 挂到寺院组里）。
+ */
+export function lingyinRevetment(d: LingyinData, mask: SlopeMask, terrainGeo: THREE.BufferGeometry, terr: (lx: number, lz: number) => number): THREE.Group {
+  const F = lingyinFrame(d), g = new THREE.Group(); g.name = '护坡';
+  const pa = terrainGeo.getAttribute('position'), idx = terrainGeo.getIndex(), nT = (idx ? idx.count : pa.count) / 3;
+  const LIFT = 0.12, pos: number[] = [], uv: number[] = [], cr = Math.cos(d.rot), sr = Math.sin(d.rot);
+  const fv = new Float32Array(pa.count); for (let i = 0; i < pa.count; i++) { const [lx, lz] = F.toLocal(pa.getX(i), pa.getZ(i)); fv[i] = mask.f(lx, lz); }
+  const V = (i: number) => [pa.getX(i), pa.getY(i), pa.getZ(i), fv[i]];
+  const lerp = (A: number[], B: number[]) => { const t = A[3] / (A[3] - B[3]); return [A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t, A[2] + (B[2] - A[2]) * t, 0]; };
+  const emit = (q: number[][]) => { // 一个三角形：贴图按朝向（坡朝本地 ±x 还是 ±z）取横向坐标，竖向取高 + 水平进深（顺坡一张 3 米）
+    const [A, B, C] = q, ux = B[0] - A[0], uy = B[1] - A[1], uz = B[2] - A[2], vx = C[0] - A[0], vy = C[1] - A[1], vz = C[2] - A[2];
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; if (Math.hypot(nx, ny, nz) < 1e-5) return;
+    const lnx = nx * cr - nz * sr, lnz = nx * sr + nz * cr, alongX = Math.abs(lnx) < Math.abs(lnz); // 坡面法线在本地主要朝 z：横向用本地 x
+    for (const p of q) {
+      const [lx, lz] = F.toLocal(p[0], p[2]), across = alongX ? lx : lz, deep = alongX ? lz * Math.sign(lnz) : lx * Math.sign(lnx);
+      pos.push(p[0], p[1] + LIFT, p[2]); uv.push(across / 3, (p[1] - deep) / 3);
+    }
+  };
+  for (let t = 0; t < nT; t++) {
+    const ia = idx ? idx.getX(3 * t) : 3 * t, ib = idx ? idx.getX(3 * t + 1) : 3 * t + 1, ic = idx ? idx.getX(3 * t + 2) : 3 * t + 2;
+    const T = [V(ia), V(ib), V(ic)], ins = T.filter((p) => p[3] > 0).length;
+    if (ins === 0) continue;
+    if (ins === 3) { emit(T); continue; }
+    // 裁到 f > 0 那一半（顺序保持原来的绕向）
+    const poly: number[][] = [];
+    for (let k = 0; k < 3; k++) { const P = T[k], Q = T[(k + 1) % 3]; if (P[3] > 0) poly.push(P); if ((P[3] > 0) !== (Q[3] > 0)) poly.push(lerp(P, Q)); }
+    for (let k = 1; k + 1 < poly.length; k++) emit([poly[0], poly[k], poly[k + 1]]);
+  }
+  if (pos.length) {
+    const bg = new THREE.BufferGeometry(); bg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); bg.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); bg.computeVertexNormals();
+    const m = new THREE.Mesh(bg, new THREE.MeshStandardMaterial({ map: rubbleTexture(), color: '#8f897d', roughness: 0.97 })); m.name = '护坡块石'; m.receiveShadow = true; g.add(m); // 和冷泉溪驳岸同一种块石、同一个颜色
+  }
+  // 压顶条石
+  const cp: number[] = [], cu: number[] = [], HW = 0.25;
+  for (const L of mask.lines) {
+    const A = offsetLine(L, HW), B = offsetLine(L, -HW);
+    const ys = L.map((p, n) => Math.max(terr(A[n][0], A[n][1]), terr(B[n][0], B[n][1]), terr(p[0], p[1])) + 0.3);
+    const ys2 = ys.map((y, n) => Math.max(y, ((ys[n - 1] ?? y) + y + (ys[n + 1] ?? y)) / 3));
+    let s = 0;
+    for (let n = 0; n + 1 < L.length; n++) {
+      const ds = Math.hypot(L[n + 1][0] - L[n][0], L[n + 1][1] - L[n][1]);
+      const a0 = [A[n][0], ys2[n], A[n][1]], a1 = [A[n + 1][0], ys2[n + 1], A[n + 1][1]], b0 = [B[n][0], ys2[n], B[n][1]], b1 = [B[n + 1][0], ys2[n + 1], B[n + 1][1]];
+      const dn = (p: number[]) => [p[0], p[1] - 0.7, p[2]];
+      const quad = (p: number[], q: number[], r: number[], w: number[], u0: number, u1: number, v0: number, v1: number) => { for (const [P, U, Vv] of [[p, u0, v0], [q, u1, v0], [r, u1, v1], [p, u0, v0], [r, u1, v1], [w, u0, v1]] as [number[], number, number][]) { const [wx, wz] = F.toWorld(P[0], P[2]); cp.push(wx, P[1], wz); cu.push(U, Vv); } };
+      quad(b0, b1, a1, a0, s, s + ds, 0, 0.5); // 顶面
+      quad(dn(a0), dn(a1), a1, a0, s, s + ds, 0, 0.7); quad(dn(b1), dn(b0), b0, b1, s + ds, s, 0, 0.7); // 两侧
+      if (n === 0) quad(dn(b0), dn(a0), a0, b0, 0, 0.5, 0, 0.7);
+      if (n + 2 === L.length) quad(dn(a1), dn(b1), b1, a1, 0, 0.5, 0, 0.7);
+      s += ds;
+    }
+  }
+  if (cp.length) {
+    const cg = new THREE.BufferGeometry(); cg.setAttribute('position', new THREE.Float32BufferAttribute(cp, 3)); cg.setAttribute('uv', new THREE.Float32BufferAttribute(cu.map((v) => v / 1.5), 2)); cg.computeVertexNormals();
+    const tex = slabTexture(); tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    const m = new THREE.Mesh(cg, new THREE.MeshStandardMaterial({ map: tex, color: '#a39d90', roughness: 0.93, side: THREE.DoubleSide })); m.name = '护坡压顶'; m.castShadow = m.receiveShadow = true; g.add(m);
+  }
+  return g;
 }

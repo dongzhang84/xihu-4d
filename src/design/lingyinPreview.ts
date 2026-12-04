@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { createCanalWater, setReflectionSky } from '../scene/water';
-import { createLingyin, createFeilaiRocks, createLingyinGrass, lingyinFrame, lingyinGround, lingyinWaterTris, type LingyinData } from '../landmarks/lingyin';
+import { createLingyin, createFeilaiRocks, createLingyinGrass, lingyinSlopeMask, lingyinRevetment, lingyinFrame, lingyinGround, lingyinWaterTris, type LingyinData } from '../landmarks/lingyin';
 import { setupPage } from './pageKit';
 import { createTerrainPatch, gridSampler, mudPatches, type HeightGrid } from './terrainPatch';
 import { installCoplanar } from './coplanarCheck';
@@ -19,6 +19,7 @@ const mode = query.get('mode') === 'foundation' ? 'foundation' : 'full'; // 默�
 const F = lingyinFrame(D);
 const natural = gridSampler(D.terrain);
 const GR = lingyinGround(D, natural);
+(window as unknown as { __lyGround: unknown }).__lyGround = (lx: number, lz: number) => GR.terrain(lx, lz) - D.Y0; // 调试：本地坐标地面高（离 Y0）
 const stone = new THREE.MeshStandardMaterial({ color: '#5f5b53', roughness: 0.95 }); // 浅了在太阳下发白
 
 // 地形（世界坐标网格）：草、林、岩、泥按位置混。寺里台地底下压在台面下；飞来峰（溪南）林地、陡处露岩；路边、溪边露泥
@@ -35,11 +36,15 @@ const splat = (x: number, z: number, h: number): [number, number, number, number
   const g = Math.max(0, 1 - forest - mud2);
   return [g * (1 - rock), forest * (1 - rock), rock, mud2 * (1 - rock)];
 };
-scene.add(await createTerrainPatch({ box, cell: 2, height: (x, z) => GR.terrain(...F.toLocal(x, z)), splat }));
+const terrainMesh = await createTerrainPatch({ box, cell: 2, height: (x, z) => GR.terrain(...F.toLocal(x, z)), splat }) as THREE.Mesh;
+scene.add(terrainMesh);
 
 const site = createLingyin(D, { stone, ground: GR.ground, terraceY: GR.terraceY }, mode);
 scene.add(site);
-scene.add(createLingyinGrass(D, GR.terrain, 40000)); // 草丛（第三轮"草地质感"，和刘庄页同一套；代码挪到 lingyin.ts，主场景共用）
+// 护坡（台地边削出来的坡贴块石、坡顶压条石；主场景同一套，贴面抄的是各自画出来的地形网格）
+const slope = lingyinSlopeMask(D, GR.cut);
+site.updateMatrixWorld(true); site.attach(lingyinRevetment(D, slope, terrainMesh.geometry as THREE.BufferGeometry, GR.terrain));
+scene.add(createLingyinGrass(D, GR.terrain, 40000, slope.inBand)); // 草丛（第三轮"草地质感"，和刘庄页同一套；代码挪到 lingyin.ts，主场景共用）
 
 scene.add(createFeilaiRocks(D, GR.terrain)); // 飞来峰北坡的石灰岩露头、灌丛（代码挪到 lingyin.ts，主场景共用）
 

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { createLingyin, createFeilaiRocks, createLingyinGrass, lingyinFrame, lingyinGround, lingyinWaterTris, type LingyinData } from './lingyin';
+import { createLingyin, createFeilaiRocks, createLingyinGrass, lingyinSlopeMask, lingyinRevetment, lingyinFrame, lingyinGround, lingyinWaterTris, type LingyinData } from './lingyin';
 
 /**
  * 灵隐寺地基放进主地图（2026-12-04，lingyin 分支。用户："先在 3D 大图上画好灵隐寺的地基，正确找对位置和尺寸"）。
@@ -82,7 +82,10 @@ export function placeLingyin(D: LingyinData, terrain: { mesh: THREE.Mesh; meta: 
   // 飞来峰石、灌丛、草丛：地面高取主场景这块局部地面（框外就是主地形）
   const terrLocal = (lx: number, lz: number) => ground(...F.toWorld(lx, lz));
   const rocks = createFeilaiRocks(D, terrLocal); grp.add(rocks);
-  if ((opt.grass ?? 0) > 0) { const gt = createLingyinGrass(D, terrLocal, opt.grass!); gt.name = '灵隐草丛'; grp.add(gt); }
+  // 护坡：台地边削出来的坡贴块石、坡顶压条石（设计页同一套；贴面抄这块局部地面网格，挂进寺院组一起查叠面、一起合并）
+  const slope = lingyinSlopeMask(D, GR.cut);
+  found.updateMatrixWorld(true); found.attach(lingyinRevetment(D, slope, (grp.children[0] as THREE.Mesh).geometry as THREE.BufferGeometry, terrLocal));
+  if ((opt.grass ?? 0) > 0) { const gt = createLingyinGrass(D, terrLocal, opt.grass!, slope.inBand); gt.name = '灵隐草丛'; grp.add(gt); }
   // 冷泉溪水面
   const waterMesh = water.create(lingyinWaterTris(D), { normals: water.normals, sunDir: water.sunDir, waterColor: water.color, layer: water.layer, near: (p) => p.y < 400 && Math.hypot(p.x - D.origin[0], p.z - D.origin[1]) < 600 });
   waterMesh.name = '冷泉溪水面';
@@ -99,7 +102,7 @@ export function placeLingyin(D: LingyinData, terrain: { mesh: THREE.Mesh; meta: 
         const inTemple = D.terraces.some((q) => u > q.x0 - 3 && u < q.x1 + 3 && v > q.z0 - 3 && v < q.z1 + 3);
         const onRoad = Math.abs(v + 40) < 6 && u > -160 && u < 155, nearWall = D.walls.lines.some((L) => L.some((q, k) => k > 0 && segD(u, v, L[k - 1], q) < 2.5));
         const y = ground(p.x, p.z);
-        if (inTemple || onRoad || nearWall || y < D.waterY + 0.3) { todo.push([o, i, zero]); continue; }
+        if (inTemple || onRoad || nearWall || slope.inBand(u, v) || y < D.waterY + 0.3) { todo.push([o, i, zero]); continue; }
         const dy = y - natural(p.x, p.z);
         if (Math.abs(dy) > 0.02) { const m = m4.clone(); m.elements[13] += dy; todo.push([o, i, m]); }
       }
@@ -120,6 +123,14 @@ export function placeLingyin(D: LingyinData, terrain: { mesh: THREE.Mesh; meta: 
   };
   restoreNormals(); grp.userData.restoreNormals = restoreNormals;
   grp.userData.box = { X0, X1, Z0, Z1 };
+  { // 相机限高用的地面（main.ts 按它，不按主地形原来的高度：后院削低了十来米，按原来的山顶相机进不了后院）
+    const lp = (grp.children[0] as THREE.Mesh).geometry.getAttribute('position') as THREE.BufferAttribute;
+    grp.userData.surfaceAt = (x: number, z: number) => {
+      const fi = (x - X0) / CELL, fj = (z - Z0) / CELL; if (fi < 0 || fj < 0 || fi >= NX || fj >= NZ) return NaN;
+      const i = Math.floor(fi), j = Math.floor(fj), a = fi - i, b = fj - j, k = j * (NX + 1) + i, y = (q: number) => lp.getY(q);
+      return y(k) * (1 - a) * (1 - b) + y(k + 1) * a * (1 - b) + y(k + NX + 1) * (1 - a) * b + y(k + NX + 2) * a * b;
+    };
+  }
   (window as unknown as { __lyGrp: THREE.Object3D }).__lyGrp = grp; // 调试
   // 自查：殿、房（userData.kind）底面和脚下地面（局部地面 + 台地石板，从上往下打）差多少；正 = 悬空，负 = 埋进去
   (window as unknown as { __lingyinContact: () => unknown }).__lingyinContact = () => {
