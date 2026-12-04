@@ -8,6 +8,7 @@ import { createCanalWater, createWater, setReflectionSky } from './scene/water';
 import { loadTerrain, createOuterGround, fetchTerrainData } from './scene/terrain';
 import { createCauseway, type CausewayHead } from './scene/causeway';
 import { createVegetation, createLeafMaterial, barkMaterial } from './scene/vegetation';
+import { paintFarHills } from './scene/farHills';
 import { createWeeds } from './scene/weeds';
 import { buildTree, SHAPES } from './generators/tree';
 import { leafMaterial } from './scene/vegetation';
@@ -240,6 +241,8 @@ async function build() {
     loadTerrain(BASE, { grass, forest, rock, mud }, preTerrain),
   ]);
   scene.add(terrain.mesh);
+  // 远山粗画（12-04）：近山范围（同 vegetation.ts 近山的框）以外的山只着色，不种逐棵的树和灌木
+  { const t0 = performance.now(), n = paintFarHills(terrain.mesh, terrain.meta, { x0: -2800, x1: 2000, z0: -2000, z1: 2800 }); console.log('[远山粗画] 顶点', n, Math.round(performance.now() - t0), 'ms'); }
   scene.add(createOuterGround(terrain.meta, new THREE.Color('#7d8669')));
   terrain.mesh.receiveShadow = true;
   terrain.mesh.castShadow = true;
