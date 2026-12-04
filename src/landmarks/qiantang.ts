@@ -62,7 +62,8 @@ export function createQiantang(d: QiantangData, c: QiantangCtx): { group: THREE.
     const s0 = Math.max(0, ring.findIndex(onBound));
     for (let k = 0; k <= n; k++) { const p = ring[(s0 + k) % n]; if (onBound(p)) flush(); else cur.push(p); }
     flush();
-    for (const r of runs) r.nrm = r.p.map((_, i) => { const a = r.p[Math.max(0, i - 1)], b = r.p[Math.min(r.p.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(-(b[1] - a[1]) / l) * sgnOut, ((b[0] - a[0]) / l) * sgnOut]; });
+    // 法向取前后各 4 个点（原来各 1 个点，急弯处岸带自己折叠，六和塔视角里一块块浅色碎片和尖角，12-03）
+    for (const r of runs) r.nrm = r.p.map((_, i) => { const a = r.p[Math.max(0, i - 4)], b = r.p[Math.min(r.p.length - 1, i + 4)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(-(b[1] - a[1]) / l) * sgnOut, ((b[0] - a[0]) / l) * sgnOut]; });
   }
   // ---- 岸带：土坡入水（水下 0.3 → 3 米处 +1.2 → 8 米处 +2.8 → 地面），颜色、splat 双线性取地形，泥滩按自身高度重算 ----
   const tg = c.terrainMesh.geometry as THREE.BufferGeometry;
@@ -74,11 +75,11 @@ export function createQiantang(d: QiantangData, c: QiantangCtx): { group: THREE.
   };
   const ss = (x: number, a: number, b: number) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
   const splatAt = (x: number, y: number, z: number) => { if (!tSplat) return [1, 0, 0, 0]; const [g0, f0, r0] = bil(tSplat, x, z), s = g0 + f0 + r0 || 1, mud = 1 - ss(y, LV + 3.4, LV + 4.1); return [g0 / s * (1 - mud), f0 / s * (1 - mud), r0 / s * (1 - mud), mud]; };
-  const W = [0, 3, 8, 15, 22, 30];
+  const W = [0, 3, 8, 14, 20]; // 30 → 20 米：岸带越宽，急弯处越容易折叠；压低的格点只到岸线外 14 米
   const pos: number[] = [], col: number[] = [], spl: number[] = [];
   for (const r of runs) {
     const P = (i: number, k: number) => {
-      const x = r.p[i][0] + r.nrm[i][0] * W[k], z = r.p[i][1] + r.nrm[i][1] * W[k], land = Math.max(c.heightAt(x, z), LV + 3) + 0.02;
+      const x = r.p[i][0] + r.nrm[i][0] * W[k], z = r.p[i][1] + r.nrm[i][1] * W[k], land = Math.max(c.heightAt(x, z), LV + 3) + (k < W.length - 1 ? 0.35 : 0.02); // 中间几圈抬 0.35：陡岸上 12.5 米地形格子的中间比岸带高，钻出一个个浅绿小三角（六和塔视角，12-03）
       return [x, k === 0 ? LV - 0.3 : k === 1 ? Math.min(land, LV + 1.2) : k === 2 ? Math.min(land, LV + 2.8) : land, z];
     };
     for (let i = 1; i < r.p.length; i++) for (let k = 1; k < W.length; k++) {
@@ -112,7 +113,7 @@ export function createQiantang(d: QiantangData, c: QiantangCtx): { group: THREE.
     for (let k = 0; k < pa.count; k++) {
       const x = pa.getX(k), z = pa.getZ(k);
       if (x < bbox.min.x - 20 || z < bbox.min.z - 20) continue;
-      if ((inside(x, z) || bankDist(x, z) < 14) && pa.getY(k) > LV - 2) { pa.setY(k, LV - 2); changed++; }
+      if ((inside(x, z) || bankDist(x, z) < 14) && pa.getY(k) > LV - 2) { pa.setY(k, LV - 2); changed++; } // 试过按岸带形状压到它下面 1 米（12-03），岸带外缘和地形之间露出波浪形的缝，退回
     }
     if (changed) { pa.needsUpdate = true; tg.computeVertexNormals(); }
     grp.userData.terrainChanged = changed;
