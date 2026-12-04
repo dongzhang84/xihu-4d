@@ -1469,12 +1469,13 @@ async function build() {
   const byD = baiyunanData as unknown as BaiyunanData & { placement: { x0: number; z0: number; shore1937: [number, number][] } };
   const byP = byD.placement;
   const shoreX = (z: number) => { const L = byP.shore1937; if (z <= L[0][1]) return L[0][0]; for (let k = 0; k < L.length - 1; k++) if (z <= L[k + 1][1]) return L[k][0] + ((L[k + 1][0] - L[k][0]) * (z - L[k][1])) / (L[k + 1][1] - L[k][1]); return L[L.length - 1][0]; };
+  const byBefore = new Map<number, number>(); // 白云庵四周压低前的地形点高（随机树跟着往下挪用）
   const byLocal = (x: number, z: number) => [byP.z0 - z, x - byP.x0] as const; // 世界 → 本地 (X, Z)
   const inByan = (x: number, z: number, m: number) => { const [X, Z] = byLocal(x, z); return X > -56 - 1.5 - m && X < 12 + m && Z > -6 - m && Z < 34 + m; };
   {
     const g = terrain.mesh.geometry as THREE.BufferGeometry, pa = g.getAttribute('position') as THREE.BufferAttribute, mt = terrain.meta;
     let n = 0;
-    for (let j = Math.floor((2840 - mt.z0) / mt.cell); j <= Math.ceil((3110 - mt.z0) / mt.cell); j++) for (let i = Math.floor((-640 - mt.x0) / mt.cell); i <= Math.ceil((-440 - mt.x0) / mt.cell); i++) {
+    for (let j = Math.floor((2840 - mt.z0) / mt.cell); j <= Math.ceil((3110 - mt.z0) / mt.cell); j++) for (let i = Math.floor((-640 - mt.x0) / mt.cell); i <= Math.ceil((-380 - mt.x0) / mt.cell); i++) {
       const k = j * mt.nx + i, x = pa.getX(k), z = pa.getZ(k);
       if (z < 2850 || z > 3105) continue;
       let lim: number | null = null;
@@ -1484,7 +1485,13 @@ async function build() {
       // 平台东边靠山那几米只往下压到岸高，免得墙外挖出一道沟
       if (onPad) lim = bZ < pd.z1 - 6 ? -0.3 : byD.waterEdge.landY - 0.05;
       else if (x < shoreX(z) - 1) lim = -1.5; // 1937 年是水：压到湖面下
-      if (lim !== null && pa.getY(k) > lim) { pa.setY(k, lim); n++; }
+      else {
+        // 平台四周的地慢慢升回山坡（12-03 用户："白云庵感觉直接凹陷了"……"只要把白云庵周围的地势都稍微降低一点点，雷峰塔那里山的高地依旧不变"）：
+        // 平台外一圈 12.5 米（一格）和岸一样高，再往外每米最多升 0.3 米，原来更低的地方不动；离平台约 60 米以外就是原地形
+        const dX = Math.max(pd.x0 - bX, 0, bX - pd.x1), dZ = Math.max(pd.z0 - bZ, 0, bZ - pd.z1), dd = Math.hypot(dX, dZ);
+        lim = byD.waterEdge.landY + 0.3 * Math.max(0, dd - 12.5);
+      }
+      if (lim !== null && pa.getY(k) > lim) { byBefore.set(k, pa.getY(k)); pa.setY(k, lim); n++; }
     }
     if (n) { pa.needsUpdate = true; g.computeVertexNormals(); }
   }
@@ -1492,17 +1499,26 @@ async function build() {
   baiyunan.position.set(byP.x0, 0, byP.z0);
   baiyunan.rotation.y = Math.PI / 2;
   scene.add(baiyunan);
-  { // 改回水面的地方、寺院和外面 15 米里的随机树缩成 0（只缩不删，T03）
+  { // 改回水面的地方、寺院和外面 15 米里的随机树缩成 0（只缩不删，T03）；四周压低的坡上的树往下挪
+    const mt = terrain.meta, pa = (terrain.mesh.geometry as THREE.BufferGeometry).getAttribute('position') as THREE.BufferAttribute;
+    const hMesh = (x: number, z: number, orig: boolean) => {
+      const fi = (x - mt.x0) / mt.cell, fj = (z - mt.z0) / mt.cell, i = Math.floor(fi), j = Math.floor(fj), u = fi - i, w = fj - j;
+      const at = (ii: number, jj: number) => { const k = jj * mt.nx + ii; return orig ? byBefore.get(k) ?? pa.getY(k) : pa.getY(k); };
+      return at(i, j) * (1 - u) * (1 - w) + at(i + 1, j) * u * (1 - w) + at(i, j + 1) * (1 - u) * w + at(i + 1, j + 1) * u * w;
+    };
     const m4 = new THREE.Matrix4(), zero = new THREE.Matrix4().makeScale(0, 0, 0), v = new THREE.Vector3();
     vegGroup.traverse((o) => {
       if (!(o instanceof THREE.InstancedMesh)) return;
       let ch = false;
       for (let i = 0; i < o.count; i++) {
         o.getMatrixAt(i, m4); v.setFromMatrixPosition(m4);
-        if (v.x < -660 || v.x > -420 || v.z < 2840 || v.z > 3110) continue;
-        if (v.x < shoreX(v.z) + 2 || inByan(v.x, v.z, 15)) { o.setMatrixAt(i, zero); ch = true; }
+        if (v.x < -660 || v.x > -380 || v.z < 2840 || v.z > 3110) continue;
+        if (v.x < shoreX(v.z) + 2 || inByan(v.x, v.z, 15)) { o.setMatrixAt(i, zero); ch = true; continue; }
+        // 四周压低的坡上：树跟着新地面往下挪
+        const dy = hMesh(v.x, v.z, false) - hMesh(v.x, v.z, true);
+        if (dy < -0.02) { m4.elements[13] += dy; o.setMatrixAt(i, m4); ch = true; }
       }
-      if (ch) o.instanceMatrix.needsUpdate = true;
+      if (ch) { o.instanceMatrix.needsUpdate = true; o.computeBoundingSphere(); }
     });
   }
   // 曲院风荷（1915；2026-12-03 用户审过设计稿 design/quyuan.html 后放进主地图；data/features/quyuan.json）：跨虹桥西头岸边的御碑亭，
