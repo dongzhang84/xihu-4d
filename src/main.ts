@@ -57,6 +57,7 @@ import qianwangciData from '../data/features/qianwangci.json';
 import { createQianwangci, type QianwangciData } from './landmarks/qianwangci';
 import qiantangData from '../data/features/qiantang.json';
 import { createQiantang, type QiantangData } from './landmarks/qiantang';
+import { createLiuhePagoda } from './generators/liuhePagoda';
 import { createNanshanRoad, createYongjinSluice, type NanshanData } from './landmarks/nanshan';
 import { createSmoothShore } from './landmarks/shore';
 import nanshanData from '../data/features/nanshanlu.json';
@@ -1328,6 +1329,40 @@ async function build() {
   }
 
   tmark('花港观鱼、玉带桥、金沙堤');
+  // 六和塔（12-03 用户审过样板 design/liuhe.html："可以，画到 3D 大图上吧"）：月轮山半坡，OSM way 159184108 的位置，一面朝南对江。
+  // 塔基顶面取塔心地面高；半径 19 米内的地形格点整平到塔基下面（西边挖、东边填），19–36 米顺回原坡；随机树：塔基外 7 米内缩成 0，顺坡区的跟着地面挪（T03）
+  const LIUHE = { x: -1961.3, z: 6957.5 };
+  const liuheY = terrain.heightAt(LIUHE.x, LIUHE.z);
+  {
+    const tPos = terrain.mesh.geometry.getAttribute('position') as THREE.BufferAttribute, tMeta = terrain.meta;
+    const R1 = 19, R2 = 36, flatY = liuheY - 0.05;
+    const lh = (x: number, z: number, h0: number) => { const d = Math.hypot(x - LIUHE.x, z - LIUHE.z); if (d >= R2) return h0; if (d <= R1) return flatY; const t = (d - R1) / (R2 - R1), s2 = t * t * (3 - 2 * t); return flatY + (h0 - flatY) * s2; };
+    let n = 0;
+    for (let j = Math.floor((LIUHE.z - R2 - tMeta.z0) / tMeta.cell); j <= Math.ceil((LIUHE.z + R2 - tMeta.z0) / tMeta.cell); j++) for (let i = Math.floor((LIUHE.x - R2 - tMeta.x0) / tMeta.cell); i <= Math.ceil((LIUHE.x + R2 - tMeta.x0) / tMeta.cell); i++) {
+      const k = j * tMeta.nx + i, y0 = tPos.getY(k), y1 = lh(tPos.getX(k), tPos.getZ(k), y0);
+      if (Math.abs(y1 - y0) > 0.01) { tPos.setY(k, y1); n++; }
+    }
+    if (n) { tPos.needsUpdate = true; terrain.mesh.geometry.computeVertexNormals(); }
+    const m4 = new THREE.Matrix4(), zero = new THREE.Matrix4().makeScale(0, 0, 0), v = new THREE.Vector3(); let hid = 0, moved = 0;
+    vegGroup.traverse((o) => {
+      if (!(o instanceof THREE.InstancedMesh)) return;
+      let ch = false;
+      for (let i = 0; i < o.count; i++) {
+        o.getMatrixAt(i, m4); v.setFromMatrixPosition(m4);
+        const d = Math.hypot(v.x - LIUHE.x, v.z - LIUHE.z);
+        if (d >= R2) continue;
+        if (d < 24) { o.setMatrixAt(i, zero); ch = true; hid++; continue; }
+        const h0 = terrain.heightAt(v.x, v.z), dy = lh(v.x, v.z, h0) - h0;
+        if (Math.abs(dy) > 0.02) { m4.elements[13] += dy; o.setMatrixAt(i, m4); ch = true; moved++; }
+      }
+      if (ch) { o.instanceMatrix.needsUpdate = true; o.computeBoundingSphere(); }
+    });
+    const pg = createLiuhePagoda({ base: { below: 3 } });
+    pg.position.set(LIUHE.x, liuheY, LIUHE.z); // 原点 = 塔基底面中心（塔基顶面高出 0.73）
+    scene.add(pg);
+    console.log('[六和塔] 塔基', liuheY.toFixed(1), '米，通高', (pg.userData.height as number).toFixed(1), '整平格点', n, '清树', hid, '挪树', moved);
+  }
+
   // 钱塘江（12-03 用户："北岸的东西暂时不做，只画钱塘江。按规矩用和西湖同一套反光倒影的水，但是水的波涛要比西湖猛很多"）：
   // 1937 日本 1:20000 图描的江面（data/features/qiantang.json），水面比西湖低 3 米；同一套 Water（反光、倒影、太阳碎闪），浪大：
   // 法线水平分量 2.2（西湖 0.45）、浪纹尺度 1.6（西湖 6，越小浪越大）、倒影扭曲 3.5（西湖 0.35）、浪走得快一倍。倒影图 512（浪碎，看不出分辨率），镜头离江 6 公里内才更新
@@ -1770,6 +1805,9 @@ async function build() {
     { name: '雷峰塔', x: leifeng.position.x, z: leifeng.position.z, radius: 60,
       // 从湖上往南看，和二我轩《雷峰夕照》那张差不多的方向
       view: { position: V(leifeng.position.x - 60, 12, leifeng.position.z - 420), target: V(leifeng.position.x, leifeng.position.y + 18, leifeng.position.z) } },
+    { name: '六和塔', x: LIUHE.x, z: LIUHE.z, radius: 90,
+      // 江滩东南往西北看（同 Lockhart、二我轩老照片的方向）
+      view: { position: V(LIUHE.x + 160, 3, LIUHE.z + 260), target: V(LIUHE.x, liuheY + 22, LIUHE.z) } },
     { name: '白云庵', x: byP.x0 + 15, z: byP.z0 + 25, radius: 70,
       // 布里斯托 Ar01-026 的方向：湖上看门楼、码头、沿水花窗长墙
       view: { position: V(byP.x0 - 42, 2.5, byP.z0 + 14), target: V(byP.x0 + 4, 4, byP.z0 + 18) } },
@@ -1835,7 +1873,7 @@ async function build() {
   });
 
   // 景点标签栏：用户定的 9 个，一排平铺，按游湖路线排（东 → 西 → 南）
-  const TAB_ORDER = ['全景', '断桥', '白堤', '锦带桥', '平湖秋月', '西泠桥', '曲院风荷', '苏堤', '三潭印月', '花港观鱼', '玉带桥', '雷峰塔', '白云庵', '净慈寺', '保俶塔', '柳浪闻莺', '钱王祠', '杭州城'];
+  const TAB_ORDER = ['全景', '断桥', '白堤', '锦带桥', '平湖秋月', '西泠桥', '曲院风荷', '苏堤', '三潭印月', '花港观鱼', '玉带桥', '雷峰塔', '白云庵', '净慈寺', '保俶塔', '柳浪闻莺', '钱王祠', '六和塔', '杭州城'];
   const overview = { position: V(700, 2200, 3000), target: V(-600, 0, 1300) };
   const goTo = (name: string) => {
     if (name === '全景') return nav.flyTo(overview.position, overview.target, '全景');
