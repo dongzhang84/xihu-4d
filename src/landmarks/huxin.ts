@@ -1,0 +1,132 @@
+/**
+ * 湖心亭岛、阮公墩（约 1915 年）。2026-12-03 建（用户："湖心亭（连带阮公墩）你找资料，然后开始建模吧"），景点卡 docs/research/湖心亭.md，
+ * 数据 data/features/huxinting.json（世界坐标）。
+ *
+ * 湖心亭岛：条石驳岸一圈；岛上一圈白墙青瓦（四面开门，南门石牌坊）；院里两层重檐层楼居中朝南，后面三间敞堂、再后伸到湖上的水轩，
+ * 西边一道画廊把楼和敞堂连成"匚"形（开口朝东，1937 图）；东边碑亭、东北角龙王庙；南岸码头；大冠阔叶树盖满全岛（1908–10 照片）。
+ * 民国初"废圮不治"（1921《西湖新志》）→ 房子做旧。
+ * 阮公墩：贴着水面的低平土墩，土岸缓坡入水，一圈柳树、西头两三棵大树，没有房子（照片、彭玉麟"软公墩"）。
+ */
+import * as THREE from 'three';
+import { createHall } from '../generators/hall';
+import { createCorridor } from '../generators/corridor';
+import { createGardenWall } from '../generators/gardenWall';
+import { createStonePailou } from '../generators/stonePailou';
+import { createStelePavilion } from '../generators/pavilion';
+import { createGableHouse } from '../generators/gableHouse';
+import { buildTree, SHAPES } from '../generators/tree';
+import { leafMaterial } from '../scene/vegetation';
+
+type P2 = [number, number];
+export interface HuxinData {
+  huxin: { center: P2; ring: P2[]; land: number; wallInset: number; wallHeight: number };
+  ruangong: { center: P2; ring: P2[]; land: number; trees: { willows: number; big: number } };
+}
+export interface HuxinCtx { stone: THREE.Material; grass?: THREE.Material; mud?: THREE.Material }
+
+const shrink = (ring: P2[], c: P2, d: number): P2[] => ring.map(([x, z]) => { const dx = x - c[0], dz = z - c[1], r = Math.hypot(dx, dz) || 1, k = Math.max(0.2, (r - d) / r); return [c[0] + dx * k, c[1] + dz * k]; });
+/** 环上最靠某个方向的点（序号） */
+const extreme = (ring: P2[], dx: number, dz: number) => ring.reduce((bi, p, i) => (p[0] * dx + p[1] * dz > ring[bi][0] * dx + ring[bi][1] * dz ? i : bi), 0);
+function makeTree(kind: 'willow' | 'broad', seed: number, s: number, bark: THREE.Material) {
+  const { trunk, leaves } = buildTree(kind === 'willow' ? SHAPES.willow : SHAPES.broad, seed);
+  const t = new THREE.Group();
+  if (trunk) { const m = new THREE.Mesh(trunk, bark); m.castShadow = true; t.add(m); }
+  const l = new THREE.Mesh(leaves, leafMaterial()); l.castShadow = true; t.add(l);
+  t.scale.setScalar(s); t.rotation.y = seed * 1.7;
+  return t;
+}
+/** 岛面：多边形平地 + 外圈斜坡（土岸）或竖直条石墙（石岸），一直伸到水下 */
+function islandGround(ring: P2[], top: number, stoneWall: boolean, c: HuxinCtx, grp: THREE.Group, center: P2) {
+  const grass = c.grass ?? new THREE.MeshStandardMaterial({ color: '#434d2f', roughness: 1 }); // 第一稿 5a6342 太浅（照片里岛是深色的）
+  const mud = c.mud ?? new THREE.MeshStandardMaterial({ color: '#4f4a3a', roughness: 1 });
+  const sh = new THREE.Shape(ring.map(([x, z]) => new THREE.Vector2(x, -z)));
+  const top0 = new THREE.Mesh(new THREE.ShapeGeometry(sh).rotateX(-Math.PI / 2), grass);
+  top0.position.y = top; top0.receiveShadow = true; top0.name = '岛面'; grp.add(top0);
+  const pos: number[] = [];
+  const out = stoneWall ? ring : shrink(ring, center, -3.5); // 土岸：外伸 3.5 米缓坡到水下
+  const yb = stoneWall ? -1.5 : -0.6;
+  for (let i = 0; i < ring.length; i++) {
+    const j = (i + 1) % ring.length, a = ring[i], b = ring[j], oa = out[i], ob = out[j];
+    const q = [[a[0], top, a[1]], [b[0], top, b[1]], [ob[0], yb, ob[1]], [oa[0], yb, oa[1]]];
+    for (const t of [0, 1, 2, 0, 2, 3]) pos.push(...q[t]);
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
+  const m = new THREE.Mesh(g, stoneWall ? c.stone : mud);
+  (m.material as THREE.Material).side = THREE.DoubleSide;
+  m.name = stoneWall ? '条石驳岸' : '土岸'; m.receiveShadow = true; m.castShadow = stoneWall; grp.add(m);
+}
+
+export function createHuxinting(d: HuxinData, c: HuxinCtx): THREE.Group {
+  const grp = new THREE.Group(); grp.name = '湖心亭';
+  const H = d.huxin, C = H.center, Y = H.land;
+  const bark = new THREE.MeshStandardMaterial({ color: '#4a3f35', roughness: 0.95, userData: { vege: true } });
+  islandGround(H.ring, Y, true, c, grp, C);
+  // 压顶石：驳岸顶一圈条石
+  // ---- 围墙：岛岸往里 wallInset 米，四面开门 ----
+  const wall = shrink(H.ring, C, H.wallInset);
+  const gate = (i: number, half: number): { a: P2; b: P2 } => {
+    const p = wall[i], q = wall[(i + 1) % wall.length], r = wall[(i - 1 + wall.length) % wall.length];
+    const tx = q[0] - r[0], tz = q[1] - r[1], l = Math.hypot(tx, tz) || 1;
+    return { a: [p[0] - (tx / l) * half, p[1] - (tz / l) * half], b: [p[0] + (tx / l) * half, p[1] + (tz / l) * half] };
+  };
+  const iS = extreme(wall, 0, 1), iN = extreme(wall, 0, -1), iE = extreme(wall, 1, 0), iW = extreme(wall, -1, 0);
+  const gates = [gate(iS, 2.2), gate(iN, 1.4), gate(iE, 1.4), gate(iW, 1.4)];
+  const w = createGardenWall({ path: [...wall, wall[0]], height: H.wallHeight, thick: 0.35, gates, seed: 31, aged: 0.8 }, () => Y);
+  w.name = '湖心亭围墙'; grp.add(w);
+  // 南门石牌坊（两柱一间，额不写字：没查到）
+  { const g = gates[0], mx = (g.a[0] + g.b[0]) / 2, mz = (g.a[1] + g.b[1]) / 2;
+    const pl = createStonePailou({ center: 3.4, side: 0, height: 5.2, text: '', base: { h: 0.25, below: Y + 1.5, depth: 2 } });
+    pl.position.set(mx, Y, mz + 0.6); pl.name = '南门石牌坊'; grp.add(pl); }
+  // ---- 房子（相对岛心，+z 朝南） ----
+  const at = (x: number, z: number) => [C[0] + x, C[1] + z] as P2;
+  const put = (o: THREE.Object3D, x: number, z: number, y = Y + 0.3, ry = 0) => { const [wx, wz] = at(x, z); o.position.set(wx, y, wz); o.rotation.y = ry; grp.add(o); return o; };
+  const base = (x: number, z: number, wd: number, dp: number, h = 0.5) => { const m = new THREE.Mesh(new THREE.BoxGeometry(wd, h + 1.5, dp), c.stone); const [wx, wz] = at(x, z); m.position.set(wx, Y + h - (h + 1.5) / 2, wz); m.receiveShadow = true; m.castShadow = true; grp.add(m); };
+  // 层楼：两层重檐歇山，3 间，朝南
+  base(0, 2, 13, 11);
+  put(createHall({ width: 11, depth: 9, bays: 3, storeys: 2, storey1: 4.2, storey2: 3.4, upperInset: 1.0, skirtOver: 1.1, veranda: 0, roofOver: 1.2, roofHeight: 3.2, lift: 0.7, front: 'lattice', back: 'lattice', aged: 0.6, agedSeed: 3 }), 0, 2, Y + 0.5).name = '湖心亭层楼';
+  // 敞堂：三间，前后敞开
+  base(0, -13, 12.5, 8.5, 0.4);
+  put(createHall({ width: 11, depth: 7, bays: 3, storeys: 1, storey1: 3.8, roofOver: 1.0, roofHeight: 2.6, lift: 0.5, front: 'open', back: 'open', aged: 0.6, agedSeed: 4 }), 0, -13, Y + 0.4).name = '敞堂';
+  // 水轩：岛北岸外，架在湖上（条石墩）
+  { const zN = H.ring[extreme(H.ring, 0, -1)][1] - C[1], zx = zN - 1.5;
+    for (const sx of [-2.6, 2.6]) for (const sz of [-1.8, 1.8]) { const pier = new THREE.Mesh(new THREE.BoxGeometry(0.7, Y + 1.8, 0.7), c.stone); const [wx, wz] = at(sx, zx + sz); pier.position.set(wx, (Y + 0.3 - 1.5) / 2, wz); grp.add(pier); }
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(7.4, 0.3, 5.4), c.stone); const [dx, dz] = at(0, zx); deck.position.set(dx, Y + 0.15, dz); deck.receiveShadow = true; grp.add(deck);
+    put(createHall({ width: 6, depth: 4.2, bays: 3, storeys: 1, storey1: 3.0, roofOver: 0.9, roofHeight: 1.9, lift: 0.5, front: 'open', back: 'lattice', sides: 'open', aged: 0.6, agedSeed: 5 }), 0, zx, Y + 0.3, Math.PI).name = '水轩'; }
+  // 画廊：西边，把层楼和敞堂连起来（"匚"形开口朝东）
+  { const cor = createCorridor({ path: [[-5.6, 2], [-11, 2], [-11, -13], [-5.6, -13]], width: 2.4, height: 2.7, roofHeight: 1.0 }); put(cor, 0, 0, Y + 0.1).name = '画廊'; }
+  // 碑亭：东边
+  { const t = createStelePavilion({ sides: 4, span: 3.2, columnHeight: 2.8, overhang: 1.0, roofHeight: 2.0, baseHeight: 0.4, steps: true, content: 'stele' }, Y - 0.5, Y); const [wx, wz] = at(12, -2); t.position.set(wx, 0, wz); t.rotation.y = -Math.PI / 2; t.name = '碑亭'; grp.add(t); }
+  // 龙王庙：东北角小庙（硬山小屋，土黄墙）
+  put(createGableHouse({ width: 6, depth: 5, wallHeight: 3.2, roofHeight: 1.8, front: 'door', back: 'wall', wallColor: '#c9a86a', aged: 0.7, agedSeed: 9 }), 13, -17, Y, -Math.PI / 2).name = '龙王庙';
+  // 码头：南岸外，条石台伸进水里、两级台阶
+  { const iSr = extreme(H.ring, 0, 1), zS = H.ring[iSr][1] - C[1], xS = H.ring[iSr][0] - C[0];
+    const dk = new THREE.Mesh(new THREE.BoxGeometry(6, Y + 1.5, 4), c.stone); const [wx, wz] = at(xS, zS + 1.6); dk.position.set(wx, (Y - 1.5) / 2, wz); dk.castShadow = true; dk.receiveShadow = true; dk.name = '码头'; grp.add(dk);
+    for (let k = 1; k <= 2; k++) { const st = new THREE.Mesh(new THREE.BoxGeometry(4, Y - 0.25 * k + 1.5, 0.45), c.stone); const [sx, sz] = at(xS, zS + 3.6 + 0.45 * k - 0.2); st.position.set(sx, (Y - 0.25 * k - 1.5) / 2, sz); grp.add(st); } }
+  // ---- 树：大冠阔叶树盖满全岛（照片），围墙内外 ----
+  // 第一稿 9 棵、1.1–1.5 倍太稀太小；照片：大冠树盖满全岛、比屋顶高 → 16 棵、1.6–2.1 倍，围墙内外都有
+  const spots: [number, number, number][] = [[-20, 14, 1.9], [18, 16, 1.8], [-24, -6, 2.0], [22, 6, 1.8], [-18, -26, 1.9], [20, -28, 1.7], [7, 16, 1.6], [-6, -22, 1.7], [6, -5, 1.6],
+    [-28, 4, 1.8], [27, -12, 1.9], [-10, 24, 1.7], [12, 26, 1.8], [-26, -18, 2.1], [25, 20, 1.7], [0, -30, 1.6]];
+  spots.forEach(([x, z, s], k) => { const t = makeTree('broad', 1200 + k * 13, s, bark); const [wx, wz] = at(x, z); t.position.set(wx, Y - 0.1, wz); grp.add(t); });
+  grp.userData.center = C;
+  return grp;
+}
+
+export function createRuangongdun(d: HuxinData, c: HuxinCtx): THREE.Group {
+  const grp = new THREE.Group(); grp.name = '阮公墩';
+  const R = d.ruangong, C = R.center, Y = R.land;
+  const bark = new THREE.MeshStandardMaterial({ color: '#4a3f35', roughness: 0.95, userData: { vege: true } });
+  islandGround(R.ring, Y, false, c, grp, C);
+  // 一圈柳树（岸里 3 米），西头两三棵大阔叶树
+  const inner = shrink(R.ring, C, 3);
+  let L = 0; const seg: number[] = []; for (let i = 0; i < inner.length; i++) { const a = inner[i], b = inner[(i + 1) % inner.length]; seg.push(Math.hypot(b[0] - a[0], b[1] - a[1])); L += seg[i]; }
+  const at = (s: number): P2 => { let acc = 0; for (let i = 0; i < inner.length; i++) { if (acc + seg[i] >= s) { const t = (s - acc) / seg[i], a = inner[i], b = inner[(i + 1) % inner.length]; return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; } acc += seg[i]; } return inner[0]; };
+  const xMin = Math.min(...R.ring.map((p) => p[0]));
+  for (let k = 0; k < R.trees.willows; k++) {
+    const [x, z] = at((k + 0.3) * L / R.trees.willows);
+    if (x < xMin + 14) continue; // 西头留给大树
+    const t = makeTree('willow', 1400 + k * 7, 0.9 + ((k * 37) % 10) * 0.04, bark); t.position.set(x, Y - 0.1, z); grp.add(t);
+  }
+  for (let k = 0; k < R.trees.big; k++) { const t = makeTree('broad', 1500 + k * 11, 1.6 + k * 0.15, bark); t.position.set(xMin + 8 + k * 5, Y - 0.1, C[1] - 6 + k * 7); grp.add(t); }
+  grp.userData.center = C;
+  return grp;
+}
