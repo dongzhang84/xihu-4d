@@ -55,7 +55,7 @@ export function createQianwangci(D: QianwangciData, o: { stone: THREE.Material; 
     h.position.set(G.x, 0, G.z); h.rotation.y = Math.PI; h.name = '山门'; shadow(h); grp.add(h);
     if (G.plaque) {
       const pl = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 0.95), new THREE.MeshStandardMaterial({ map: plaqueTexture(G.plaque), roughness: 0.7 }));
-      pl.position.set(G.x, 0.45 + G.house.wallHeight - 0.9, G.z - G.house.depth / 2 - 0.06); pl.rotation.y = Math.PI; pl.name = '山门匾'; grp.add(pl);
+      pl.position.set(G.x, G.house.wallHeight - 1.0, G.z - G.house.depth / 2 - 0.06); /* 匾顶比墙顶低 0.525（12-03 用户：山门屋檐上一条白线——匾顶高过墙顶、从檐下戳出瓦面，W02。墙从地面 0 算起，台基 base 不加在墙上；第一次改时多加了 0.45，还是戳出） */ pl.rotation.y = Math.PI; pl.name = '山门匾'; grp.add(pl);
     }
   }
   // 殿（歇山，带月台）和厢房（硬山）
