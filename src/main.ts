@@ -1357,6 +1357,7 @@ async function build() {
     console.log('[湖心亭] 压低格点', n, '清树', hid, '湖心亭树', hx.userData.trees);
   }
 
+  tmark('湖心亭、阮公墩');
   // 六和塔（12-03 用户审过样板 design/liuhe.html："可以，画到 3D 大图上吧"）：月轮山半坡，OSM way 159184108 的位置，一面朝南对江。
   // 塔基顶面取塔心地面高；半径 19 米内的地形格点整平到塔基下面（西边挖、东边填），19–36 米顺回原坡；随机树：塔基外 7 米内缩成 0，顺坡区的跟着地面挪（T03）
   const LIUHE = { x: -1961.3, z: 6957.5 };
@@ -1391,6 +1392,7 @@ async function build() {
     console.log('[六和塔] 塔基', liuheY.toFixed(1), '米，通高', (pg.userData.height as number).toFixed(1), '整平格点', n, '清树', hid, '挪树', moved);
   }
 
+  tmark('六和塔');
   // 钱塘江（12-03 用户："北岸的东西暂时不做，只画钱塘江。按规矩用和西湖同一套反光倒影的水，但是水的波涛要比西湖猛很多"）：
   // 1937 日本 1:20000 图描的江面（data/features/qiantang.json），水面比西湖低 3 米；同一套 Water（反光、倒影、太阳碎闪），浪大：
   // 法线水平分量 2.2（西湖 0.45）、浪纹尺度 1.6（西湖 6，越小浪越大）、倒影扭曲 3.5（西湖 0.35）、浪走得快一倍。倒影图 512（浪碎，看不出分辨率），镜头离江 6 公里内才更新
@@ -1400,7 +1402,7 @@ async function build() {
     const box = qt.bbox;
     // 水色（12-03 用户："钱塘江的颜色你看过没有，江水有这么深蓝吗？"）：含沙的潮水江，浑黄偏灰；本色占 0.8（西湖 0.35；?mud=、?mudcol= 调试），天光倒影压下去
     const RIVER_MUD = new THREE.Color(Number(query.get('mudcol') ? '0x' + query.get('mudcol') : 0x8c8a66)); // 浅黄灰（12-03 v2 9a8858 用户嫌太黄；更早试过 6b5a3e 太暗发紫、a89462 太淡）
-    const river = createCanalWater(qt.waterPos, { normals, sunDir: atmo.sunDir, waterColor: RIVER_MUD, layer: 0, tex: 1024, hide: [water.mesh], near: (p) => box.distanceToPoint(p) < 6000,
+    const river = createCanalWater(qt.waterPos, { normals, sunDir: atmo.sunDir, waterColor: RIVER_MUD, layer: 0, tex: 1024, hide: [water.mesh], near: (p) => query.get('rmir') !== '0' && box.distanceToPoint(p) < 6000, // ?rmir=0 关掉钱塘江倒影（测帧率用）
       rough: { normalXZ: 2.2, size: 1.6, distortion: Number(query.get('rdist') ?? 1.5), speed: 1.0, body: Number(query.get('mud') ?? 0.6), shade: query.get('shade') !== '0', refl: Number(query.get('refl') ?? 0.5) } });
     river.name = '钱塘江水面';
     scene.add(river);
@@ -1409,6 +1411,7 @@ async function build() {
     console.log('[钱塘江] 岸线', Math.round(qt.group.userData.bankLen), '米，压低格点', qt.group.userData.terrainChanged, '清树', qt.group.userData.vegHidden);
   }
 
+  tmark('钱塘江');
   // 六和塔上山石阶路（12-03 用户："六和塔是不是有一条小路从江边一直到塔下面？"→ 考证后"改"）：1891 Moule 照片里从江边之字形绕上山坡到塔脚的石砌台阶路，
   // 路边一段段挡土墙（景点卡 docs/research/六和塔.md 第 14 节）。走法 [推测]：塔基东南出来，往西南斜下 → 折回东北 → 折向西南 → 下到江边，每段顺坡斜着走。
   // 要在钱塘江、六和塔两处改完地形以后做（按地形网格当前的高度铺）
@@ -1454,6 +1457,7 @@ async function build() {
     console.log('[六和塔] 上山路', Math.round(line.length * 0.5), '米，挡土墙', wallG.length, '段，清树', hid, '，高差', roadY(...W[0]).toFixed(1), '→', roadY(...W[W.length - 1]).toFixed(1));
   }
 
+  tmark('六和塔上山路');
   // 钱王祠（表忠观，约 1915；2026-12-03 设计稿 design/qianwangci.html 审过后放进主地图；考据 docs/research/钱王祠.md）：
   // 按 1928 年 1:5000 图。原点 = 柳浪闻莺的祠门，Z 沿中轴往里（东南偏东），X 往北。院子整平到门口高（地面约 2.3 米），
   // 院墙外一圈 12.5 米同高，再往外每米最多升 0.3 米接回原地形（同白云庵，不出陡坎）。运行时压地形，不改高度图
@@ -2188,6 +2192,31 @@ async function build() {
         controls.update();
       },
       /** all = 正常；roof = 只画屋顶（瓦、脊、山花）和天空；none = 只画天空（两张一减就是屋顶的像素）；novege = 不画植被 */
+      /** 调试（12-03 用户："为什么……loading 这么久，之后这么卡"）：一帧里（含倒影、阴影各遍）一共画了几次、多少三角形 */
+      /** 调试：一帧里每一遍 renderer.render（主画面、倒影、阴影图不走 render）的绘制次数、三角形数 */
+      /** 调试：场景里每一大块（scene 的直接子物件）有多少个网格、多少三角形（实例网格按实例数乘），投不投影 */
+      meshStats() {
+        const rows: { name: string; meshes: number; ktris: number; cast: number }[] = [];
+        for (const ch of scene.children) {
+          let meshes = 0, tris = 0, cast = 0;
+          ch.traverse((o) => { if (!(o instanceof THREE.Mesh) || !o.visible) return; meshes++; if (o.castShadow) cast++; const g = o.geometry as THREE.BufferGeometry; const n = (g.index ? g.index.count : g.getAttribute('position')?.count ?? 0) / 3; tris += n * ((o as THREE.InstancedMesh).isInstancedMesh ? (o as THREE.InstancedMesh).count : 1); });
+          if (meshes) rows.push({ name: ch.name || ch.type, meshes, ktris: Math.round(tris / 1000), cast });
+        }
+        return rows.sort((a, b) => b.meshes - a.meshes).slice(0, 30);
+      },
+      framePasses() {
+        return new Promise((res) => {
+          const passes: { cam: string; layers: number; calls: number; tris: number }[] = [];
+          const r0 = renderer.render.bind(renderer);
+          renderer.info.autoReset = false; renderer.info.reset();
+          let c0 = 0, t0 = 0;
+          renderer.render = (sc: THREE.Object3D, cam: THREE.Camera) => { const a = renderer.info.render.calls, b = renderer.info.render.triangles; r0(sc, cam); passes.push({ cam: (cam as THREE.Camera).name || cam.type, layers: cam.layers.mask, calls: renderer.info.render.calls - a, tris: Math.round((renderer.info.render.triangles - b) / 1000) }); c0 = renderer.info.render.calls; t0 = renderer.info.render.triangles; };
+          requestAnimationFrame(() => { renderer.info.reset(); passes.length = 0; requestAnimationFrame(() => { renderer.render = r0; const total = { calls: renderer.info.render.calls, ktris: Math.round(renderer.info.render.triangles / 1000) }; renderer.info.autoReset = true; void c0; void t0; res({ total, passes }); }); });
+        });
+      },
+      frameInfo() {
+        return new Promise((res) => { renderer.info.autoReset = false; renderer.info.reset(); requestAnimationFrame(() => requestAnimationFrame(() => { const r = { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, textures: renderer.info.memory.textures, geometries: renderer.info.memory.geometries, programs: renderer.info.programs?.length }; renderer.info.autoReset = true; res(r); })); });
+      },
       show(mode: 'all' | 'roof' | 'none' | 'novege') {
         scene.traverse((o) => {
           if (!(o instanceof THREE.Mesh) || o === atmo.sky) return;
