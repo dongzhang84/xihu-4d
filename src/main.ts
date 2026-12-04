@@ -22,6 +22,8 @@ import { createBaochuPagoda, createLeifengRuin, type BaochuParams, type LeifengP
 import leifengta from '../data/features/leifengta.json';
 import jingcisi from '../data/features/jingcisi.json';
 import { createJingciTemple, carveTerrainForTemple, nearTemple, type JingciDesign } from './landmarks/jingciTemple';
+import { createJingciSurround, distToPolyline, type JingciSurround } from './landmarks/jingciSurround';
+import { slabTexture } from './generators/courtyard';
 import baochuta from '../data/features/baochuta.json';
 import duanqiao from '../data/features/duanqiao.json';
 import jindaiqiao from '../data/features/jindaiqiao.json';
@@ -1383,7 +1385,7 @@ async function build() {
   // 净慈寺（2026-12-03 用户审过设计稿 jingci.html 后入库；data/features/jingcisi.json 的 design）：本地原点 = 北墙正中，
   // 路面高度取门前广场北边的地形；寺院范围里的地形压到各级台面以下（carveTerrainForTemple）
   const jcD = (jingcisi as unknown as { design: JingciDesign & { origin: [number, number] } }).design;
-  const jcBase = terrain.heightAt(jcD.origin[0], jcD.origin[1] + jcD.plaza.z0);
+  const jcBase = terrain.heightAt(jcD.origin[0], jcD.origin[1] - 20); // 路面高度取北墙外 20 米（门前广场往北接到路边以前的北沿，保持寺的高度不变）
   { // 东边小院落在坡上：台面取那块地里地形的最低处（不往下挖坑）
     let lo = Infinity; for (const [x, z] of jcD.eastBlock) lo = Math.min(lo, terrain.heightAt(jcD.origin[0] + x, jcD.origin[1] + z));
     jcD.eastBlockY = Math.max(jcD.terraces[0].y, Math.round((lo - jcBase) * 10) / 10);
@@ -1392,15 +1394,21 @@ async function build() {
   jingci.position.set(jcD.origin[0], jcBase, jcD.origin[1]);
   scene.add(jingci);
   carveTerrainForTemple(jcD, terrain.mesh, terrain.meta, jcD.origin, jcBase);
-  { // 寺院范围和外面 14 米（压地形的余量）里的随机树、灌木缩成 0（只缩不删，T03）
+  // 寺外：湖边土路、万工池、碑亭前石板路、上塔石阶路、东院石板路、寺后树林（data/features/jingcisi.json 的 surround）
+  const jcS = (jingcisi as unknown as { surround: JingciSurround }).surround;
+  {
+    const slabMat = new THREE.MeshStandardMaterial({ map: slabTexture(), color: '#b9b3a7', roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+    scene.add(createJingciSurround(jcS, { mesh: terrain.mesh, meta: terrain.meta, stone: bridgeMats.deck, slab: slabMat, dirt: cwTex.dirt, avoid: (x, z) => nearTemple(jcD, jcD.origin, x, z, 6) }));
+  }
+  { // 寺院范围和外面 22 米（压地形的余量 + 大树树冠）、寺外的路、池、石阶边上的随机树、灌木缩成 0（只缩不删，T03）
     const m4 = new THREE.Matrix4(), zero = new THREE.Matrix4().makeScale(0, 0, 0), v = new THREE.Vector3();
     vegGroup.traverse((o) => {
       if (!(o instanceof THREE.InstancedMesh)) return;
       let ch = false;
       for (let i = 0; i < o.count; i++) {
         o.getMatrixAt(i, m4); v.setFromMatrixPosition(m4);
-        if (v.x < -390 || v.x > -50 || v.z < 3195 || v.z > 3420) continue;
-        if (nearTemple(jcD, jcD.origin, v.x, v.z, 14)) { o.setMatrixAt(i, zero); ch = true; }
+        if (v.x < -480 || v.x > -30 || v.z < 3010 || v.z > 3450) continue;
+        if (nearTemple(jcD, jcD.origin, v.x, v.z, 22) || distToPolyline(jcS.road.pts, v.x, v.z) < 4 || distToPolyline(jcS.stairs.pts, v.x, v.z) < 3 || distToPolyline(jcS.pavilionPath.pts, v.x, v.z) < 3 || distToPolyline(jcS.eastLink.pts, v.x, v.z) < 3 || distToPolyline(jcS.pond.ring as [number, number][], v.x, v.z) < 6) { o.setMatrixAt(i, zero); ch = true; }
       }
       if (ch) o.instanceMatrix.needsUpdate = true;
     });

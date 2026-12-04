@@ -5,6 +5,8 @@ import { createGableHouse, type GableHouseParams } from '../generators/gableHous
 import { createGardenWall } from '../generators/gardenWall';
 import { createStelePavilion } from '../generators/pavilion';
 import { slabTexture } from '../generators/courtyard';
+import { buildTree, SHAPES } from '../generators/tree';
+import { leafMaterial } from '../scene/vegetation';
 
 /**
  * 净慈寺设计稿（2026-12-03，待审）：按 data/features/jingcisi.json 的 design 摆出整座寺。
@@ -25,6 +27,11 @@ export interface JingciDesign {
   halls: { name: string; x: number; z: number; plinth?: number; hall: Omit<HallParams, never> }[];
   houses: { name: string; x: number; z: number; rot: number; house: GableHouseParams }[];
   well: { name: string; x: number; z: number; span: number };
+  /** 外圈墙上的侧门、东院的门（门洞两端点，本地坐标，要在墙线上）。2026-12-03 用户：东院至少开两到三个门，和净慈连通 */
+  sideGates?: { a: [number, number]; b: [number, number] }[];
+  eastGates?: { a: [number, number]; b: [number, number] }[];
+  /** 寺里的树（本地坐标）：shape 用 tree.ts 的 SHAPES，h 树高 */
+  trees?: { x: number; z: number; shape: string; h: number; r?: number }[];
   /** 东边小院落的台面（本地 y）；不给 = 前院台面。主场景按那块地的地形定（它在坡上，比前院高） */
   eastBlockY?: number;
   /** 墙色：寺院黄墙（2026-12-03 用户） */
@@ -131,8 +138,8 @@ export function createJingciTemple(D: JingciDesign, stone?: THREE.Material): THR
   const [f0, f1] = [ring[0], ring[1]]; // 北墙：ring 前两个点（西 → 东）
   const onFront = (x: number): [number, number] => [x, f0[1] + ((f1[1] - f0[1]) * (x - f0[0])) / (f1[0] - f0[0])];
   const outer: [number, number][] = [onFront(gw), ...ring.slice(1), ring[0], onFront(-gw)];
-  grp.add(createGardenWall({ path: outer, height: D.wall.height, thick: 0.45, seed: 31, color: yellow, aged: wallAged }, groundAt));
-  grp.add(createGardenWall({ path: [...D.eastBlock, D.eastBlock[0]], height: D.wall.height - 0.6, thick: 0.4, seed: 32, color: yellow, aged: wallAged }, groundAt));
+  grp.add(createGardenWall({ path: outer, height: D.wall.height, thick: 0.45, seed: 31, color: yellow, aged: wallAged, gates: D.sideGates }, groundAt));
+  grp.add(createGardenWall({ path: [...D.eastBlock, D.eastBlock[0]], height: D.wall.height - 0.6, thick: 0.4, seed: 32, color: yellow, aged: wallAged, gates: D.eastGates }, groundAt));
   for (const z of D.crossWalls) {
     const xs = crossX(ring, z + 0.3), half = (D.steps.find((s) => s.z === z)?.width ?? 8) / 2 + 1;
     if (xs.length < 2) continue;
@@ -231,6 +238,23 @@ export function createJingciTemple(D: JingciDesign, stone?: THREE.Material): THR
     const water = new THREE.Mesh(new THREE.CircleGeometry(0.66, 20).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#0d0f10', roughness: 0.3 }));
     water.position.set(w.x, y + 0.45, w.z);
     grp.add(water);
+  }
+  // ---- 寺里的树（2026-12-03 用户：要不要加一些绿化）：鲍希曼 256 院里大树冒出院墙、灵隐照片主路两边大树 ----
+  if (D.trees?.length) {
+    const bark = new THREE.MeshStandardMaterial({ color: '#4a3f35', roughness: 0.95, userData: { vege: true } });
+    D.trees.forEach((t, i) => {
+      const base = SHAPES[t.shape] ?? SHAPES.mid, k = t.h / base.height;
+      const { trunk, leaves } = buildTree({ ...base, height: t.h, crownRadius: t.r ?? base.crownRadius * k, trunkRadius: base.trunkRadius * k, cardSize: base.cardSize * Math.sqrt(k) }, 300 + i * 17);
+      const tree = new THREE.Group();
+      tree.name = '寺里的树';
+      if (trunk) tree.add(new THREE.Mesh(trunk, bark));
+      tree.add(new THREE.Mesh(leaves, leafMaterial()));
+      const east = t.x > D.ring.reduce((m, q) => Math.max(m, q[0]), -Infinity) + 5;
+      tree.position.set(t.x, (east ? eastY : terraceY(t.z)) - 0.1, t.z);
+      tree.rotation.y = i * 1.3;
+      shadow(tree);
+      grp.add(tree);
+    });
   }
   return grp;
 }
