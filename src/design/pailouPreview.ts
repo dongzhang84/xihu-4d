@@ -1,9 +1,9 @@
 // 石牌坊样板展示页（2026-12-03，构件库"石牌坊"，新景点流程第 ② 步：单独摆在空地上，四面 + 斜上方 + 仰视，和老照片并排给用户审）
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { createAtmosphere, DEFAULT_ATMOSPHERE } from './scene/atmosphere';
-import { DEFAULT_TIME, parseLocalTime, sunPosition } from './scene/sun';
-import { createStonePailou } from './generators/stonePailou';
+import { createAtmosphere, DEFAULT_ATMOSPHERE } from '../scene/atmosphere';
+import { DEFAULT_TIME, parseLocalTime, sunPosition } from '../scene/sun';
+import { createStonePailou } from '../generators/stonePailou';
 
 const query = new URLSearchParams(location.search);
 const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });

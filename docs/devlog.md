@@ -8,6 +8,10 @@
 
 ---
 
+## 2026-12-03 夜：石牌坊样板挪进 design/
+
+用户："你把柳浪闻莺的牌坊加入 design 文件夹"。`pailou.html` → `design/pailou.html`，脚本 `src/pailouShowcase.ts` → `src/design/pailouPreview.ts`（同另外三个设计稿），`vite.config.ts` 入口跟着改；柳浪闻莺四张审阅图（地基草图、石牌坊样板、对照、方池倒影）从 `docs/research/` 挪到 `design/柳浪闻莺/`，修改记录、构件库里的路径跟着改；`design/README.md` 目录加一行、加一节。页面说明里去掉"旁边的人 1.65 米"（人早去掉了）。本机打开新路径确认能看。
+
 ## 2026-12-03：白云庵放进主地图
 
 用户："update design，然后并入 3D。git push to main, note conflict"。
