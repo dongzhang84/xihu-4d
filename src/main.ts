@@ -21,6 +21,8 @@ import { createScreenWall } from './generators/screenWall';
 import { createBaochuPagoda, createLeifengRuin, type BaochuParams, type LeifengParams } from './generators/brickPagoda';
 import leifengta from '../data/features/leifengta.json';
 import jingcisi from '../data/features/jingcisi.json';
+import quyuanData from '../data/features/quyuan.json';
+import { createQuyuan, type QuyuanData } from './landmarks/quyuan';
 import { createJingciTemple, carveTerrainForTemple, nearTemple, pathTexture as jcPathTexture, shareMaterials, type JingciDesign } from './landmarks/jingciTemple';
 import { createJingciSurround, distToPolyline, type JingciSurround } from './landmarks/jingciSurround';
 import { slabTexture } from './generators/courtyard';
@@ -1428,6 +1430,25 @@ async function build() {
     lfGrp.add(createScreenWall({ x: np.x + lx * sw.left - fx * sw.back, z: np.z + lz * sw.left - fz * sw.back, facing: [fx, fz], length: sw.length, height: sw.height, tablets: sw.tablets }, (x, z) => terrain.heightAt(x, z)));
   }
   scene.add(lfGrp);
+  // 曲院风荷（1915；2026-12-03 用户审过设计稿 design/quyuan.html 后放进主地图；data/features/quyuan.json）：跨虹桥西头岸边的御碑亭，
+  // 岳湖北岸一排白墙房子、临水白色矮栏、两层格窗楼、翘角小亭。岸线用模型里的岳湖北岸
+  const qyD = quyuanData as unknown as QuyuanData;
+  const quyuan = createQuyuan(qyD, { groundAt: (x, z) => terrain.heightAt(x, z), stone: bridgeMats.deck });
+  scene.add(quyuan);
+  { // 这一带的随机树、灌木缩成 0（只缩不删，T03）：岸线往北 60 米、岸线往南 3 米以内
+    const sh = qyD.shore.line, zAt = (x: number) => { for (let k = 0; k < sh.length - 1; k++) if (x >= sh[k][0] && x <= sh[k + 1][0]) return sh[k][1] + ((sh[k + 1][1] - sh[k][1]) * (x - sh[k][0])) / (sh[k + 1][0] - sh[k][0]); return null; };
+    const m4 = new THREE.Matrix4(), zero = new THREE.Matrix4().makeScale(0, 0, 0), v = new THREE.Vector3();
+    vegGroup.traverse((o) => {
+      if (!(o instanceof THREE.InstancedMesh)) return;
+      let ch = false;
+      for (let i = 0; i < o.count; i++) {
+        o.getMatrixAt(i, m4); v.setFromMatrixPosition(m4);
+        const zs = v.x > -1905 && v.x < -1530 ? zAt(v.x) : null;
+        if (zs !== null && v.z > zs - 60 && v.z < zs + 3) { o.setMatrixAt(i, zero); ch = true; }
+      }
+      if (ch) o.instanceMatrix.needsUpdate = true;
+    });
+  }
   // 净慈寺（2026-12-03 用户审过设计稿 design/jingci.html 后入库；data/features/jingcisi.json 的 design）：本地原点 = 北墙正中，
   // 路面高度取门前广场北边的地形；寺院范围里的地形压到各级台面以下（carveTerrainForTemple）
   const jcD = (jingcisi as unknown as { design: JingciDesign & { origin: [number, number] } }).design;
@@ -1570,6 +1591,9 @@ async function build() {
     { name: '净慈寺', x: jingci.position.x, z: jingci.position.z + 70, radius: 110,
       // 从西北高处往东南看整座寺，南屏晚钟碑亭在左前
       view: { position: V(jingci.position.x - 150, jcBase + 95, jingci.position.z - 110), target: V(jingci.position.x + 5, jcBase + 4, jingci.position.z + 70) } },
+    { name: '曲院风荷', x: -1700, z: 860, radius: 120,
+      // 二我轩 1911《曲院风荷》的方向：岳湖西南往东北，右边跨虹桥
+      view: { position: V(-1775, 6, 1010), target: V(-1660, 6, 850) } },
     { name: '苏堤', x: geo.sudiBridges[yadiI].x, z: geo.sudiBridges[yadiI].z, radius: 40,
       // 压堤桥和碑亭：从外湖（东边）水上看，和二我轩、1911 年那两张差不多的方向
       // 和三张老照片同方向：从西里湖水上往东看，桥在左、碑亭在右
@@ -1605,7 +1629,7 @@ async function build() {
   const nav = new Navigator({
     camera, controls, dom: renderer.domElement,
     heightAt: terrain.heightAt,
-    pickables: [bridge, jdb, xlb, tomb, pagoda, leifeng, jingci, sudiBridges, hall, santanGrp, huagangGrp, yudaiGrp, ...(pav ? [pav] : [])],
+    pickables: [bridge, jdb, xlb, tomb, pagoda, leifeng, jingci, quyuan, sudiBridges, hall, santanGrp, huagangGrp, yudaiGrp, ...(pav ? [pav] : [])],
     landmarks,
     overview: { position: V(700, 2200, 3000), target: V(-600, 0, 1300) }, // 和标签栏“全景”同一个
     bounds: {
@@ -1623,7 +1647,7 @@ async function build() {
   });
 
   // 景点标签栏：用户定的 9 个，一排平铺，按游湖路线排（东 → 西 → 南）
-  const TAB_ORDER = ['全景', '断桥', '白堤', '锦带桥', '平湖秋月', '西泠桥', '苏堤', '三潭印月', '花港观鱼', '玉带桥', '雷峰塔', '净慈寺', '保俶塔', '柳浪闻莺', '杭州城'];
+  const TAB_ORDER = ['全景', '断桥', '白堤', '锦带桥', '平湖秋月', '西泠桥', '曲院风荷', '苏堤', '三潭印月', '花港观鱼', '玉带桥', '雷峰塔', '净慈寺', '保俶塔', '柳浪闻莺', '杭州城'];
   const overview = { position: V(700, 2200, 3000), target: V(-600, 0, 1300) };
   const goTo = (name: string) => {
     if (name === '全景') return nav.flyTo(overview.position, overview.target, '全景');
