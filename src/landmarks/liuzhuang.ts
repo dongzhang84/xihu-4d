@@ -47,7 +47,7 @@ export interface LiuData {
   paths: { spine: P2[]; branches: { name: string; host?: string; pts: P2[] }[] };
   magnolia: P2[]; smallTrees: P2[]; banana: P2[]; camphor: P2[]; bamboo: P2[];
 }
-export interface LiuCtx { stone: THREE.Material; groundAt: (x: number, z: number) => number }
+export interface LiuCtx { stone: THREE.Material; groundAt: (x: number, z: number) => number; wallGround?: (x: number, z: number) => number; foundation?: boolean } /* foundation：先打地基（主场景第一步，2026-12-04）：只要台基、平台、驳岸、码头、路、院子铺地、墙基，不要房子、亭、桥、树 */
 
 /** 陆地：两个岛、西岸（丁家山脚） */
 export const liuIsland = (d: LiuData, x: number, z: number) => inPoly(d.islands.A, x, z) || inPoly(d.islands.B, x, z);
@@ -90,9 +90,31 @@ function hardAnchors(d: LiuData): [number, number, number][] {
 const anchorCache = new WeakMap<LiuData, [number, number, number][]>();
 export const isHard = (d: LiuData, x: number, z: number) => { let A = anchorCache.get(d); if (!A) { A = hardAnchors(d); anchorCache.set(d, A); } return A.some(([ax, az, r]) => Math.hypot(x - ax, z - az) < r); };
 /** 离岛岸线多远、最近点是不是硬岸 */
+/** 岸线段按 8 米格子分桶（主场景局部地面 25 万个点都要问"离岸多远"，逐段算要 0.8 秒；2026-12-04 第二步）。结果和逐段算完全一样 */
+const segIndex = new WeakMap<LiuData, { x0: number; z0: number; nx: number; nz: number; cells: number[][]; segs: number[][] }>();
+const SC = 8;
+function shoreIndex(d: LiuData) {
+  let I = segIndex.get(d); if (I) return I;
+  const segs: number[][] = []; for (const ring of [d.islands.A, d.islands.B]) for (let i = 0; i < ring.length; i++) { const [ax, az] = ring[i], [cx, cz] = ring[(i + 1) % ring.length]; segs.push([ax, az, cx, cz]); }
+  let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const [ax, az, cx, cz] of segs) { x0 = Math.min(x0, ax, cx); x1 = Math.max(x1, ax, cx); z0 = Math.min(z0, az, cz); z1 = Math.max(z1, az, cz); }
+  const nx = Math.ceil((x1 - x0) / SC) + 1, nz = Math.ceil((z1 - z0) / SC) + 1, cells: number[][] = Array.from({ length: nx * nz }, () => []);
+  segs.forEach(([ax, az, cx, cz], k) => { const i0 = Math.floor((Math.min(ax, cx) - x0) / SC), i1 = Math.floor((Math.max(ax, cx) - x0) / SC), j0 = Math.floor((Math.min(az, cz) - z0) / SC), j1 = Math.floor((Math.max(az, cz) - z0) / SC); for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) cells[j * nx + i].push(k); });
+  I = { x0, z0, nx, nz, cells, segs }; segIndex.set(d, I); return I;
+}
 function shoreInfo(d: LiuData, x: number, z: number): { e: number; hard: boolean } {
+  const I = shoreIndex(d);
   let best = 1e9, bx = 0, bz = 0;
-  for (const ring of [d.islands.A, d.islands.B]) for (let i = 0; i < ring.length; i++) { const [ax, az] = ring[i], [cx, cz] = ring[(i + 1) % ring.length], dx = cx - ax, dz = cz - az, L2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L2)), px = ax + dx * t, pz = az + dz * t, dd = Math.hypot(x - px, z - pz); if (dd < best) { best = dd; bx = px; bz = pz; } }
+  const test = (k: number) => { const [ax, az, cx, cz] = I.segs[k], dx = cx - ax, dz = cz - az, L2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L2)), px = ax + dx * t, pz = az + dz * t, dd = Math.hypot(x - px, z - pz); if (dd < best) { best = dd; bx = px; bz = pz; } };
+  const ci = Math.floor((x - I.x0) / SC), cj = Math.floor((z - I.z0) / SC), seen = new Set<number>();
+  const maxR = Math.max(I.nx, I.nz) + Math.ceil(Math.max(Math.abs(ci), Math.abs(cj), Math.abs(ci - I.nx), Math.abs(cj - I.nz)));
+  for (let r = 0; r <= maxR; r++) { // 一圈圈往外找；找到的最近距离比下一圈格子的最近边还近就停
+    for (let j = cj - r; j <= cj + r; j++) for (let i = ci - r; i <= ci + r; i++) {
+      if (Math.max(Math.abs(i - ci), Math.abs(j - cj)) !== r || i < 0 || j < 0 || i >= I.nx || j >= I.nz) continue;
+      for (const k of I.cells[j * I.nx + i]) if (!seen.has(k)) { seen.add(k); test(k); }
+    }
+    const inner = Math.min(x - (I.x0 + (ci - r) * SC), I.x0 + (ci + r + 1) * SC - x, z - (I.z0 + (cj - r) * SC), I.z0 + (cj + r + 1) * SC - z); // 已查过的方块里，点到方块边的最近距离
+    if (best <= inner) break;
+  }
   return { e: best, hard: isHard(d, bx, bz) };
 }
 export const nearHardEdge = (d: LiuData, x: number, z: number, r: number) => { const s = shoreInfo(d, x, z); return s.hard && s.e < r; };
@@ -100,7 +122,9 @@ export const shoreAt = shoreInfo;
 
 export function createLiuzhuang(d: LiuData, c: LiuCtx): THREE.Group {
   const grp = new THREE.Group(); grp.name = '刘庄（水竹居）'; grp.userData.kind = '园林';
-  const G = c.groundAt, GY = d.groundY;
+  const G = c.groundAt, GY = d.groundY, FD = !!c.foundation;
+  const plinthBox = (b: { x: number; z: number; rot: number }, w: number, dd: number, top: number, name: string) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, top + 0.8, dd).translate(0, (top - 0.8) / 2, 0), c.stone); m.position.set(b.x, GY, b.z); m.rotation.y = b.rot; add(m, name); }; // 地基版：房、亭的台基块（顶比园地高 top，埋 0.8）
+  const wallBase = (path: P2[], gf: (x: number, z: number) => number, lift: number, name: string) => { const r = pavedRibbon(path, 0.9, gf, lift, 0); add(new THREE.Mesh(r.surface, c.stone), name); }; // 地基版：墙基（贴地条石带）
   const add = (o: THREE.Object3D, name: string) => { o.name = name; o.traverse((q) => { if (q instanceof THREE.Mesh) { q.castShadow = true; q.receiveShadow = true; } }); grp.add(o); return o; };
   const slabMat = new THREE.MeshStandardMaterial({ map: squareTileTexture(), color: '#bdb8ac', roughness: 0.93 });
   const E = Math.PI / 2;
@@ -137,7 +161,7 @@ export function createLiuzhuang(d: LiuData, c: LiuCtx): THREE.Group {
       plainFront: pat(true), plainBack: pat(true), upperPlain: true, aged: 0.35, agedSeed: seed,
       // 二楼开窗看湖（12-04 用户）：临水一面每间一樘，背面隔一间一樘；照片那栋（Ar01-033）照旧整面白墙
       ...(o.photo ? {} : { upperWin: b.water === 'front' ? { front: 'all' as const, back: 'alt' as const } : { front: 'alt' as const, back: 'all' as const } }) };
-    const h = hallOnPlinth(hp, { plinth: 0.45, steps: 'none', stone: c.stone, floor: slabMat, name: b.name });
+    const h = hallOnPlinth(hp, { plinth: 0.45, steps: 'none', stone: c.stone, floor: slabMat, name: b.name, noHall: FD });
     h.position.set(b.x, GY, b.z); h.rotation.y = b.rot; add(h, b.name);
     const PD = b.depth + 0.6, PW = b.width + 0.6, landSide: 1 | -1 = b.water === 'front' ? -1 : 1;
     paved.push(rect(b, -PW / 2, PW / 2, -PD / 2, PD / 2));
@@ -183,7 +207,7 @@ export function createLiuzhuang(d: LiuData, c: LiuCtx): THREE.Group {
   // ---- 门亭：贴照片那栋长楼正面当中，高台 + 石阶 + 实心石栏板 ----
   { const P = d.gatePavilion, t = new THREE.Group();
     const hall = createHall({ width: P.width, depth: P.depth, bays: 1, storeys: 1, storey1: P.column, roofOver: 0.85, roofHeight: 1.7, lift: 0.75, front: 'open', back: 'open', sides: 'open', aged: 0.4, agedSeed: 23 });
-    hall.position.y = P.platform; t.add(hall);
+    hall.position.y = P.platform; if (!FD) t.add(hall);
     const PW = P.width + 0.9, PD = P.depth + 0.7;
     t.add(new THREE.Mesh(new THREE.BoxGeometry(PW, P.platform - 0.06 + 1, PD).translate(0, (P.platform - 0.06 - 1) / 2, 0), c.stone));
     t.add(new THREE.Mesh(new THREE.BoxGeometry(PW + 0.04, 0.06, PD + 0.04).translate(0, P.platform - 0.03, 0), slabMat));
@@ -219,17 +243,18 @@ export function createLiuzhuang(d: LiuData, c: LiuCtx): THREE.Group {
     add(new THREE.Mesh(mergeGeometries(tufts), new THREE.MeshStandardMaterial({ color: '#2c3b1e', roughness: 1 })), '沿阶草'); }
 
   // ---- 内院东侧单层白墙屋（照片右边） ----
-  { const S = d.sideHouse, h = createGableHouse({ width: S.width, depth: S.depth, wallHeight: 3.2, roofHeight: 1.8, front: 'doorWindows', back: 'wall', aged: 0.45, agedSeed: 25, base: 0.35 }, c.stone);
+  if (FD) plinthBox(d.sideHouse, d.sideHouse.width + 0.6, d.sideHouse.depth + 0.6, 0.35, '内院东屋台基');
+  else { const S = d.sideHouse, h = createGableHouse({ width: S.width, depth: S.depth, wallHeight: 3.2, roofHeight: 1.8, front: 'doorWindows', back: 'wall', aged: 0.45, agedSeed: 25, base: 0.35 }, c.stone);
     h.position.set(S.x, GY, S.z); h.rotation.y = S.rot; add(h, '内院东屋'); }
 
   // ---- 刘氏家祠：门屋（硬山）→ 石板院 → 祠（三间）→ 祭坛 → 月华池 → 扇形生圹，一圈白墙围着 ----
   { const S = d.shrine;
     const gh = createGableHouse({ width: S.gate.width + 2, depth: S.gate.depth, wallHeight: 3.6, roofHeight: 2.0, front: 'door', back: 'door', aged: 0.4, agedSeed: 27, base: 0.3 }, c.stone);
-    gh.position.set(S.gate.x, GY, S.gate.z); gh.rotation.y = E; add(gh, '家祠门屋');
-    const hh = hallOnPlinth({ width: S.hall.width, depth: S.hall.depth, bays: 3, storeys: 1, storey1: 4.2, roofOver: 1.0, roofHeight: 2.8, lift: 0.7, front: 'lattice', back: 'wall', frontBays: ['geshan', 'geshan', 'geshan'], backBays: ['wall', 'wall', 'wall'], aged: 0.35, agedSeed: 28 }, { plinth: 0.6, steps: 'front', stone: c.stone, floor: slabMat, name: '刘氏家祠' });
+    if (FD) plinthBox({ x: S.gate.x, z: S.gate.z, rot: E }, S.gate.width + 2.6, S.gate.depth + 0.6, 0.3, '家祠门屋台基'); else { gh.position.set(S.gate.x, GY, S.gate.z); gh.rotation.y = E; add(gh, '家祠门屋'); }
+    const hh = hallOnPlinth({ width: S.hall.width, depth: S.hall.depth, bays: 3, storeys: 1, storey1: 4.2, roofOver: 1.0, roofHeight: 2.8, lift: 0.7, front: 'lattice', back: 'wall', frontBays: ['geshan', 'geshan', 'geshan'], backBays: ['wall', 'wall', 'wall'], aged: 0.35, agedSeed: 28 }, { plinth: 0.6, steps: 'front', stone: c.stone, floor: slabMat, name: '刘氏家祠', noHall: FD });
     hh.position.set(S.hall.x, GY, S.hall.z); hh.rotation.y = E; add(hh, '刘氏家祠');
     const z0 = S.gate.z - (S.gate.width + 2) / 2 - 0.45, z1 = S.gate.z + (S.gate.width + 2) / 2 + 0.45, xw = S.tombs.x - S.tombs.r - 3.5, xe = S.gate.x - S.gate.depth / 2 + 0.5;
-    const ww = createGardenWall({ path: [[xe, z0], [xw, z0], [xw, z1], [xe, z1]], height: 2.6, seed: 71, aged: 0.6 }, G); add(ww, '家祠院墙');
+    if (FD) wallBase([[xe, z0], [xw, z0], [xw, z1], [xe, z1]], G, 0.5, '家祠院墙墙基'); else { const ww = createGardenWall({ path: [[xe, z0], [xw, z0], [xw, z1], [xe, z1]], height: 2.6, seed: 71, aged: 0.6 }, G); add(ww, '家祠院墙'); }
     paved.push([[xe + 3, z0 - 0.5], [xw - 0.5, z0 - 0.5], [xw - 0.5, z1 + 0.5], [xe + 3, z1 + 0.5]]);
     // 门屋和祠之间的石板院（比地面高 6 厘米），不进祠的台明、台阶
     const yard = pavedPatch([[xe - 0.6, z0 + 0.3], [S.hall.x + S.hall.depth / 2 + 0.3 + 0.95, z0 + 0.3], [S.hall.x + S.hall.depth / 2 + 0.3 + 0.95, z1 - 0.3], [xe - 0.6, z1 - 0.3]], GY + 0.06);
@@ -255,11 +280,11 @@ export function createLiuzhuang(d: LiuData, c: LiuCtx): THREE.Group {
 
   // ---- 临湖碑亭（放御赐匾牌）：方亭，台阶朝西接园路 ----
   { const T = d.tabletPavilion, p = createStelePavilion({ ...DEFAULT_PAVILION, span: 4.0, columnHeight: 3.2, overhang: 1.25, roofHeight: 2.3, baseHeight: 0.6, steps: true, content: 'stele', steleFront: true });
-    p.position.set(T.x, GY - 0.8, T.z); p.rotation.y = Math.PI; add(p, '御碑亭'); }
+    if (FD) plinthBox({ x: T.x, z: T.z, rot: 0 }, 5.6, 5.6, 0.36, '御碑亭台基'); else { p.position.set(T.x, GY - 0.8, T.z); p.rotation.y = Math.PI; add(p, '御碑亭'); } }
 
   // ---- 湖山春晓水榭：一半架在水上，条石台面 + 石墩 ----
   { const H = d.waterHall, t = new THREE.Group();
-    t.add(createHall({ width: H.width, depth: H.depth, bays: 3, storeys: 1, storey1: 3.2, roofOver: 1.0, roofHeight: 2.0, lift: 0.7, front: 'lattice', back: 'lattice', sides: 'wall', doorBays: [1], backDoorBays: [1], aged: 0.4, agedSeed: 31 }));
+    if (!FD) t.add(createHall({ width: H.width, depth: H.depth, bays: 3, storeys: 1, storey1: 3.2, roofOver: 1.0, roofHeight: 2.0, lift: 0.7, front: 'lattice', back: 'lattice', sides: 'wall', doorBays: [1], backDoorBays: [1], aged: 0.4, agedSeed: 31 }));
     const DW = H.width + 1.2, DD = H.depth + 1.4;
     t.add(new THREE.Mesh(new THREE.BoxGeometry(DW, 0.3, DD).translate(0, -0.15, 0), c.stone));
     for (const sx of [-1, 0, 1]) for (const sz of [1, 0.25]) t.add(new THREE.Mesh(new THREE.BoxGeometry(0.6, 2.6, 0.6).translate(sx * (DW / 2 - 0.5), -0.3 - 1.3, sz * (DD / 2 - 0.5)), c.stone)); // 水里一侧（+z = 朝湖）石墩，顶在台面板底下
@@ -271,14 +296,14 @@ export function createLiuzhuang(d: LiuData, c: LiuCtx): THREE.Group {
     const B = { x: S.x, z: S.z, rot: 0 }, PD = S.depth + 2 * S.veranda + 0.6, PW = S.width + 2 * S.veranda + 0.6; paved.push(rect(B, -PW / 2, PW / 2, -PD / 2, PD / 2));
     yard(B, PW / 2 + 1, -PD / 2 - 0.02, -1, 6, '望山楼院子'); yard(B, PW / 2 + 1, PD / 2 + 0.02, 1, 3, '望山楼临水石台'); }
   // ---- 梦香阁：两层小阁，挪到南岛南头水边，朝西 ----
-  { const S = d.mengxiang, h = hallOnPlinth({ width: S.width, depth: S.depth, bays: 3, storeys: 2, storey1: 3.4, storey2: 3.0, upperInset: 0.6, skirtOver: 1.0, roofOver: 1.0, roofHeight: 2.4, lift: 0.8, front: 'window', back: 'window', aged: 0.3, agedSeed: 35 }, { plinth: 0.5, steps: 'both', stone: c.stone, floor: slabMat, name: '梦香阁', stepLo: 0.12 });
+  { const S = d.mengxiang, h = hallOnPlinth({ width: S.width, depth: S.depth, bays: 3, storeys: 2, storey1: 3.4, storey2: 3.0, upperInset: 0.6, skirtOver: 1.0, roofOver: 1.0, roofHeight: 2.4, lift: 0.8, front: 'window', back: 'window', aged: 0.3, agedSeed: 35 }, { plinth: 0.5, steps: 'both', stone: c.stone, floor: slabMat, name: '梦香阁', stepLo: 0.12, noHall: FD });
     h.position.set(S.x, GY, S.z); h.rotation.y = -E; add(h, '梦香阁');
     const B = { x: S.x, z: S.z, rot: -E }, PD = S.depth + 0.6, PW = S.width + 0.6; paved.push(rect(B, -PW / 2, PW / 2, -PD / 2, PD / 2));
     yard(B, PW / 2 + 1, -PD / 2 - 0.02, -1, 6, '梦香阁院子'); yard(B, PW / 2 + 1, PD / 2 + 0.02, 1, 3, '梦香阁临水石台'); }
   // ---- 竹亭（水竹居）、桥 ----
   { const B = d.bambooPavilion, p = createStelePavilion({ ...DEFAULT_PAVILION, span: 3.2, columnHeight: 2.8, overhang: 1.0, roofHeight: 2.0, baseHeight: 0.35, steps: true, content: 'none' });
-    p.position.set(B.x, GY - 0.8, B.z); p.rotation.y = Math.PI; add(p, '水竹居（竹亭）'); }
-  for (const b of d.bridges) add(createFlatBridge({ path: b.pts, width: b.rail === 'none' ? 1.5 : 2.6, deckY: b.deck, span: 3.0, rail: b.rail }, { deck: c.stone, pier: c.stone }), b.name);
+    if (FD) plinthBox({ x: B.x, z: B.z, rot: 0 }, 4.4, 4.4, 0.32, '竹亭台基'); else { p.position.set(B.x, GY - 0.8, B.z); p.rotation.y = Math.PI; add(p, '水竹居（竹亭）'); } }
+  if (!FD) for (const b of d.bridges) add(createFlatBridge({ path: b.pts, width: b.rail === 'none' ? 1.5 : 2.6, deckY: b.deck, span: 3.0, rail: b.rail }, { deck: c.stone, pier: c.stone }), b.name);
   // ---- 码头：北岛东岸，石阶下水（每级 0.17 × 0.34），两边条石墙；驳岸在这里照旧，台阶贴在驳岸外 ----
   { const D2 = d.dock, t = new THREE.Group(), st = stairsGeo(D2.width, GY + 0.06, -0.9, 0.34, 0.17);
     t.add(new THREE.Mesh(st.geo.translate(0, 0, STRIP_OUT + 0.02), c.stone));
@@ -293,7 +318,7 @@ export function createLiuzhuang(d: LiuData, c: LiuCtx): THREE.Group {
     let nx = -uz, nz = ux; if (liuLand(d, Gt.x + nx * 8, Gt.z + nz * 8) && !liuLand(d, Gt.x - nx * 8, Gt.z - nz * 8)) { /* 正面朝岸上 */ } else if (!inPoly(d.westShore, Gt.x + nx * 8, Gt.z + nz * 8)) { nx = -nx; nz = -nz; }
     const rot = Math.atan2(nx, nz), gy = G(Gt.x, Gt.z), t = new THREE.Group();
     t.add(new THREE.Mesh(new THREE.BoxGeometry(7.4, 1.0, 5.4).translate(0, -0.2, 0), c.stone));
-    const h = createHall({ width: 6.4, depth: 4.4, bays: 3, storeys: 1, storey1: 3.6, roofOver: 1.0, roofHeight: 2.0, lift: 0.7, front: 'lattice', back: 'lattice', plainFront: ['wall', 'door', 'wall'], plainBack: ['wall', 'door', 'wall'], aged: 0.4, agedSeed: 37 }); h.position.y = 0.3; t.add(h);
+    const h = createHall({ width: 6.4, depth: 4.4, bays: 3, storeys: 1, storey1: 3.6, roofOver: 1.0, roofHeight: 2.0, lift: 0.7, front: 'lattice', back: 'lattice', plainFront: ['wall', 'door', 'wall'], plainBack: ['wall', 'door', 'wall'], aged: 0.4, agedSeed: 37 }); h.position.y = 0.3; if (!FD) t.add(h);
     t.position.set(Gt.x, gy, Gt.z); t.rotation.y = rot; add(t, '门楼');
     // 墙在门楼两山处断开、两头插进门楼山墙 10 厘米；伸进水里那截按水面上 0.3 米算墙高、墙脚埋到水下（照蒋庄）
     const cum: number[] = [0]; for (let k = 1; k < P.length; k++) cum.push(cum[k - 1] + Math.hypot(P[k][0] - P[k - 1][0], P[k][1] - P[k - 1][1]));
@@ -301,8 +326,8 @@ export function createLiuzhuang(d: LiuData, c: LiuCtx): THREE.Group {
     const cutAt = (_pts: P2[], s0: number, s1: number): P2[] => [pAt(s0), ...P.filter((_, k) => cum[k] > s0 + 0.05 && cum[k] < s1 - 0.05), pAt(s1)]; // 墙线上弧长 s0 到 s1 那一截
     let sg = 0; { let acc = 0; for (let i = 0; i < bi; i++) acc += Math.hypot(P[i + 1][0] - P[i][0], P[i + 1][1] - P[i][1]); sg = acc + ((Gt.x - ax) * ux + (Gt.z - az) * uz); }
     let total = 0; for (let i = 0; i + 1 < P.length; i++) total += Math.hypot(P[i + 1][0] - P[i][0], P[i + 1][1] - P[i][1]);
-    const GW = (x: number, z: number) => Math.max(G(x, z), 0.3);
-    for (const [s0, s1] of [[0, sg - Wl.gateHalf + 0.25], [sg + Wl.gateHalf - 0.25, total]]) /* 墙头插进门楼山墙 15 厘米（山墙厚 30）：端面藏在山墙里，不和山墙外皮同平面（Z01） */ { const pts = cutAt(P, s0, s1); if (pts.length > 1) add(createGardenWall({ path: pts, height: Wl.height, seed: 73 + Math.round(s0), aged: 0.75 }, GW), '丁家山脚院墙'); } }
+    const WG = c.wallGround ?? G, GW = (x: number, z: number) => Math.max(WG(x, z), 0.3); /* 主场景传实际看得见的地面（12-04，只改这一道墙） */
+    for (const [s0, s1] of [[0, sg - Wl.gateHalf + 0.25], [sg + Wl.gateHalf - 0.25, total]]) /* 墙头插进门楼山墙 15 厘米（山墙厚 30）：端面藏在山墙里，不和山墙外皮同平面（Z01） */ { const pts = cutAt(P, s0, s1); if (pts.length > 1) { if (FD) wallBase(pts, GW, 0.42, '丁家山脚院墙墙基'); else add(createGardenWall({ path: pts, height: Wl.height, seed: 73 + Math.round(s0), aged: 0.75 }, GW), '丁家山脚院墙'); } } }
 
   // ---- 岛岸：楼前、平台、桥头、码头处砌块石驳岸（一段段：岸线往里 2 米到往外 0.4 米，砌到水下 1.6 米）；其余是土岸、草坡入水（地形做） ----
   { const rub = rubbleTexture(); const bankMat = new THREE.MeshStandardMaterial({ map: rub, color: '#77736a', roughness: 0.97, side: THREE.DoubleSide }), capMat = new THREE.MeshStandardMaterial({ map: slabTex, color: '#8d887e', roughness: 0.92, side: THREE.DoubleSide }); // 顶面颜色同临水平台
@@ -339,6 +364,7 @@ export function createLiuzhuang(d: LiuData, c: LiuCtx): THREE.Group {
     } }
 
   // ---- 树 ----
+  if (FD) return grp; // 地基版到这里为止（树、芭蕉、竹、蕉石鸣琴以后放）
   const Y = (x: number, z: number) => G(x, z);
   d.magnolia.forEach(([x, z], k) => grp.add(treeAt('mid', 3100 + k * 7, 0.72, x, z, Y(x, z), '#4d6a3c'))); // 广玉兰（照片：年轻、5–6 米）
   d.smallTrees.forEach(([x, z], k) => grp.add(treeAt('mid', 3200 + k * 11, 0.55 + (k % 3) * 0.08, x, z, Y(x, z))));
