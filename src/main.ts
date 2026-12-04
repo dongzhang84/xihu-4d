@@ -1353,9 +1353,10 @@ async function build() {
     { // 南山路（1913 拆城后在城基上修的碎石马路）+ 涌金闸（涌金引水河河口）（12-03，data/features/nanshanlu.json）
       const nd = nanshanData as unknown as NanshanData;
       const line = (cityData as unknown as CityData).wall.find((w) => w.name === '西墙临湖段南（清波门—涌金门）')!.pts as [number, number][];
-      const road = createNanshanRoad(line, nd, (x, z) => Math.max(terrain.heightAt(x, z), citySurfaceAt(x, z)));
-      scene.add(road);
       const gAt = city.userData.groundAt as (x: number, z: number) => number;
+      const road = createNanshanRoad(line, nd, { heightAt: terrain.heightAt, groundAt: gAt, terrainMesh: terrain.mesh, terrainNX: terrain.meta.nx, vegGroup, stone: bridgeMats.deck });
+      scene.add(road.group);
+      console.log('[南山路] 地形格点', road.group.userData.terrainChanged, '随机树', JSON.stringify(road.group.userData.veg), '小柳树', road.group.userData.trees);
       const sluice = createYongjinSluice(nd, gAt(nd.sluice.x, nd.sluice.z) - 1.5, bridgeMats.deck);
       scene.add(sluice);
     }
