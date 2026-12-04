@@ -27,6 +27,11 @@ if (!name && !flag('global')) { console.log('用法：node tools/check.mjs <景�
 const profile = mkdtempSync(join(tmpdir(), 'xihu-check-chrome-'));
 const gpuArgs = flag('gpu') ? ['--use-angle=metal', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling'] : ['--headless=new', '--enable-unsafe-swiftshader', '--use-angle=swiftshader'];
 const chrome = spawn(CHROME, [...gpuArgs, `--remote-debugging-port=${PORT}`, `--user-data-dir=${profile}`, `--window-size=${W},${H}`, '--hide-scrollbars', '--no-first-run', 'about:blank'], { stdio: 'ignore' });
+// 不留没人管的 Chrome（2026-12-04，docs/proposal-gpu.md 3.8）：进程退出、被中断时都关掉；总超时 20 分钟，卡住自动关掉退出
+const killChrome = () => { try { chrome.kill('SIGKILL'); } catch {} };
+process.on('exit', killChrome);
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { killChrome(); process.exit(130); });
+setTimeout(() => { console.error('超时 20 分钟，关掉 Chrome 退出'); killChrome(); process.exit(2); }, 20 * 60_000).unref();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const cleanup = () => { chrome.kill(); try { rmSync(profile, { recursive: true, force: true }); } catch {} };
 
@@ -42,7 +47,7 @@ const ev = async (expr) => {
   if (d.result?.exceptionDetails) throw new Error(d.result.exceptionDetails.exception?.description || 'evaluate failed');
   return d.result.result.value;
 };
-const frames = () => ev('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 300))))');
+const frames = () => ev('window.__xihu?.invalidate?.(), new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 300))))');
 const shot = async (file) => { await frames(); const d = await send('Page.captureScreenshot', { format: 'png' }); writeFileSync(file, Buffer.from(d.result.data, 'base64')); };
 const cam = async (p, t) => { await ev(`window.__xihu.setCam(${JSON.stringify(p)}, ${JSON.stringify(t)})`); };
 

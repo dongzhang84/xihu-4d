@@ -27,6 +27,11 @@ const PORT = 9800 + Math.floor(Math.random() * 150);
 const profile = mkdtempSync(join(tmpdir(), 'xihu-perf-chrome-'));
 const gpu = flag('soft') ? ['--enable-unsafe-swiftshader', '--use-angle=swiftshader'] : ['--use-angle=metal', '--enable-gpu'];
 const chrome = spawn(CHROME, ['--headless=new', ...gpu, `--remote-debugging-port=${PORT}`, `--user-data-dir=${profile}`, '--window-size=1400,900', '--no-first-run', '--disable-background-timer-throttling', 'about:blank'], { stdio: 'ignore' });
+// 不留没人管的 Chrome（2026-12-04，docs/proposal-gpu.md 3.8）：进程退出、被中断时都关掉；总超时 10 分钟，卡住自动关掉退出
+const killChrome = () => { try { chrome.kill('SIGKILL'); } catch {} };
+process.on('exit', killChrome);
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { killChrome(); process.exit(130); });
+setTimeout(() => { console.error('超时 10 分钟，关掉 Chrome 退出'); killChrome(); process.exit(2); }, 10 * 60_000).unref();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const cleanup = () => { chrome.kill(); try { rmSync(profile, { recursive: true, force: true }); } catch {} };
 

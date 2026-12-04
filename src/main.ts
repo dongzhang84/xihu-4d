@@ -4,7 +4,8 @@ import { DEFAULT_TIME, parseLocalTime, sunPosition } from './scene/sun';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSM } from 'three/addons/csm/CSM.js';
 import { createAtmosphere, DEFAULT_ATMOSPHERE } from './scene/atmosphere';
-import { createCanalWater, createWater, setReflectionSky } from './scene/water';
+import { createCanalWater, createWater, setReflectionSky, reflections } from './scene/water';
+import { createIdleRender } from './scene/idleRender';
 import { loadTerrain, createOuterGround, fetchTerrainData, setTerrainOverlay } from './scene/terrain';
 import { createCauseway, type CausewayHead } from './scene/causeway';
 import { createVegetation, createLeafMaterial, barkMaterial } from './scene/vegetation';
@@ -2128,6 +2129,12 @@ async function build() {
   }
 
   const clock = new THREE.Clock();
+  // 按需渲染（2026-12-04，docs/proposal-gpu.md）：停下 1 秒降到每秒 10 帧（只画主画面），10 秒后定格；?idle=off 回到原来每帧全套画
+  const qn = (k: string, d: number) => (query.get(k) !== null && Number.isFinite(Number(query.get(k))) ? Number(query.get(k)) : d);
+  const IDLE_OFF = query.get('idle') === 'off';
+  const idle = createIdleRender(camera, { lowAfter: qn('idleLow', 1000), stopAfter: qn('idleStop', 10000), lowFps: qn('lowFps', 10), maxFps: qn('maxFps', 60) });
+  controls.addEventListener('change', idle.invalidate);
+  let renderCount = 0; // 实际画了几帧（按需渲染以后帧回调次数不等于画的帧数，测帧率用这个）
   // 黑瓦等材质：three.js 里没自带环境贴图的材质一律用场景天光强度，材质上的 envMapIntensity 不起作用。
   // 带 userData.envScale 的材质改成自带环境贴图、天光按比例降（屋面朝天，天光照上去泛蓝；杭州是黑瓦）
   const setupEnvScale = () => scene.traverse((o) => { // 杭州城后加进来时再调一次（!m.envMap：已经接过的不重复）
@@ -2296,7 +2303,14 @@ async function build() {
         rc.layers.enableAll();
         return rc.intersectObjects(scene.children, true).slice(0, 4).map((h) => ({ name: h.object.name || h.object.parent?.name || h.object.type, y: +h.point.y.toFixed(2) }));
       },
+      /** 请重画（按需渲染：改了画面但镜头没动的地方要调；截图脚本截前也调一次） */
+      invalidate: () => idle.invalidate(),
+      /** 按需渲染现在处在哪一档：full / low / stop */
+      idleMode: () => (IDLE_OFF ? 'off' : idle.mode()),
+      /** 到现在一共画了几帧（测帧率：隔一段时间取两次相减） */
+      renderCount: () => renderCount,
       setCam(p: number[], t: number[]) {
+        idle.invalidate();
         camera.position.fromArray(p);
         controls.target.fromArray(t);
         camera.lookAt(controls.target);
@@ -2352,6 +2366,7 @@ async function build() {
         return new Promise((res) => { renderer.info.autoReset = false; renderer.info.reset(); requestAnimationFrame(() => requestAnimationFrame(() => { const r = { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, textures: renderer.info.memory.textures, geometries: renderer.info.memory.geometries, programs: renderer.info.programs?.length }; renderer.info.autoReset = true; res(r); })); });
       },
       show(mode: 'all' | 'roof' | 'none' | 'novege') {
+        idle.invalidate();
         scene.traverse((o) => {
           if (!(o instanceof THREE.Mesh) || o === atmo.sky) return;
           if (!orig.has(o)) orig.set(o, o.visible);
@@ -2533,6 +2548,7 @@ async function build() {
   (lingyin.userData.restoreNormals as (() => void) | undefined)?.(); // 灵隐寺局部地面四周主地形的法线：净慈寺等后来重算过，再还原一次
   tmark('build 结束（开始画第一帧）');
   let firstFrame = true;
+  let cloudPaused = 0, pauseStart = -1; // 云的时间：只在活动档往前走。低频、定格时倒影不更新，云要停下才和倒影对得上，醒来接着走、不跳
   renderer.setAnimationLoop(() => {
     const t = clock.getElapsedTime();
     if (firstFrame) { // 第一帧画完（含着色器编译）再记一笔
@@ -2541,10 +2557,8 @@ async function build() {
     }
     // 自查截图时冻住云和湖面（三张图之间云会飘，云边会被误当成屋顶像素）
     const freezeAt = (window as unknown as { __xihuFreezeAt?: number }).__xihuFreezeAt; // 回归截图：云和湖面冻在固定时间点（tools/snap.mjs），两次截图逐像素相同
-    if (freezeAt !== undefined) { water.update(freezeAt); atmo.update(freezeAt); } else if (!(window as unknown as { __xihuFrozen?: boolean }).__xihuFrozen) {
-      water.update(t);
-      atmo.update(t);
-    }
+    const frozen = !!(window as unknown as { __xihuFrozen?: boolean }).__xihuFrozen;
+    // 镜头每帧都更新（不画的帧也要走：飞行、松手后的惯性、演示）
     if (demo) {
       demoPose(((performance.now() - demoStart) / 1000) % (demo.duration + 2));
     } else {
@@ -2560,9 +2574,24 @@ async function build() {
       const gT = Math.max(hAt(controls.target.x, controls.target.z), 0, citySurfaceAt(controls.target.x, controls.target.z));
       if (controls.target.y < gT) controls.target.y = gT;
     }
+    // 按需渲染：关掉（?idle=off）、截图冻结、加载没完、演示中，一律每帧全套画（同原来）；否则按档
+    const legacy = IDLE_OFF || freezeAt !== undefined || frozen || !(window as unknown as { __xihuReady?: boolean }).__xihuReady || !!demo;
+    const mode = idle.tick(legacy);
+    if (mode === null) return;
+    const full = mode === 'full';
+    if (full && pauseStart >= 0) { cloudPaused += t - pauseStart; pauseStart = -1; }
+    else if (!full && pauseStart < 0) pauseStart = t;
+    if (freezeAt !== undefined) { water.update(freezeAt); atmo.update(freezeAt); } else if (!frozen) {
+      water.update(t); // 水波低频档也动
+      if (full) atmo.update(t - cloudPaused);
+    }
+    // 低频档：倒影（所有水面）、阴影都不重算——镜头没动，上一帧的倒影图、阴影图仍然对
+    reflections.paused = !full;
+    renderer.shadowMap.autoUpdate = full;
     compass.update();
-    csm.update();
+    if (full) csm.update();
     renderer.render(scene, camera);
+    renderCount++;
   });
   if (stageCity) {
     // 杭州城后加载：先等西湖头两帧画出来，再分段生成；每段之间等一帧（浏览器先画一帧、处理拖动，再接着生成）

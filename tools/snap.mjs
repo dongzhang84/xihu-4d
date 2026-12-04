@@ -42,6 +42,11 @@ const PORT = 9950 + Math.floor(Math.random() * 40);
 const W = 1000, H = 640;
 const profile = mkdtempSync(join(tmpdir(), 'xihu-snap-chrome-'));
 const chrome = spawn(CHROME, ['--headless=new', '--use-angle=metal', '--enable-gpu', `--remote-debugging-port=${PORT}`, `--user-data-dir=${profile}`, `--window-size=${W},${H}`, '--hide-scrollbars', '--no-first-run', 'about:blank'], { stdio: 'ignore' });
+// 不留没人管的 Chrome（2026-12-04，docs/proposal-gpu.md 3.8）：进程退出、被中断时都关掉；总超时 15 分钟，卡住自动关掉退出
+const killChrome = () => { try { chrome.kill('SIGKILL'); } catch {} };
+process.on('exit', killChrome);
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { killChrome(); process.exit(130); });
+setTimeout(() => { console.error('超时 15 分钟，关掉 Chrome 退出'); killChrome(); process.exit(2); }, 15 * 60_000).unref();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let targets;
 for (let i = 0; i < 80 && !targets; i++) { await sleep(250); try { targets = await (await fetch(`http://localhost:${PORT}/json`)).json(); } catch {} }
@@ -51,7 +56,7 @@ let id = 0; const pend = {};
 ws.onmessage = (m) => { const d = JSON.parse(m.data); if (pend[d.id]) { pend[d.id](d); delete pend[d.id]; } };
 const send = (method, params = {}) => new Promise((r) => { const i = ++id; pend[i] = r; ws.send(JSON.stringify({ id: i, method, params })); });
 const ev = async (expr) => { const d = await send('Runtime.evaluate', { expression: expr, returnByValue: true, awaitPromise: true }); return d.result?.result?.value; };
-const frames = (n = 4) => ev(`new Promise((r) => { let k = 0; const f = () => (++k >= ${n} ? setTimeout(r, 200) : requestAnimationFrame(f)); requestAnimationFrame(f); })`);
+const frames = (n = 4) => ev(`window.__xihu?.invalidate?.(), new Promise((r) => { let k = 0; const f = () => (++k >= ${n} ? setTimeout(r, 200) : requestAnimationFrame(f)); requestAnimationFrame(f); })`);
 try {
   await send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: 1, mobile: false });
   await send('Page.enable');

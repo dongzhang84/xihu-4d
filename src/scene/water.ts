@@ -41,6 +41,12 @@ export interface Water {
  * 湖面：three.js 的 Water（实时反射 + 法线贴图细浪 + 太阳高光 + 菲涅耳）。
  * 西湖是平静的内湖，不是海：浪要细、扰动要小，水色偏灰绿。
  */
+/**
+ * 所有水面倒影的统一开关（2026-12-04 按需渲染，docs/proposal-gpu.md）：paused 时各水面不重画倒影图，用上一次的。
+ * 镜头没动时倒影图、镜像矩阵、相机位置都还对；水波靠 time uniform，照样动。
+ */
+export const reflections = { paused: false };
+
 export function createWater(opts: {
   width: number;
   depth: number;
@@ -81,6 +87,7 @@ export function createWater(opts: {
   // 画西湖倒影的那一下把城里的河藏起来：河面在读这张倒影图，倒影里再画河就是边读边写（WebGL 反馈回路）
   const origBefore = mesh.onBeforeRender;
   mesh.onBeforeRender = function (...args: Parameters<typeof origBefore>) {
+    if (reflections.paused) return;
     const [renderer, , camera] = args;
     // 镜像相机默认只看图层 0；院落、城里的树在 HOUSE_LAYER（只让最近一层阴影画它们），倒影里就没有房子和树
     // （12-03 用户："城里河水还是没有西湖那样的倒映，应该有房屋倒映"）。画倒影那一下，让镜像相机和主相机看同样的图层
@@ -178,6 +185,7 @@ export function createCanalWater(pos: number[], o: { normals: THREE.Texture; sun
   mesh.name = '城里的河水面';
   const origBefore = mesh.onBeforeRender;
   mesh.onBeforeRender = function (...args: Parameters<typeof origBefore>) {
+    if (reflections.paused) return;
     const [renderer, , camera] = args;
     if (!o.near(camera.position)) return; // 镜头离城远：不更新倒影图（远看河面只有几个像素）
     const r0 = renderer.render;
