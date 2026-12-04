@@ -39,12 +39,12 @@ export function leafMaterial(): THREE.MeshStandardMaterial {
   return (leafMat ??= createLeafMaterial());
 }
 
-/** 新建一份叶片材质；color 用来整体调色（藤蔓比树叶暗） */
-export function createLeafMaterial(color: THREE.ColorRepresentation = 0xffffff): THREE.MeshStandardMaterial {
+/** 新建一份叶片材质；color 用来整体调色（藤蔓比树叶暗）；map 换叶片贴图（不给 = 默认叶簇） */
+export function createLeafMaterial(color: THREE.ColorRepresentation = 0xffffff, map?: THREE.Texture): THREE.MeshStandardMaterial {
   leafTex ??= leafTexture();
   const leafMat = new THREE.MeshStandardMaterial({
     color,
-    map: leafTex,
+    map: map ?? leafTex, // map：别的叶片贴图（2026-12-03 山上五种树，speciesTree.ts）
     alphaTest: 0.35,
     alphaToCoverage: true,
     side: THREE.DoubleSide,
