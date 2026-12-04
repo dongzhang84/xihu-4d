@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createHall, type HallParams } from '../generators/hall';
+import { pathTexture } from './jingciTemple';
 import { createGableHouse, type GableHouseParams } from '../generators/gableHouse';
 import { createGardenWall, agedWallTexture } from '../generators/gardenWall';
 import { createArchBridge } from '../generators/archBridge';
@@ -22,6 +23,8 @@ export interface YueBuildingData {
   poolRail: { h: number; post: number; spacing: number };
   huabiao: { c: [number, number]; h: number; kind: 'carved' | 'plain' }[];
   lions: { c: [number, number] }[];
+  /** 头门到正殿的中轴石板路（from、to 两头中心，w 宽） */
+  axisPath?: { from: [number, number]; to: [number, number]; w: number };
 }
 /** 正面（+z）转到 rot 方向的 rotation.y */
 export const rotY = (r: Rot) => ({ '+v': 0, '-v': Math.PI, '+u': Math.PI / 2, '-u': -Math.PI / 2 })[r];
@@ -234,6 +237,17 @@ export function createYueBuildings(D: YueData & YueBuildingData, M: YueMats, G: 
       } else parts.push(new THREE.BoxGeometry(0.5, h.h - 0.6, 0.5).translate(u, y + 0.6 + (h.h - 0.6) / 2, v));
     }
     const m = new THREE.Mesh(mergeGeometries(parts), M.stone); m.name = '华表'; grp.add(m);
+  }
+
+  // ---- 中轴石板路：头门到正殿（12-04 用户："从正大门到大殿，再画一条石头小路……和院子的铺石的颜色区分开"）。
+  // 青石板贴图同净慈寺碑亭前的路（中间横铺条石、两边边石，青灰偏深）；顶面比院子铺地高 5 厘米（Z01），侧面露一线像条石边
+  if (D.axisPath) {
+    const P = D.axisPath, [a, b] = P.from, [c, d] = P.to, L = Math.hypot(c - a, d - b), y = G.ground((a + c) / 2, (b + d) / 2);
+    const tex = pathTexture(); tex.repeat.set(1, L / P.w);
+    const mat = new THREE.MeshStandardMaterial({ map: tex, color: '#b4b8b8', roughness: 0.9, userData: { envScale: 0.15 } });
+    const g = new THREE.BoxGeometry(P.w, 0.1, L);
+    const m = new THREE.Mesh(g, mat); m.position.set((a + c) / 2, y + 0.05, (b + d) / 2); m.rotation.y = Math.atan2(c - a, d - b);
+    m.name = '中轴石板路'; m.receiveShadow = true; grp.add(m);
   }
 
   // ---- 石狮一对（头门前；从简：须弥座 + 蹲坐的身子、头、鬃毛） ----
