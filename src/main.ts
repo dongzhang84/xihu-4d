@@ -1952,9 +1952,9 @@ async function build() {
     { name: '雷峰塔', x: leifeng.position.x, z: leifeng.position.z, radius: 60,
       // 从湖上往南看，和二我轩《雷峰夕照》那张差不多的方向
       view: { position: V(leifeng.position.x - 60, 12, leifeng.position.z - 420), target: V(leifeng.position.x, leifeng.position.y + 18, leifeng.position.z) } },
-    { name: '湖心亭', x: HX.huxin.center[0] - 140, z: HX.huxin.center[1], radius: 260,
-      // 同二我轩 1908–10（Bristol Ar01-025）：西南湖上往东北，左阮公墩、右湖心亭
-      view: { position: V(HX.huxin.center[0] - 420, 6, HX.huxin.center[1] + 150), target: V(HX.huxin.center[0] - 130, 4, HX.huxin.center[1] - 10) } },
+    { name: '湖心亭', x: HX.huxin.center[0], z: HX.huxin.center[1], radius: 120,
+      // 12-04 用户："湖心亭的 tab 应该指向湖心亭 zoom in"：从东南湖上斜看全岛，南门牌坊、层楼在画面里（原来是两岛远景）
+      view: { position: V(HX.huxin.center[0] + 48, 16, HX.huxin.center[1] + 62), target: V(HX.huxin.center[0] - 2, 3, HX.huxin.center[1] - 4) } },
     { name: '钱塘江', x: 800, z: 6500, radius: 1200,
       // 12-03 用户："顶上的景点 tab，应该加一个钱塘江"：从上游江面上空往下游（东北）看，左边北岸和六和塔，江面一直铺到闸口、南星桥
       view: { position: V(-2550, 90, 7820), target: V(600, -3, 6150) } },

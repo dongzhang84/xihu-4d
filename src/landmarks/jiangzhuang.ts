@@ -1,0 +1,164 @@
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { createVerandaVilla } from '../generators/verandaVilla';
+import { createHall } from '../generators/hall';
+import { createCorridor } from '../generators/corridor';
+import { createGableHouse } from '../generators/gableHouse';
+import { createGardenWall, gableCap, ageWalls } from '../generators/gardenWall';
+import { createStonePath } from '../generators/stonePath';
+import { createTaihuStone } from '../generators/taihuStone';
+import { buildTree, SHAPES } from '../generators/tree';
+import { buildSpeciesTree, speciesLeafTexture, bambooCulmTexture } from '../generators/speciesTree';
+import { barkMaterial, createLeafMaterial, leafMaterial } from '../scene/vegetation';
+import { tileTexture } from '../generators/pavilion';
+
+/**
+ * 蒋庄（1915 年叫小万柳堂）设计稿，2026-12-04。用户："回到花港观鱼那个蒋庄……开始建模，不要加入 3D 大图"。
+ * 主楼（走马廊楼）、西楼（以楼代墙）、游廊、寂照亭、北墙月洞门和漏窗、西墙、南岸石栏、定香桥头铁门、石板路、广玉兰、柳、竹、太湖石。
+ * 资料：docs/research/蒋庄.md。groundAt 给地面高（设计页是平地，主场景接地形）。
+ */
+type P2 = [number, number];
+export interface JiangData {
+  main: { x: number; z: number; rot: number; width: number; depth: number; bays: number; storey1: number; storey2: number; veranda: number; roofOver: number; roofHeight: number; lift: number; aged: number };
+  west: { x: number; z: number; width: number; depth: number; bays: number; storey1: number; storey2: number; veranda: number; roofOver: number; roofHeight: number; lift: number; aged: number };
+  corridor: P2[];
+  service: { name: string; x: number; z: number; rot: number; width: number; depth: number; wallHeight: number; roofHeight: number }[];
+  jizhao: { x: number; z: number; rot: number; width: number; depth: number };
+  wall: { height: number; north: number; west: number; east: number; moonGate: P2; panel: number };
+  ironGate: { x: number; z: number; width: number };
+  railing: P2[];
+  paths: P2[][];
+  magnolia: P2[]; willows: P2[]; bamboo: P2[];
+  rocks: [number, number, number, number][];
+}
+export interface JiangCtx { stone: THREE.Material; groundAt: (x: number, z: number) => number }
+
+/** 月洞门墙段：一块白墙开圆门、两侧宝瓶 / 葫芦漏窗，石框，顶上两坡瓦墙帽（和 createGardenWall 同样式） */
+function moonGatePanel(w: number, h: number, stoneMat: THREE.Material): THREE.Group {
+  const g = new THREE.Group();
+  const sh = new THREE.Shape(); sh.moveTo(-w / 2, 0); sh.lineTo(w / 2, 0); sh.lineTo(w / 2, h); sh.lineTo(-w / 2, h); sh.closePath();
+  const R = 1.2, cy = 1.28;
+  const circ = (r: number, y: number) => { const p = new THREE.Path(); p.absarc(0, y, r, 0, Math.PI * 2, true); return p; };
+  sh.holes.push(circ(R, cy));
+  // 宝瓶漏窗（左）、葫芦漏窗（右）
+  const vase = new THREE.Path(), X = -w / 2 + 1.25, Y = 0.95;
+  vase.moveTo(X - 0.18, Y); vase.bezierCurveTo(X - 0.55, Y + 0.25, X - 0.55, Y + 0.75, X - 0.16, Y + 0.95); vase.lineTo(X - 0.14, Y + 1.15); vase.lineTo(X + 0.14, Y + 1.15); vase.lineTo(X + 0.16, Y + 0.95);
+  vase.bezierCurveTo(X + 0.55, Y + 0.75, X + 0.55, Y + 0.25, X + 0.18, Y); vase.closePath();
+  const gourd = new THREE.Path(), Xg = w / 2 - 1.25;
+  gourd.absarc(Xg, Y + 0.38, 0.36, -Math.PI / 2 - 0.9, Math.PI * 1.5 + 0.9 - Math.PI * 2 + Math.PI * 2, true);
+  const gourd2 = new THREE.Path(); gourd2.absarc(Xg, Y + 0.38, 0.36, 0, Math.PI * 2, true);
+  const gourd3 = new THREE.Path(); gourd3.absarc(Xg, Y + 0.95, 0.24, 0, Math.PI * 2, true);
+  sh.holes.push(vase, gourd2, gourd3);
+  void gourd;
+  const T = 0.32;
+  const body = new THREE.ExtrudeGeometry(sh, { depth: T, bevelEnabled: false, curveSegments: 28 }).translate(0, 0, -T / 2);
+  const wallMat = new THREE.MeshStandardMaterial({ color: '#d9d4c9', roughness: 0.97 });
+  const bm = new THREE.Mesh(body, wallMat); ageWalls(bm, 0.9, 29); g.add(bm);
+  // 圆门石框（门洞一圈 0.14 宽，比墙厚出 2 厘米）
+  const ring = new THREE.Shape(); ring.absarc(0, cy, R + 0.14, 0, Math.PI * 2, false); ring.holes.push(circ(R, cy));
+  g.add(new THREE.Mesh(new THREE.ExtrudeGeometry(ring, { depth: T + 0.04, bevelEnabled: false, curveSegments: 40 }).translate(0, 0, -(T + 0.04) / 2), stoneMat));
+  // 墙帽
+  const cap = gableCap([[-w / 2, 0], [w / 2, 0]], [h, h], T / 2 + 0.2, 0.2);
+  const tile = new THREE.MeshStandardMaterial({ map: tileTexture(), roughness: 0.9, side: THREE.DoubleSide, userData: { envScale: 0.25, roof: true } });
+  const dark = new THREE.MeshStandardMaterial({ color: '#1a1b1c', roughness: 0.92, side: THREE.DoubleSide, userData: { envScale: 0.3 } });
+  for (const [geo, m] of [[cap.roof, tile], [cap.under, dark], [cap.ridge, dark]] as const) g.add(new THREE.Mesh(geo, m));
+  g.traverse((o) => { if (o instanceof THREE.Mesh) { o.castShadow = true; o.receiveShadow = true; } });
+  return g;
+}
+
+/** 铁栅门：两根石门柱、一对黑铁栅门扇（竖条、上下横档），关着 */
+function ironGate(w: number, stoneMat: THREE.Material): THREE.Group {
+  const g = new THREE.Group();
+  const iron = new THREE.MeshStandardMaterial({ color: '#1b1c1d', roughness: 0.6, metalness: 0.5 });
+  for (const s of [-1, 1]) {
+    const pil = new THREE.Mesh(new THREE.BoxGeometry(0.55, 2.7, 0.55), stoneMat); pil.position.set(s * (w / 2 + 0.28), 1.35, 0); g.add(pil);
+    const capS = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.18, 0.7), stoneMat); capS.position.set(s * (w / 2 + 0.28), 2.79, 0); g.add(capS);
+  }
+  const bars: THREE.BufferGeometry[] = [];
+  const n = Math.round(w / 0.14);
+  for (let i = 0; i <= n; i++) { const x = -w / 2 + (w * i) / n; bars.push(new THREE.CylinderGeometry(0.018, 0.018, 2.25, 5).translate(x, 0.2 + 1.125, 0)); bars.push(new THREE.ConeGeometry(0.04, 0.12, 4).translate(x, 2.5, 0)); }
+  for (const y of [0.25, 1.0, 2.3]) bars.push(new THREE.BoxGeometry(w, 0.05, 0.05).translate(0, y, 0));
+  bars.push(new THREE.BoxGeometry(0.06, 2.3, 0.06).translate(0, 1.3, 0)); // 两扇门中缝
+  g.add(new THREE.Mesh(mergeGeometries(bars), iron));
+  g.traverse((o) => { if (o instanceof THREE.Mesh) { o.castShadow = true; o.receiveShadow = true; } });
+  return g;
+}
+
+/** 石栏：望柱 + 上下两道条石扶手（"南面直面湖水，不起墙垣，只设石栏"） */
+function stoneRail(path: P2[], groundAt: (x: number, z: number) => number, mat: THREE.Material): THREE.Mesh {
+  const parts: THREE.BufferGeometry[] = [];
+  for (let i = 0; i + 1 < path.length; i++) {
+    const [ax, az] = path[i], [bx, bz] = path[i + 1], L = Math.hypot(bx - ax, bz - az), ang = Math.atan2(bx - ax, bz - az), n = Math.max(1, Math.round(L / 2));
+    for (let k = 0; k < n; k++) {
+      const t0 = k / n, t1 = (k + 1) / n, x0 = ax + (bx - ax) * t0, z0 = az + (bz - az) * t0, mx = ax + (bx - ax) * (t0 + t1) / 2, mz = az + (bz - az) * (t0 + t1) / 2;
+      const y0 = groundAt(x0, z0), ym = groundAt(mx, mz);
+      parts.push(new THREE.BoxGeometry(0.22, 0.95, 0.22).translate(x0, y0 + 0.47, z0));
+      parts.push(new THREE.CylinderGeometry(0.1, 0.12, 0.16, 8).translate(x0, y0 + 1.02, z0));
+      for (const [hh, th] of [[0.78, 0.12], [0.2, 0.1]]) parts.push(new THREE.BoxGeometry(0.14, th, L / n).rotateY(ang).translate(mx, ym + hh, mz));
+    }
+    if (i === path.length - 2) { const y = groundAt(bx, bz); parts.push(new THREE.BoxGeometry(0.22, 0.95, 0.22).translate(bx, y + 0.47, bz)); }
+  }
+  const m = new THREE.Mesh(mergeGeometries(parts), mat); m.castShadow = true; m.receiveShadow = true; m.name = '南岸石栏';
+  return m;
+}
+
+export function createJiangzhuang(d: JiangData, c: JiangCtx): THREE.Group {
+  const grp = new THREE.Group(); grp.name = '蒋庄（小万柳堂）';
+  const G = c.groundAt;
+  // ---- 主楼 ----
+  const M = d.main;
+  const main = createVerandaVilla({ width: M.width, depth: M.depth, bays: M.bays, storey1: M.storey1, storey2: M.storey2, veranda: M.veranda, roofOver: M.roofOver, roofHeight: M.roofHeight, lift: M.lift, aged: M.aged, agedSeed: 7 });
+  main.position.set(M.x, G(M.x, M.z) - 0.05, M.z); main.rotation.y = M.rot; main.name = '主楼'; grp.add(main);
+  // ---- 西楼：正面朝东（局部 +z → 世界 +x） ----
+  const Wd = d.west;
+  const west = createVerandaVilla({ width: Wd.width, depth: Wd.depth, bays: Wd.bays, storey1: Wd.storey1, storey2: Wd.storey2, veranda: Wd.veranda, verandaSides: ['front'], roofOver: Wd.roofOver, roofHeight: Wd.roofHeight, lift: Wd.lift, aged: Wd.aged, agedSeed: 8, frontDoor: true });
+  west.position.set(Wd.x, G(Wd.x, Wd.z) - 0.05, Wd.z); west.rotation.y = Math.PI / 2; west.name = '西楼'; grp.add(west);
+  // ---- 附属平房（厨房柴房、仆人房）：北墙内侧，单层硬山 [推测] ----
+  d.service.forEach((h, k) => {
+    const o = createGableHouse({ width: h.width, depth: h.depth, wallHeight: h.wallHeight, roofHeight: h.roofHeight, front: 'doorWindows', back: 'wall', aged: 0.7, agedSeed: 11 + k }, c.stone);
+    o.position.set(h.x, G(h.x, h.z) - 0.05, h.z); o.rotation.y = h.rot; o.name = h.name; grp.add(o);
+  });
+  // ---- 游廊：西楼外廊 → 主楼外廊 ----
+  const cor = createCorridor({ path: d.corridor, width: 2.2, height: 2.8, roofHeight: 0.9 });
+  cor.position.y = G(d.corridor[0][0], d.corridor[0][1]) + 0.4; cor.name = '游廊'; grp.add(cor);
+  // ---- 寂照亭：单檐歇山，四面敞开，一半架在水上（条石台、石墩） ----
+  { const J = d.jizhao, top = 0.75; // 亭台面离水 0.75 + 0.3 米（第一次按岸上地面 1.6 算，台子高出水面将近 2 米）
+    const t = new THREE.Group();
+    t.add(createHall({ width: J.width, depth: J.depth, bays: 1, storeys: 1, storey1: 3.0, roofOver: 0.9, roofHeight: 1.8, lift: 0.55, front: 'open', back: 'open', sides: 'open', aged: 0.5, agedSeed: 4 }));
+    const plat = new THREE.Mesh(new THREE.BoxGeometry(J.width + 1.2, 0.3, J.depth + 1.2), c.stone); plat.position.y = -0.15; t.add(plat);
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) { const pier = new THREE.Mesh(new THREE.BoxGeometry(0.6, top + 1.5, 0.6), c.stone); pier.position.set(sx * (J.width / 2 + 0.3), -(top + 1.5) / 2 - 0.3, sz * (J.depth / 2 + 0.3)); t.add(pier); }
+    t.position.set(J.x, top + 0.3, J.z); t.rotation.y = J.rot; t.name = '寂照亭'; t.traverse((o) => { if (o instanceof THREE.Mesh) { o.castShadow = true; o.receiveShadow = true; } }); grp.add(t); }
+  // ---- 院墙：北墙（中间月洞门段）、西墙（中段是西楼后墙） ----
+  { const Wl = d.wall, [mx, mz] = Wl.moonGate, hp = Wl.panel / 2;
+    const wingZ0 = Wd.z - Wd.width / 2 - 0.2, wingZ1 = Wd.z + Wd.width / 2 + 0.2;
+    const paths: P2[][] = [
+      [[mx - hp, Wl.north], [Wl.west, Wl.north], [Wl.west, wingZ0]],
+      [[Wl.west, wingZ1], [Wl.west, d.railing[d.railing.length - 1][1] - 0.3]],
+      [[mx + hp, Wl.north], [Wl.east, Wl.north]],
+    ];
+    paths.forEach((pth, k) => { const w = createGardenWall({ path: pth, height: Wl.height, seed: 61 + k, aged: 0.9 }, G); w.name = '院墙'; grp.add(w); });
+    const pnl = moonGatePanel(Wl.panel, Wl.height, c.stone); pnl.position.set(mx, G(mx, mz), mz); pnl.name = '月洞门'; grp.add(pnl); }
+  // ---- 定香桥头铁门 ----
+  { const I = d.ironGate, ig = ironGate(I.width, c.stone); ig.position.set(I.x, G(I.x, I.z), I.z); ig.rotation.y = Math.atan2(-0.97, 0.244) + Math.PI / 2; ig.name = '铁门（定香桥头）'; grp.add(ig); }
+  // ---- 南岸石栏 ----
+  grp.add(stoneRail(d.railing, G, c.stone));
+  // ---- 石板路 ----
+  { const p = createStonePath(d.paths, 1.4, (x, z) => G(x, z) + 0.03, c.stone); if (p) { p.name = '石板路'; grp.add(p); } }
+  // ---- 树：广玉兰两棵（今天高 30 米、约百年，1915 年还小 → 6 米上下 [推测]）、湖边垂柳、北墙下竹丛 ----
+  const bark = barkMaterial();
+  const tree = (kind: keyof typeof SHAPES, seed: number, s: number, x: number, z: number, tint?: string) => {
+    const { trunk, leaves } = buildTree(SHAPES[kind], seed); const t = new THREE.Group();
+    if (trunk) t.add(new THREE.Mesh(trunk, bark));
+    const lm = tint ? createLeafMaterial(tint) : leafMaterial(); t.add(new THREE.Mesh(leaves, lm));
+    t.scale.setScalar(s); t.rotation.y = seed * 1.3; t.position.set(x, G(x, z) - 0.05, z);
+    t.traverse((o) => { if (o instanceof THREE.Mesh) o.castShadow = true; }); grp.add(t);
+  };
+  d.magnolia.forEach(([x, z], k) => tree('mid', 2100 + k * 7, 0.78, x, z, '#4d6a3c')); // 广玉兰：常绿，叶色深
+  d.willows.forEach(([x, z], k) => tree('willow', 2200 + k * 11, 0.8 + (k % 3) * 0.08, x, z));
+  const culm = bambooCulmTexture(); culm.wrapS = culm.wrapT = THREE.RepeatWrapping;
+  const culmMat = new THREE.MeshStandardMaterial({ map: culm, roughness: 0.6 }), bLeaf = createLeafMaterial('#ffffff', speciesLeafTexture('bamboo'));
+  d.bamboo.forEach(([x, z], k) => { const { trunk, leaves } = buildSpeciesTree('bamboo', 2300 + k * 13, { height: 7 + (k % 3) }); const t = new THREE.Group(); t.add(new THREE.Mesh(trunk, culmMat), new THREE.Mesh(leaves, bLeaf)); t.position.set(x, G(x, z) - 0.05, z); t.traverse((o) => { if (o instanceof THREE.Mesh) o.castShadow = true; }); grp.add(t); });
+  // ---- 太湖石：主楼前散置 ----
+  for (const [x, z, h, s] of d.rocks) { const r = createTaihuStone(h, s); r.position.set(x, G(x, z) - 0.25, z); grp.add(r); }
+  return grp;
+}
