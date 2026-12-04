@@ -21,7 +21,7 @@ import { createScreenWall } from './generators/screenWall';
 import { createBaochuPagoda, createLeifengRuin, type BaochuParams, type LeifengParams } from './generators/brickPagoda';
 import leifengta from '../data/features/leifengta.json';
 import jingcisi from '../data/features/jingcisi.json';
-import { createJingciTemple, carveTerrainForTemple, nearTemple, pathTexture as jcPathTexture, type JingciDesign } from './landmarks/jingciTemple';
+import { createJingciTemple, carveTerrainForTemple, nearTemple, pathTexture as jcPathTexture, shareMaterials, type JingciDesign } from './landmarks/jingciTemple';
 import { createJingciSurround, distToPolyline, type JingciSurround } from './landmarks/jingciSurround';
 import { slabTexture } from './generators/courtyard';
 import baochuta from '../data/features/baochuta.json';
@@ -1405,6 +1405,7 @@ async function build() {
     const sur = createJingciSurround(jcS, {
       mesh: terrain.mesh, meta: terrain.meta, stone: bridgeMats.deck, slab: slabMat, dirt: cwTex.dirt,
       avoid: (x, z) => nearTemple(jcD, O, x, z, 6),
+      inLake: pip(geo.lake.outer[0] as [number, number][]),
       keep: (x, z) => x > -273 && x < -245 && z > 3152 && z < 3173, // 碑亭、白墙底下的地形不动
       plaza: { x0: O[0] + P.x0, x1: O[0] + P.x1, z0: O[1] + P.z0, z1: O[1] + P.z1, mat: new THREE.MeshStandardMaterial({ map: slabTexture(), color: '#c9c3b6', roughness: 0.95, ...off }) },
       axis: { x: O[0], z0: O[1] + P.z0, z1: O[1] + (jingci.userData.pathStartZ as number), width: jcD.path?.width ?? 4, mat: new THREE.MeshStandardMaterial({ map: jcPathTexture(), color: '#a39d92', roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 }) },
@@ -1417,6 +1418,14 @@ async function build() {
     pw.name = '万工池水面';
     scene.add(pw);
     water.hideInReflection.push(pw);
+    // 同样的贴图、材质只留一份，再趁加载时每帧传几张上显卡（12-03 用户：去净慈一卡一卡——第一次进画面约 90 张贴图一起上传）
+    const shared = [jingci, sur].map((g) => shareMaterials(g));
+    console.log('[净慈寺] 贴图', shared.map((r) => r.textures.join(' → ')).join('；'), ' 材质', shared.map((r) => r.materials.join(' → ')).join('；'));
+    const warm = new Set<THREE.Texture>();
+    for (const g of [jingci, sur, lfGrp]) g.traverse((o) => { if (o instanceof THREE.Mesh) for (const m of [o.material].flat()) for (const t of ['map', 'normalMap'] as const) { const tx = (m as THREE.MeshStandardMaterial)[t]; if (tx) warm.add(tx); } });
+    const wl = [...warm];
+    const step = () => { for (let k = 0; k < 4 && wl.length; k++) renderer.initTexture(wl.pop()!); if (wl.length) requestAnimationFrame(step); };
+    requestAnimationFrame(step);
   }
   { // 寺院范围和外面 22 米（压地形的余量 + 大树树冠）、寺外的路、池、石阶边上的随机树、灌木缩成 0（只缩不删，T03）
     const m4 = new THREE.Matrix4(), zero = new THREE.Matrix4().makeScale(0, 0, 0), v = new THREE.Vector3();

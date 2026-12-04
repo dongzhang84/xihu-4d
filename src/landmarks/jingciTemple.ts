@@ -298,3 +298,42 @@ export function nearTemple(D: JingciDesign, origin: [number, number], wx: number
     return c || r.some((a, k) => { const b = r[(k + 1) % r.length], dx = b[0] - a[0], dz = b[1] - a[1], L2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / L2)); return Math.hypot(a[0] + t * dx - x, a[1] + t * dz - z) < margin; });
   });
 }
+
+/**
+ * 同样的贴图、材质只留一份（2026-12-03 用户：去净慈一卡一卡）：每座殿、房、墙各自生成一套画布贴图（瓦、格扇、窗纸、门板、做旧墙面……），
+ * 寺里约 90 张，第一次进画面一起上传显卡，顿一下。按画布内容（抽样像素）+ 平铺参数认同样的贴图，按类型、颜色、贴图等认同样的材质，换成同一个对象。
+ * 只动 MeshStandardMaterial；水面（ShaderMaterial）不动。返回合并前后的贴图张数和材质个数。
+ */
+export function shareMaterials(root: THREE.Object3D): { textures: [number, number]; materials: [number, number] } {
+  const texKey = new Map<THREE.Texture, string>(), texByKey = new Map<string, THREE.Texture>();
+  const keyOf = (t: THREE.Texture | null): string => {
+    if (!t) return '-';
+    if (texKey.has(t)) return texKey.get(t)!;
+    let k = `${t.uuid}`;
+    const img = t.image as HTMLCanvasElement | undefined;
+    if (img && 'getContext' in img) {
+      const d = img.getContext('2d')!.getImageData(0, 0, img.width, img.height).data;
+      let h = 2166136261;
+      for (let i = 0; i < d.length; i += 37) h = Math.imul(h ^ d[i], 16777619);
+      k = `${img.width}x${img.height}:${h >>> 0}:${t.wrapS}${t.wrapT}:${t.repeat.x},${t.repeat.y}:${t.offset.x},${t.offset.y}:${t.colorSpace}`;
+    }
+    texKey.set(t, k);
+    if (!texByKey.has(k)) texByKey.set(k, t);
+    return k;
+  };
+  const matByKey = new Map<string, THREE.Material>();
+  const allTex = new Set<THREE.Texture>(), allMat = new Set<THREE.Material>();
+  root.traverse((o) => {
+    if (!(o instanceof THREE.Mesh)) return;
+    const one = (m: THREE.Material): THREE.Material => {
+      allMat.add(m);
+      if (!(m instanceof THREE.MeshStandardMaterial) || m instanceof THREE.MeshPhysicalMaterial) return m;
+      for (const slot of ['map', 'normalMap'] as const) { const t = m[slot]; if (t) { allTex.add(t); m[slot] = texByKey.get(keyOf(t))!; } }
+      const k = [m.type, m.color.getHexString(), m.roughness, m.metalness, m.side, m.vertexColors, m.transparent, m.alphaTest, m.polygonOffset, m.polygonOffsetFactor, m.polygonOffsetUnits, keyOf(m.map), keyOf(m.normalMap), JSON.stringify(m.userData)].join('|');
+      if (!matByKey.has(k)) matByKey.set(k, m);
+      return matByKey.get(k)!;
+    };
+    o.material = Array.isArray(o.material) ? o.material.map(one) : one(o.material);
+  });
+  return { textures: [allTex.size, texByKey.size], materials: [allMat.size, matByKey.size] };
+}

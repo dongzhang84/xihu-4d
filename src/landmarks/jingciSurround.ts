@@ -103,12 +103,13 @@ function pond(ring: [number, number][], mesh: THREE.Mesh, m: Meta, h0: (x: numbe
   const pa = (mesh.geometry as THREE.BufferGeometry).getAttribute('position') as THREE.BufferAttribute;
   let n = 0;
   const xs = ring.map((q) => q[0]), zs = ring.map((q) => q[1]), E = m.cell * 1.01;
-  for (let j = Math.floor((Math.min(...zs) - E - m.z0) / m.cell); j <= Math.ceil((Math.max(...zs) + E - m.z0) / m.cell); j++) {
-    for (let i = Math.floor((Math.min(...xs) - E - m.x0) / m.cell); i <= Math.ceil((Math.max(...xs) + E - m.x0) / m.cell); i++) {
+  for (let j = Math.floor((Math.min(...zs) - 2 * E - m.z0) / m.cell); j <= Math.ceil((Math.max(...zs) + 2 * E - m.z0) / m.cell); j++) {
+    for (let i = Math.floor((Math.min(...xs) - 2 * E - m.x0) / m.cell); i <= Math.ceil((Math.max(...xs) + 2 * E - m.x0) / m.cell); i++) {
       const k = j * m.nx + i, x = pa.getX(k), z = pa.getZ(k);
       const inP = inside(ring, x, z), d = inP ? 0 : distToPolyline([...ring, ring[0]], x, z);
-      if (!inP && (d > E || keep(x, z))) continue;
-      pa.setY(k, inP ? L - 1.5 : L - 0.3);
+      if (!inP && (d > 2 * E || keep(x, z))) continue;
+      // 池里压到 L − 1.5；池外一格内整平到 L − 0.3；一到两格之间取原地面和平地的一半，接回坡上（12-03 用户：放生池好像是斜的——池子坐在坡上，四周的地斜）
+      pa.setY(k, inP ? L - 1.5 : d <= E ? L - 0.3 : (pa.getY(k) + L - 0.3) / 2);
       n++;
     }
   }
@@ -136,6 +137,8 @@ function pond(ring: [number, number][], mesh: THREE.Mesh, m: Meta, h0: (x: numbe
 export function createJingciSurround(S: JingciSurround, o: {
   mesh: THREE.Mesh; meta: Meta; stone: THREE.Material; slab: THREE.Material; dirt: THREE.Texture;
   avoid: (x: number, z: number) => boolean;
+  /** 点在西湖里（土路过夕照山南脚那条水湾要架桥） */
+  inLake: (x: number, z: number) => boolean;
   /** 不许压的地形（碑亭、白墙底下） */
   keep: (x: number, z: number) => boolean;
   /** 门前广场（世界坐标矩形）、广场材质；中轴主路从广场北沿铺到山门台阶前（axis：x、z0、z1、宽、材质） */
@@ -169,9 +172,45 @@ export function createJingciSurround(S: JingciSurround, o: {
     grp.add(am);
   }
 
+  // 土路过水湾：沿路每 0.5 米查一次在不在湖里，连续在湖里的一段两头各放宽 2 米架石板平桥（12-03 用户：路断了。
+  // 那是今天西湖轮廓伸到夕照山南脚的一条水湾，1937 图这里画着一条细水道通到万工池，路过要有桥）
+  const spans: { a: [number, number]; b: [number, number]; ha: number; hb: number }[] = [];
+  {
+    const R = S.road.pts, samp: [number, number][] = [];
+    for (let k = 0; k < R.length - 1; k++) { const [ax, az] = R[k], [bx, bz] = R[k + 1], n = Math.ceil(Math.hypot(bx - ax, bz - az) / 0.5); for (let i = 0; i < n; i++) samp.push([ax + ((bx - ax) * i) / n, az + ((bz - az) * i) / n]); }
+    let i0 = -1;
+    for (let i = 0; i <= samp.length; i++) {
+      const wet = i < samp.length && o.inLake(samp[i][0], samp[i][1]);
+      if (wet && i0 < 0) i0 = i;
+      if (!wet && i0 >= 0) { const a = samp[Math.max(0, i0 - 4)], b = samp[Math.min(samp.length - 1, i + 3)]; spans.push({ a, b, ha: h(a[0], a[1]), hb: h(b[0], b[1]) }); i0 = -1; }
+    }
+  }
+  const onBridge = (x: number, z: number) => {
+    for (const sp of spans) {
+      const dx = sp.b[0] - sp.a[0], dz = sp.b[1] - sp.a[1], L2 = dx * dx + dz * dz, t = ((x - sp.a[0]) * dx + (z - sp.a[1]) * dz) / L2;
+      if (t >= 0 && t <= 1 && Math.abs((x - sp.a[0]) * dz - (z - sp.a[1]) * dx) / Math.sqrt(L2) < S.road.width) return sp.ha + (sp.hb - sp.ha) * t + 0.35;
+    }
+    return null;
+  };
+  const hRoad = (x: number, z: number) => onBridge(x, z) ?? h(x, z);
+  for (const sp of spans) { // 桥：条石桥面（厚 0.45）+ 两道矮栏石 + 水里每 3 米一个石墩
+    const L = Math.hypot(sp.b[0] - sp.a[0], sp.b[1] - sp.a[1]), ang = Math.atan2(sp.b[0] - sp.a[0], sp.b[1] - sp.a[1]), W = S.road.width + 0.6;
+    const parts: THREE.BufferGeometry[] = [];
+    const n = Math.ceil(L / 1.2);
+    for (let i = 0; i < n; i++) {
+      const t = (i + 0.5) / n, x = sp.a[0] + (sp.b[0] - sp.a[0]) * t, z = sp.a[1] + (sp.b[1] - sp.a[1]) * t, y = sp.ha + (sp.hb - sp.ha) * t + 0.35;
+      const deck = new THREE.BoxGeometry(W, 0.45, L / n + 0.02); deck.rotateY(ang); deck.translate(x, y - 0.2, z); parts.push(deck.toNonIndexed());
+      for (const sg of [-1, 1]) { const c = new THREE.BoxGeometry(0.3, 0.35, L / n + 0.02); c.translate(sg * (W / 2 - 0.15), 0, 0); c.rotateY(ang); c.translate(x, y + 0.2, z); parts.push(c.toNonIndexed()); }
+      if (i % 3 === 1 && o.inLake(x, z)) { const pier = new THREE.BoxGeometry(W - 0.4, y + 2, 0.8); pier.rotateY(ang); pier.translate(x, (y - 2) / 2 - 0.2, z); parts.push(pier.toNonIndexed()); }
+    }
+    const br = new THREE.Mesh(mergeGeometries(parts), o.stone);
+    br.castShadow = br.receiveShadow = true;
+    br.name = '水湾石板桥';
+    grp.add(br);
+  }
   // 湖边土路：路面离地 6 厘米，泥路贴图（白堤的），两边一道矮边沿（照片里路边一条线）
   const dirt = o.dirt.clone(); dirt.wrapS = dirt.wrapT = THREE.RepeatWrapping; dirt.needsUpdate = true;
-  const road = new THREE.Mesh(strip(S.road.pts, S.road.width, h, 0.06, 4), new THREE.MeshStandardMaterial({ map: dirt, color: '#c9bea6', roughness: 1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+  const road = new THREE.Mesh(strip(S.road.pts, S.road.width, hRoad, 0.06, 4), new THREE.MeshStandardMaterial({ map: dirt, color: '#c9bea6', roughness: 1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
   road.receiveShadow = true;
   road.name = '湖边土路';
   grp.add(road);

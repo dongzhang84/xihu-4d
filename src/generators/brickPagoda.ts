@@ -374,6 +374,7 @@ export function createLeifengRuin(p: LeifengParams): THREE.Group {
   });
   const topY = y;
   const topR = rings[rings.length - 1].r;
+  rings.push({ y: topY, r: 0.01 }); // 塔身顶封平（原来开口，残顶和塔身之间看得进塔芯，2026-12-03 用户：顶和下面怎么有空隙）
   // 风化：棱角倒掉三成，每个点半径起伏 ±4%（照片里残塔轮廓几乎发圆、坑坑洼洼）
   const body = polyPrism(rings, n, rot, { chamfer: 0.28, jitter: 0.025, seed: 21 });
   // 顶：圆秃的残堆，坡面不平
@@ -384,7 +385,9 @@ export function createLeifengRuin(p: LeifengParams): THREE.Group {
     const k = 1 + 0.07 * Math.sin(x * 1.3 + z * 0.7) * Math.cos(z * 1.1 - x * 0.4);
     // 残顶一侧尖起一个残角（老照片）
     const peak = Math.exp(-((x - topR * 0.2) ** 2 + (z + topR * 0.1) ** 2) / (topR * topR * 0.15));
-    cp.setXYZ(i, x * k, topY + (yy / (topR * 0.92)) * p.crown * k + peak * p.crown * 0.8, z * k);
+    // 起伏和残角从底边往上才加（w：底边 0、顶上 1），底边一圈固定贴在塔身顶面上。原来残角连底边一起抬起，残顶底下悬空一圈（2026-12-03）
+    const w = Math.min(1, yy / (topR * 0.92) * 3), kk = 1 + (k - 1) * w;
+    cp.setXYZ(i, x * kk, topY - 0.05 + (yy / (topR * 0.92)) * p.crown * kk + peak * p.crown * 0.8 * w, z * kk);
   }
   crown.computeVertexNormals();
   const shellGeo = mergeGeometries([body, crown])!;
