@@ -12,8 +12,14 @@ export type Rect = [number, number, number, number];
 export interface YueData {
   frame: { x: number; z: number; angle: number };
   templeAxis: number;
-  terraces: { name: string; rect: Rect; poly?: [number, number][]; y: number; pave: 'slab' | null }[];
-  pools: { name: string; rect: Rect; water: number; bottom: number }[];
+  /** bank：临水一侧砌直上直下的石驳岸，不往外垫坡（郭庄临湖） */
+  terraces: { name: string; rect: Rect; poly?: [number, number][]; y: number; pave: 'slab' | null; bank?: boolean }[];
+  /** open：这几边不砌池壁（通湖的水道口）；两池相交的地方也不砌 */
+  pools: { name: string; rect: Rect; water: number; bottom: number; open?: ('+u' | '-u' | '+v' | '-v')[] }[];
+  /** 地形数据冒高的地方削成缓坡（岳王庙：大殿、古樟没扣干净）：u > u0 一带，y ≤ y0 + slope·max(0, −v − v0) */
+  cap?: { u0: number; v1: number; y0: number; v0: number; slope: number };
+  /** 整片往下削（郭庄：园子和门前的路），rect 里不高于 y，外面 blend 米内过渡 */
+  lowers?: { rect: Rect; y: number; blend: number }[];
   walls: { name: string; kind: 'white' | 'rubble'; h: number; path: [number, number][]; gates?: [[number, number], [number, number]][] }[];
   bases: { name: string; c: [number, number]; w: number; d: number; h: number }[];
   tombs: { name: string; c: [number, number]; r: number; baseH: number }[];
@@ -30,6 +36,7 @@ export function yueFrame(D: YueData) {
 }
 
 const inRect = (r: Rect, u: number, v: number, m = 0) => u >= r[0] - m && u <= r[2] + m && v >= r[1] - m && v <= r[3] + m;
+const rectDist = (r: Rect, u: number, v: number) => Math.hypot(Math.max(r[0] - u, 0, u - r[2]), Math.max(r[1] - v, 0, v - r[3]));
 type Terr = YueData['terraces'][number];
 /** 台地轮廓（逆时针、外法线朝外）：给了 poly 用 poly（墓台跟着弧形墙走），否则用 rect */
 export const terrPoly = (t: Terr): [number, number][] => t.poly ?? [[t.rect[0], t.rect[1]], [t.rect[2], t.rect[1]], [t.rect[2], t.rect[3]], [t.rect[0], t.rect[3]]];
@@ -58,8 +65,10 @@ const smooth = (t: number) => { t = Math.min(1, Math.max(0, t)); return t * t * 
 export function yueGround(D: YueData, dem: (u: number, v: number) => number) {
   const B = 6;
   const base = (u: number, v: number) => {
-    const y = dem(u, v), f = smooth((u - 62) / 10) * (1 - smooth((v - 40) / 12));
-    return y * (1 - f) + Math.min(y, 9.2 + 0.09 * Math.max(0, -v - 40)) * f;
+    let y = dem(u, v);
+    if (D.cap) { const C = D.cap, f = smooth((u - C.u0) / 10) * (1 - smooth((v - C.v1) / 12)); y = y * (1 - f) + Math.min(y, C.y0 + C.slope * Math.max(0, -v - C.v0)) * f; }
+    for (const L of D.lowers ?? []) { const w = smooth(1 - rectDist(L.rect, u, v) / L.blend); if (w > 0) y = y * (1 - w) + Math.min(y, L.y) * w; }
+    return y;
   };
   const terraceAt = (u: number, v: number) => { let t: Terr | null = null; for (const q of D.terraces) if (inTerr(q, u, v)) t = q; return t; };
   const ground = (u: number, v: number) => {
@@ -70,7 +79,7 @@ export function yueGround(D: YueData, dem: (u: number, v: number) => number) {
     for (const q of D.terraces) if (b > q.y && terrDist(q, u, v) < 0.35) return q.y;
     let best = b, bw = 0;
     for (const q of D.terraces) {
-      if (b >= q.y) continue;
+      if (b >= q.y || q.bank) continue;
       const w = smooth(1 - terrDist(q, u, v) / B);
       if (w > bw) { bw = w; best = q.y * w + b * (1 - w); }
     }
@@ -141,9 +150,14 @@ export function createYueFoundation(D: YueData, M: YueMats, G: ReturnType<typeof
         const s0 = k / n, s1 = (k + 1) / n, mu = a + (c - a) * (s0 + s1) / 2, mv = b + (d - b) * (s0 + s1) / 2;
         const ou = mu + nu * 1.0, ov = mv + nv * 1.0;
         if (stepRects.some((r) => inRect(r, ou, ov, 0.3))) continue;
+        if (D.pools.some((p) => inRect(p.rect, mu - nu * 0.3, mv - nv * 0.3))) continue; // 池子、通湖水道口不砌
         const outAt = (q: number) => { const pu = a + (c - a) * q, pv = b + (d - b) * q; return Math.max(G.ground(pu + nu, pv + nv), G.ground(pu + nu * 0.6, pv + nv * 0.6)); };
         const out = Math.max(G.ground(ou, ov), G.ground(mu + nu * 0.6, mv + nv * 0.6));
         const low = G.terraceAt(mu + nu * 0.4, mv + nv * 0.4);
+        if (t.bank && !low && t.y - G.ground(mu + nu * 0.8, mv + nv * 0.8) > 0.4) { // 临水驳岸：条石直墙，从水下砌到台地面上 0.12
+          retain.push(bar(a + (c - a) * s0 + nu * 0.25, b + (d - b) * s0 + nv * 0.25, a + (c - a) * s1 + nu * 0.25, b + (d - b) * s1 + nv * 0.25, Math.min(G.ground(mu + nu * 0.8, mv + nv * 0.8), -0.6) - 0.3, t.y + 0.12, 0.6));
+          continue;
+        }
         if (low && low !== t && t.y - low.y > 0.2) { // 往下一级台地：边上砌一道石坎（地形陡坎落在低处台地边 0.5 米内），坎顶高出铺地 7 厘米
           retain.push(bar(a + (c - a) * s0 + nu * 0.25, b + (d - b) * s0 + nv * 0.25, a + (c - a) * s1 + nu * 0.25, b + (d - b) * s1 + nv * 0.25, low.y - 0.3, t.y + 0.12, 0.6));
           continue;
@@ -159,9 +173,18 @@ export function createYueFoundation(D: YueData, M: YueMats, G: ReturnType<typeof
   // 方池：条石池壁（从池底到台地上 0.25），内面贴池边
   const pool: THREE.BufferGeometry[] = [];
   for (const p of D.pools) {
-    const [u0, v0, u1, v1] = p.rect, top = (G.terraceAt(u0 - 1, (v0 + v1) / 2)?.y ?? p.water + 0.7) + 0.25, t = 0.6;
-    pool.push(bar(u0 - t, v0 - t / 2, u1 + t, v0 - t / 2, p.bottom - 0.2, top, t), bar(u0 - t, v1 + t / 2, u1 + t, v1 + t / 2, p.bottom - 0.2, top, t));
-    pool.push(bar(u0 - t / 2, v0, u0 - t / 2, v1, p.bottom - 0.2, top, t), bar(u1 + t / 2, v0, u1 + t / 2, v1, p.bottom - 0.2, top, t));
+    const [u0, v0, u1, v1] = p.rect, t = 0.6;
+    const sides: ['-v' | '+v' | '-u' | '+u', number, number, number, number, number, number][] = [['-v', u0 - t, v0 - t / 2, u1 + t, v0 - t / 2, 0, -1], ['+v', u0 - t, v1 + t / 2, u1 + t, v1 + t / 2, 0, 1], ['-u', u0 - t / 2, v0, u0 - t / 2, v1, -1, 0], ['+u', u1 + t / 2, v0, u1 + t / 2, v1, 1, 0]];
+    for (const [side, a, b, c, d, nu, nv] of sides) {
+      if (p.open?.includes(side)) continue;
+      const L = Math.hypot(c - a, d - b), n = Math.max(1, Math.round(L));
+      for (let k = 0; k < n; k++) {
+        const s0 = k / n, s1 = (k + 1) / n, mu = a + (c - a) * (s0 + s1) / 2, mv = b + (d - b) * (s0 + s1) / 2;
+        if (D.pools.some((q) => q !== p && inRect(q.rect, mu + nu * 0.5, mv + nv * 0.5) && inRect(q.rect, mu - nu * 0.5, mv - nv * 0.5, 1))) continue; // 两池相通处不砌
+        const top = (G.terraceAt(mu + nu * 1.2, mv + nv * 1.2)?.y ?? p.water + 0.7) + 0.25;
+        pool.push(bar(a + (c - a) * s0, b + (d - b) * s0, a + (c - a) * s1, b + (d - b) * s1, p.bottom - 0.2, top, t));
+      }
+    }
   }
   add(pool, M.stone, '方池池壁');
 

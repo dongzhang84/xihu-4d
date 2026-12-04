@@ -15,6 +15,7 @@
 | 白云庵（漪园，1915） | [baiyunan.html](baiyunan.html) | 已入库（2026-12-03，v1） | [白云庵_修改记录](../docs/research/白云庵_修改记录.md) | [白云庵](../docs/调研/白云庵.md) |
 | 钱王祠（表忠观，约 1915） | [qianwangci.html](qianwangci.html) | 已入库（2026-12-03，v1） | [钱王祠_修改记录](../docs/research/钱王祠_修改记录.md) | [钱王祠](../docs/research/钱王祠.md) |
 | 岳王庙和岳飞墓（约 1915） | [yuewang.html](yuewang.html) | v1 待审（2026-12-04），不进主场景 | [岳王庙_修改记录](../docs/research/岳王庙_修改记录.md) | [岳王庙](../docs/research/岳王庙.md) |
+| 郭庄（1915 年叫宋庄、端友别墅） | [guozhuang.html](guozhuang.html) | v1 待审（2026-12-04），不进主场景 | [郭庄_修改记录](../docs/research/郭庄_修改记录.md) | [郭庄](../docs/research/郭庄.md) |
 | 山上的树（五种） | [trees.html](trees.html) | 审过（2026-12-03，样板 2），还没换进主场景 | — | [山上的树](../docs/research/山上的树.md) |
 | 山上种树效果图（现在 / 照老照片） | [hills.html](hills.html) | 效果图 2 待审（2026-12-04），不进主场景 | — | [山上的树](../docs/research/山上的树.md) |
 | 宝石山上的树 | [baoshi.html](baoshi.html) | 已入库（2026-12-04，着色为主 C） | — | [山上的树](../docs/research/山上的树.md) |
@@ -283,3 +284,9 @@
 v1（2026-12-04）：地基、建筑、墓园。外墙用今天的外墙（用户），墓园按 1900–1917 年照片。
 
 ![岳王庙 v1](岳王庙/yuewang-design-1.jpg)
+
+## 郭庄
+
+v1（2026-12-04）：宋庄（端友别墅），1922 年以后加的洋房、石舫不做。
+
+![郭庄 v1](郭庄/guozhuang-design-1.jpg)
