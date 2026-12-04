@@ -3,7 +3,9 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createAtmosphere, DEFAULT_ATMOSPHERE } from '../scene/atmosphere';
 import { DEFAULT_TIME, parseLocalTime, sunPosition } from '../scene/sun';
 import { createWater, setReflectionSky } from '../scene/water';
-import { createJiangzhuang, type JiangData } from '../landmarks/jiangzhuang';
+import { createJiangzhuang, jiangSplat, type JiangData } from '../landmarks/jiangzhuang';
+import { createSplatMaterial } from '../scene/terrain';
+import { loadTiled } from '../scene/textures';
 import { createFlatBridge } from '../generators/flatBridge';
 import { prebuildTaihu } from '../generators/taihuStone';
 import jiang from '../../data/features/jiangzhuang.json';
@@ -41,7 +43,16 @@ const groundAt = (x: number, z: number) => (inside(x, z) ? GY : 0);
 { // 平地 + 一圈土坡入水
   const grass = new THREE.MeshStandardMaterial({ color: '#4d5a30', roughness: 1 }), mud = new THREE.MeshStandardMaterial({ color: '#3a3022', roughness: 1, side: THREE.DoubleSide });
   const sh = new THREE.Shape(shore.map(([x, z]) => new THREE.Vector2(x, -z)));
-  const top = new THREE.Mesh(new THREE.ShapeGeometry(sh).rotateX(-Math.PI / 2), grass); top.position.y = GY; top.receiveShadow = true; scene.add(top);
+  void sh; void grass;
+  // 地面：1 米格子，和主场景同一套草地 / 泥地贴图，按 jiangSplat 铺（12-04 用户："地有点假"）
+  const [tg, tf, tr, tm] = await Promise.all(['grass', 'forest', 'rock', 'mud'].map((k) => loadTiled(`textures/ground/${k}.jpg`, 1)));
+  const splatOf = jiangSplat(jiang as unknown as JiangData);
+  const X0 = -1010, X1 = -895, Z0 = 2975, Z1 = 3075, nx = X1 - X0, nz = Z1 - Z0;
+  const gpos: number[] = [], col: number[] = [], spl: number[] = [], idx: number[] = [];
+  for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) { const x = X0 + i, z = Z0 + j; gpos.push(x, GY, z); const sp = splatOf(x, z), v = (0.9 + 0.1 * Math.sin(x * 0.53 + z * 0.29)) * (1 - 0.45 * sp[3]) * (1 - 0.25 * sp[1]); col.push(v, v * 0.97, v * 0.93); spl.push(...sp); /* 泥压暗（泥贴图偏浅，混进草里看不出来） */ }
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const a = j * (nx + 1) + i, b = a + 1, c2 = a + nx + 1, d2 = c2 + 1; if (inside(X0 + i + 0.5, Z0 + j + 0.5)) idx.push(a, c2, b, b, c2, d2); }
+  const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.Float32BufferAttribute(gpos, 3)); gg.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); gg.setAttribute('splat', new THREE.Float32BufferAttribute(spl, 4)); gg.setIndex(idx); gg.computeVertexNormals();
+  const top = new THREE.Mesh(gg, createSplatMaterial({ grass: tg, forest: tf, rock: tr, mud: tm })); top.receiveShadow = true; scene.add(top);
   const pos: number[] = []; let A = 0; for (let i = 0; i < shore.length; i++) { const a = shore[i], b = shore[(i + 1) % shore.length]; A += a[0] * b[1] - b[0] * a[1]; }
   const sg = A > 0 ? 1 : -1;
   const off = (i: number, d: number): [number, number] => { const a = shore[(i - 1 + shore.length) % shore.length], b = shore[(i + 1) % shore.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]); return [shore[i][0] + (sg * (b[1] - a[1]) / l) * d, shore[i][1] - (sg * (b[0] - a[0]) / l) * d]; };

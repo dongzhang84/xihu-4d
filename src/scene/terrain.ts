@@ -113,7 +113,8 @@ function valueNoise(x: number, y: number) {
  * 地形材质：PBR 标准材质，把贴图那一步换成四种地面按权重混合。
  * 贴图按世界坐标（米）铺，每种取两个尺度（近处细节 + 远一点的大纹理），减少重复感。
  */
-function createSplatMaterial(tex: GroundTextures): THREE.MeshStandardMaterial {
+/** 导出给设计页用（2026-12-04 蒋庄设计稿：地面和主场景同一套草地 / 泥地贴图） */
+export function createSplatMaterial(tex: GroundTextures): THREE.MeshStandardMaterial {
   const mat = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0, vertexColors: true });
   const uniforms = {
     tGrass: { value: tex.grass },
