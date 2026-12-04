@@ -1470,6 +1470,17 @@ async function build() {
   const byD = baiyunanData as unknown as BaiyunanData & { placement: { x0: number; z0: number; shore1937: [number, number][] } };
   const byP = byD.placement;
   const shoreX = (z: number) => { const L = byP.shore1937; if (z <= L[0][1]) return L[0][0]; for (let k = 0; k < L.length - 1; k++) if (z <= L[k + 1][1]) return L[k][0] + ((L[k + 1][0] - L[k][0]) * (z - L[k][1])) / (L[k + 1][1] - L[k][1]); return L[L.length - 1][0]; };
+  // 平台北头的顺滑岸线（世界坐标，从平台西北角往北再弯向东北接回 1937 水边）；返回到线的距离，岸上为正
+  const byNorthShore: [number, number][] = [[-508, 2889], [-507.5, 2878], [-503.5, 2869], [-496, 2862.5], [-487, 2858.5], [-481, 2850], [-479, 2836]];
+  const signedToByShore = (x: number, z: number) => {
+    let best = Infinity, sg = 1;
+    for (let q = 1; q < byNorthShore.length; q++) {
+      const [ax, az] = byNorthShore[q - 1], [bx, bz] = byNorthShore[q], dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz;
+      const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L2)), d = Math.hypot(ax + t * dx - x, az + t * dz - z);
+      if (d < best) { best = d; sg = dx * (z - az) - dz * (x - ax) >= 0 ? 1 : -1; }
+    }
+    return best * sg;
+  };
   const byBefore = new Map<number, number>(); // 白云庵四周压低前的地形点高（随机树跟着往下挪用）
   const byLocal = (x: number, z: number) => [byP.z0 - z, x - byP.x0] as const; // 世界 → 本地 (X, Z)
   const inByan = (x: number, z: number, m: number) => { const [X, Z] = byLocal(x, z); return X > -56 - 1.5 - m && X < 12 + m && Z > -6 - m && Z < 34 + m; };
@@ -1481,16 +1492,26 @@ async function build() {
       if (z < 2850 || z > 3105) continue;
       let lim: number | null = null;
       const [bX, bZ] = byLocal(x, z), pd = (byD as unknown as { pad: { x0: number; x1: number; z0: number; z1: number } }).pad;
-      const onPad = bX > pd.x0 - 2 && bX < pd.x1 + 2 && bZ > pd.z0 - 2 && bZ < pd.z1;
+      const onPad = bX > pd.x0 - 2 && bX < pd.x1 + 0.5 && bZ > pd.z0 - 2 && bZ < pd.z1; /* 北头只放宽 0.5 米：原来放宽 2 米，平台北边 1 米外那排地形点被压到水下，北墙外夹出一窄条水（12-03 用户截图） */
       // 临水平台底下压到湖面下 0.3（平台自己有草地面和驳岸，地形不许从平台里冒出来；12-03 用户：墙脚的草悬空、树长在水里）；
       // 平台东边靠山那几米只往下压到岸高，免得墙外挖出一道沟
       if (onPad) lim = bZ < pd.z1 - 6 ? -0.3 : byD.waterEdge.landY - 0.05;
+      // 平台北头外面那一点（−500, 2875）原来按 1937 水边线压成水，平台和陆地之间夹出一块凸进来的水（12-03 用户："这个边缘很奇怪……把这块水凸出来的地方变成陆地"），留作陆地
       else if (x < shoreX(z) - 1) lim = -1.5; // 1937 年是水：压到湖面下
       else {
         // 平台四周的地慢慢升回山坡（12-03 用户："白云庵感觉直接凹陷了"……"只要把白云庵周围的地势都稍微降低一点点，雷峰塔那里山的高地依旧不变"）：
         // 平台外一圈 12.5 米（一格）和岸一样高，再往外每米最多升 0.3 米，原来更低的地方不动；离平台约 60 米以外就是原地形
         const dX = Math.max(pd.x0 - bX, 0, bX - pd.x1), dZ = Math.max(pd.z0 - bZ, 0, bZ - pd.z1), dd = Math.hypot(dX, dZ);
         lim = byD.waterEdge.landY + 0.3 * Math.max(0, dd - 12.5);
+      }
+      // 平台北头外面：原来按 1937 水边线压水，平台和陆地之间夹出一块凸进来、带折角的水（12-03 用户："这个边缘很奇怪……把这块水凸出来的地方变成陆地……岸边缘的 smooth"）。
+      // 这几个点改按一条顺滑的岸线定高：从平台西北角往北、弯向东北接回 1937 水边；高度随离岸线的距离线性变（岸上最高到岸高），水边就正好落在这条线上，不是格子折角
+      if (!onPad && x > -526 && x < -470 && z > 2836 && z < 2889) {
+        const sd = signedToByShore(x, z), tgt = Math.max(-1.5, Math.min(byD.waterEdge.landY, 0.3 * sd));
+        // 直接设高（原来这几点有的本来就在水面下，只往下压填不上）
+        const hv = sd > 0 ? Math.min(lim ?? tgt, tgt) : tgt;
+        if (Math.abs(pa.getY(k) - hv) > 1e-3) { byBefore.set(k, pa.getY(k)); pa.setY(k, hv); n++; }
+        continue;
       }
       if (lim !== null && pa.getY(k) > lim) { byBefore.set(k, pa.getY(k)); pa.setY(k, lim); n++; }
     }
