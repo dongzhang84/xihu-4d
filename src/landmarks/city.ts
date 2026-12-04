@@ -442,6 +442,7 @@ export async function createCity(d: CityData, c: {
       for (let i = 0; i < n - 1; i++) {
         // drawFrom 之前（12-03 涌金引水河截到湖岸）：不画水面、驳岸，河身也铺成岸带（下面 steps 从 −hw 起），看着和原来岸带一样是平地
         const hidden = i < (cn.i0 ?? 0);
+        if (hidden) continue; // 12-03 第三版：截掉的那段什么都不画（原来铺成岸带，3–6 米高、盖在闸前湖湾上，边上全是锯齿；湖湾归 nanshan.ts 的驳岸和岸带）
         // 水面（只在别的河岸带外的部分也画：汇流处两条河的水面同高附近，略错开 1 厘米免得叠面）
         const [lx0, lz0] = at(i, -hw - 0.3), [rx0, rz0] = at(i, hw + 0.3), [lx1, lz1] = at(i + 1, -hw - 0.3), [rx1, rz1] = at(i + 1, hw + 0.3);
         const y0 = wy[i] + ci * 0.03, y1 = wy[i + 1] + ci * 0.03; // 汇流处两条河水面错开 3 厘米，不叠面
@@ -463,9 +464,8 @@ export async function createCity(d: CityData, c: {
             const q = [at(i, o0), at(i + 1, o0), at(i + 1, o1), at(i, o1)];
             const cxq = (q[0][0] + q[2][0]) / 2, czq = (q[0][1] + q[2][1]) / 2;
             if (canalDist(cxq, czq, ci) < 0.3 || (!hidden && canalDist(cxq, czq) < -0.1)) continue; // 别的河的水面上不铺
-            if (hidden && cn.df && Math.hypot(cxq - cn.df[0], czq - cn.df[1]) < 30 && c.heightAt(cxq, czq) < 0) continue; // 河口闸前 30 米内原来是水的地方不铺：湖水要碰到闸
 
-            if (c.inLake?.(cxq, czq)) continue; // 西湖湖面上不铺（原来按"原地形是水"判断，护城河两岸今天也是水格子，被跳过、露出挖开的泥地）
+            if (c.inLake?.(cxq, czq) && !inRing(cxq, czq)) continue; // 城墙圈里不算（12-03：涌金闸东边一块按湖岸数据算在湖里，岸带没铺，露出压低的河槽） // 西湖湖面上不铺（原来按"原地形是水"判断，护城河两岸今天也是水格子，被跳过、露出挖开的泥地）
             const ys = q.map(([x, z]) => bankY(x, z) + (k === 0 && !hidden ? 0.24 : 0.18) + ci * 0.03); // 每条河的岸带错开 3 厘米：汇流处两条河的岸带重叠，同高会叠面闪（Z01）；按"让编号靠前的铺"在河的尽头会漏一块 // 贴墙那一条是压顶石，略高
             const tri = [0, 2, 1, 0, 3, 2];
             const useIn = inRing(cxq, czq); // 按这块岸带自己在不在城墙圈里定（东河出艮山水门那一小段在城外）

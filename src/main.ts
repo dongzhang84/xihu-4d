@@ -51,7 +51,7 @@ import { createHuagang, createYudai, type HuagangData, type YudaiData } from './
 import { createCity, type CityData } from './landmarks/city';
 import { createLiulang, type LiulangData } from './landmarks/liulang';
 import liulangData from '../data/features/liulangwenying.json';
-import { createNanshanRoad, createYongjinSluice, type NanshanData } from './landmarks/nanshan';
+import { createNanshanRoad, createYongjinSluice, createYongjinBay, type NanshanData } from './landmarks/nanshan';
 import nanshanData from '../data/features/nanshanlu.json';
 import { HOUSE_LAYER } from './landmarks/cityHouses';
 import cityData from '../data/geo/city-1915.json';
@@ -1350,15 +1350,30 @@ async function build() {
     const city = await createCity(cityData as unknown as CityData, { yieldFn, heightAt: vegHeightAt, wallMat: cityWall, wallTopMat: cityWallTop, terrainMeta: terrain.meta, terrainMesh: terrain.mesh, inLake, lakeRings: geo.lake.outer as [number, number][][], canalWater: water.calmMaterial(), innerWaterExternal: true, roadTex: { dirt: cwTex.dirt, dirtNormal: cwTex.dirtNormal, worn: cwTex.worn } }); // 原始地面高：河道格子挖下去了，城墙、城门、地面按原来的高度放
     scene.add(city);
     citySurfaceAt = city.userData.surfaceAt;
-    { // 南山路（1913 拆城后在城基上修的碎石马路）+ 涌金闸（涌金引水河河口）（12-03，data/features/nanshanlu.json）
+    { // 南山路 + 湖滨路涌金段（1913 拆城后在城基上修的碎石马路）、涌金闸、闸前湖湾驳岸（12-03，data/features/nanshanlu.json）
       const nd = nanshanData as unknown as NanshanData;
-      const line = (cityData as unknown as CityData).wall.find((w) => w.name === '西墙临湖段南（清波门—涌金门）')!.pts as [number, number][];
+      const cd = cityData as unknown as CityData;
+      const south = cd.wall.find((w) => w.name === '西墙临湖段南（清波门—涌金门）')!.pts as [number, number][];
+      const north = cd.wall.find((w) => w.name === '西墙临湖段北（涌金门—钱塘门）')!.pts as [number, number][];
+      const line = [...south, ...north.slice(1, 4)]; // 接到新市场湖滨路南头 (1119.6, 926.2)
       const gAt = city.userData.groundAt as (x: number, z: number) => number;
-      const road = createNanshanRoad(line, nd, { heightAt: terrain.heightAt, groundAt: gAt, terrainMesh: terrain.mesh, terrainNX: terrain.meta.nx, vegGroup, stone: bridgeMats.deck });
+      const inCanal = (x: number, z: number) => { const sf = citySurfaceAt(x, z); return Number.isFinite(sf) && sf < gAt(x, z) - 1; }; // surfaceAt 在城墙圈里的河上返回 G′ − 1.5、圈外返回 −∞（不是河）
+      const canalEdgeDist = (x: number, z: number) => { let best = Infinity; for (const cq of cd.canals ?? []) { const w = (cq.width ?? 8) / 2; for (let k = 1; k < cq.pts.length; k++) { const [ax, az] = cq.pts[k - 1], [bx, bz] = cq.pts[k], dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2)); best = Math.min(best, Math.hypot(ax + dx * t - x, az + dz * t - z) - w); } } return best; };
+      const road = createNanshanRoad(line, nd, { heightAt: terrain.heightAt, groundAt: gAt, terrainMesh: terrain.mesh, terrainNX: terrain.meta.nx, vegGroup, stone: bridgeMats.deck, inCanal, canalEdgeDist });
       scene.add(road.group);
-      console.log('[南山路] 地形格点', road.group.userData.terrainChanged, '随机树', JSON.stringify(road.group.userData.veg), '小柳树', road.group.userData.trees);
-      const sluice = createYongjinSluice(nd, gAt(nd.sluice.x, nd.sluice.z) - 1.5, bridgeMats.deck);
+      const hw = nd.road.width / 2;
+      // 涌金闸：涌金引水河中线和路临湖边的交点
+      const cn = cd.canals!.find((q) => q.name === '涌金引水河')!.pts;
+      const [p0, p1] = [cn[0], cn[1]];
+      let lo = 0, hi = 1; const P = (t: number): [number, number] => [p0[0] + (p1[0] - p0[0]) * t, p0[1] + (p1[1] - p0[1]) * t];
+      for (let k = 0; k < 30; k++) { const m = (lo + hi) / 2; if (road.offsetAt(...P(m)) < -hw - 0.3) lo = m; else hi = m; }
+      const gate = P(lo), dl = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]);
+      const sluice = createYongjinSluice({ gate, dir: [(p1[0] - p0[0]) / dl, (p1[1] - p0[1]) / dl], through: nd.road.width + 0.6, canalWidth: nd.sluice.canalWidth, canalWater: gAt(gate[0], gate[1]) - 1.5, topY: road.roadYAt(gate[0], gate[1]), stone: bridgeMats.deck });
       scene.add(sluice);
+      const bay = createYongjinBay({ box: nd.bay!.box, heightAt: terrain.heightAt, landAt: road.heightAt, roadOffset: road.offsetAt, hw, terrainMesh: terrain.mesh, meta: terrain.meta, stone: bridgeMats.deck });
+      scene.add(bay);
+      (window as unknown as { __bay: unknown }).__bay = bay.userData; // 调试：湖湾等高线和驳岸段
+      console.log('[南山路] 地形格点', road.group.userData.terrainChanged, '随机树', JSON.stringify(road.group.userData.veg), '行道柳', road.group.userData.trees, '涌金闸', gate.map((v) => v.toFixed(1)).join(','), '湖湾驳岸', bay.userData.runs, '段', bay.userData.wallLen, '米，压低格点', bay.userData.terrainChanged);
     }
     { // 城里的河：单独一面镜子，只画城里的东西和天空（图层 CITY_REFLECT）；镜头离城 300 米以内、高度 300 米以下才更新倒影图
       const cityBox = new THREE.Box3().setFromObject(city);
