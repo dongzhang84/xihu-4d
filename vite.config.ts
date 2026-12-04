@@ -14,6 +14,7 @@ export default defineConfig({
         main: fileURLToPath(new URL('./index.html', import.meta.url)),
         showcase: fileURLToPath(new URL('./showcase.html', import.meta.url)),
         jingci: fileURLToPath(new URL('./jingci.html', import.meta.url)), // 净慈寺设计稿（2026-12-03，待审）
+        pailou: fileURLToPath(new URL('./pailou.html', import.meta.url)), // 石牌坊样板（2026-12-03）
       },
     },
   },
