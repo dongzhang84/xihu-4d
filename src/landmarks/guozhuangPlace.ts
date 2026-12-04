@@ -32,9 +32,10 @@ export function placeGuozhuang(D: YueData & GuoData, terrain: { mesh: THREE.Mesh
   const X0 = mt.x0 + i0 * mt.cell, X1 = mt.x0 + i1 * mt.cell, Z0 = mt.z0 + j0 * mt.cell, Z1 = mt.z0 + j1 * mt.cell;
   const U0 = X0 - D.frame.x, V0 = Z0 - D.frame.z, NU = Math.round((X1 - X0) / 0.5), NV = Math.round((Z1 - Z0) / 0.5);
 
+  let patchPos = new Float32Array(0);
   const grp = new THREE.Group(); grp.name = '郭庄'; grp.position.set(D.frame.x, 0, D.frame.z); grp.rotation.y = F.rotY;
   {
-    const n = (NU + 1) * (NV + 1), pos = new Float32Array(n * 3), cc = new Float32Array(n * 3), ss = new Float32Array(n * 4);
+    const n = (NU + 1) * (NV + 1), pos = (patchPos = new Float32Array(n * 3)), cc = new Float32Array(n * 3), ss = new Float32Array(n * 4);
     const sm = THREE.MathUtils.smoothstep;
     for (let j = 0; j <= NV; j++) for (let i = 0; i <= NU; i++) {
       const k = j * (NU + 1) + i, u = U0 + i * 0.5, v = V0 + j * 0.5, [x, z] = F.toWorld(u, v), y = G.ground(u, v);
@@ -50,6 +51,14 @@ export function placeGuozhuang(D: YueData & GuoData, terrain: { mesh: THREE.Mesh
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(cc, 3)); g.setAttribute('splat', new THREE.BufferAttribute(ss, 4));
     g.setIndex(new THREE.BufferAttribute(idx, 1)); g.computeVertexNormals();
+    { // 高度没动过的地方法线照抄主地形（主地形 12.5 米一格算的法线和 0.5 米算的不一样，坡上明暗差一点，四边看得出接缝）；整平过的地方用自己的
+      const gn = g.getAttribute('normal') as THREE.BufferAttribute, mn = geo.getAttribute('normal') as THREE.BufferAttribute, p3 = g.getAttribute('position') as THREE.BufferAttribute, v3 = new THREE.Vector3();
+      for (let k = 0; k < gn.count; k++) {
+        const [wx, wz] = F.toWorld(p3.getX(k), p3.getZ(k)), w = THREE.MathUtils.smoothstep(Math.abs(p3.getY(k) - sample(wx, wz, pa, 1)), 0.02, 0.4);
+        v3.set(sample(wx, wz, mn, 0), sample(wx, wz, mn, 1), sample(wx, wz, mn, 2)).normalize().multiplyScalar(1 - w).add(new THREE.Vector3(gn.getX(k), gn.getY(k), gn.getZ(k)).multiplyScalar(w)).normalize();
+        gn.setXYZ(k, v3.x, v3.y, v3.z);
+      }
+    }
     const land = new THREE.Mesh(g, terrain.mesh.material); land.name = '郭庄局部地面（0.5 米）'; land.receiveShadow = true; grp.add(land);
   }
   const mats = yueMaterials();
@@ -76,7 +85,13 @@ export function placeGuozhuang(D: YueData & GuoData, terrain: { mesh: THREE.Mesh
     for (const [o, i, m] of veg) { o.setMatrixAt(i, m); o.instanceMatrix.needsUpdate = true; }
     vegGroup.traverse((o) => { if (o instanceof THREE.InstancedMesh) o.computeBoundingSphere(); });
   }
-  for (let j = j0 + 1; j < j1; j++) for (let i = i0 + 1; i < i1; i++) { const k = j * mt.nx + i; pa.setY(k, Math.min(pa.getY(k), -8)); }
+  // 主地形：范围里面的顶点压到它四周一格里局部地面最低处再往下 0.3 米（同岳王庙：压太深会把边上一圈的法线拽歪，接缝看得出来）
+  const C = mt.cell, R = Math.round(C / 0.5);
+  for (let j = j0 + 1; j < j1; j++) for (let i = i0 + 1; i < i1; i++) {
+    const ci = (i - i0) * R, cj = (j - j0) * R; let lo = Infinity;
+    for (let b = Math.max(0, cj - R); b <= Math.min(NV, cj + R); b++) for (let a = Math.max(0, ci - R); a <= Math.min(NU, ci + R); a++) lo = Math.min(lo, patchPos[3 * (b * (NU + 1) + a) + 1]);
+    const k = j * mt.nx + i; pa.setY(k, Math.min(pa.getY(k), lo - 0.3));
+  }
   pa.needsUpdate = true; geo.computeVertexNormals();
   return grp;
 }
