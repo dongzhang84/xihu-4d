@@ -7,7 +7,7 @@ import { createGardenWall } from '../generators/gardenWall';
 import { createBeamBridge, type BeamBridgeParams } from '../generators/beamBridge';
 import { createFlatBridge } from '../generators/flatBridge';
 import { buildTree, SHAPES } from '../generators/tree';
-import { leafMaterial } from '../scene/vegetation';
+import { leafMaterial, barkMaterial } from '../scene/vegetation';
 import { createRoundWindow } from './roundWindow';
 import { buildIslandLand } from './santanLand';
 import { createStelePavilion } from '../generators/pavilion';
@@ -280,7 +280,7 @@ export function createHuagang(d: HuagangData, c: Ctx): THREE.Group {
 
   // ---- 树（老照片里是几棵高大的落叶树；场景是春天，长着叶子） ----
   {
-    const bark = new THREE.MeshStandardMaterial({ color: '#4a3f35', roughness: 0.95, userData: { vege: true } });
+    const bark = barkMaterial();
     d.trees.forEach((t, i) => {
       const { trunk, leaves } = buildTree(SHAPES[t.shape], 500 + i * 13);
       const tree = new THREE.Group();

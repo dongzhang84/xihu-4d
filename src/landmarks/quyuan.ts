@@ -5,7 +5,7 @@ import { createHall, type HallParams } from '../generators/hall';
 import { createGableHouse, type GableHouseParams } from '../generators/gableHouse';
 import { createGardenWall } from '../generators/gardenWall';
 import { buildTree, SHAPES } from '../generators/tree';
-import { leafMaterial } from '../scene/vegetation';
+import { leafMaterial, barkMaterial } from '../scene/vegetation';
 
 /**
  * 曲院风荷（1915）设计稿（2026-12-03，待审）：跨虹桥西头湖边的御碑亭；岳湖北岸一排白墙房子、临水白色矮栏、两层格窗楼、翘角小亭、驳岸、树。
@@ -110,7 +110,7 @@ export function createQuyuan(d: QuyuanData, o: { groundAt: (x: number, z: number
     grp.add(pav);
   }
   // 树
-  const bark = new THREE.MeshStandardMaterial({ color: '#4a3f35', roughness: 0.95, userData: { vege: true } });
+  const bark = barkMaterial();
   d.trees.forEach((t, i) => {
     const base = SHAPES[t.shape] ?? SHAPES.mid, k = t.h / base.height;
     const { trunk, leaves } = buildTree({ ...base, height: t.h, crownRadius: base.crownRadius * k, trunkRadius: base.trunkRadius * k }, 700 + i * 13);

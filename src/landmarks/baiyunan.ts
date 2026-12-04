@@ -4,7 +4,7 @@ import { createHall, type HallParams } from '../generators/hall';
 import { createGableHouse, type GableHouseParams } from '../generators/gableHouse';
 import { createGardenWall } from '../generators/gardenWall';
 import { buildTree, SHAPES } from '../generators/tree';
-import { leafMaterial } from '../scene/vegetation';
+import { leafMaterial, barkMaterial } from '../scene/vegetation';
 import { createStonePath } from '../generators/stonePath';
 
 /**
@@ -184,7 +184,7 @@ export function createBaiyunan(D: BaiyunanData, o: { stone: THREE.Material; gras
     shadow(boat); grp.add(boat);
   }
   // 古树
-  const bark = new THREE.MeshStandardMaterial({ color: '#4a3f35', roughness: 0.95, userData: { vege: true } });
+  const bark = barkMaterial();
   D.trees.forEach((t, i) => {
     const base = SHAPES[t.shape] ?? SHAPES.mid, k = t.h / base.height;
     const { trunk, leaves } = buildTree({ ...base, height: t.h, crownRadius: base.crownRadius * k, trunkRadius: base.trunkRadius * k * 1.3 }, 900 + i * 11);

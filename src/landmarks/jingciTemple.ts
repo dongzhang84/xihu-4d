@@ -6,7 +6,7 @@ import { createGardenWall } from '../generators/gardenWall';
 import { createStelePavilion } from '../generators/pavilion';
 import { slabTexture } from '../generators/courtyard';
 import { buildTree, SHAPES } from '../generators/tree';
-import { leafMaterial } from '../scene/vegetation';
+import { leafMaterial, barkMaterial } from '../scene/vegetation';
 
 /**
  * 净慈寺设计稿（2026-12-03，待审）：按 data/features/jingcisi.json 的 design 摆出整座寺。
@@ -241,7 +241,7 @@ export function createJingciTemple(D: JingciDesign, stone?: THREE.Material): THR
   }
   // ---- 寺里的树（2026-12-03 用户：要不要加一些绿化）：鲍希曼 256 院里大树冒出院墙、灵隐照片主路两边大树 ----
   if (D.trees?.length) {
-    const bark = new THREE.MeshStandardMaterial({ color: '#4a3f35', roughness: 0.95, userData: { vege: true } });
+    const bark = barkMaterial();
     D.trees.forEach((t, i) => {
       const base = SHAPES[t.shape] ?? SHAPES.mid, k = t.h / base.height;
       const { trunk, leaves } = buildTree({ ...base, height: t.h, crownRadius: t.r ?? base.crownRadius * k, trunkRadius: base.trunkRadius * k, cardSize: base.cardSize * Math.sqrt(k) }, 300 + i * 17);

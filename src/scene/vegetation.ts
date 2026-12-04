@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { buildTree, buildDeadTree, leafTexture, rng, SHAPES, type TreeShape } from '../generators/tree';
+import { buildTree, buildDeadTree, leafTexture, barkTexture, rng, SHAPES, type TreeShape } from '../generators/tree';
 
 /**
  * 植被（1910 年代）。依据见 docs/research/白堤.md 和老照片：
@@ -20,6 +20,18 @@ interface Placement {
 const VARIANTS = 3;
 
 let leafMat: THREE.MeshStandardMaterial | null = null;
+let barkMat: THREE.MeshStandardMaterial | null = null;
+
+/**
+ * 树干、树枝的共用材质（2026-12-03 用户："树干都像电线杆，应该改成真实树干的质料"——所有树）：树皮贴图 + 同一张当凹凸，
+ * 天光压低一半（竖着的树干原来被天光照成浅灰，像水泥杆）。全场的树都用这一份，别再各写一份平涂的
+ */
+export function barkMaterial(): THREE.MeshStandardMaterial {
+  if (barkMat) return barkMat;
+  const t = barkTexture();
+  barkMat = new THREE.MeshStandardMaterial({ map: t, bumpMap: t, bumpScale: 3, color: '#ffffff', roughness: 0.95, metalness: 0, userData: { vege: true, envScale: 0.5 } });
+  return barkMat;
+}
 let leafTex: THREE.Texture | null = null;
 
 /** 叶片卡片的共用材质（树、灌木） */
@@ -80,7 +92,7 @@ export interface VegetationInput {
 export function createVegetation(o: VegetationInput): THREE.Group {
   const group = new THREE.Group();
   const leafMat = leafMaterial();
-  const barkMat = new THREE.MeshStandardMaterial({ color: '#4a3f35', roughness: 0.95, metalness: 0, userData: { vege: true } }); // vege：自查时和树叶一起隐藏
+  const barkMat = barkMaterial(); // 共用树皮材质（userData.vege：自查时和树叶一起隐藏）
 
   const r = rng(2026);
   const slope = (x: number, z: number) =>
@@ -206,7 +218,7 @@ export function createVegetation(o: VegetationInput): THREE.Group {
     list.forEach((p, i) => buckets[i % VARIANTS].push(p));
     buckets.forEach((items, vi) => {
       if (!items.length) return;
-      const { trunk, leaves } = buildTree(shape, seedBase + vi * 101);
+      const { trunk, leaves } = buildTree(shape, seedBase + vi * 101, 'low');
       const leafMesh = new THREE.InstancedMesh(leaves, leafMat, items.length);
       const trunkMesh = trunk ? new THREE.InstancedMesh(trunk, barkMat, items.length) : null;
       const m = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), pos = new THREE.Vector3();
@@ -247,7 +259,7 @@ export function createVegetation(o: VegetationInput): THREE.Group {
 export function createDeadTree(): THREE.Mesh {
   const mesh = new THREE.Mesh(
     buildDeadTree(13, 7),
-    new THREE.MeshStandardMaterial({ color: '#4d4540', roughness: 0.95, metalness: 0 }),
+    barkMaterial(), // 枯树也用树皮材质
   );
   mesh.castShadow = true;
   mesh.receiveShadow = true;

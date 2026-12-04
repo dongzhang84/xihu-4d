@@ -12,7 +12,7 @@ import { createTaihuStone } from '../generators/taihuStone';
 import { createGardenWall } from '../generators/gardenWall';
 import { createHall } from '../generators/hall';
 import { buildTree, SHAPES } from '../generators/tree';
-import { leafMaterial } from '../scene/vegetation';
+import { leafMaterial, barkMaterial } from '../scene/vegetation';
 
 type P2 = [number, number];
 export interface LiulangData {
@@ -130,7 +130,7 @@ export function createLiulang(d: LiulangData, c: LiulangCtx): THREE.Group {
 
   // ---- 树（deferTrees 时由 regroundLiulang 种）----
   if (!c.deferTrees) {
-    const bark = new THREE.MeshStandardMaterial({ color: '#4a3f35', roughness: 0.95, userData: { vege: true } });
+    const bark = barkMaterial();
     d.trees.forEach((t, i) => {
       const { trunk, leaves } = buildTree(t.kind === 'willow' ? SHAPES.willow : SHAPES.broad, 900 + i * 17);
       const tree = new THREE.Group();
@@ -170,7 +170,7 @@ export function regroundLiulang(grp: THREE.Group, d: LiulangData, c: LiulangCtx,
   if (shore) { shore.name = '沿岸石板小路'; grp.add(shore); }
 
   // 树：原来的 + 沿湖岸一排柳树
-  const bark = new THREE.MeshStandardMaterial({ color: '#4a3f35', roughness: 0.95, userData: { vege: true } });
+  const bark = barkMaterial();
   let sd = 20261203; const rnd = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
   const list: { kind: 'willow' | 'broad'; x: number; z: number; s: number }[] = d.trees.map((t) => ({ ...t }));
   const T = d.stelePavilion;

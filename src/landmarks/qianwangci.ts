@@ -5,7 +5,7 @@ import { createGableHouse, type GableHouseParams } from '../generators/gableHous
 import { createGardenWall } from '../generators/gardenWall';
 import { createStonePath } from '../generators/stonePath';
 import { buildTree, SHAPES } from '../generators/tree';
-import { leafMaterial } from '../scene/vegetation';
+import { leafMaterial, barkMaterial } from '../scene/vegetation';
 import { slabTexture } from '../generators/courtyard';
 
 /**
@@ -111,7 +111,7 @@ export function createQianwangci(D: QianwangciData, o: { stone: THREE.Material; 
   { const m = createStonePath(D.paths.lines, D.paths.width, () => 0.07, pave); if (m) { m.name = '中轴甬道'; grp.add(m); } }
   if (D.sidePaths) { const m = createStonePath(D.sidePaths.lines, D.sidePaths.width, () => 0.07, pave); if (m) { m.name = '小径'; grp.add(m); } }
   // 大树
-  const bark = new THREE.MeshStandardMaterial({ color: '#4a3f35', roughness: 0.95, userData: { vege: true } });
+  const bark = barkMaterial();
   D.trees.forEach((t, i) => {
     const base = SHAPES[t.shape] ?? SHAPES.mid, k = t.h / base.height;
     const { trunk, leaves } = buildTree({ ...base, height: t.h, crownRadius: base.crownRadius * k, trunkRadius: base.trunkRadius * k * 1.3 }, 1300 + i * 13);

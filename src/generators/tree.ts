@@ -79,20 +79,93 @@ export const SHAPES: Record<string, TreeShape> = {
 };
 
 function cylinderBetween(a: THREE.Vector3, b: THREE.Vector3, r0: number, r1: number): THREE.BufferGeometry {
-  const len = a.distanceTo(b);
-  const g = new THREE.CylinderGeometry(r1, r0, len, 6, 1, true);
-  g.translate(0, len / 2, 0);
-  const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize());
-  g.applyQuaternion(q);
-  g.translate(a.x, a.y, a.z);
+  return limb(a, b, r0, r1, rng(Math.round(a.x * 131 + a.y * 17 + a.z * 71 + b.x * 29 + b.y * 53 + b.z * 97) | 0), { sides: 7, segs: 3, bend: 0.08 });
+}
+
+/**
+ * 树干、树枝：一段渐细、略弯的圆管（2026-12-03 用户："树干都像电线杆，应该改成真实树干的质料"，所有树）。
+ * 两端点不动（树冠、主枝位置照旧），中间沿一条二次曲线弯；每圈半径加一点随机起伏（不是正圆）；
+ * flare：树根放粗（离地 0.6 米内渐收）。UV：u 绕一圈按周长每 0.5 米一张树皮贴图，v 沿长度每 1 米一张。
+ * 用自己的随机数（rr），不动 buildTree 的随机序列——树冠的卡片位置和原来一样。
+ */
+export function limb(a: THREE.Vector3, b: THREE.Vector3, r0: number, r1: number, rr: () => number,
+  o: { sides: number; segs: number; bend: number; flare?: number }): THREE.BufferGeometry {
+  const dir = b.clone().sub(a), len = dir.length(); dir.normalize();
+  const ref = Math.abs(dir.y) < 0.9 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(1, 0, 0);
+  const n1 = new THREE.Vector3().crossVectors(dir, ref).normalize(), n2 = new THREE.Vector3().crossVectors(dir, n1).normalize();
+  const ang = rr() * Math.PI * 2, bendLen = len * o.bend * (0.4 + rr() * 0.6);
+  const ctrl = a.clone().add(b).multiplyScalar(0.5).addScaledVector(n1, Math.cos(ang) * bendLen).addScaledVector(n2, Math.sin(ang) * bendLen);
+  const at = (t: number) => new THREE.Vector3().addScaledVector(a, (1 - t) * (1 - t)).addScaledVector(ctrl, 2 * (1 - t) * t).addScaledVector(b, t * t);
+  const S = o.sides, N = o.segs, U = Math.max(1, Math.round((2 * Math.PI * r0) / 0.5));
+  const pos: number[] = [], uv: number[] = [], idx: number[] = [];
+  const wob = Array.from({ length: S }, () => 1 + (rr() - 0.5) * 0.14); // 截面不是正圆
+  let arc = 0, prev = a.clone();
+  for (let i = 0; i <= N; i++) {
+    const t = i / N, c = at(t), tan = at(Math.min(1, t + 0.01)).sub(at(Math.max(0, t - 0.01))).normalize();
+    arc += c.distanceTo(prev); prev = c;
+    const e1 = new THREE.Vector3().crossVectors(tan, n2).normalize(), e2 = new THREE.Vector3().crossVectors(tan, e1).normalize();
+    let rad = r0 + (r1 - r0) * t;
+    if (o.flare) rad *= 1 + o.flare * Math.exp(-(t * len) / 0.6);
+    for (let j = 0; j <= S; j++) {
+      const th = (j / S) * Math.PI * 2, w = wob[j % S] * rad;
+      const p = c.clone().addScaledVector(e1, Math.cos(th) * w).addScaledVector(e2, Math.sin(th) * w);
+      pos.push(p.x, p.y, p.z); uv.push((j / S) * U, arc / 1.0);
+    }
+  }
+  for (let i = 0; i < N; i++) for (let j = 0; j < S; j++) {
+    const k = i * (S + 1) + j, k2 = k + S + 1;
+    idx.push(k, k + 1, k2, k + 1, k2 + 1, k2);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  g.computeVertexNormals();
   return g;
+}
+
+/** 树皮贴图（共用）：深灰褐底，竖向深裂纹蜿蜒、一块块树皮、少量横裂和地衣斑。一张 = 绕树干 0.5 米 × 沿树干 1 米，上下左右都能接 */
+let barkTex: THREE.CanvasTexture | null = null;
+export function barkTexture(): THREE.CanvasTexture {
+  if (barkTex) return barkTex;
+  const W = 256, H = 512, c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d')!, r = rng(2026);
+  g.fillStyle = '#4b3f35'; g.fillRect(0, 0, W, H);
+  for (let k = 0; k < 900; k++) { // 树皮块的明暗
+    const x = r() * W, y = r() * H, w = 6 + r() * 22, h = 20 + r() * 70, v = r();
+    g.fillStyle = v < 0.5 ? `rgba(98,84,70,${0.12 + r() * 0.2})` : `rgba(40,32,26,${0.1 + r() * 0.18})`;
+    for (const dx of [-W, 0, W]) for (const dy of [-H, 0, H]) g.fillRect(x + dx, y + dy, w, h);
+  }
+  for (let k = 0; k < 9; k++) { // 竖向深裂纹：蜿蜒，上下接得上（终点回到起点 x）
+    const x0 = (k + r() * 0.6) * (W / 9), wdt = 3 + r() * 5;
+    g.strokeStyle = `rgba(24,18,14,${0.75 + r() * 0.2})`; g.lineWidth = wdt; g.lineCap = 'round';
+    for (const dx of [-W, 0, W]) {
+      g.beginPath(); let x = x0 + dx; g.moveTo(x, 0);
+      const amp = 6 + r() * 10, ph = r() * 6.28, f = 1 + Math.floor(r() * 3);
+      for (let y = 8; y <= H; y += 8) { x = x0 + dx + Math.sin((y / H) * Math.PI * 2 * f + ph) * amp; g.lineTo(x, y); }
+      g.stroke();
+    }
+  }
+  for (let k = 0; k < 60; k++) { // 横向小裂
+    const x = r() * W, y = r() * H, l = 6 + r() * 16;
+    g.strokeStyle = 'rgba(28,22,18,0.55)'; g.lineWidth = 1.5 + r() * 1.5;
+    g.beginPath(); g.moveTo(x, y); g.lineTo(x + l, y + (r() - 0.5) * 4); g.stroke();
+  }
+  for (let k = 0; k < 14; k++) { // 地衣斑（灰绿）
+    const x = r() * W, y = r() * H, rad = 4 + r() * 10;
+    g.fillStyle = `rgba(120,128,104,${0.12 + r() * 0.12})`; g.beginPath(); g.ellipse(x, y, rad, rad * 1.6, 0, 0, Math.PI * 2); g.fill();
+  }
+  barkTex = new THREE.CanvasTexture(c);
+  barkTex.wrapS = barkTex.wrapT = THREE.RepeatWrapping; barkTex.colorSpace = THREE.SRGBColorSpace; barkTex.anisotropy = 4;
+  return barkTex;
 }
 
 /**
  * 一棵树的两部分几何：树干（含几根主枝）和叶片卡片。
  * 卡片的法线不朝卡片自己，而是从树冠中心朝外：整个树冠像一个球那样受光，远看是一团有体积的树。
  */
-export function buildTree(shape: TreeShape, seed: number): { trunk: THREE.BufferGeometry | null; leaves: THREE.BufferGeometry } {
+export function buildTree(shape: TreeShape, seed: number, detail: 'high' | 'low' = 'high'): { trunk: THREE.BufferGeometry | null; leaves: THREE.BufferGeometry } {
+  // detail 'low'：全场随机树、城里的树（几万棵实例）用，树干面数少一些
   const r = rng(seed);
   const H = shape.height;
   const cc = new THREE.Vector3(0, H * shape.crownCenter, 0);
@@ -101,13 +174,16 @@ export function buildTree(shape: TreeShape, seed: number): { trunk: THREE.Buffer
   const parts: THREE.BufferGeometry[] = [];
   const tips: THREE.Vector3[] = [];
   if (shape.trunkRadius > 0) {
+    // 树干、主枝的弯曲和截面起伏用另一串随机数（rb），r 的序列不变，树冠卡片和原来一样
+    const rb = rng(seed * 7919 + 17), lo = detail === 'low';
     const top = new THREE.Vector3((r() - 0.5) * 0.3, cc.y, (r() - 0.5) * 0.3);
-    parts.push(cylinderBetween(new THREE.Vector3(0, -0.3, 0), top, shape.trunkRadius, shape.trunkRadius * 0.6));
+    // 树干：上细下粗（顶 0.55）、根部放粗 45%、略弯（12-03 用户："树干都像电线杆"）
+    parts.push(limb(new THREE.Vector3(0, -0.3, 0), top, shape.trunkRadius * 1.05, shape.trunkRadius * 0.55, rb, lo ? { sides: 6, segs: 3, bend: 0.05, flare: 0.35 } : { sides: 10, segs: 6, bend: 0.06, flare: 0.45 }));
     for (let k = 0; k < shape.branches; k++) {
       const a = (k / shape.branches) * Math.PI * 2 + r() * 0.8;
       const base = new THREE.Vector3(0, cc.y - Ry * (0.2 + r() * 0.4), 0);
       const tip = cc.clone().add(new THREE.Vector3(Math.cos(a) * R * 0.7, Ry * (r() * 0.8 - 0.1), Math.sin(a) * R * 0.7));
-      parts.push(cylinderBetween(base, tip, shape.trunkRadius * 0.45, shape.trunkRadius * 0.15));
+      parts.push(limb(base, tip, shape.trunkRadius * 0.5, shape.trunkRadius * 0.1, rb, lo ? { sides: 5, segs: 2, bend: 0.12 } : { sides: 7, segs: 4, bend: 0.14 }));
       tips.push(tip);
     }
   }

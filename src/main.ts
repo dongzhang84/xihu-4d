@@ -7,7 +7,7 @@ import { createAtmosphere, DEFAULT_ATMOSPHERE } from './scene/atmosphere';
 import { createCanalWater, createWater, setReflectionSky } from './scene/water';
 import { loadTerrain, createOuterGround, fetchTerrainData } from './scene/terrain';
 import { createCauseway, type CausewayHead } from './scene/causeway';
-import { createVegetation, createLeafMaterial } from './scene/vegetation';
+import { createVegetation, createLeafMaterial, barkMaterial } from './scene/vegetation';
 import { createWeeds } from './scene/weeds';
 import { buildTree, SHAPES } from './generators/tree';
 import { leafMaterial } from './scene/vegetation';
@@ -369,7 +369,7 @@ async function build() {
     // 墓旁的大柳树（三张老照片里都有），放在墓的湖边一侧 [推测]
     const { trunk, leaves } = buildTree({ ...SHAPES.big, height: 13, crownRadius: 5 }, 77);
     const tree = new THREE.Group();
-    if (trunk) tree.add(new THREE.Mesh(trunk, new THREE.MeshStandardMaterial({ color: '#4a3f35', roughness: 0.95, userData: { vege: true } })));
+    if (trunk) tree.add(new THREE.Mesh(trunk, barkMaterial()));
     const lm = new THREE.Mesh(leaves, leafMaterial());
     tree.add(lm);
     tree.position.set(sx.x - 7, sxGround - 0.2, sx.z + 4);
@@ -549,7 +549,7 @@ async function build() {
   sudiHallTrees.forEach((t, i) => {
     const { trunk, leaves } = buildTree(SHAPES.willow, 140 + i);
     const tree = new THREE.Group();
-    if (trunk) tree.add(new THREE.Mesh(trunk, new THREE.MeshStandardMaterial({ color: '#4a3f35', roughness: 0.95, userData: { vege: true } })));
+    if (trunk) tree.add(new THREE.Mesh(trunk, barkMaterial()));
     tree.add(new THREE.Mesh(leaves, leafMaterial()));
     tree.position.set(t.x, h0 - 0.05, t.z);
     tree.scale.setScalar(t.scale);
@@ -666,7 +666,7 @@ async function build() {
         if (sz > 0) { sx = -sx; sz = -sz; } // 取偏北的一侧
         const { trunk, leaves } = buildTree({ ...SHAPES.big, height: 11, crownRadius: 4.5 }, 31);
         const tree = new THREE.Group();
-        if (trunk) tree.add(new THREE.Mesh(trunk, new THREE.MeshStandardMaterial({ color: '#4a3f35', roughness: 0.95, userData: { vege: true } })));
+        if (trunk) tree.add(new THREE.Mesh(trunk, barkMaterial()));
         tree.add(new THREE.Mesh(leaves, leafMaterial()));
         tree.position.set(ax + t * (bx - ax) + sx * 3, 0.8, az + t * (bz - az) + sz * 3);
         scene.add(tree);
@@ -714,7 +714,7 @@ async function build() {
     pinghu.trees.forEach((t, i) => {
       const { trunk, leaves } = buildTree(SHAPES[t.shape], 70 + i);
       const tree = new THREE.Group();
-      if (trunk) tree.add(new THREE.Mesh(trunk, new THREE.MeshStandardMaterial({ color: '#4a3f35', roughness: 0.95, userData: { vege: true } })));
+      if (trunk) tree.add(new THREE.Mesh(trunk, barkMaterial()));
       const lm = leafMaterial();
       tree.add(new THREE.Mesh(leaves, lm));
       const w = toWorld(t.x, t.z);
@@ -1117,7 +1117,7 @@ async function build() {
     const rr = (() => { let k = 7; return () => ((k = (k * 16807) % 2147483647) / 2147483647); })();
     // 几种树各做 4 个变体，几何共用
     const cache = new Map<string, { trunk: THREE.BufferGeometry | null; leaves: THREE.BufferGeometry }>();
-    const bark = new THREE.MeshStandardMaterial({ color: '#4a3f35', roughness: 0.95, userData: { vege: true } });
+    const bark = barkMaterial();
     const leafM = leafMaterial();
     const addTree = (shape: string, sc: number, x: number, z: number, y?: number) => {
       const key = shape + Math.floor(rr() * 4);
@@ -1318,7 +1318,7 @@ async function build() {
         const sg = k % 2 ? 1 : -1, x = ax + ((bx - ax) * s) / L + nx * 3.2 * sg, z = az + ((bz - az) * s) / L + nz * 3.2 * sg;
         const { trunk, leaves } = buildTree(SHAPES.willow, 620 + k);
         const tree = new THREE.Group();
-        if (trunk) tree.add(new THREE.Mesh(trunk, new THREE.MeshStandardMaterial({ color: '#4a3f35', roughness: 0.95, userData: { vege: true } })));
+        if (trunk) tree.add(new THREE.Mesh(trunk, barkMaterial()));
         tree.add(new THREE.Mesh(leaves, leafMaterial()));
         tree.position.set(x, cw.height - 0.05, z);
         tree.scale.setScalar(0.75 + (k % 3) * 0.1);

@@ -5,7 +5,7 @@
  */
 import * as THREE from 'three';
 import { buildTree, SHAPES } from '../generators/tree';
-import { leafMaterial } from '../scene/vegetation';
+import { leafMaterial, barkMaterial } from '../scene/vegetation';
 
 type P2 = [number, number];
 export interface NanshanData {
@@ -242,7 +242,7 @@ export function createNanshanRoad(line: P2[], d: NanshanData, c: NanshanCtx): { 
   // ---- 行道柳：临湖一侧路边石外 2.5 米，每 8 米一棵；citySide 时城一侧路肩上也一排（错开 4 米）----
   // 12-03 用户："两边的树太小了吧"——原来 3 米左右（按刚种一两年），改 7–9 米、大小不一（为画面放大，比 1915 年实际可能偏大 [推测]）
   {
-    const VAR = 4, bark = new THREE.MeshStandardMaterial({ color: '#4a3f35', roughness: 0.95, userData: { vege: true } });
+    const VAR = 4, bark = barkMaterial();
     const spots: { x: number; y: number; z: number; r: number; s: number }[] = [];
     for (let s = 4, k = 0; s < S[n - 1] - 2; s += 8, k++) {
       let i = 0; while (i < n - 1 && S[i + 1] < s) i++;

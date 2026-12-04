@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { buildTree, SHAPES, rng } from '../generators/tree';
-import { leafMaterial } from '../scene/vegetation';
+import { leafMaterial, barkMaterial } from '../scene/vegetation';
 
 /**
  * 净慈寺寺外（2026-12-03，用户："如何从净慈连线到前面的雷峰塔的碑亭子"、"要不要在净慈加一些绿化"）：
@@ -231,7 +231,7 @@ export function createJingciSurround(S: JingciSurround, o: {
   const f = S.forest, r = rng(f.seed);
   const shapes = ['big', 'mid', 'mid', 'broad', 'tall'] as const;
   const variants = shapes.map((s, i) => buildTree(SHAPES[s], 500 + i * 31));
-  const bark = new THREE.MeshStandardMaterial({ color: '#4a3f35', roughness: 0.95, userData: { vege: true } });
+  const bark = barkMaterial();
   const leafMat = leafMaterial();
   const mats: THREE.Matrix4[][] = shapes.map(() => []);
   let placed = 0;

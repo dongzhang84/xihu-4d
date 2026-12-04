@@ -7,7 +7,7 @@
  */
 import * as THREE from 'three';
 import { buildTree, SHAPES, type TreeShape } from '../generators/tree';
-import { leafMaterial } from '../scene/vegetation';
+import { leafMaterial, barkMaterial } from '../scene/vegetation';
 import { HOUSE_LAYER } from './cityHouses';
 
 export type CityTreeKind = 'yard' | 'willow' | 'mid' | 'big' | 'broad' | 'sapling';
@@ -27,7 +27,7 @@ const CITY_SHAPES: Record<CityTreeKind, TreeShape> = {
 export function buildCityTrees(spots: CityTreeSpot[]): { group: THREE.Group; stats: Record<string, number> } {
   const grp = new THREE.Group();
   grp.name = '杭州城树木';
-  const bark = new THREE.MeshStandardMaterial({ color: '#4a3f35', roughness: 0.95, metalness: 0, userData: { vege: true } });
+  const bark = barkMaterial();
   const leaf = leafMaterial();
   let sd = 1915; const r = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
   const stats: Record<string, number> = {};
@@ -38,7 +38,7 @@ export function buildCityTrees(spots: CityTreeSpot[]): { group: THREE.Group; sta
     for (let v = 0; v < 3; v++) {
       const items = list.filter((_, i) => i % 3 === v);
       if (!items.length) continue;
-      const { trunk, leaves } = buildTree(CITY_SHAPES[kind], 500 + v * 101 + kind.length * 7);
+      const { trunk, leaves } = buildTree(CITY_SHAPES[kind], 500 + v * 101 + kind.length * 7, 'low');
       const lm = new THREE.InstancedMesh(leaves, leaf, items.length);
       const tm = trunk ? new THREE.InstancedMesh(trunk, bark, items.length) : null;
       const m = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), p = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
