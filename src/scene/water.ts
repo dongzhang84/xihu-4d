@@ -33,6 +33,8 @@ export interface Water {
   calmMaterial(): THREE.ShaderMaterial;
   /** 画西湖倒影时要藏起来的物件（城里的河自己是一面镜子，倒影里再画它就是嵌套） */
   hideInReflection: THREE.Object3D[];
+  /** 每帧跟着西湖一起更新时间的别的水面（钱塘江的浪，12-03） */
+  extraUpdate: ((time: number) => void)[];
 }
 
 /**
@@ -88,11 +90,14 @@ export function createWater(opts: {
     const hidden = hideInReflection.filter((o) => o.visible); hidden.forEach((o) => (o.visible = false));
     try { withoutSunDisc(() => origBefore.apply(this, args)); } finally { renderer.render = r0; if (calm) calm.visible = true; hidden.forEach((o) => (o.visible = true)); }
   };
+  const extraUpdate: ((time: number) => void)[] = [];
   return {
     mesh,
     hideInReflection,
+    extraUpdate,
     update(time: number) {
       u.time.value = time / 2;
+      for (const f of extraUpdate) f(time);
     },
     calmMaterial() {
       if (calm) return calm;
@@ -121,7 +126,17 @@ export function createWater(opts: {
  * - 省开销：只画"城市倒影"图层（城里的东西 + 天空，`layer`），分辨率 1024（和西湖一样）；镜头离城里 `near()` 返回 false 时不更新倒影图。
  * 几何：传进来的是世界坐标三角形（x, y, z），转成 Water 要的局部坐标（镜面在局部 XY、法线 +Z）：局部 (x, −z, y − h)，网格转 −90° 放在 y = h
  */
-export function createCanalWater(pos: number[], o: { normals: THREE.Texture; sunDir: THREE.Vector3; waterColor: THREE.Color; layer: number; near: (cam: THREE.Vector3) => boolean }): ThreeWater {
+export interface RoughWater {
+  /** 倒影扭曲（西湖 0.35，城里的河 0.02） */
+  distortion: number;
+  /** 浪纹尺度（越小浪越大；西湖 6，城里的河 10） */
+  size: number;
+  /** 法线水平分量放大（西湖 0.45，城里的河 0.045，原版海面 1.5） */
+  normalXZ: number;
+  /** 浪走的速度（西湖 0.5） */
+  speed: number;
+}
+export function createCanalWater(pos: number[], o: { normals: THREE.Texture; sunDir: THREE.Vector3; waterColor: THREE.Color; layer: number; near: (cam: THREE.Vector3) => boolean; rough?: RoughWater; tex?: number; hide?: THREE.Object3D[] }): ThreeWater {
   const ys: number[] = []; for (let k = 1; k < pos.length; k += 9) ys.push(pos[k]);
   ys.sort((a, b) => a - b);
   const h = ys[Math.floor(ys.length / 2)] ?? 0;
@@ -132,18 +147,19 @@ export function createCanalWater(pos: number[], o: { normals: THREE.Texture; sun
   g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(loc.length).map((_, i) => (i % 3 === 2 ? 1 : 0)), 3));
   g.computeBoundingSphere();
   const mesh = new ThreeWater(g, {
-    textureWidth: 1024, textureHeight: 1024, waterNormals: o.normals, // 12-03 用户："城市里的河水倒映清晰度太差了"——原来 512 省帧率，倒影一块块方格；改成和西湖一样 sunDirection: o.sunDir.clone().normalize(),
-    sunColor: 0x8a8578, waterColor: o.waterColor, distortionScale: 0.02, fog: true,
+    textureWidth: o.tex ?? 1024, textureHeight: o.tex ?? 1024, waterNormals: o.normals, // 12-03 用户："城市里的河水倒映清晰度太差了"——原来 512 省帧率，倒影一块块方格；改成和西湖一样 sunDirection: o.sunDir.clone().normalize(),
+    sunColor: 0x8a8578, waterColor: o.waterColor, distortionScale: o.rough?.distortion ?? 0.02, fog: true,
   });
   mesh.rotation.x = -Math.PI / 2;
   mesh.position.y = h;
   const mat = mesh.material as THREE.ShaderMaterial;
   mat.side = THREE.DoubleSide;
   mat.fragmentShader = mat.fragmentShader
-    .replace('noise.xzy * vec3( 1.5, 1.0, 1.5 )', 'noise.xzy * vec3( 0.045, 1.0, 0.045 )')
+    .replace('noise.xzy * vec3( 1.5, 1.0, 1.5 )', `noise.xzy * vec3( ${(o.rough?.normalXZ ?? 0.045).toFixed(3)}, 1.0, ${(o.rough?.normalXZ ?? 0.045).toFixed(3)} )`)
     .replace('vec3 outgoingLight = albedo;', 'vec3 outgoingLight = mix( albedo, waterColor * 1.6, 0.35 );');
   mat.fragmentShader = addSunGlint(mat.fragmentShader);
-  mat.uniforms.size.value = 10;
+  mat.uniforms.size.value = o.rough?.size ?? 10;
+  if (o.rough) { const sp = o.rough.speed; mesh.userData.update = (t: number) => { mat.uniforms.time.value = t * sp; }; }
   mesh.name = '城里的河水面';
   const origBefore = mesh.onBeforeRender;
   mesh.onBeforeRender = function (...args: Parameters<typeof origBefore>) {
@@ -151,7 +167,8 @@ export function createCanalWater(pos: number[], o: { normals: THREE.Texture; sun
     if (!o.near(camera.position)) return; // 镜头离城远：不更新倒影图（远看河面只有几个像素）
     const r0 = renderer.render;
     renderer.render = function (sc: THREE.Object3D, cam: THREE.Camera) { cam.layers.set(o.layer); return r0.call(renderer, sc, cam); };
-    try { withoutSunDisc(() => origBefore.apply(this, args)); } finally { renderer.render = r0; }
+    const hidden = (o.hide ?? []).filter((x) => x.visible); hidden.forEach((x) => (x.visible = false)); // 别的镜面水在这面镜子的倒影里不画（嵌套）
+    try { withoutSunDisc(() => origBefore.apply(this, args)); } finally { renderer.render = r0; hidden.forEach((x) => (x.visible = true)); }
   };
   return mesh;
 }

@@ -1,0 +1,137 @@
+/**
+ * 钱塘江（杭州段，约 1915 年）——只画江本身（2026-12-03 用户："北岸的东西暂时不做，只画钱塘江。按规矩用和西湖同一套反光倒影的水，
+ * 但是水的波涛要比西湖猛很多"）。景点卡 docs/research/钱塘江.md，数据 data/features/qiantang.json（tools/qiantang_1937.py 从 1937 图描的江面）。
+ *
+ * - 江面多边形：北岸、东边地形边界（x 3990）、南岸、南边地形边界（z 7990）围成。岸线 Chaikin 两遍顺一下，贴地形边界的点钉回边界。
+ * - 水面（main.ts 用 createCanalWater 的浪大版本）：比西湖低 3 米。
+ * - 江里和岸线外 14 米内的地形格点压到水下 2 米；岸线外铺 30 米岸带（土坡入水，水边一圈泥滩，同"锯齿水边改光滑驳岸"的土岸）盖住格子。
+ *   贴地形边界的那几段不铺岸带（那里是模型边上，江一直流出去）。
+ * - 江里、岸边 6 米内的随机植被缩成 0（T03：不删）。
+ */
+import * as THREE from 'three';
+
+type P2 = [number, number];
+export interface QiantangData { rings: P2[][]; level?: number }
+export interface QiantangCtx {
+  heightAt: (x: number, z: number) => number;
+  terrainMesh: THREE.Mesh; meta: { x0: number; z0: number; cell: number; nx: number };
+  vegGroup?: THREE.Object3D;
+  /** 模型地形的东边、南边界（江面裁到这里） */
+  bounds: { x1: number; z1: number };
+}
+
+export function createQiantang(d: QiantangData, c: QiantangCtx): { group: THREE.Group; waterPos: number[]; level: number; bbox: THREE.Box3 } {
+  const grp = new THREE.Group(); grp.name = '钱塘江';
+  const LV = d.level ?? -3;
+  const { x1: BX, z1: BZ } = c.bounds;
+  const onBound = (p: P2) => p[0] >= BX - 0.5 || p[1] >= BZ - 0.5;
+  // ---- 岸线顺一下（闭合 Chaikin 两遍），边界上的点钉回边界 ----
+  let ring = d.rings[0].map((p) => [p[0], p[1]] as P2);
+  for (let k = 0; k < 2; k++) {
+    const o: P2[] = [];
+    for (let i = 0; i < ring.length; i++) {
+      const a = ring[i], b = ring[(i + 1) % ring.length];
+      if (onBound(a) && onBound(b)) { o.push(a); continue; } // 地形边界上的直边不动
+      o.push([a[0] * 0.75 + b[0] * 0.25, a[1] * 0.75 + b[1] * 0.25], [a[0] * 0.25 + b[0] * 0.75, a[1] * 0.25 + b[1] * 0.75]);
+    }
+    ring = o.map(([x, z]) => [x > BX - 3 ? BX : x, z > BZ - 3 ? BZ : z] as P2);
+  }
+  const n = ring.length;
+  const area = ring.reduce((s, p, i) => { const q = ring[(i + 1) % n]; return s + p[0] * q[1] - q[0] * p[1]; }, 0);
+  const inside = (x: number, z: number) => { // 点在江面里（贴着地形边界的格点按钉到边界里面算，免得边上留一道高墙）
+    x = Math.min(x, BX - 0.5); z = Math.min(z, BZ - 0.5);
+    let ins = false;
+    for (let i = 0, j = n - 1; i < n; j = i++) if ((ring[i][1] > z) !== (ring[j][1] > z) && x < ((ring[j][0] - ring[i][0]) * (z - ring[i][1])) / (ring[j][1] - ring[i][1]) + ring[i][0]) ins = !ins;
+    return ins;
+  };
+  // ---- 水面三角形 ----
+  const waterPos: number[] = [];
+  {
+    const sh = new THREE.Shape(ring.map(([x, z]) => new THREE.Vector2(x, z)));
+    const g = new THREE.ShapeGeometry(sh), pa = g.getAttribute('position'), idx = g.getIndex();
+    const put = (k: number) => waterPos.push(pa.getX(k), LV, pa.getY(k));
+    if (idx) for (let t = 0; t < idx.count; t++) put(idx.getX(t)); else for (let k = 0; k < pa.count; k++) put(k);
+  }
+  // ---- 岸线段（不在地形边界上的）：每点朝岸的法向（相邻点平均） ----
+  const sgnOut = area > 0 ? -1 : 1; // 法向 (−dz, dx) 在逆时针多边形里朝里，取反朝外
+  const runs: { p: P2[]; nrm: P2[] }[] = [];
+  {
+    let cur: P2[] = [];
+    const flush = () => { if (cur.length > 2) runs.push({ p: cur, nrm: [] }); cur = []; };
+    // 从一个边界点开始绕，保证每段岸线连续
+    const s0 = Math.max(0, ring.findIndex(onBound));
+    for (let k = 0; k <= n; k++) { const p = ring[(s0 + k) % n]; if (onBound(p)) flush(); else cur.push(p); }
+    flush();
+    for (const r of runs) r.nrm = r.p.map((_, i) => { const a = r.p[Math.max(0, i - 1)], b = r.p[Math.min(r.p.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(-(b[1] - a[1]) / l) * sgnOut, ((b[0] - a[0]) / l) * sgnOut]; });
+  }
+  // ---- 岸带：土坡入水（水下 0.3 → 3 米处 +1.2 → 8 米处 +2.8 → 地面），颜色、splat 双线性取地形，泥滩按自身高度重算 ----
+  const tg = c.terrainMesh.geometry as THREE.BufferGeometry;
+  const tCol = tg.getAttribute('color') as THREE.BufferAttribute | undefined, tSplat = tg.getAttribute('splat') as THREE.BufferAttribute | undefined;
+  const bil = (at: THREE.BufferAttribute, x: number, z: number): number[] => {
+    const fx = (x - c.meta.x0) / c.meta.cell, fz = (z - c.meta.z0) / c.meta.cell, i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, m = at.itemSize;
+    const g = (ii: number, jj: number, k: number) => at.getComponent(Math.min(jj, c.meta.nx - 1) * c.meta.nx + Math.min(ii, c.meta.nx - 1), k);
+    return Array.from({ length: m }, (_, k) => (g(i, j, k) * (1 - u) + g(i + 1, j, k) * u) * (1 - v) + (g(i, j + 1, k) * (1 - u) + g(i + 1, j + 1, k) * u) * v);
+  };
+  const ss = (x: number, a: number, b: number) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  const splatAt = (x: number, y: number, z: number) => { if (!tSplat) return [1, 0, 0, 0]; const [g0, f0, r0] = bil(tSplat, x, z), s = g0 + f0 + r0 || 1, mud = 1 - ss(y, LV + 3.4, LV + 4.1); return [g0 / s * (1 - mud), f0 / s * (1 - mud), r0 / s * (1 - mud), mud]; };
+  const W = [0, 3, 8, 15, 22, 30];
+  const pos: number[] = [], col: number[] = [], spl: number[] = [];
+  for (const r of runs) {
+    const P = (i: number, k: number) => {
+      const x = r.p[i][0] + r.nrm[i][0] * W[k], z = r.p[i][1] + r.nrm[i][1] * W[k], land = Math.max(c.heightAt(x, z), LV + 3) + 0.02;
+      return [x, k === 0 ? LV - 0.3 : k === 1 ? Math.min(land, LV + 1.2) : k === 2 ? Math.min(land, LV + 2.8) : land, z];
+    };
+    for (let i = 1; i < r.p.length; i++) for (let k = 1; k < W.length; k++) {
+      const q = [P(i - 1, k - 1), P(i, k - 1), P(i, k), P(i - 1, k)];
+      if (q.some((v) => v[0] > BX + 0.1 || v[2] > BZ + 0.1)) continue; // 出了地形
+      const cy = (q[1][2] - q[0][2]) * (q[2][0] - q[0][0]) - (q[1][0] - q[0][0]) * (q[2][2] - q[0][2]);
+      for (const t of cy > 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]) {
+        pos.push(...q[t]);
+        col.push(...(tCol ? bil(tCol, q[t][0], q[t][2]) : [1, 1, 1]));
+        spl.push(...splatAt(q[t][0], q[t][1], q[t][2]));
+      }
+    }
+  }
+  if (pos.length) {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(pos.length).map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    g.setAttribute('splat', new THREE.Float32BufferAttribute(spl, 4));
+    const m = new THREE.Mesh(g, c.terrainMesh.material as THREE.Material); m.name = '钱塘江岸带'; m.receiveShadow = true; grp.add(m);
+  }
+  // ---- 到岸线的距离（40 米分桶） ----
+  const segs: [P2, P2][] = []; for (const r of runs) for (let i = 1; i < r.p.length; i++) segs.push([r.p[i - 1], r.p[i]]);
+  const B = 40, buckets = new Map<string, number[]>();
+  segs.forEach(([a, b], si) => { for (let gx = Math.floor((Math.min(a[0], b[0]) - 20) / B); gx <= Math.floor((Math.max(a[0], b[0]) + 20) / B); gx++) for (let gz = Math.floor((Math.min(a[1], b[1]) - 20) / B); gz <= Math.floor((Math.max(a[1], b[1]) + 20) / B); gz++) { const k = gx + ',' + gz; (buckets.get(k) ?? buckets.set(k, []).get(k)!).push(si); } });
+  const bankDist = (x: number, z: number) => { let bd = Infinity; for (const si of buckets.get(Math.floor(x / B) + ',' + Math.floor(z / B)) ?? []) { const [a, b] = segs[si], dx = b[0] - a[0], dz = b[1] - a[1], l2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / l2)); bd = Math.min(bd, Math.hypot(a[0] + dx * t - x, a[1] + dz * t - z)); } return bd; };
+  const bbox = new THREE.Box3(); for (const [x, z] of ring) bbox.expandByPoint(new THREE.Vector3(x, LV, z));
+  // ---- 地形格点：江里、岸线外 14 米内压到水下 2 米 ----
+  {
+    const pa = tg.getAttribute('position') as THREE.BufferAttribute; let changed = 0;
+    for (let k = 0; k < pa.count; k++) {
+      const x = pa.getX(k), z = pa.getZ(k);
+      if (x < bbox.min.x - 20 || z < bbox.min.z - 20) continue;
+      if ((inside(x, z) || bankDist(x, z) < 14) && pa.getY(k) > LV - 2) { pa.setY(k, LV - 2); changed++; }
+    }
+    if (changed) { pa.needsUpdate = true; tg.computeVertexNormals(); }
+    grp.userData.terrainChanged = changed;
+  }
+  // ---- 随机植被：江里、岸边 6 米内缩成 0 ----
+  if (c.vegGroup) {
+    const m = new THREE.Matrix4(), p = new THREE.Vector3(), zero = new THREE.Matrix4().makeScale(0, 0, 0); let hid = 0;
+    c.vegGroup.traverse((ob) => {
+      if (!(ob instanceof THREE.InstancedMesh)) return;
+      let hit = false;
+      for (let i = 0; i < ob.count; i++) {
+        ob.getMatrixAt(i, m); p.setFromMatrixPosition(m);
+        if (p.x < bbox.min.x - 10 || p.z < bbox.min.z - 10) continue;
+        if (inside(p.x, p.z) || bankDist(p.x, p.z) < 6) { ob.setMatrixAt(i, zero); hit = true; hid++; }
+      }
+      if (hit) { ob.instanceMatrix.needsUpdate = true; ob.computeBoundingSphere(); }
+    });
+    grp.userData.vegHidden = hid;
+  }
+  grp.userData.bankLen = segs.reduce((s, [a, b]) => s + Math.hypot(b[0] - a[0], b[1] - a[1]), 0);
+  return { group: grp, waterPos, level: LV, bbox };
+}
