@@ -5,6 +5,7 @@ import { DEFAULT_TIME, parseLocalTime, sunPosition } from '../scene/sun';
 import { createWater } from '../scene/water';
 import { fetchTerrainData } from '../scene/terrain';
 import { createYueFoundation, yueFrame, yueGround, yueMaterials, type YueData } from '../landmarks/yuewang';
+import { createYueBuildings, type YueBuildingData } from '../landmarks/yuewangBuildings';
 import data from '../../data/features/yuewang.json';
 
 /**
@@ -53,6 +54,7 @@ const U0 = -90, U1 = 180, V0 = -140, V1 = 140, N = U1 - U0, M = V1 - V0; // 0.5 
 }
 const mats = yueMaterials();
 scene.add(createYueFoundation(D, mats, G));
+if (query.get('step') !== '1') scene.add(createYueBuildings(D as YueData & YueBuildingData, mats, G)); // ?step=1 只看地基
 
 // 水：西湖（湖面 y = 0，在南边）、方池（反光、倒影，同西湖一套）
 const normals = await new THREE.TextureLoader().loadAsync(`${import.meta.env.BASE_URL}textures/waternormals.jpg`);
@@ -90,7 +92,7 @@ sun.castShadow = true; sun.shadow.mapSize.set(8192, 8192);
 Object.assign(sun.shadow.camera, { left: -150, right: 150, top: 150, bottom: -150, near: 200, far: 1600 });
 sun.shadow.camera.updateProjectionMatrix(); sun.shadow.bias = -0.0003; sun.shadow.normalBias = 0.03;
 scene.add(sun, sun.target);
-scene.add(new THREE.HemisphereLight(0x000000, 0x9a967f, 14));
+scene.add(new THREE.HemisphereLight(0x000000, 0x9a967f, 14), new THREE.AmbientLight(0x5a5244, 1.2)); // 暖色环境光：阴影里不发蓝
 scene.traverse((o) => {
   if (!(o instanceof THREE.Mesh)) return;
   const m = o.material;
@@ -102,7 +104,7 @@ const VIEWS: Record<string, [THREE.Vector3, THREE.Vector3]> = {
   bird: [V(-45, 85, 120), V(55, 9, -22)],
   top: [V(50, 230, -15.01), V(50, 0, -15)],
   tomb: [V(40, 11.4, 0.5), V(5, 11.5, 0)], // 照片 Ar02-077：墓道里往西看三洞墓门
-  pool: [V(73, 11, 4), V(49, 10.5, 0)], // 照片 Ar01-016：隔方池看门屋
+  pool: [V(69, 11.2, 5), V(49, 10.5, 0)], // 照片 Ar01-016：隔方池看门屋（照壁西面站着）
   temple: [V(104, 12, 78), V(104, 10, -30)],
   south: [V(30, 28, 115), V(55, 10, -25)],
 };
