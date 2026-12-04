@@ -76,7 +76,10 @@ export function createHuxinting(d: HuxinData, c: HuxinCtx): THREE.Group {
     return { a: [p[0] - (tx / l) * half, p[1] - (tz / l) * half], b: [p[0] + (tx / l) * half, p[1] + (tz / l) * half] };
   };
   const iS = extreme(wall, 0, 1), iN = extreme(wall, 0, -1), iE = extreme(wall, 1, 0), iW = extreme(wall, -1, 0);
-  const gates = [gate(iS, 2.2), gate(iN, 1.4), gate(iE, 1.4), gate(iW, 1.4)];
+  // 门：四正向各一扇（南门最宽、带牌坊），四个斜角再各一扇（12-03 用户："注意围墙多开几扇门"）
+  const r2 = Math.SQRT1_2;
+  const diag = [extreme(wall, r2, r2), extreme(wall, -r2, r2), extreme(wall, r2, -r2), extreme(wall, -r2, -r2)];
+  const gates = [gate(iS, 2.2), gate(iN, 1.4), gate(iE, 1.4), gate(iW, 1.4), ...diag.map((i) => gate(i, 1.2))];
   const w = createGardenWall({ path: [...wall, wall[0]], height: H.wallHeight, thick: 0.35, gates, seed: 31, aged: 0.8 }, () => Y);
   w.name = '湖心亭围墙'; grp.add(w);
   // 南门石牌坊（两柱一间，额不写字：没查到）
