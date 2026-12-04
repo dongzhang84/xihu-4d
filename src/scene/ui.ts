@@ -11,15 +11,15 @@ export interface TabEntry {
 }
 
 const CSS = `
-#tabs { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 110px);
+#tabs { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 210px);
   display: flex; flex-direction: column; align-items: center; gap: 6px; font: 14px/1 system-ui, sans-serif; z-index: 5; }
-#tabs .row { display: flex; gap: 6px; overflow-x: auto; max-width: 100%; padding: 2px; scrollbar-width: none; }
+#tabs .row { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; overflow-x: auto; max-width: 100%; padding: 2px; scrollbar-width: none; }
 #tabs .row::-webkit-scrollbar { display: none; }
 #tabs button { flex: none; border: 0; border-radius: 15px; padding: 7px 13px; background: rgba(250,248,242,.72); color: #2b3338;
   font: inherit; letter-spacing: .06em; cursor: pointer; box-shadow: 0 1px 3px rgba(0,0,0,.12); transition: background .2s, color .2s; }
 #tabs button:hover { background: rgba(255,255,255,.92); }
 #tabs button.on { background: rgba(40,46,50,.82); color: #f6f2e8; }
-@media (max-width: 760px) { #tabs { left: 8px; right: 92px; transform: none; width: auto; max-width: none; align-items: flex-start; } }
+@media (max-width: 760px) { #tabs { left: 8px; right: 92px; transform: none; width: auto; max-width: none; align-items: flex-start; } #tabs .row { flex-wrap: nowrap; justify-content: flex-start; } }
 #compass { position: fixed; top: 10px; right: 12px; width: 76px; text-align: center; cursor: pointer; z-index: 5;
   font: 12px/1.3 system-ui, sans-serif; color: #2b3338; user-select: none; }
 #compass svg { width: 64px; height: 64px; display: block; margin: 0 auto 2px; filter: drop-shadow(0 1px 2px rgba(0,0,0,.2)); }
