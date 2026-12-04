@@ -71,7 +71,7 @@ export function createBaiyunan(D: BaiyunanData, o: { stone: THREE.Material }): T
   }
   // 木码头：木桩 + 木板平台 + 两边矮栏
   {
-    const P = D.pier, wood = new THREE.MeshStandardMaterial({ color: '#6e5136', roughness: 0.9 }) /* 原来 #5b4a3a 在天光下发灰发蓝（12-03 用户截图） */, parts: THREE.BufferGeometry[] = [];
+    const P = D.pier, wood = new THREE.MeshStandardMaterial({ color: '#46342a', roughness: 0.9 }) /* 原来 #5b4a3a 在天光下发灰发蓝（12-03 用户截图） */, parts: THREE.BufferGeometry[] = [];
     const z0 = P.z - P.depth, z1 = P.z;
     for (let x = -P.width / 2 + 0.25; x <= P.width / 2; x += 0.5) { const b = new THREE.BoxGeometry(0.46, 0.08, P.depth); b.translate(P.x + x, P.deckY, (z0 + z1) / 2); parts.push(b.toNonIndexed()); } // 木板
     for (const x of [-P.width / 2 + 0.2, 0, P.width / 2 - 0.2]) for (let z = z0 + 0.2; z < z1; z += 1.3) { const c = new THREE.CylinderGeometry(0.11, 0.12, P.deckY + 1.6, 8); c.translate(P.x + x, (P.deckY - 1.6) / 2, z); parts.push(c.toNonIndexed()); } // 桩
@@ -100,27 +100,55 @@ export function createBaiyunan(D: BaiyunanData, o: { stone: THREE.Material }): T
     const m = createStonePath(D.paths.lines, D.paths.width, () => Y, o.stone);
     if (m) { m.name = '院里石板小径'; grp.add(m); }
   }
-  // 小木船（12-03 用户：木码头画一艘小木船）：两头尖、敞口的小划子。沿船长取 13 道横截面拉成船壳，两道横档、一支桨
+  // 小木船（12-03 用户：木码头画一艘小木船；第二版"船感觉沉了，稍微画的好一点"）：西湖小划子，敞口、两头尖、两头翘。
+  // 船壳沿船长 17 道横截面拉成，木板拼缝贴图；船舷上一圈浅色压条；船里铺底板、三道横档；一支桨。吃水约 0.12，船舷高出水面约 0.5
   if (D.boat) {
-    const B = D.boat, L = B.length, W = B.width, H = 0.42, N = 13, pos: number[] = [];
-    const sec = (t: number) => { // t ∈ [0,1] 船头到船尾；返回 [半宽（舷）, 半宽（底）, 舷高]
-      const k = Math.pow(Math.sin(Math.PI * t), 0.55);
-      return [Math.max(0.02, (W / 2) * k), Math.max(0.01, (W / 2) * 0.62 * k), H + 0.12 * Math.pow(Math.abs(t - 0.5) * 2, 3)]; // 两头翘一点
+    const B = D.boat, L = B.length, W = B.width, H = 0.62, N = 17;
+    const sec = (t: number) => { // t ∈ [0,1] 船头到船尾：[舷半宽, 底半宽, 舷高, 底高]
+      const e = Math.abs(t - 0.5) * 2, k = Math.pow(Math.sin(Math.PI * t), 0.5);
+      return [Math.max(0.03, (W / 2) * k), Math.max(0.015, (W / 2) * 0.55 * k), H + 0.32 * Math.pow(e, 2.5), 0.12 * Math.pow(e, 3)]; // 两头翘起，底也往上收
     };
-    const ring = (t: number) => { const [a, b, h] = sec(t), x = (t - 0.5) * L; return [[x, h, -a], [x, 0, -b], [x, 0, b], [x, h, a]]; };
+    const pos: number[] = [], uv: number[] = [];
+    const pt = (t: number, j: number) => { const [a, b, h, h0] = sec(t), x = (t - 0.5) * L; return [[x, h, -a], [x, h0, -b], [x, h0, b], [x, h, a]][j]; };
+    const vAt = [0, 0.45, 0.55, 1]; // 截面上的 v：舷 → 底 → 底 → 舷
     for (let i = 0; i < N - 1; i++) {
-      const r0 = ring(i / (N - 1)), r1 = ring((i + 1) / (N - 1));
-      for (let j = 0; j < 3; j++) { const a = r0[j], b = r0[j + 1], c = r1[j + 1], d = r1[j]; pos.push(...a, ...b, ...c, ...a, ...c, ...d); }
+      const t0 = i / (N - 1), t1 = (i + 1) / (N - 1);
+      for (let j = 0; j < 3; j++) {
+        const q = [pt(t0, j), pt(t0, j + 1), pt(t1, j + 1), pt(t1, j)], u = [[t0, vAt[j]], [t0, vAt[j + 1]], [t1, vAt[j + 1]], [t1, vAt[j]]];
+        for (const k of [0, 1, 2, 0, 2, 3]) { pos.push(...q[k]); uv.push(u[k][0] * 3, u[k][1]); }
+      }
     }
-    const hull = new THREE.BufferGeometry(); hull.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); hull.computeVertexNormals();
-    const boatWood = new THREE.MeshStandardMaterial({ color: '#4e3826', roughness: 0.85, side: THREE.DoubleSide });
-    const parts: THREE.BufferGeometry[] = [hull.toNonIndexed()];
-    for (const t of [0.36, 0.64]) { const [a] = sec(t); const th = new THREE.BoxGeometry(0.16, 0.05, a * 2 - 0.04); th.translate((t - 0.5) * L, H - 0.08, 0); parts.push(th.toNonIndexed()); } // 横档
-    const oar = new THREE.BoxGeometry(2.6, 0.04, 0.1); oar.rotateZ(0.12); oar.rotateY(0.25); oar.translate(L * 0.18, H + 0.05, W * 0.35); parts.push(oar.toNonIndexed());
-    const g = mergeGeometries(parts.map((p) => { for (const k of Object.keys(p.attributes)) if (k !== 'position' && k !== 'normal') p.deleteAttribute(k); return p; }));
-    const m = new THREE.Mesh(g, boatWood);
-    m.position.set(B.x, -0.18, B.z); m.rotation.y = THREE.MathUtils.degToRad(B.rot); m.name = '小木船';
-    shadow(m); grp.add(m);
+    const hull = new THREE.BufferGeometry();
+    hull.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    hull.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    hull.computeVertexNormals();
+    // 木板拼缝贴图：横着一道道船板，深浅不一
+    const c = document.createElement('canvas'); c.width = 256; c.height = 128;
+    const g2 = c.getContext('2d')!;
+    for (let r = 0; r < 8; r++) { const v = 46 + ((r * 37) % 17); g2.fillStyle = `rgb(${v + 20},${v + 6},${v - 10})` /* 深一点的旧木（第一次 70–92，阳光下发白） */; g2.fillRect(0, r * 16, 256, 16); g2.fillStyle = 'rgba(20,12,6,.7)'; g2.fillRect(0, r * 16, 256, 1.5); }
+    for (let k = 0; k < 40; k++) { g2.fillStyle = `rgba(30,18,10,${0.1 + (k % 5) * 0.03})`; g2.fillRect((k * 53) % 256, (k * 29) % 128, 30 + (k % 7) * 6, 1); }
+    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = THREE.RepeatWrapping;
+    const hullMat = new THREE.MeshStandardMaterial({ map: tex, color: '#6a5242', roughness: 0.8, side: THREE.DoubleSide }); // 再压暗（日光下浅木发粉）
+    const trim = new THREE.MeshStandardMaterial({ color: '#3a291c', roughness: 0.8 });
+    const boat = new THREE.Group(); boat.name = '小木船';
+    boat.add(new THREE.Mesh(hull, hullMat));
+    const parts: THREE.BufferGeometry[] = [];
+    // 船舷压条：沿两舷每段一根小方木
+    for (let i = 0; i < N - 1; i++) for (const sd of [0, 3]) {
+      const p0 = new THREE.Vector3(...(pt(i / (N - 1), sd) as [number, number, number])), p1 = new THREE.Vector3(...(pt((i + 1) / (N - 1), sd) as [number, number, number]));
+      const len = p0.distanceTo(p1);
+      const mid = p0.clone().add(p1).multiplyScalar(0.5);
+      const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(1, 0, 0), p1.clone().sub(p0).normalize());
+      const bb = new THREE.BoxGeometry(len + 0.02, 0.06, 0.07); bb.applyQuaternion(q); bb.translate(mid.x, mid.y + 0.02, mid.z);
+      parts.push(bb.toNonIndexed());
+    }
+    for (const t of [0.3, 0.5, 0.7]) { const [a, , h] = sec(t); const th = new THREE.BoxGeometry(0.2, 0.05, a * 2 - 0.06); th.translate((t - 0.5) * L, h - 0.16, 0); parts.push(th.toNonIndexed()); } // 横档（座位）
+    { const [, b0] = sec(0.5); const fl = new THREE.BoxGeometry(L * 0.62, 0.04, b0 * 2 - 0.02); fl.translate(0, 0.05, 0); parts.push(fl.toNonIndexed()); } // 底板
+    { const oar = new THREE.BoxGeometry(2.8, 0.045, 0.06); const blade = new THREE.BoxGeometry(0.55, 0.03, 0.16); blade.translate(1.65, 0, 0); const o2 = mergeGeometries([oar.toNonIndexed(), blade.toNonIndexed()]); o2.rotateZ(0.1); o2.rotateY(0.18); o2.translate(L * 0.08, H + 0.02, W * 0.18); parts.push(o2); } // 桨，横搁在船上
+    boat.add(new THREE.Mesh(mergeGeometries(parts.map((p) => { for (const k of Object.keys(p.attributes)) if (k !== 'position' && k !== 'normal') p.deleteAttribute(k); return p; })), trim));
+    boat.position.set(B.x, -0.12, B.z); // 吃水约 0.12
+    boat.rotation.y = THREE.MathUtils.degToRad(B.rot);
+    shadow(boat); grp.add(boat);
   }
   // 古树
   const bark = new THREE.MeshStandardMaterial({ color: '#4a3f35', roughness: 0.95, userData: { vege: true } });
