@@ -1847,6 +1847,9 @@ async function build() {
     { name: '雷峰塔', x: leifeng.position.x, z: leifeng.position.z, radius: 60,
       // 从湖上往南看，和二我轩《雷峰夕照》那张差不多的方向
       view: { position: V(leifeng.position.x - 60, 12, leifeng.position.z - 420), target: V(leifeng.position.x, leifeng.position.y + 18, leifeng.position.z) } },
+    { name: '钱塘江', x: 800, z: 6500, radius: 1200,
+      // 12-03 用户："顶上的景点 tab，应该加一个钱塘江"：从上游江面上空往下游（东北）看，左边北岸和六和塔，江面一直铺到闸口、南星桥
+      view: { position: V(-2550, 90, 7820), target: V(600, -3, 6150) } },
     { name: '六和塔', x: LIUHE.x, z: LIUHE.z, radius: 90,
       // 江滩东南往西北看（同 Lockhart、二我轩老照片的方向）
       view: { position: V(LIUHE.x + 160, 3, LIUHE.z + 260), target: V(LIUHE.x, liuheY + 22, LIUHE.z) } },
@@ -1915,7 +1918,7 @@ async function build() {
   });
 
   // 景点标签栏：用户定的 9 个，一排平铺，按游湖路线排（东 → 西 → 南）
-  const TAB_ORDER = ['全景', '断桥', '白堤', '锦带桥', '平湖秋月', '西泠桥', '曲院风荷', '苏堤', '三潭印月', '花港观鱼', '玉带桥', '雷峰塔', '白云庵', '净慈寺', '保俶塔', '柳浪闻莺', '钱王祠', '六和塔', '杭州城'];
+  const TAB_ORDER = ['全景', '断桥', '白堤', '锦带桥', '平湖秋月', '西泠桥', '曲院风荷', '苏堤', '三潭印月', '花港观鱼', '玉带桥', '雷峰塔', '白云庵', '净慈寺', '保俶塔', '柳浪闻莺', '钱王祠', '六和塔', '钱塘江', '杭州城'];
   const overview = { position: V(700, 2200, 3000), target: V(-600, 0, 1300) };
   const goTo = (name: string) => {
     if (name === '全景') return nav.flyTo(overview.position, overview.target, '全景');
