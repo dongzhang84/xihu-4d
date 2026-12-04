@@ -19,6 +19,8 @@ import baochuta from '../../data/features/baochuta.json';
  * ?now=1 看现在主地图的种法（对照）。?view=lake | photo1918 | ridge | top；?labels=0
  */
 const query = new URLSearchParams(location.search), NOW = query.get('now') === '1';
+// mode：'c' 着色为主（默认；12-04 用户：附近的山都这样一棵棵画太多）——灌丛、草坡、裸岩画在地面颜色图上，立体的只留山脚成团的树、山脊孤松、塔边一丛树、山脊大岩石；'3d' 立体灌丛版（效果图 1）
+const MODE = NOW ? 'now' : (query.get('mode') ?? 'c');
 const renderer = new THREE.WebGLRenderer({ antialias: true, logarithmicDepthBuffer: true, preserveDrawingBuffer: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
@@ -76,7 +78,29 @@ const GRASS = new THREE.Color('#68733f'), SCRUB = new THREE.Color('#2b3519'), SC
     cols.push(c.r, c.g, c.b);
   }
   g.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3)); g.computeVertexNormals();
-  const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, userData: { envScale: 0.45 } })); m.receiveShadow = true; scene.add(m); /* 天光压低：不压的话被天空环境光照成浅灰白（W01 同类） */
+  let mat: THREE.MeshStandardMaterial;
+  if (MODE === 'c') { // 地面颜色图：1.25 米一个像素，灌丛里成丛的深浅斑点（远近都靠它出"灌丛毯子"）
+    const CP = 1.25, cw = Math.round((BOX.x1 - BOX.x0) / CP), ch = Math.round((BOX.z1 - BOX.z0) / CP);
+    const cv = document.createElement('canvas'); cv.width = cw; cv.height = ch;
+    const ctx = cv.getContext('2d')!, img = ctx.createImageData(cw, ch), d = img.data;
+    const G = [124, 135, 73], S1 = [43, 53, 25], S2 = [65, 77, 38], RK = [141, 116, 100], MD = [133, 123, 98];
+    const lerp3 = (a: number[], b: number[], t: number) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+    for (let j = 0; j < ch; j++) for (let i = 0; i < cw; i++) {
+      const x = BOX.x0 + (i + 0.5) * CP, z = BOX.z0 + (j + 0.5) * CP, y = H(x, z), c0 = cover(x, z, y);
+      const bush = valueNoise(x / 2.2, z / 2.2, 61), clump = valueNoise(x / 7, z / 7, 62); // 一丛丛的灌木：亮的冠顶、暗的缝
+      let c = lerp3(G, lerp3(S1, S2, c0.mottle), Math.min(1, c0.scrub * (0.75 + 0.5 * clump)));
+      const b = 1 + c0.scrub * (bush - 0.5) * 0.55 + (1 - c0.scrub) * (valueNoise(x / 3, z / 3, 63) - 0.5) * 0.12;
+      c = c.map((v) => v * b);
+      c = lerp3(c, RK.map((v) => v * (0.8 + 0.35 * valueNoise(x / 4, z / 4, 64))), c0.rock * 0.8);
+      c = lerp3(c, MD, 1 - THREE.MathUtils.smoothstep(y, 0.3, 1.5));
+      const k = 4 * (j * cw + i); d[k] = c[0]; d[k + 1] = c[1]; d[k + 2] = c[2]; d[k + 3] = 255;
+    }
+    ctx.putImageData(img, 0, 0);
+    const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+    mat = new THREE.MeshStandardMaterial({ map: t, roughness: 1, userData: { envScale: 0.45 } });
+    console.info('[baoshi] 地面颜色图', cw, '×', ch, '约', ((cw * ch * 4 * 1.33) / 1e6).toFixed(1), 'MB 显存');
+  } else mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, userData: { envScale: 0.45 } });
+  const m = new THREE.Mesh(g, mat); m.receiveShadow = true; scene.add(m); /* 天光压低：不压的话被天空环境光照成浅灰白（W01 同类） */
 }
 const normals = await new THREE.TextureLoader().loadAsync(`${import.meta.env.BASE_URL}textures/waternormals.jpg`);
 const water = createWater({ width: 3000, depth: 3000, normals, sunDir: atmo.sunDir, waterColor: new THREE.Color('#3b4a42') });
@@ -107,6 +131,20 @@ const plantTrees = (L: Record<Species, Placement[]>) => (Object.keys(L) as Speci
 });
 const shrubGeos = [0, 1, 2].map((v) => buildTree({ ...SHAPES.shrub, cards: 22, crownRadius: 1.3 }, 61 + v * 101, 'low').leaves);
 const plantShrubs = (L: Placement[], tone: () => THREE.Color) => shrubGeos.forEach((g, v) => inst(g, shrubLeaf, L.filter((_, i) => i % 3 === v), () => tone()));
+// 岩石：变形的二十面体，偏红灰的凝灰岩（"宝石流霞"），压扁、嵌进坡里
+const rockGeos = [0, 1, 2, 3].map((s) => {
+    const g = new THREE.IcosahedronGeometry(1, 2), pa = g.getAttribute('position') as THREE.BufferAttribute, rr = rng(300 + s);
+    const bumps = Array.from({ length: 6 }, () => [rr() * 2 - 1, rr() * 2 - 1, rr() * 2 - 1, rr() * 0.35] as const);
+    for (let i = 0; i < pa.count; i++) {
+      const p = new THREE.Vector3().fromBufferAttribute(pa, i).normalize();
+      let k = 1 + 0.12 * (valueNoise(p.x * 3 + s, p.z * 3 + p.y, 50) - 0.5) * 2;
+      for (const [bx, by, bz, a] of bumps) k += a * Math.max(0, p.dot(new THREE.Vector3(bx, by, bz).normalize()) - 0.6);
+      p.multiplyScalar(k); p.y *= 0.8; pa.setXYZ(i, p.x * (1.15 + (s % 2) * 0.25), p.y, p.z); // 第一版压到 0.55，像扁平的白石子
+    }
+    g.computeVertexNormals(); return mergeGeometries([g.toNonIndexed()]);
+  });
+const rockMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.95, userData: { envScale: 0.4 } }), rt = rng(88); /* 天光压低（W01 同类：没有 envScale 的材质被天光照成浅灰白） */
+const plantRocks = (rocks: Placement[]) => rockGeos.forEach((g, s) => inst(g, rockMat, rocks.filter((_, i) => i % 4 === s), () => new THREE.Color().setHSL(0.05 + rt() * 0.04, 0.12 + rt() * 0.1, 0.13 + rt() * 0.08))); // 偏红的深灰褐（第一、二版在这套光照下发白、发粉）
 const counts: Record<string, number> = {};
 
 if (NOW) { // 对照：现在主地图的种法（近山 3 倍、灌木）
@@ -114,6 +152,27 @@ if (NOW) { // 对照：现在主地图的种法（近山 3 倍、灌木）
   plantTrees(res.species); const r = rng(9);
   plantShrubs(res.shrubs, () => new THREE.Color().setHSL(0.14 + r() * 0.06, 0.2 + r() * 0.15, 0.55 + r() * 0.2));
   counts['树'] = Object.values(res.species).reduce((a, L) => a + L.length, 0); counts['灌木'] = res.shrubs.length;
+} else if (MODE === 'c') { // 着色为主：立体的只留看得出形状的
+  const r = rng(2026), T: Record<Species, Placement[]> = { pine: [], kuzhu: [], sweetgum: [], camphor: [], bamboo: [] }, rocks: Placement[] = [];
+  const pick = (v: number): Species => (v < 0.35 ? 'kuzhu' : v < 0.65 ? 'camphor' : v < 0.85 ? 'sweetgum' : 'pine');
+  for (let x = BOX.x0; x < BOX.x1; x += 4) for (let z = BOX.z0; z < BOX.z1; z += 4) {
+    const px = x + r() * 4, pz = z + r() * 4, y = H(px, pz), u = r(), v = r(), sc = r(), rot = r() * Math.PI * 2;
+    if (y < 1.2) continue;
+    const cv = cover(px, pz, y), dTop = Math.hypot(px - PX, pz - PZ);
+    if (dTop < 14) continue;
+    if (dTop < 55 && y > 40) { if (u < 0.05) T[v < 0.6 ? 'kuzhu' : 'camphor'].push({ x: px, y: y - 0.3, z: pz, scale: 0.7 + sc * 0.4, rot }); continue; } // 塔边一丛树
+    if (y < 14) { if (valueNoise(px / 70, pz / 70, 5) > 0.45 && u < 0.09) T[pick(v)].push({ x: px, y: y - 0.3, z: pz, scale: 0.8 + sc * 0.45, rot }); continue; } // 山脚成团的树
+    if (cv.rock > 0.45) { // 山脊：大岩石（只要大的）、孤松
+      if (u < 0.05 * cv.rock * (0.3 + valueNoise(px / 22, pz / 22, 9))) rocks.push({ x: px, y: y - 0.4, z: pz, scale: 1.3 + sc * sc * 2.4, rot });
+      else if (cv.vl < -0.3 && u < 0.058) T.pine.push({ x: px, y: y - 0.3, z: pz, scale: 0.6 + sc * 0.45, rot });
+      continue;
+    }
+    if (cv.scrub > 0.35 && u < 0.004) T[v < 0.6 ? 'pine' : 'kuzhu'].push({ x: px, y: y - 0.3, z: pz, scale: 0.45 + sc * 0.35, rot }); // 灌丛里零星冒出的小树
+    else if (u < 0.0015) T.pine.push({ x: px, y: y - 0.3, z: pz, scale: 0.6 + sc * 0.4, rot }); // 草坡偶尔一棵松
+  }
+  plantTrees(T);
+  plantRocks(rocks);
+  counts['树'] = Object.values(T).reduce((a, L) => a + L.length, 0); counts['岩石'] = rocks.length;
 } else {
   const r = rng(2026), T: Record<Species, Placement[]> = { pine: [], kuzhu: [], sweetgum: [], camphor: [], bamboo: [] };
   const scrub: Placement[] = [], young: Record<'pine' | 'kuzhu', Placement[]> = { pine: [], kuzhu: [] }, rocks: Placement[] = [];
@@ -150,24 +209,11 @@ if (NOW) { // 对照：现在主地图的种法（近山 3 倍、灌木）
   plantTrees({ pine: young.pine, kuzhu: young.kuzhu, sweetgum: [], camphor: [], bamboo: [] });
   const tr = rng(77);
   plantShrubs(scrub, () => new THREE.Color().setHSL(0.2 + tr() * 0.07, 0.3 + tr() * 0.15, 0.17 + tr() * 0.13)); // 灌丛：深、深浅不一（前两版太浅，像浅绿的小球）
-  // 岩石：变形的二十面体，偏红灰的凝灰岩（"宝石流霞"），压扁、嵌进坡里
-  const rockGeos = [0, 1, 2, 3].map((s) => {
-    const g = new THREE.IcosahedronGeometry(1, 2), pa = g.getAttribute('position') as THREE.BufferAttribute, rr = rng(300 + s);
-    const bumps = Array.from({ length: 6 }, () => [rr() * 2 - 1, rr() * 2 - 1, rr() * 2 - 1, rr() * 0.35] as const);
-    for (let i = 0; i < pa.count; i++) {
-      const p = new THREE.Vector3().fromBufferAttribute(pa, i).normalize();
-      let k = 1 + 0.12 * (valueNoise(p.x * 3 + s, p.z * 3 + p.y, 50) - 0.5) * 2;
-      for (const [bx, by, bz, a] of bumps) k += a * Math.max(0, p.dot(new THREE.Vector3(bx, by, bz).normalize()) - 0.6);
-      p.multiplyScalar(k); p.y *= 0.8; pa.setXYZ(i, p.x * (1.15 + (s % 2) * 0.25), p.y, p.z); // 第一版压到 0.55，像扁平的白石子
-    }
-    g.computeVertexNormals(); return mergeGeometries([g.toNonIndexed()]);
-  });
-  const rockMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.95, userData: { envScale: 0.4 } }), rt = rng(88); /* 天光压低（W01 同类：没有 envScale 的材质被天光照成浅灰白） */
-  rockGeos.forEach((g, s) => inst(g, rockMat, rocks.filter((_, i) => i % 4 === s), () => new THREE.Color().setHSL(0.05 + rt() * 0.04, 0.12 + rt() * 0.1, 0.13 + rt() * 0.08))); // 偏红的深灰褐（第一、二版在这套光照下发白、发粉）
+  plantRocks(rocks);
   counts['大树'] = Object.values(T).reduce((a, L) => a + L.length, 0); counts['小树'] = young.pine.length + young.kuzhu.length; counts['灌木'] = scrub.length; counts['岩石'] = rocks.length;
 }
 document.getElementById('hud')!.textContent += ' · ' + Object.entries(counts).map(([k, v]) => `${k} ${v}`).join('、');
-console.info('[baoshi]', NOW ? '现在' : '照老照片', JSON.stringify(counts));
+console.info('[baoshi]', MODE, JSON.stringify(counts));
 
 const center = new THREE.Vector3(PX - 150, 0, PZ + 100);
 const sun = new THREE.DirectionalLight(0xfff1dc, 10.5);
@@ -195,8 +241,8 @@ if (camArg && camArg.length === 6 && camArg.every(Number.isFinite)) setCam(V(cam
 else { const v = VIEWS[query.get('view') ?? 'lake'] ?? VIEWS.lake; setCam(v[0], v[1]); }
 if (query.get('view') === 'top') { camera.up.set(0, 0, -1); camera.lookAt(controls.target); }
 const views = document.getElementById('views')!;
-for (const v of Object.keys(VIEWS)) { const a = document.createElement('a'); a.href = `?view=${v}${NOW ? '&now=1' : ''}`; a.textContent = v; views.appendChild(a); }
-{ const a = document.createElement('a'); a.href = `?view=${query.get('view') ?? 'lake'}${NOW ? '' : '&now=1'}`; a.textContent = NOW ? '→ 照老照片' : '→ 现在的种法'; views.appendChild(a); }
+for (const v of Object.keys(VIEWS)) { const a = document.createElement('a'); a.href = `?view=${v}${NOW ? '&now=1' : `&mode=${MODE}`}`; a.textContent = v; views.appendChild(a); }
+for (const [m, t] of [['c', '着色为主'], ['3d', '立体灌丛'], ['now', '现在的种法']] as const) { const a = document.createElement('a'); a.href = `?view=${query.get('view') ?? 'lake'}${m === 'now' ? '&now=1' : `&mode=${m}`}`; a.textContent = (MODE === m ? '● ' : '') + t; views.appendChild(a); }
 addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
 (window as unknown as { __ready: boolean }).__ready = false;
 const clock = new THREE.Clock();
