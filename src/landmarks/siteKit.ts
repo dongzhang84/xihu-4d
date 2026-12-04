@@ -47,10 +47,10 @@ export function stairParapets(w: number, hi: number, lo: number, run: number, t 
  * 台明每边比墙宽 0.3（有外廊时比廊柱宽 0.3），高 plinth；台明顶面另放一块 6 厘米石板（比台明边多出 2 厘米，顶面不和台明盒子顶面同高）。
  * steps：'front' 只正面，'both' 前后都有；台阶宽 stepW（不给 = 面阔的 0.4，最多 6 米）。
  */
-export function hallOnPlinth(hp: HallParams, o: { plinth?: number; steps?: 'front' | 'both' | 'none'; stepW?: number; stone: THREE.Material; floor?: THREE.Material; name?: string }): THREE.Group {
+export function hallOnPlinth(hp: HallParams, o: { plinth?: number; steps?: 'front' | 'both' | 'none'; stepW?: number; stone: THREE.Material; floor?: THREE.Material; name?: string; noHall?: boolean }): THREE.Group {
   const g = new THREE.Group(); g.name = o.name ?? '殿';
   const ph = o.plinth ?? 0.6, ver = hp.veranda ?? 0, PW = hp.width + 2 * ver + 0.6, PD = hp.depth + 2 * ver + 0.6;
-  const hall = createHall(hp); hall.position.y = ph; if (o.name) hall.name = o.name; g.add(hall);
+  if (!o.noHall) { const hall = createHall(hp); hall.position.y = ph; if (o.name) hall.name = o.name; g.add(hall); } /* noHall：只要台明和台阶（先打地基那一版） */
   const base = new THREE.Mesh(new THREE.BoxGeometry(PW, ph - 0.06 + 1.0, PD).translate(0, (ph - 0.06 - 1.0) / 2, 0), o.stone); base.name = '台明'; g.add(base);
   const top = new THREE.Mesh(new THREE.BoxGeometry(PW + 0.04, 0.06, PD + 0.04).translate(0, ph - 0.03, 0), o.floor ?? o.stone); top.name = '台明面'; g.add(top);
   const sw = o.stepW ?? Math.min(6, hp.width * 0.4);
