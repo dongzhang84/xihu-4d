@@ -8,7 +8,7 @@ import huxin from '../../data/features/huxinting.json';
 
 /**
  * 湖心亭、阮公墩设计稿预览页（design/huxin.html，2026-12-03）：西湖湖心一片水（和西湖同一套水）+ 两个岛，不进主场景。
- * ?view=photo（二我轩 1908–10 Ar01-025 的方向：西边湖上往东，左阮公墩右湖心亭）| bird | top | huxin | gate | ruan；?labels=0；?cam=x,y,z,tx,ty,tz
+ * ?view=photo（二我轩 1908–10 Ar01-025 的方向：西边湖上往东，左阮公墩右湖心亭）| bird | top | huxin | gate | tower | ruan；?labels=0；?cam=x,y,z,tx,ty,tz
  */
 const query = new URLSearchParams(location.search);
 const renderer = new THREE.WebGLRenderer({ antialias: true, logarithmicDepthBuffer: true, preserveDrawingBuffer: true });
@@ -92,6 +92,7 @@ const VIEWS: Record<string, [THREE.Vector3, THREE.Vector3]> = {
   top: [V(-830, 380, 1370.01), V(-830, 0, 1370)],
   huxin: [V(-640, 22, 1460), V(-692, 6, 1390)],
   gate: [V(-695, 3, 1450), V(-692, 4, 1410)],
+  tower: [V(-676, 7, 1436), V(-692, 8, 1392)], // 层楼近看（南面湖上）
   ruan: [V(-940, 8, 1420), V(-978, 2, 1350)],
 };
 const setCam = (p: THREE.Vector3, t: THREE.Vector3) => { camera.position.copy(p); controls.target.copy(t); camera.lookAt(t); controls.update(); };
