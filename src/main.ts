@@ -49,6 +49,8 @@ import { createHuagang, createYudai, type HuagangData, type YudaiData } from './
 import { createCity, type CityData } from './landmarks/city';
 import { createLiulang, type LiulangData } from './landmarks/liulang';
 import liulangData from '../data/features/liulangwenying.json';
+import { createNanshanRoad, createYongjinSluice, type NanshanData } from './landmarks/nanshan';
+import nanshanData from '../data/features/nanshanlu.json';
 import { HOUSE_LAYER } from './landmarks/cityHouses';
 import cityData from '../data/geo/city-1915.json';
 
@@ -1346,6 +1348,15 @@ async function build() {
     const city = await createCity(cityData as unknown as CityData, { yieldFn, heightAt: vegHeightAt, wallMat: cityWall, wallTopMat: cityWallTop, terrainMeta: terrain.meta, terrainMesh: terrain.mesh, inLake, lakeRings: geo.lake.outer as [number, number][][], canalWater: water.calmMaterial(), innerWaterExternal: true, roadTex: { dirt: cwTex.dirt, dirtNormal: cwTex.dirtNormal, worn: cwTex.worn } }); // 原始地面高：河道格子挖下去了，城墙、城门、地面按原来的高度放
     scene.add(city);
     citySurfaceAt = city.userData.surfaceAt;
+    { // 南山路（1913 拆城后在城基上修的碎石马路）+ 涌金闸（涌金引水河河口）（12-03，data/features/nanshanlu.json）
+      const nd = nanshanData as unknown as NanshanData;
+      const line = (cityData as unknown as CityData).wall.find((w) => w.name === '西墙临湖段南（清波门—涌金门）')!.pts as [number, number][];
+      const road = createNanshanRoad(line, nd, (x, z) => Math.max(terrain.heightAt(x, z), citySurfaceAt(x, z)));
+      scene.add(road);
+      const gAt = city.userData.groundAt as (x: number, z: number) => number;
+      const sluice = createYongjinSluice(nd, gAt(nd.sluice.x, nd.sluice.z) - 1.5, bridgeMats.deck);
+      scene.add(sluice);
+    }
     { // 城里的河：单独一面镜子，只画城里的东西和天空（图层 CITY_REFLECT）；镜头离城 300 米以内、高度 300 米以下才更新倒影图
       const cityBox = new THREE.Box3().setFromObject(city);
       city.traverse((o) => o.layers.enable(CITY_REFLECT));
