@@ -5,6 +5,7 @@ import { createGableHouse, type GableHouseParams } from '../generators/gableHous
 import { createGardenWall } from '../generators/gardenWall';
 import { buildTree, SHAPES } from '../generators/tree';
 import { leafMaterial } from '../scene/vegetation';
+import { createStonePath } from '../generators/stonePath';
 
 /**
  * 白云庵（漪园，1915）设计稿（2026-12-03，待审）：临水门楼、门前木码头、沿水花窗白墙、院里大殿、月下老人祠、寮房、楼、古树。
@@ -19,6 +20,8 @@ export interface BaiyunanData {
   pier: { x: number; z: number; width: number; depth: number; deckY: number };
   halls: { name: string; x: number; z: number; rot: number; hall?: HallParams; house?: GableHouseParams }[];
   trees: { x: number; z: number; shape: string; h: number }[];
+  paths?: { width: number; lines: [number, number][][] };
+  boat?: { x: number; z: number; rot: number; length: number; width: number };
 }
 
 /** 花窗：浅色石框，里面深色底、浅色方格冰纹 */
@@ -68,7 +71,7 @@ export function createBaiyunan(D: BaiyunanData, o: { stone: THREE.Material }): T
   }
   // 木码头：木桩 + 木板平台 + 两边矮栏
   {
-    const P = D.pier, wood = new THREE.MeshStandardMaterial({ color: '#5b4a3a', roughness: 0.9 }), parts: THREE.BufferGeometry[] = [];
+    const P = D.pier, wood = new THREE.MeshStandardMaterial({ color: '#6e5136', roughness: 0.9 }) /* 原来 #5b4a3a 在天光下发灰发蓝（12-03 用户截图） */, parts: THREE.BufferGeometry[] = [];
     const z0 = P.z - P.depth, z1 = P.z;
     for (let x = -P.width / 2 + 0.25; x <= P.width / 2; x += 0.5) { const b = new THREE.BoxGeometry(0.46, 0.08, P.depth); b.translate(P.x + x, P.deckY, (z0 + z1) / 2); parts.push(b.toNonIndexed()); } // 木板
     for (const x of [-P.width / 2 + 0.2, 0, P.width / 2 - 0.2]) for (let z = z0 + 0.2; z < z1; z += 1.3) { const c = new THREE.CylinderGeometry(0.11, 0.12, P.deckY + 1.6, 8); c.translate(P.x + x, (P.deckY - 1.6) / 2, z); parts.push(c.toNonIndexed()); } // 桩
@@ -91,6 +94,33 @@ export function createBaiyunan(D: BaiyunanData, o: { stone: THREE.Material }): T
       obj.position.set(h.x, Y + 0.35, h.z);
     }
     obj.rotation.y = THREE.MathUtils.degToRad(h.rot); obj.name = h.name; shadow(obj); grp.add(obj);
+  }
+  // 院里石板小径（12-03 用户：房子和房子之间画一两条石头小径）
+  if (D.paths) {
+    const m = createStonePath(D.paths.lines, D.paths.width, () => Y, o.stone);
+    if (m) { m.name = '院里石板小径'; grp.add(m); }
+  }
+  // 小木船（12-03 用户：木码头画一艘小木船）：两头尖、敞口的小划子。沿船长取 13 道横截面拉成船壳，两道横档、一支桨
+  if (D.boat) {
+    const B = D.boat, L = B.length, W = B.width, H = 0.42, N = 13, pos: number[] = [];
+    const sec = (t: number) => { // t ∈ [0,1] 船头到船尾；返回 [半宽（舷）, 半宽（底）, 舷高]
+      const k = Math.pow(Math.sin(Math.PI * t), 0.55);
+      return [Math.max(0.02, (W / 2) * k), Math.max(0.01, (W / 2) * 0.62 * k), H + 0.12 * Math.pow(Math.abs(t - 0.5) * 2, 3)]; // 两头翘一点
+    };
+    const ring = (t: number) => { const [a, b, h] = sec(t), x = (t - 0.5) * L; return [[x, h, -a], [x, 0, -b], [x, 0, b], [x, h, a]]; };
+    for (let i = 0; i < N - 1; i++) {
+      const r0 = ring(i / (N - 1)), r1 = ring((i + 1) / (N - 1));
+      for (let j = 0; j < 3; j++) { const a = r0[j], b = r0[j + 1], c = r1[j + 1], d = r1[j]; pos.push(...a, ...b, ...c, ...a, ...c, ...d); }
+    }
+    const hull = new THREE.BufferGeometry(); hull.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); hull.computeVertexNormals();
+    const boatWood = new THREE.MeshStandardMaterial({ color: '#4e3826', roughness: 0.85, side: THREE.DoubleSide });
+    const parts: THREE.BufferGeometry[] = [hull.toNonIndexed()];
+    for (const t of [0.36, 0.64]) { const [a] = sec(t); const th = new THREE.BoxGeometry(0.16, 0.05, a * 2 - 0.04); th.translate((t - 0.5) * L, H - 0.08, 0); parts.push(th.toNonIndexed()); } // 横档
+    const oar = new THREE.BoxGeometry(2.6, 0.04, 0.1); oar.rotateZ(0.12); oar.rotateY(0.25); oar.translate(L * 0.18, H + 0.05, W * 0.35); parts.push(oar.toNonIndexed());
+    const g = mergeGeometries(parts.map((p) => { for (const k of Object.keys(p.attributes)) if (k !== 'position' && k !== 'normal') p.deleteAttribute(k); return p; }));
+    const m = new THREE.Mesh(g, boatWood);
+    m.position.set(B.x, -0.18, B.z); m.rotation.y = THREE.MathUtils.degToRad(B.rot); m.name = '小木船';
+    shadow(m); grp.add(m);
   }
   // 古树
   const bark = new THREE.MeshStandardMaterial({ color: '#4a3f35', roughness: 0.95, userData: { vege: true } });
