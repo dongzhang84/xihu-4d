@@ -48,15 +48,16 @@ export function distToPolyline(pts: [number, number][], x: number, z: number) {
   return d;
 }
 
-/** 顺地面铺的带子（路面）：沿折线每 1 米一段、横向 3 段，离地 off；贴图按米（一张 tile 米） */
+/** 顺地面铺的带子（路面）：沿折线每 1 米一段、横向约每米一段，离地 off；贴图按米（一张 tile 米） */
 function strip(pts: [number, number][], W: number, h: (x: number, z: number) => number, off: number, tile: number): THREE.BufferGeometry {
   const pos: number[] = [], uv: number[] = [];
   let s0 = 0;
   for (let k = 0; k < pts.length - 1; k++) {
     const [ax, az] = pts[k], [bx, bz] = pts[k + 1], L = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.ceil(L)), nx = -(bz - az) / L, nz = (bx - ax) / L;
     const P = (t: number, l: number) => { const x = ax + (bx - ax) * t + nx * l, z = az + (bz - az) * t + nz * l; return [x, h(x, z) + off, z]; };
-    for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) {
-      const t0 = i / n, t1 = (i + 1) / n, l0 = -W / 2 + (c * W) / 3, l1 = -W / 2 + ((c + 1) * W) / 3;
+    const nc = Math.max(3, Math.ceil(W)); // 横向约每米一段（广场 56 米宽，只分 3 段时跟不上地面起伏，草从中间顶出来）
+    for (let i = 0; i < n; i++) for (let c = 0; c < nc; c++) {
+      const t0 = i / n, t1 = (i + 1) / n, l0 = -W / 2 + (c * W) / nc, l1 = -W / 2 + ((c + 1) * W) / nc;
       const q = [P(t0, l0), P(t1, l0), P(t0, l1), P(t1, l1)], u = [[s0 + t0 * L, l0], [s0 + t1 * L, l0], [s0 + t0 * L, l1], [s0 + t1 * L, l1]];
       for (const idx of [0, 2, 1, 1, 2, 3]) { pos.push(...q[idx]); uv.push(u[idx][0] / tile, u[idx][1] / tile); }
     }
@@ -86,60 +87,87 @@ function stairs(pts: [number, number][], W: number, h: (x: number, z: number) =>
 }
 
 /**
- * 万工池：池里的地形点压到水面以下，条石池岸（压顶比水面高 0.45）、水面。返回改了几个地形点。
- * 水面取池岸上地形最低处往下 0.35。
+ * 万工池（2026-12-03 第二版，用户："水池大小和围栏不同""水要反光倒映，和西湖一样，就是没有波浪"）：
+ * 第一版只压了池里的网格点，池边一圈地形斜着高出水面，水面比石岸小一圈。现在：
+ * 水面 = 池边地面的中位数 L；池里的网格点压到 L − 1.5，池外 12.6 米（一格）内的点压到 L − 0.3（池周围一圈平地，比水面略低），
+ * 这样池里任何一处地形都在水面下，水一直铺到石岸；keep 里的点（碑亭、白墙底下）不动。
+ * 水面本身由 main.ts 用 createCanalWater 做（和西湖同一套水、静水、单独一面镜子在池水高度）。这里返回池岸和水面三角形。
  */
-function pond(ring: [number, number][], mesh: THREE.Mesh, m: Meta, h0: (x: number, z: number) => number, stone: THREE.Material): { group: THREE.Group; carved: number } {
+function pond(ring: [number, number][], mesh: THREE.Mesh, m: Meta, h0: (x: number, z: number) => number, stone: THREE.Material, keep: (x: number, z: number) => boolean): { group: THREE.Group; waterY: number; waterPos: number[]; carved: number } {
   const grp = new THREE.Group();
   grp.name = '万工池';
-  let lo = Infinity;
-  for (let k = 0; k < ring.length; k++) { const [ax, az] = ring[k], [bx, bz] = ring[(k + 1) % ring.length]; for (let t = 0; t < 1; t += 0.1) lo = Math.min(lo, h0(ax + (bx - ax) * t, az + (bz - az) * t)); }
-  const water = lo - 0.35;
-  // 地形：池里的网格点压到水面下 1 米（池外一格以内的点只压到岸高，免得四周塌成坑）
+  const gs: number[] = [];
+  for (let k = 0; k < ring.length; k++) { const [ax, az] = ring[k], [bx, bz] = ring[(k + 1) % ring.length]; for (let t = 0; t < 1; t += 0.1) gs.push(h0(ax + (bx - ax) * t, az + (bz - az) * t)); }
+  gs.sort((u, v) => u - v);
+  const L = gs[Math.floor(gs.length / 2)], water = L;
   const pa = (mesh.geometry as THREE.BufferGeometry).getAttribute('position') as THREE.BufferAttribute;
   let n = 0;
-  const xs = ring.map((p) => p[0]), zs = ring.map((p) => p[1]);
-  for (let j = Math.floor((Math.min(...zs) - 13 - m.z0) / m.cell); j <= Math.ceil((Math.max(...zs) + 13 - m.z0) / m.cell); j++) {
-    for (let i = Math.floor((Math.min(...xs) - 13 - m.x0) / m.cell); i <= Math.ceil((Math.max(...xs) + 13 - m.x0) / m.cell); i++) {
+  const xs = ring.map((q) => q[0]), zs = ring.map((q) => q[1]), E = m.cell * 1.01;
+  for (let j = Math.floor((Math.min(...zs) - E - m.z0) / m.cell); j <= Math.ceil((Math.max(...zs) + E - m.z0) / m.cell); j++) {
+    for (let i = Math.floor((Math.min(...xs) - E - m.x0) / m.cell); i <= Math.ceil((Math.max(...xs) + E - m.x0) / m.cell); i++) {
       const k = j * m.nx + i, x = pa.getX(k), z = pa.getZ(k);
-      const lim = inside(ring, x, z) ? water - 1 : null;
-      if (lim !== null && pa.getY(k) > lim) { pa.setY(k, lim); n++; }
+      const inP = inside(ring, x, z), d = inP ? 0 : distToPolyline([...ring, ring[0]], x, z);
+      if (!inP && (d > E || keep(x, z))) continue;
+      pa.setY(k, inP ? L - 1.5 : L - 0.3);
+      n++;
     }
   }
   if (n) { pa.needsUpdate = true; mesh.geometry.computeVertexNormals(); }
-  // 池岸：沿池边一圈条石墙，压顶比水面高 0.45（且至少露出地面 0.15），往下砌到水面下 1.5
+  // 池岸：条石墙，压顶比水面高 0.3，往下砌到水面下 1.6；宽 0.7，墙中线在池边线上
   const parts: THREE.BufferGeometry[] = [];
   for (let k = 0; k < ring.length; k++) {
-    const [ax, az] = ring[k], [bx, bz] = ring[(k + 1) % ring.length], L = Math.hypot(bx - ax, bz - az);
-    let g = -Infinity; for (let t = 0; t <= 1; t += 0.1) g = Math.max(g, h0(ax + (bx - ax) * t, az + (bz - az) * t));
-    const top = Math.max(water + 0.45, g + 0.15), bot = water - 1.5; // 压顶至少露出地面 15 厘米（第一次比地面低，池岸看不见）
-    const b = new THREE.BoxGeometry(0.7, top - bot, L + 0.7);
+    const [ax, az] = ring[k], [bx, bz] = ring[(k + 1) % ring.length], Lk = Math.hypot(bx - ax, bz - az);
+    const b = new THREE.BoxGeometry(0.7, 1.9, Lk + 0.7);
     b.rotateY(Math.atan2(bx - ax, bz - az));
-    b.translate((ax + bx) / 2, (top + bot) / 2, (az + bz) / 2);
+    b.translate((ax + bx) / 2, water + 0.3 - 0.95, (az + bz) / 2);
     parts.push(b.toNonIndexed());
   }
   const wall = new THREE.Mesh(mergeGeometries(parts), stone);
   wall.castShadow = wall.receiveShadow = true;
   grp.add(wall);
-  const shape = new THREE.Shape(ring.map(([x, z]) => new THREE.Vector2(x, -z)));
-  const wg = new THREE.ShapeGeometry(shape); wg.rotateX(-Math.PI / 2); wg.translate(0, water, 0);
-  const wm = new THREE.Mesh(wg, new THREE.MeshStandardMaterial({ color: '#1d2621', roughness: 0.4, metalness: 0, userData: { envScale: 0.25 } })); // 池水：静、暗绿。环境反射压到 0.25（同别的材质；第一次没压，斜看满是天光，发亮发蓝）
-  wm.receiveShadow = true;
-  grp.add(wm);
-  return { group: grp, carved: n };
+  // 水面三角形（世界坐标），铺到池边线（石岸里侧被墙盖住，不留缝）
+  const pts = ring.map(([x, z]) => new THREE.Vector2(x, z));
+  const tris = THREE.ShapeUtils.triangulateShape(pts, []);
+  const waterPos: number[] = [];
+  for (const t of tris) for (const idx of t) waterPos.push(pts[idx].x, water, pts[idx].y);
+  return { group: grp, waterY: water, waterPos, carved: n };
 }
 
 export function createJingciSurround(S: JingciSurround, o: {
   mesh: THREE.Mesh; meta: Meta; stone: THREE.Material; slab: THREE.Material; dirt: THREE.Texture;
   avoid: (x: number, z: number) => boolean;
-}): THREE.Group {
+  /** 不许压的地形（碑亭、白墙底下） */
+  keep: (x: number, z: number) => boolean;
+  /** 门前广场（世界坐标矩形）、广场材质；中轴主路从广场北沿铺到山门台阶前（axis：x、z0、z1、宽、材质） */
+  plaza: { x0: number; x1: number; z0: number; z1: number; mat: THREE.Material };
+  axis: { x: number; z0: number; z1: number; width: number; mat: THREE.Material };
+}): THREE.Group & { userData: { pondWaterPos: number[]; pondWaterY: number } } {
   const grp = new THREE.Group();
   grp.name = '净慈寺寺外';
   // 万工池先做（要压地形），路、小路再按压过的网格高度铺
   const h0 = meshHeight(o.mesh, o.meta);
-  const p = pond(S.pond.ring, o.mesh, o.meta, h0, o.stone);
+  const p = pond(S.pond.ring, o.mesh, o.meta, h0, o.stone, o.keep);
   grp.add(p.group);
+  grp.userData.pondWaterPos = p.waterPos;
+  grp.userData.pondWaterY = p.waterY;
   const h = meshHeight(o.mesh, o.meta);
+
+  // 门前广场：贴地铺，离地 6 厘米，和湖边土路齐平（第一版在寺里挤出成石台，比路高出一截）
+  {
+    const P = o.plaza, xm = (P.x0 + P.x1) / 2;
+    const pl = new THREE.Mesh(strip([[xm, P.z0], [xm, P.z1]], P.x1 - P.x0, h, 0.06, 4), P.mat);
+    pl.receiveShadow = true;
+    pl.name = '寺前石板广场';
+    grp.add(pl);
+    const A = o.axis; // 广场上的中轴主路：比广场高 2 厘米，贴图一张 = 路宽 × 4 米
+    const ag = strip([[A.x, A.z0], [A.x, A.z1]], A.width, h, 0.08, 4);
+    const uv = ag.getAttribute('uv') as THREE.BufferAttribute;
+    for (let k = 0; k < uv.count; k++) uv.setXY(k, uv.getY(k) * 4 / A.width + 0.5, uv.getX(k)); // strip 的 uv：u 沿路、v 横向 → 换成 u 横向（0–1）、v 沿路
+    const am = new THREE.Mesh(ag, A.mat);
+    am.receiveShadow = true;
+    am.name = '寺前中轴主路';
+    grp.add(am);
+  }
 
   // 湖边土路：路面离地 6 厘米，泥路贴图（白堤的），两边一道矮边沿（照片里路边一条线）
   const dirt = o.dirt.clone(); dirt.wrapS = dirt.wrapT = THREE.RepeatWrapping; dirt.needsUpdate = true;
@@ -187,5 +215,5 @@ export function createJingciSurround(S: JingciSurround, o: {
       grp.add(im);
     }
   });
-  return grp;
+  return grp as THREE.Group & { userData: { pondWaterPos: number[]; pondWaterY: number } };
 }

@@ -21,7 +21,7 @@ import { createScreenWall } from './generators/screenWall';
 import { createBaochuPagoda, createLeifengRuin, type BaochuParams, type LeifengParams } from './generators/brickPagoda';
 import leifengta from '../data/features/leifengta.json';
 import jingcisi from '../data/features/jingcisi.json';
-import { createJingciTemple, carveTerrainForTemple, nearTemple, type JingciDesign } from './landmarks/jingciTemple';
+import { createJingciTemple, carveTerrainForTemple, nearTemple, pathTexture as jcPathTexture, type JingciDesign } from './landmarks/jingciTemple';
 import { createJingciSurround, distToPolyline, type JingciSurround } from './landmarks/jingciSurround';
 import { slabTexture } from './generators/courtyard';
 import baochuta from '../data/features/baochuta.json';
@@ -145,6 +145,8 @@ controls.maxDistance = 8000;
 const timing: [string, number][] = [['脚本开始执行', Math.round(performance.now())]];
 /** 城里的河那面镜子只画这个图层（城里的东西 + 天空） */
 const CITY_REFLECT = 4;
+/** 万工池倒影图层：池子比湖面高约 5 米，借西湖倒影图会在岸边取错，单独一面镜子只画这个图层（2026-12-03） */
+const JC_REFLECT = 5;
 /** 城里能站人的面（路面、河水面）有多高：相机限高用，杭州城建好以后换成 city.userData.surfaceAt */
 let citySurfaceAt: (x: number, z: number) => number = () => -Infinity;
 const tmark = (label: string) => timing.push([label, Math.round(performance.now())]);
@@ -1397,8 +1399,24 @@ async function build() {
   // 寺外：湖边土路、万工池、碑亭前石板路、上塔石阶路、东院石板路、寺后树林（data/features/jingcisi.json 的 surround）
   const jcS = (jingcisi as unknown as { surround: JingciSurround }).surround;
   {
-    const slabMat = new THREE.MeshStandardMaterial({ map: slabTexture(), color: '#b9b3a7', roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
-    scene.add(createJingciSurround(jcS, { mesh: terrain.mesh, meta: terrain.meta, stone: bridgeMats.deck, slab: slabMat, dirt: cwTex.dirt, avoid: (x, z) => nearTemple(jcD, jcD.origin, x, z, 6) }));
+    const off = { polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 };
+    const slabMat = new THREE.MeshStandardMaterial({ map: slabTexture(), color: '#b9b3a7', roughness: 0.95, ...off });
+    const O = jcD.origin, P = jcD.plaza;
+    const sur = createJingciSurround(jcS, {
+      mesh: terrain.mesh, meta: terrain.meta, stone: bridgeMats.deck, slab: slabMat, dirt: cwTex.dirt,
+      avoid: (x, z) => nearTemple(jcD, O, x, z, 6),
+      keep: (x, z) => x > -273 && x < -245 && z > 3152 && z < 3173, // 碑亭、白墙底下的地形不动
+      plaza: { x0: O[0] + P.x0, x1: O[0] + P.x1, z0: O[1] + P.z0, z1: O[1] + P.z1, mat: new THREE.MeshStandardMaterial({ map: slabTexture(), color: '#c9c3b6', roughness: 0.95, ...off }) },
+      axis: { x: O[0], z0: O[1] + P.z0, z1: O[1] + (jingci.userData.pathStartZ as number), width: jcD.path?.width ?? 4, mat: new THREE.MeshStandardMaterial({ map: jcPathTexture(), color: '#a39d92', roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 }) },
+    });
+    scene.add(sur);
+    // 万工池水面：和西湖同一套水（静水），单独一面镜子在池水高度，只画 JC_REFLECT 图层（天空、地形、雷峰塔、碑亭、寺、寺外、随机植被）；镜头 400 米内、300 米以下才更新倒影
+    for (const o of [atmo.sky, terrain.mesh, leifeng, lfGrp, jingci, sur, vegGroup]) o.traverse((c) => c.layers.enable(JC_REFLECT));
+    const pc = new THREE.Vector3(-292, 0, 3176);
+    const pw = createCanalWater(sur.userData.pondWaterPos, { normals, sunDir: atmo.sunDir, waterColor: WATER, layer: JC_REFLECT, near: (p) => p.y < 300 && Math.hypot(p.x - pc.x, p.z - pc.z) < 400 });
+    pw.name = '万工池水面';
+    scene.add(pw);
+    water.hideInReflection.push(pw);
   }
   { // 寺院范围和外面 22 米（压地形的余量 + 大树树冠）、寺外的路、池、石阶边上的随机树、灌木缩成 0（只缩不删，T03）
     const m4 = new THREE.Matrix4(), zero = new THREE.Matrix4().makeScale(0, 0, 0), v = new THREE.Vector3();

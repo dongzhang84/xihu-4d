@@ -43,7 +43,7 @@ export interface JingciDesign {
  * 一张 = 路宽 × 4 米；两边各一道窄边石顺路走，中间大块条石横铺（每行 0.5 米，一行一到两块），颜色偏深偏青，缝更粗。
  * 院子是小块石板错缝、偏浅偏黄（courtyard.ts slabTexture）。
  */
-function pathTexture(): THREE.CanvasTexture {
+export function pathTexture(): THREE.CanvasTexture {
   const W = 256, H = 256, c = document.createElement('canvas'); c.width = W; c.height = H;
   const g = c.getContext('2d')!;
   g.fillStyle = '#2e2d2a'; g.fillRect(0, 0, W, H); // 缝
@@ -117,8 +117,7 @@ export function createJingciTemple(D: JingciDesign, stone?: THREE.Material): THR
   for (const t of D.terraces) addSlab(clipBand(D.ring, t.z0, t.z1), t.y);
   const eastY = D.eastBlockY ?? D.terraces[0].y;
   addSlab(D.eastBlock, eastY);
-  const p = D.plaza;
-  addSlab([[p.x0, p.z0], [p.x1, p.z0], [p.x1, p.z1], [p.x0, p.z1]], 0.05);
+  // 门前广场不在这里做：在寺外贴地铺（jingciSurround.ts），和湖边土路齐平（2026-12-03 用户：泥路和石台高度不一样，让石台没有高度）
   // 台阶：在下一级台地上，每级高 ≤ 0.16、深 0.32
   for (const s of D.steps) {
     const lo = terraceY(s.z - 0.5), hi = terraceY(s.z + 0.5), n = Math.ceil((hi - lo) / 0.16), h = (hi - lo) / n;
@@ -191,7 +190,8 @@ export function createJingciTemple(D: JingciDesign, stone?: THREE.Material): THR
   grp.add(new THREE.Mesh(mergeGeometries(stepParts), stoneMat));
   // ---- 中轴主路：门前广场北边到后殿，被殿、台阶断开；比院子石板高 3 厘米 ----
   {
-    const W = D.path?.width ?? 4, z0 = D.plaza.z0, z1 = Math.max(...D.halls.filter((h) => h.x === 0).map((h) => h.z));
+    const W = D.path?.width ?? 4, z0 = Math.min(...blocked.map((b) => b[0])), z1 = Math.max(...D.halls.filter((h) => h.x === 0).map((h) => h.z)); // 从山门台阶前起；广场上那段在寺外贴地铺
+    grp.userData.pathStartZ = z0;
     const cuts: [number, number][] = [];
     let z = z0;
     for (const [a, b] of [...blocked].sort((u, v) => u[0] - v[0])) { if (a > z) cuts.push([z, a]); z = Math.max(z, b); }
