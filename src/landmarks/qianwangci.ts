@@ -25,14 +25,15 @@ export interface QianwangciData {
 
 const WALL = '#d8d3c7';
 
-/** 匾：深色底、金色字，从右往左读（竖着写就按给的顺序） */
+/** 匾：深色底、金色字。text 按阅读顺序给，画的时候从右往左排（第一个字在最右边） */
 function plaqueTexture(text: string): THREE.CanvasTexture {
   const c = document.createElement('canvas'); c.width = 256; c.height = 96;
   const g = c.getContext('2d')!;
   g.fillStyle = '#2c2a26'; g.fillRect(0, 0, 256, 96);
   g.strokeStyle = '#8a6d3b'; g.lineWidth = 6; g.strokeRect(4, 4, 248, 88);
   g.fillStyle = '#c9a75c'; g.font = '600 60px "Songti SC", "STSong", serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.fillText(text, 128, 50);
+  const chars = [...text], step = 220 / chars.length; // 匾额一律从右往左写：第一个字在最右边（12-03 用户：所有匾额从右向左写）
+  chars.forEach((ch, i) => g.fillText(ch, 128 + 110 - step * (i + 0.5), 50));
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 
