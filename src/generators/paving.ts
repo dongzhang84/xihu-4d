@@ -53,29 +53,58 @@ export function pebbleTexture(): THREE.CanvasTexture {
   return done(c, 1.0);
 }
 
-/** 沿折线铺一条带子（路面）：每 0.5 米一段，跟着地面高；UV 用米（横向从 −w/2 到 w/2）。edge > 0 时两边另出一圈立砖收边的几何（返回 edges） */
-export function pavedRibbon(path: [number, number][], width: number, groundAt: (x: number, z: number) => number, lift = 0.03, edge = 0.12): { surface: THREE.BufferGeometry; edges: THREE.BufferGeometry | null } {
-  const pts: [number, number][] = [];
+/** 沿折线铺一条带子（路面）：每 0.5 米一段，跟着地面高；UV 用米（横向从 −w/2 到 w/2）。edge > 0 时两边另出一圈立砖收边的几何（返回 edges）。
+ *  opt.clip：岔路起头斜着切齐主路边——起点那一排顶点沿路向挪到"主路中线 a→b 往法向偏 off"那条线上（法向同本函数：(−dz, dx)）。
+ *  opt.gaps：收边留缺口（岔路接进来的地方），side −1 / 1 是哪一边，p0、p1 是缺口两头（投到本路中线上取弧长，缺口两端精确插点）。
+ *  2026-12-04 用户："交叉的地方多了一点黑线"——岔路从主路收边旁边接出去，收边横在岔口上。 */
+export interface RibbonOpts { clip?: { a: [number, number]; b: [number, number]; off: number }; gaps?: { side: -1 | 1; p0: [number, number]; p1: [number, number] }[] }
+export function pavedRibbon(path: [number, number][], width: number, groundAt: (x: number, z: number) => number, lift = 0.03, edge = 0.12, opt: RibbonOpts = {}): { surface: THREE.BufferGeometry; edges: THREE.BufferGeometry | null } {
+  let pts: [number, number][] = [];
   for (let i = 0; i + 1 < path.length; i++) { const [ax, az] = path[i], [bx, bz] = path[i + 1], n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 0.5)); for (let k = 0; k < n; k++) pts.push([ax + ((bx - ax) * k) / n, az + ((bz - az) * k) / n]); }
   pts.push(path[path.length - 1]);
+  // 弧长、投影
+  const arc = (P: [number, number][]) => { const a = [0]; for (let i = 1; i < P.length; i++) a.push(a[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1])); return a; };
+  const project = (q: [number, number]) => { const A = arc(pts); let best = 0, bd = 1e9; for (let i = 0; i + 1 < pts.length; i++) { const [ax, az] = pts[i], [bx, bz] = pts[i + 1], dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((q[0] - ax) * dx + (q[1] - az) * dz) / L2)), d = Math.hypot(ax + dx * t - q[0], az + dz * t - q[1]); if (d < bd) { bd = d; best = A[i] + t * Math.sqrt(L2); } } return best; };
+  const gaps = (opt.gaps ?? []).map((g) => { const s0 = project(g.p0), s1 = project(g.p1); return { side: g.side, s0: Math.min(s0, s1), s1: Math.max(s0, s1) }; });
+  // 缺口两端插点（精确断开，不按 0.5 米取整）
+  for (const g of gaps) for (const sv of [g.s0, g.s1]) { const A = arc(pts); for (let i = 0; i + 1 < pts.length; i++) if (sv > A[i] + 1e-3 && sv < A[i + 1] - 1e-3) { const t = (sv - A[i]) / (A[i + 1] - A[i]); pts = [...pts.slice(0, i + 1), [pts[i][0] + (pts[i + 1][0] - pts[i][0]) * t, pts[i][1] + (pts[i + 1][1] - pts[i][1]) * t], ...pts.slice(i + 1)]; break; } }
+  // 斜切起头时，起头那排顶点往前挪了 u 米；起点后面还没出主路的取样点去掉（不然路面往回折，和主路叠在一起，2026-12-04 叠面检查查出）
+  if (opt.clip && pts.length > 2) {
+    const { a, b, off } = opt.clip, hl = Math.hypot(b[0] - a[0], b[1] - a[1]), hn = [-(b[1] - a[1]) / hl, (b[0] - a[0]) / hl];
+    const dl = Math.hypot(pts[1][0] - pts[0][0], pts[1][1] - pts[0][1]), db = [(pts[1][0] - pts[0][0]) / dl, (pts[1][1] - pts[0][1]) / dl], k = db[0] * hn[0] + db[1] * hn[1];
+    if (Math.abs(k) > 1e-3) {
+      const hw0 = width / 2, nb = [-db[1], db[0]];
+      const uMax = Math.max(...[-hw0, hw0].map((o) => { const x = pts[0][0] + nb[0] * o, z = pts[0][1] + nb[1] * o; return (off - ((x - a[0]) * hn[0] + (z - a[1]) * hn[1])) / k; }));
+      while (pts.length > 2 && Math.hypot(pts[1][0] - pts[0][0], pts[1][1] - pts[0][1]) < uMax + 0.1) pts.splice(1, 1);
+    }
+  }
+  const S = arc(pts);
   const nrm = (i: number): [number, number] => { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [-(b[1] - a[1]) / l, (b[0] - a[0]) / l]; };
-  const build = (o0: number, o1: number, dy: number) => {
-    const pos: number[] = [], uv: number[] = [], idx: number[] = []; let s = 0;
+  const at = (i: number, o: number): [number, number] => {
+    const [nx, nz] = nrm(i); let x = pts[i][0] + nx * o, z = pts[i][1] + nz * o;
+    if (i === 0 && opt.clip) {
+      const { a, b, off } = opt.clip, hl = Math.hypot(b[0] - a[0], b[1] - a[1]), hn = [-(b[1] - a[1]) / hl, (b[0] - a[0]) / hl];
+      const dl = Math.hypot(pts[1][0] - pts[0][0], pts[1][1] - pts[0][1]), db = [(pts[1][0] - pts[0][0]) / dl, (pts[1][1] - pts[0][1]) / dl];
+      const sd = (x - a[0]) * hn[0] + (z - a[1]) * hn[1], k = db[0] * hn[0] + db[1] * hn[1];
+      if (Math.abs(k) > 1e-3) { const u = (off - sd) / k; x += db[0] * u; z += db[1] * u; }
+    }
+    return [x, z];
+  };
+  const build = (o0: number, o1: number, dy: number, side = 0) => {
+    const pos: number[] = [], uv: number[] = [], idx: number[] = [];
     for (let i = 0; i < pts.length; i++) {
-      if (i) s += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
-      const [nx, nz] = nrm(i);
-      for (const o of [o0, o1]) { const x = pts[i][0] + nx * o, z = pts[i][1] + nz * o; pos.push(x, groundAt(x, z) + lift + dy, z); uv.push(o, s); }
-      if (i) { const a = (i - 1) * 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
+      for (const o of [o0, o1]) { const [x, z] = at(i, o); pos.push(x, groundAt(x, z) + lift + dy, z); uv.push(o, S[i]); }
+      if (i) { const mid = (S[i - 1] + S[i]) / 2; if (side && gaps.some((g) => g.side === side && mid > g.s0 && mid < g.s1)) continue; const a = (i - 1) * 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
     }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
     // 法向朝上（顶点顺序可能朝下）：朝下就翻
-    const n = g.getAttribute('normal'); if (n.count && n.getY(0) < 0) { const ix = g.getIndex()!; for (let k = 0; k < ix.count; k += 3) { const t = ix.getX(k + 1); ix.setX(k + 1, ix.getX(k + 2)); ix.setX(k + 2, t); } g.computeVertexNormals(); }
+    const n = g.getAttribute('normal'); if (n.count && idx.length) { let up = 0; for (let k = 0; k < n.count; k++) up += n.getY(k); if (up < 0) { const ix = g.getIndex()!; for (let k = 0; k < ix.count; k += 3) { const t = ix.getX(k + 1); ix.setX(k + 1, ix.getX(k + 2)); ix.setX(k + 2, t); } g.computeVertexNormals(); } }
     return g;
   };
   const hw = width / 2;
   const surface = build(-hw + (edge > 0 ? edge : 0), hw - (edge > 0 ? edge : 0), 0);
   let edges: THREE.BufferGeometry | null = null;
-  if (edge > 0) { edges = mergeGeometries([build(-hw, -hw + edge, 0.015), build(hw - edge, hw, 0.015)]); }
+  if (edge > 0) { edges = mergeGeometries([build(-hw, -hw + edge, 0.015, -1), build(hw - edge, hw, 0.015, 1)]); }
   return { surface, edges };
 }
 
