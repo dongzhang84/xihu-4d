@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { buildTree, buildDeadTree, leafTexture, barkTexture, rng, SHAPES, type TreeShape } from '../generators/tree';
+import { buildSpeciesTree, speciesLeafTexture, bambooCulmTexture, type Species } from '../generators/speciesTree';
 
 /**
  * 植被（1910 年代）。依据见 docs/research/白堤.md 和老照片：
@@ -182,6 +183,25 @@ export function createVegetation(o: VegetationInput): THREE.Group {
     }
   }
 
+  // ---- 山上的五种树（2026-12-03）：另用一串随机数 rs，不动 r 的序列。
+  // 1915 年山上树稀：大面积马尾松零散；海拔 35 米以下的山脚、山坳多苦槠、樟树、枫香；几个山坳成片毛竹 [推测]（docs/research/山上的树.md）
+  const rs = rng(19150416);
+  // ?hilltrees=倍数：调试山上树的疏密（12-03 给用户比较用；默认 1 = 照 1915 年山上树稀）
+  const hillK = Math.max(0, Number(new URLSearchParams(globalThis.location?.search ?? '').get('hilltrees') ?? 1) || 1);
+  const species: Record<Species, Placement[]> = { pine: [], kuzhu: [], sweetgum: [], camphor: [], bamboo: [] };
+  const bambooZone = (x: number, z: number) => 0.5 + 0.5 * Math.sin(x / 97 + Math.sin(z / 83) * 2.1) * Math.cos(z / 89 + Math.sin(x / 113) * 1.7);
+  const speciesCell = (px: number, pz: number, y: number, sl: number) => {
+    const g = grove(px, pz), low = y < 35, u = rs();
+    if (low && sl < 0.5 && y < 70 && bambooZone(px, pz) > 0.9) { // 竹林：成片
+      if (u < Math.min(0.9, 0.22 * hillK)) species.bamboo.push({ x: px, y: y - 0.2, z: pz, scale: 0.8 + rs() * 0.35, rot: rs() * Math.PI * 2 });
+      return;
+    }
+    if (u > 0.022 * hillK * (1 - sl) * (0.5 + g)) return;
+    const v = rs();
+    const kind: Species = low ? (v < 0.3 ? 'pine' : v < 0.6 ? 'kuzhu' : v < 0.8 ? 'camphor' : 'sweetgum') : (v < 0.7 ? 'pine' : v < 0.9 ? 'kuzhu' : 'sweetgum');
+    species[kind].push({ x: px, y: y - 0.3, z: pz, scale: 0.72 + rs() * 0.5, rot: rs() * Math.PI * 2 });
+  };
+
   // ---- 山上：近处（2.5 公里内）灌木密、零星小树；远处灌木放大、稀疏，只负责远看的质感
   for (let x = -2800; x < 2000; x += 8) {
     for (let z = -2000; z < 2800; z += 8) {
@@ -191,8 +211,11 @@ export function createVegetation(o: VegetationInput): THREE.Group {
       const sl = slope(px, pz);
       if (sl > 0.9) continue; // 陡处露岩
       const u = r();
+      // 山上的树换成五种（2026-12-03 用户："先换西湖周边能看清的近山，我看一下效果"；样板 design/trees.html）：
+      // 原来这里种 mid（缩到 0.5–0.9），现在不种了，但 r() 照样取两次——这串随机数后面还要种灌木、远处的灌木，次数一变全场都变（P04、T03）
+      speciesCell(px, pz, y, sl);
       if (u < 0.012 * (1 - sl)) {
-        lists.mid.push({ x: px, y: y - 0.3, z: pz, scale: 0.5 + r() * 0.4, rot: r() * Math.PI * 2 });
+        r(); r();
       } else if (u < 0.3 * (0.4 + 0.6 * grove(px, pz)) * (1 - sl * 0.7)) {
         lists.shrub.push({ x: px, y: y - 0.3, z: pz, scale: 0.7 + r() * 0.8, rot: r() * Math.PI * 2 });
       }
@@ -250,6 +273,32 @@ export function createVegetation(o: VegetationInput): THREE.Group {
   add(SHAPES.willow, lists.willow, 97, true, () => new THREE.Color().setHSL(0.2 + r() * 0.04, 0.45 + r() * 0.2, 0.8 + r() * 0.15));
   add(SHAPES.shrub, lists.shrub, 51, true, olive);
   add(SHAPES.shrub, lists.shrubFar, 67, false, olive);
+
+  // 山上五种树：每种 3 个变体，实例化；竹竿用竹竿材质，叶片各自的贴图；每棵叶色略有深浅
+  {
+    const culmTex = bambooCulmTexture(); culmTex.wrapS = culmTex.wrapT = THREE.RepeatWrapping;
+    const culmMat = new THREE.MeshStandardMaterial({ map: culmTex, roughness: 0.6, metalness: 0, userData: { vege: true, envScale: 0.5 } });
+    (Object.keys(species) as Species[]).forEach((kind, ki) => {
+      const list = species[kind].filter((p) => !(o.clearings ?? []).some((c) => Math.hypot(p.x - c.x, p.z - c.z) < c.r));
+      const lm = createLeafMaterial(0xffffff, speciesLeafTexture(kind));
+      const buckets: Placement[][] = Array.from({ length: VARIANTS }, () => []);
+      list.forEach((p, i) => buckets[i % VARIANTS].push(p));
+      buckets.forEach((items, vi) => {
+        if (!items.length) return;
+        const { trunk, leaves } = buildSpeciesTree(kind, 3000 + ki * 97 + vi * 13, { detail: 'low' });
+        const leafMesh = new THREE.InstancedMesh(leaves, lm, items.length), trunkMesh = new THREE.InstancedMesh(trunk, kind === 'bamboo' ? culmMat : barkMat, items.length);
+        const m = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), pos = new THREE.Vector3(), col = new THREE.Color();
+        items.forEach((p, i) => {
+          q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), p.rot); sc.setScalar(p.scale);
+          m.compose(pos.set(p.x, p.y, p.z), q, sc);
+          leafMesh.setMatrixAt(i, m); trunkMesh.setMatrixAt(i, m);
+          leafMesh.setColorAt(i, col.setHSL(0.25, 0.1, 0.86 + rs() * 0.14));
+        });
+        for (const mesh of [leafMesh, trunkMesh]) { mesh.castShadow = true; mesh.receiveShadow = true; mesh.computeBoundingSphere(); mesh.name = `山上的树·${kind}`; group.add(mesh); }
+      });
+    });
+    console.info('[植被] 山上五种树', JSON.stringify(Object.fromEntries(Object.entries(species).map(([k, v]) => [k, v.length]))));
+  }
 
   console.info('[植被]', Object.fromEntries(Object.entries(lists).map(([k, v]) => [k, v.length])));
   return group;
