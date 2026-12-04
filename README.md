@@ -84,6 +84,7 @@ West Lake in Hangzhou as a 4D model: 3D space plus time. v1 rebuilds the 1910s B
 | [`docs/proposal-city.md`](docs/proposal-city.md) | 杭州城（C 类城市背景）提案：定下来的做法、进度、数据和代码 |
 | [`docs/proposal-basemap.md`](docs/proposal-basemap.md) | 底图提案：1910 年代的湖形和山形 |
 | [`CHANGELOG.md`](CHANGELOG.md) | 更新记录：每个景点每一版看得见的变化 |
+| [`DAILY.md`](DAILY.md) | 每日记录：每天做了哪些景点、各出了几版（按天看，细节链到 CHANGELOG） |
 | [`docs/devlog.md`](docs/devlog.md) | 开发日志：每一步做了什么、为什么、踩过的坑 |
 | [`docs/research/`](docs/research/) | 考据笔记：断桥、白堤、锦带桥、西泠桥、苏小小墓、保俶塔、雷峰塔、苏堤、平湖秋月、三潭印月、花港观鱼、玉带桥、净慈寺、曲院风荷等；各景点的修改记录 |
 | [`design/`](design/) | 设计稿：新景点先做单独页面审（`design/jingci.html`、`design/quyuan.html`），各轮审阅截图按景点分文件夹，[`design/README.md`](design/README.md) 是目录 |
