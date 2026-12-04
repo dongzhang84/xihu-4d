@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createCanalWater, setReflectionSky } from '../scene/water';
 import { createLingyin, lingyinFrame, lingyinGround, lingyinWaterTris, type LingyinData } from '../landmarks/lingyin';
 import { setupPage } from './pageKit';
@@ -39,14 +40,31 @@ scene.add(await createTerrainPatch({ box, cell: 2, height: (x, z) => GR.terrain(
 const site = createLingyin(D, { stone, ground: GR.ground, terraceY: GR.terraceY }, mode);
 scene.add(site);
 
-// 飞来峰北坡的石灰岩：几块大石露头（布景）[推测]
-{ const rockMat = new THREE.MeshStandardMaterial({ color: '#57544c', roughness: 1, flatShading: true }), g = new THREE.Group(); g.name = '飞来峰石';
+// 飞来峰北坡的石灰岩露头（布景）[推测]：灰白石灰岩，表面多尺度起伏、竖向溶蚀纹，缝里压暗；石头上、石缝里长灌木、小树
+{ const g = new THREE.Group(); g.name = '飞来峰石';
+  const rockMat = new THREE.MeshStandardMaterial({ vertexColors: true, color: '#4e4c46', roughness: 0.97 }); // 顶点色只管缝里压暗；底色给灰白石灰岩（只靠顶点色时太阳下发白）
+  const bushMat = new THREE.MeshStandardMaterial({ color: '#2f4220', roughness: 1 });
   let sd = 5; const r = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
-  for (let k = 0; k < 26; k++) {
-    const lx = -150 + r() * 300, lz = -70 - r() * 50, [x, z] = F.toWorld(lx, lz), geo = new THREE.IcosahedronGeometry(1, 1), p = geo.getAttribute('position');
-    const s = 2 + r() * 4; for (let i = 0; i < p.count; i++) { const n = 1 + 0.25 * Math.sin(p.getX(i) * 4 + k) * Math.cos(p.getZ(i) * 3.3); p.setXYZ(i, p.getX(i) * s * n, p.getY(i) * s * 0.8 * n, p.getZ(i) * s * n); }
-    geo.computeVertexNormals(); const m = new THREE.Mesh(geo, rockMat); m.position.set(x, GR.terrain(lx, lz) + s * 0.25, z); m.rotation.y = r() * 6; m.castShadow = m.receiveShadow = true; g.add(m);
+  const bushes: THREE.BufferGeometry[] = [];
+  for (let k = 0; k < 34; k++) {
+    const lx = -150 + r() * 300, lz = -68 - r() * 55, [x, z] = F.toWorld(lx, lz), geo = new THREE.IcosahedronGeometry(1, 4), p = geo.getAttribute('position'), col: number[] = [];
+    const sx = 2.5 + r() * 5, sy = 1.6 + r() * 3.5, sz = 2 + r() * 4, ph = r() * 10;
+    for (let i = 0; i < p.count; i++) {
+      const X = p.getX(i), Y = p.getY(i), Z = p.getZ(i);
+      const n = 1 + 0.22 * Math.sin(X * 3.1 + ph) * Math.cos(Z * 2.7 + ph) + 0.12 * Math.sin(X * 7.3 + Y * 5.1 + ph) + 0.06 * Math.sin(Y * 17 + X * 3) /* 竖向溶蚀纹 */;
+      p.setXYZ(i, X * sx * n, Math.max(Y, -0.3) * sy * n, Z * sz * n);
+      const cav = 0.5 + 0.5 * Math.sin(X * 7.3 + Y * 5.1 + ph), v = 0.55 + 0.3 * cav - (Y < 0 ? 0.2 : 0) + (Y > 0.6 ? 0.1 : 0); // 凸处亮、缝里暗、底部发暗
+      col.push(v * 1.0, v * 0.98, v * 0.92);
+    }
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); geo.computeVertexNormals();
+    const m = new THREE.Mesh(geo, rockMat), gy = GR.terrain(lx, lz); m.position.set(x, gy - 0.4, z); m.rotation.y = r() * 6; m.castShadow = m.receiveShadow = true; g.add(m);
+    for (let b = 0; b < 3 + Math.floor(r() * 4); b++) { // 石头顶上、边上的灌丛
+      const a = r() * Math.PI * 2, rr = 0.4 + r() * 0.7, bx = x + Math.cos(a) * sx * rr, bz = z + Math.sin(a) * sz * rr, s2 = 0.6 + r() * 1.1;
+      bushes.push(new THREE.IcosahedronGeometry(s2, 1).scale(1, 0.75, 1).translate(bx, gy - 0.4 + sy * (1 - rr * 0.8) * 0.9 + s2 * 0.4, bz));
+    }
   }
+  g.add(new THREE.Mesh(mergeGeometries(bushes.map((q) => { q.deleteAttribute('uv'); return q; })), bushMat));
+  g.traverse((o) => { if (o instanceof THREE.Mesh) { o.castShadow = true; o.receiveShadow = true; } });
   scene.add(g); }
 
 const normals = await new THREE.TextureLoader().loadAsync(`${import.meta.env.BASE_URL}textures/waternormals.jpg`);
@@ -72,6 +90,7 @@ L('头山门', D.gate.x, D.gate.z, mode === 'full' ? 10 : 3);
 L('经幢', 15, -27, mode === 'full' ? 12 : 3, 1.4);
 L('石塔', 20, 57, mode === 'full' ? 13 : 3, 1.4);
 L('东配房', -38, 41, 8); L('西配房', 38, 41, 8);
+L('联灯阁', 0, 148, mode === 'full' ? 16 : 3); L('库房', -31, 148, mode === 'full' ? 9 : 3); L('方丈楼', 31, 148, mode === 'full' ? 12 : 3); L('客堂', -28, 121, 8); L('禅堂', 28, 121, 8); L('后院高台', 0, 175, 3);
 L('飞来峰', 0, -130, 40, 3);
 labels.visible = query.get('labels') !== '0';
 
@@ -79,7 +98,7 @@ const [cx, cz] = F.toWorld(0, 30);
 K.light(V(cx, 60, cz), 260);
 scene.traverse((o) => { if (o !== water && o !== labels && !labels.children.includes(o as THREE.Sprite)) o.layers.enable(LAYER); });
 installCoplanar(site);
-(window as unknown as { __site: THREE.Object3D }).__site = site;
+(window as unknown as { __site: THREE.Object3D; __scene: THREE.Scene }).__site = site; (window as unknown as { __scene: THREE.Scene }).__scene = scene;
 
 // 机位：本地坐标写，换成世界
 const C = (lx: number, ly: number, lz: number, tx: number, ty: number, tz: number): [THREE.Vector3, THREE.Vector3] => { const [a, b] = F.toWorld(lx, lz), [c2, d2] = F.toWorld(tx, tz); return [V(a, ly, b), V(c2, ty, d2)]; };
@@ -96,5 +115,8 @@ K.views({
   gate: C(-175, Y + 5, -48, -120, Y + 3, -38), // 头山门东面
   side: C(110, Y + 30, 60, 30, Y + 4, 60), // 西面高处看罗汉堂、西配房
   road: C(-30, Y + 2.2, -44, 10, Y, -39), // 寺前路近看
+  back: C(-30, Y + 24, 95, 0, Y + 12, 150), // 大殿东北角高处往后看：殿后院、联灯阁院、后院高台
+  rear: C(0, Y + 9, 126, 0, Y + 15, 150), // 殿后院台阶上看联灯阁
+  rocks: C(-20, Y + 6, -55, 20, Y + 6, -95), // 溪边往南看飞来峰北坡的石灰岩
 }, 'front');
 K.run(() => {});

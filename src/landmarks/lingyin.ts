@@ -19,7 +19,7 @@ export interface LingyinData {
   origin: P2; rot: number; Y0: number; waterY: number;
   terraces: Terrace[];
   stairs: { name: string; x: number; z: number; w: number; from: string; to: string; ramp?: number; axis?: 'x' }[];
-  halls: { name: string; x: number; z: number; plinth: number; steps: 'front' | 'both'; stepW: number; hall: HallParams }[];
+  halls: { name: string; x: number; z: number; rot?: number; plinth: number; steps: 'front' | 'both'; stepW: number; hall: HallParams }[];
   houses: { name: string; x: number; z: number; rot: number; width: number; depth: number; wallHeight: number; roofHeight: number }[];
   walls: { height: number; color: string; lines: P2[][]; gates: { line: number; a: P2; b: P2 }[] };
   pagodas: P2[]; pillars: P2[]; stream: P2[]; road: P2[];
@@ -172,7 +172,7 @@ export function createLingyin(d: LingyinData, c: { stone: THREE.Material; ground
   for (const h of d.halls) {
     const ty = G(h.x, h.z), wall = h.hall.wallColor;
     const g2 = hallOnPlinth({ ...h.hall, wallColor: wall } as HallParams, { plinth: h.plinth, steps: h.steps, stepW: h.stepW, stone: c.stone, floor, name: h.name, noHall: !full });
-    g2.position.set(h.x, ty, h.z); g2.rotation.y = Math.PI; add(g2, h.name);
+    g2.position.set(h.x, ty, h.z); g2.rotation.y = h.rot ?? Math.PI; add(g2, h.name); /* 不给 rot：面朝 −z（山门方向） */
     const fp = g2.userData.footprint as { d: number; run: number }; hallRun[h.name] = { front: h.z - fp.d / 2 - 0.02 - fp.run, back: h.z + fp.d / 2 + 0.02 + fp.run };
   }
   // ---- 配房、檀越堂、方丈、禅堂：硬山白墙，台基 0.4（地基版只画台基） ----
@@ -190,6 +190,11 @@ export function createLingyin(d: LingyinData, c: { stone: THREE.Material; ground
       [hallRun['天王殿'].back + 0.05, st['中院台阶'].z - st['中院台阶'].run - 0.05],
       [st['中院台阶'].z + 0.05, st['大殿下跑'].z - st['大殿下跑'].run - 0.05],
       [st['大殿下跑'].z + 0.05, hallRun['大雄宝殿'].front - 0.05],
+      // 第二轮：大殿后面一级级往上的后院（殿后院 → 联灯阁院 → 后院高台）
+      [hallRun['大雄宝殿'].back + 0.05, st['殿后台阶'].z - st['殿后台阶'].run - 0.05],
+      [st['殿后台阶'].z + 0.05, st['联灯阁院台阶'].z - st['联灯阁院台阶'].run - 0.05],
+      [st['联灯阁院台阶'].z + 0.05, hallRun['联灯阁'].front - 0.05],
+      [hallRun['联灯阁'].back + 0.05, st['后院高台台阶'].z - st['后院高台台阶'].run - 0.05],
     ];
     for (const [z0, z1] of segs) if (z1 - z0 > 0.5) { const r = pavedRibbon([[0, z0], [0, z1]], 4, G, 0.06, 0); add(new THREE.Mesh(r.surface, pmat), '中轴甬道'); } }
   // ---- 寺前路：当中条石、两边卵石（"三道路"），宽 4.4；接门前广场一段 ----
@@ -264,7 +269,7 @@ export function createLingyin(d: LingyinData, c: { stone: THREE.Material; ground
   }
   // ---- 树（完整版）：院里大树（照片：天王殿—大殿院子两侧大树）、寺前溪边大树 ----
   if (full) {
-    const trees: [number, number, number][] = [[-14, 30, 0], [14, 30, 0], [-14, 50, 1], [14, 50, 1], [-26, -28, 2], [26, -28, 2], [-60, -47, 1], [30, -47, 2], [60, -47, 0], [-100, -47, 2], [120, -48, 1], [-25, 118, 1], [25, 118, 1]];
+    const trees: [number, number, number][] = [[-14, 30, 0], [14, 30, 0], [-14, 50, 1], [14, 50, 1], [-26, -28, 2], [26, -28, 2], [-60, -47, 1], [30, -47, 2], [60, -47, 0], [-100, -47, 2], [120, -48, 1], [-14, 110, 1], [14, 110, 1], [-18, 136, 0], [18, 136, 0], [-20, 175, 2], [20, 175, 2], [-34, 174, 1], [34, 174, 1]]; // 后院：联灯阁前一对大树、后院高台两对
     trees.forEach(([x, z, k], i) => grp.add(treeAt(k === 0 ? 'big' : k === 1 ? 'tall' : 'mid', 7100 + i * 13, 1.0 + (i % 3) * 0.12, x, z, G(x, z))));
   }
   return grp;
