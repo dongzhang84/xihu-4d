@@ -5,10 +5,11 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSM } from 'three/addons/csm/CSM.js';
 import { createAtmosphere, DEFAULT_ATMOSPHERE } from './scene/atmosphere';
 import { createCanalWater, createWater, setReflectionSky } from './scene/water';
-import { loadTerrain, createOuterGround, fetchTerrainData } from './scene/terrain';
+import { loadTerrain, createOuterGround, fetchTerrainData, setTerrainOverlay } from './scene/terrain';
 import { createCauseway, type CausewayHead } from './scene/causeway';
 import { createVegetation, createLeafMaterial, barkMaterial } from './scene/vegetation';
 import { paintFarHills } from './scene/farHills';
+import { hillColorMap, createHillDetail, hillOwns, type HillDetailOpts } from './scene/hillDetail';
 import { createWeeds } from './scene/weeds';
 import { buildTree, SHAPES } from './generators/tree';
 import { leafMaterial } from './scene/vegetation';
@@ -604,6 +605,30 @@ async function build() {
     sudi: { line: sudiLine, gaps: sudiS0.map((s) => [s - bp.length / 2, s + bp.length / 2] as [number, number]), big: sudiBig, height: sdp.causeway.height }, // 随机植被按原桥位（T03）
   });
   scene.add(vegGroup);
+  // 宝石山"着色为主"（2026-12-04 用户审过 design/baoshi.html："可以，就这么画"）：灌丛、草坡、裸岩画在地面颜色图上叠到地形；
+  // 立体的只留山脚成团的树、山脊孤松、保俶塔边一丛树、山脊大岩石。原来这一片的随机树、灌木缩成 0（只缩不删，T03）
+  {
+    const bx = geo.baochuta.x, bz = geo.baochuta.z;
+    const hd: HillDetailOpts = { box: { x0: bx - 800, x1: bx + 500, z0: bz - 480, z1: bz + 720 }, heightAt: terrain.heightAt, summit: { x: bx, z: bz }, exclude: (x, z) => Math.hypot(x + 889, z - 742) < 420 /* 孤山 */, px: 1.25 };
+    const t0 = performance.now();
+    setTerrainOverlay(terrain.mesh, hillColorMap(hd), [hd.box.x0, hd.box.z0, hd.box.x1, hd.box.z1]);
+    const t1 = performance.now();
+    const det = createHillDetail(hd); scene.add(det.group);
+    const t2 = performance.now();
+    const m4 = new THREE.Matrix4(), zero = new THREE.Matrix4().makeScale(0, 0, 0), v = new THREE.Vector3();
+    let hidden = 0;
+    vegGroup.traverse((o) => {
+      if (!(o instanceof THREE.InstancedMesh)) return;
+      let ch = false;
+      for (let i = 0; i < o.count; i++) {
+        o.getMatrixAt(i, m4); v.setFromMatrixPosition(m4);
+        if (v.x < hd.box.x0 || v.x > hd.box.x1 || v.z < hd.box.z0 || v.z > hd.box.z1) continue;
+        if (hillOwns(hd, v.x, v.z)) { o.setMatrixAt(i, zero); ch = true; hidden++; }
+      }
+      if (ch) o.instanceMatrix.needsUpdate = true;
+    });
+    console.log('[宝石山] 着色为主', JSON.stringify(det.counts), '清掉原来的随机植被', hidden, '颜色图', Math.round(t1 - t0), 'ms，立体', Math.round(t2 - t1), 'ms，清树', Math.round(performance.now() - t2), 'ms');
+  }
   // 柳浪闻莺：钱王祠门前到湖岸、祠院里的随机树缩成 0（树按景点数据单独放，12-03）。
   // 不能加进 clearings：clearings 是先从列表里删掉再按序号分变体、取颜色，删一棵会让全场后面的树全换形状和颜色（12-03 踩到，P04）
   {

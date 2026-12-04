@@ -120,7 +120,12 @@ function createSplatMaterial(tex: GroundTextures): THREE.MeshStandardMaterial {
     tForest: { value: tex.forest },
     tRock: { value: tex.rock },
     tMud: { value: tex.mud },
+    // 近山地面颜色图（2026-12-04 宝石山"着色为主"）：一张贴图盖在 box 范围上，alpha 是盖多少（边缘、山脚渐变），见 setTerrainOverlay
+    tOverlay: { value: null as THREE.Texture | null },
+    overlayBox: { value: new THREE.Vector4(0, 0, 1, 1) },
+    overlayOn: { value: 0 },
   };
+  mat.userData.overlay = uniforms;
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
@@ -128,7 +133,9 @@ function createSplatMaterial(tex: GroundTextures): THREE.MeshStandardMaterial {
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSplat = splat;\nvGroundPos = (modelMatrix * vec4(position, 1.0)).xyz;');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
-uniform sampler2D tGrass, tForest, tRock, tMud;
+uniform sampler2D tGrass, tForest, tRock, tMud, tOverlay;
+uniform vec4 overlayBox;
+uniform float overlayOn;
 varying vec4 vSplat;
 varying vec3 vGroundPos;
 vec3 twoScale(sampler2D t, vec2 p, float near, float far) {
@@ -144,6 +151,14 @@ vec3 ground = twoScale(tGrass, gp, 5.0, 41.0) * vec3(1.0, 1.4, 0.85) * w.x
             + twoScale(tForest, gp, 6.0, 47.0) * vec3(0.50, 0.62, 0.40) * w.y
             + twoScale(tRock, gp, 7.0, 53.0) * vec3(0.75) * w.z
             + twoScale(tMud, gp, 4.0, 29.0) * w.w;
+if (overlayOn > 0.5) {
+  vec2 ouv = (gp - overlayBox.xy) / (overlayBox.zw - overlayBox.xy);
+  if (ouv.x >= 0.0 && ouv.x <= 1.0 && ouv.y >= 0.0 && ouv.y <= 1.0) {
+    vec4 o = texture2D(tOverlay, vec2(ouv.x, 1.0 - ouv.y));
+    // 颜色图里是地面本色（sRGB 解码后的线性值）；地形的四层贴图乘过反照率，这里照草地那层的量级缩一下再混
+    ground = mix(ground, o.rgb * 0.8, o.a);
+  }
+}
 diffuseColor.rgb *= ground;`);
   };
   mat.customProgramCacheKey = () => 'terrain-splat';
@@ -168,4 +183,11 @@ export function createOuterGround(meta: TerrainMeta, color: THREE.Color): THREE.
   const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ roughness: 0.92, color }));
   mesh.position.y = 0.8;
   return mesh;
+}
+
+/** 给地形叠一张地面颜色图（近山着色为主，2026-12-04）：box = [x0, z0, x1, z1]（世界米），贴图第 0 行是 z0；alpha = 盖多少 */
+export function setTerrainOverlay(mesh: THREE.Mesh, tex: THREE.Texture, box: [number, number, number, number]): void {
+  const u = (mesh.material as THREE.MeshStandardMaterial).userData.overlay as { tOverlay: { value: THREE.Texture | null }; overlayBox: { value: THREE.Vector4 }; overlayOn: { value: number } } | undefined;
+  if (!u) return;
+  u.tOverlay.value = tex; u.overlayBox.value.set(box[0], box[1], box[2], box[3]); u.overlayOn.value = 1;
 }
