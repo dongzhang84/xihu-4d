@@ -35,7 +35,7 @@ export interface LiuData {
   tabletPavilion: { x: number; z: number };
   dock: { x: number; z: number; width: number };
   waterHall: { x: number; z: number; width: number; depth: number };
-  wangshan: { x: number; z: number; width: number; depth: number; veranda: number };
+  wangshan: { x: number; z: number; width: number; depth: number; veranda: number; removed?: boolean };
   mengxiang: { x: number; z: number; width: number; depth: number };
   bambooPavilion: { x: number; z: number };
   gate: { x: number; z: number };
@@ -82,7 +82,8 @@ const STRIP_IN = 2.0, STRIP_OUT = 0.4, DEEP = 0.9;
 function hardAnchors(d: LiuData): [number, number, number][] {
   const a: [number, number, number][] = [];
   for (const b of [...d.longBuildings, d.longHall, d.mainHall]) a.push([b.x, b.z, Math.max(b.width, b.depth) / 2 + 9]); // 临水平台两头再往外 4 米也砌驳岸（不然平台侧面露在土坡上）
-  a.push([d.wangshan.x, d.wangshan.z, 13], [d.mengxiang.x, d.mengxiang.z, 10], [d.waterHall.x, d.waterHall.z, 11], [d.tabletPavilion.x, d.tabletPavilion.z, 8], [d.dock.x, d.dock.z, 8]);
+  if (!d.wangshan.removed) a.push([d.wangshan.x, d.wangshan.z, 13]);
+  a.push([d.mengxiang.x, d.mengxiang.z, 10], [d.waterHall.x, d.waterHall.z, 11], [d.tabletPavilion.x, d.tabletPavilion.z, 8], [d.dock.x, d.dock.z, 8]);
   for (const b of d.bridges) for (const q of [b.pts[0], b.pts[b.pts.length - 1]]) a.push([q[0], q[1], b.rail === 'none' ? 4 : 12]); // 石桥桥头 12 米内砌驳岸（东北角水口两岸都是硬岸）
   return a;
 }
@@ -253,7 +254,7 @@ export function createLiuzhuang(d: LiuData, c: LiuCtx): THREE.Group {
     t.position.set(H.x, GY + 0.35, H.z); t.rotation.y = E; add(t, '湖山春晓水榭'); }
 
   // ---- 望山楼：两层、一圈回廊，挪到北岛西头水边，朝南看大水面 ----
-  { const S = d.wangshan, h = hallOnPlinth({ width: S.width, depth: S.depth, bays: 3, storeys: 2, storey1: 3.6, storey2: 3.3, upperInset: 0.4, skirtOver: 1.2, veranda: S.veranda, roofOver: 1.2, roofHeight: 2.8, lift: 0.75, front: 'lattice', back: 'window', aged: 0.3, agedSeed: 33 }, { plinth: 0.5, steps: 'both', stone: c.stone, floor: slabMat, name: '望山楼', stepLo: 0.12 });
+  if (!d.wangshan.removed) { const S = d.wangshan, h = hallOnPlinth({ width: S.width, depth: S.depth, bays: 3, storeys: 2, storey1: 3.6, storey2: 3.3, upperInset: 0.4, skirtOver: 1.2, veranda: S.veranda, roofOver: 1.2, roofHeight: 2.8, lift: 0.75, front: 'lattice', back: 'window', aged: 0.3, agedSeed: 33 }, { plinth: 0.5, steps: 'both', stone: c.stone, floor: slabMat, name: '望山楼', stepLo: 0.12 });
     h.position.set(S.x, GY, S.z); add(h, '望山楼');
     const B = { x: S.x, z: S.z, rot: 0 }, PD = S.depth + 2 * S.veranda + 0.6, PW = S.width + 2 * S.veranda + 0.6; paved.push(rect(B, -PW / 2, PW / 2, -PD / 2, PD / 2));
     yard(B, PW / 2 + 1, -PD / 2 - 0.02, -1, 6, '望山楼院子'); yard(B, PW / 2 + 1, PD / 2 + 0.02, 1, 3, '望山楼临水石台'); }
@@ -329,7 +330,7 @@ export function createLiuzhuang(d: LiuData, c: LiuCtx): THREE.Group {
   d.smallTrees.forEach(([x, z], k) => grp.add(treeAt('mid', 3200 + k * 11, 0.55 + (k % 3) * 0.08, x, z, Y(x, z))));
   { const [bx, bz] = d.court.bed; grp.add(treeAt('mid', 3290, 0.55, bx, bz, GY + 0.18)); } // 花坛当中那棵
   // 岸边垂柳：沿园里两岛岸线每 22 米一棵，岸里 3.5 米（驳岸石条外），离房子、桥头 6 米以上
-  { const avoid: P2[] = [...d.longBuildings, L, d.mainHall, d.wangshan, d.mengxiang, d.waterHall, d.tabletPavilion, d.bambooPavilion].map((b) => [b.x, b.z] as P2).concat(d.bridges.flatMap((b) => [b.pts[0], b.pts[b.pts.length - 1]]));
+  { const avoid: P2[] = [...d.longBuildings, L, d.mainHall, ...(d.wangshan.removed ? [] : [d.wangshan]), d.mengxiang, d.waterHall, d.tabletPavilion, d.bambooPavilion].map((b) => [b.x, b.z] as P2).concat(d.bridges.flatMap((b) => [b.pts[0], b.pts[b.pts.length - 1]]));
     let k = 0;
     for (const ring of [d.islands.A, d.islands.B]) { let acc = 0;
       for (let i = 0; i < ring.length; i++) { const a = ring[i], b = ring[(i + 1) % ring.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]); acc += l; if (acc < 22) continue; acc = 0;

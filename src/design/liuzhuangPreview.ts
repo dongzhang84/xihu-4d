@@ -95,7 +95,7 @@ label('刘氏家祠', D.shrine.hall.x, 10, D.shrine.hall.z);
 label('月华池、生圹', D.shrine.tombs.x - 4, 5, D.shrine.tombs.z);
 label('临湖碑亭', D.tabletPavilion.x, 10, D.tabletPavilion.z);
 label('湖山春晓（水榭）', D.waterHall.x, 9, D.waterHall.z);
-label('望山楼', D.wangshan.x, 15, D.wangshan.z);
+if (!D.wangshan.removed) label('望山楼', D.wangshan.x, 15, D.wangshan.z);
 label('梦香阁', D.mengxiang.x, 14, D.mengxiang.z);
 label('园中大水面（通西里湖）', -1540, 3, 2405, 2); label('曲桥', -1542, 4, 2441);
 label('水竹居（竹亭）', D.bambooPavilion.x, 8, D.bambooPavilion.z);
@@ -122,7 +122,7 @@ K.views({
   channel: [V(-1433, 4.5, 2222), V(-1505, 3, 2262)], // 东北角石桥上往西看北边水道、临水楼甲
   shrine: [V(-1445, 16, 2308), V(-1495, 3, 2285)],
   middle: [V(-1404, 4, 2349), V(-1460, 4, 2350)], // 东边水口往西看两岛间水道、两岛间石桥、临水楼乙、长楼背面
-  wangshan: [V(-1550, 5, 2428), V(-1562, 6, 2381)], // 大水面上看望山楼
+  west: [V(-1548, 6, 2432), V(-1540, 3, 2380)], // 大水面西北看北岛西头（第四轮望山楼、临水楼戊去掉后改回园林）
   pond: [V(-1495, 14, 2475), V(-1545, 1, 2405)], // 南岛上看大水面、曲桥、竹亭、临水楼戊
   dock: [V(-1392, 3, 2300), V(-1418, 3, 2292)],
   main: [V(-1360, 7, 2405), V(-1420, 7, 2399)], // 西里湖上看主楼（今 1 号楼位置）
