@@ -32,6 +32,8 @@ import { placeLingyin } from './landmarks/lingyinPlace';
 import type { LingyinData } from './landmarks/lingyin';
 import lingyinData from '../data/features/lingyin.json';
 import { coplanarCheck } from './design/coplanarCheck';
+import { placeYuewang } from './landmarks/yuewangPlace';
+import yuewangData from '../data/features/yuewang.json';
 import guozhuangData from '../data/features/guozhuang.json';
 import type { YueData } from './landmarks/yuewang';
 import type { GuoData } from './landmarks/guozhuang';
@@ -1878,6 +1880,10 @@ async function build() {
     (window as unknown as { __lingyinCoplanar: () => unknown }).__lingyinCoplanar = () => { const hits = coplanarCheck(lingyin.getObjectByName('灵隐寺')!); return { total: hits.reduce((s2, h) => s2 + h.pairs, 0), hiddenDown: (hits as unknown as { hiddenDown: number }).hiddenDown, hits }; }; // 新算法（离原点远也不误报），踩坑 Z04；只查不同网格之间，要在不合并的版本上跑（?lymerge=0）
     tmark('灵隐寺');
   }
+  // 岳王庙（约 1915；设计稿 design/yuewang.html）：2026-12-04 先打地基（用户审过："地基没有问题"），再放建筑、墓园、树。
+  // 整平只在庙区外 14 米以内，岳湖对岸曲院风荷的房子脚下不动（yuewangPlace.ts）。?noyw 调试对照
+  const yuewang = query.has('noyw') ? new THREE.Group() : placeYuewang(yuewangData as unknown as YueData, terrain, vegGroup, water.calmMaterial());
+  scene.add(yuewang);
   // 净慈寺（2026-12-03 用户审过设计稿 design/jingci.html 后入库；data/features/jingcisi.json 的 design）：本地原点 = 北墙正中，
   // 路面高度取门前广场北边的地形；寺院范围里的地形压到各级台面以下（carveTerrainForTemple）
   const jcD = (jingcisi as unknown as { design: JingciDesign & { origin: [number, number] } }).design;
@@ -2041,6 +2047,9 @@ async function build() {
     { name: '灵隐寺', x: -4840, z: 2010, radius: 160,
       // 寺前路东南高处往西北看整个地基（台地、台阶、溪、寺前路）；俯视用 ?cam=-4835,420,2005,-4835,0,2004.9
       view: { position: V(-4700, 135, 2200), target: V(-4842, 60, 2000) } },
+    { name: '岳王庙', x: -1640, z: 700, radius: 110,
+      // 从南边庙前广场上空往北看：头门、正殿、墓园、启忠祠
+      view: { position: V(-1590, 75, 860), target: V(-1660, 10, 700) } },
     { name: '曲院风荷', x: -1700, z: 860, radius: 120,
       // 二我轩 1911《曲院风荷》的方向：岳湖西南往东北，右边跨虹桥
       view: { position: V(-1775, 6, 1010), target: V(-1660, 6, 850) } },
@@ -2082,7 +2091,7 @@ async function build() {
   const nav = new Navigator({
     camera, controls, dom: renderer.domElement,
     heightAt: terrain.heightAt,
-    pickables: [bridge, jdb, xlb, tomb, pagoda, leifeng, jingci, quyuan, guozhuang, baiyunan, qianwangci, sudiBridges, hall, santanGrp, huagangGrp, yudaiGrp, ...(pav ? [pav] : [])],
+    pickables: [bridge, jdb, xlb, tomb, pagoda, leifeng, jingci, quyuan, yuewang, guozhuang, baiyunan, qianwangci, sudiBridges, hall, santanGrp, huagangGrp, yudaiGrp, ...(pav ? [pav] : [])],
     landmarks,
     overview: { position: V(700, 2200, 3000), target: V(-600, 0, 1300) }, // 和标签栏“全景”同一个
     bounds: {
@@ -2100,7 +2109,7 @@ async function build() {
   });
 
   // 景点标签栏：用户定的 9 个，一排平铺，按游湖路线排（东 → 西 → 南）
-  const TAB_ORDER = ['全景', '断桥', '白堤', '锦带桥', '平湖秋月', '西泠桥', '曲院风荷', '郭庄', '苏堤', '三潭印月', '湖心亭', '花港观鱼', '蒋庄', '玉带桥', '雷峰塔', '白云庵', '净慈寺', '保俶塔', '柳浪闻莺', '钱王祠', '六和塔', '钱塘江', '杭州城', '灵隐寺'];
+  const TAB_ORDER = ['全景', '断桥', '白堤', '锦带桥', '平湖秋月', '西泠桥', '岳王庙', '曲院风荷', '郭庄', '苏堤', '三潭印月', '湖心亭', '花港观鱼', '蒋庄', '玉带桥', '雷峰塔', '白云庵', '净慈寺', '保俶塔', '柳浪闻莺', '钱王祠', '六和塔', '钱塘江', '杭州城', '灵隐寺'];
   const overview = { position: V(700, 2200, 3000), target: V(-600, 0, 1300) };
   const goTo = (name: string) => {
     if (name === '全景') return nav.flyTo(overview.position, overview.target, '全景');
