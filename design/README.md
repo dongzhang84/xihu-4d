@@ -13,6 +13,7 @@
 | 净慈寺（南屏晚钟） | [jingci.html](jingci.html) | 已入库（2026-12-03，v3） | [净慈寺_修改记录](../docs/research/净慈寺_修改记录.md) | [净慈寺](../docs/调研/净慈寺.md) |
 | 曲院风荷（1915） | [quyuan.html](quyuan.html) | 已入库（2026-12-03，v1） | [曲院风荷_修改记录](../docs/research/曲院风荷_修改记录.md) | [曲院风荷](../docs/调研/曲院风荷.md) |
 | 白云庵（漪园，1915） | [baiyunan.html](baiyunan.html) | 已入库（2026-12-03，v1） | [白云庵_修改记录](../docs/research/白云庵_修改记录.md) | [白云庵](../docs/调研/白云庵.md) |
+| 钱王祠（表忠观，约 1915） | [qianwangci.html](qianwangci.html) | 待审（2026-12-03） | — | [钱王祠](../docs/research/钱王祠.md) |
 | 柳浪闻莺功德坊（石牌坊样板） | [pailou.html](pailou.html) | 已入库（2026-12-03，柳浪闻莺 v2 待审） | [柳浪闻莺_修改记录](../docs/research/柳浪闻莺_修改记录.md) | [景点卡](../docs/research/柳浪闻莺.md) |
 | 杭城房屋（杭州城里的十种房子） | [houses.html](houses.html) | 已入库（全城约 21,800 个院落在用，杭州城 v5 起） | [造城记](../docs/造城记.md) | [杭州民居类型卡](../docs/调研/杭州民居类型卡.md) |
 | 杭州城（C 类背景：城墙、河道、街巷、南山路、湖岸） | 直接做在主场景里，没有单独页面（房子见上一行） | 已入库（v25） | [造城记](../docs/造城记.md) | [杭州城](../docs/调研/杭州城.md) |
@@ -137,3 +138,10 @@
 
 ![钱塘江草图](钱塘江/钱塘江-草图-1.jpg)
 
+## 钱王祠（表忠观，约 1915）
+
+页面：[qianwangci.html](qianwangci.html)（`?view=front|bird|top|axis|north`，`?labels=0`）。按 1928 年 1:5000《杭州市近旁图·吴山》读格局：山门（三间硬山、八字墙）、门房和斋房、正殿（五王殿，五开间歇山、月台）、后殿、南厢、北院；院墙和分隔墙白粉墙。门前两口池只作参照。各座房子的用途、形制 [推测]，见调研。
+
+| 轮次 | 改了什么 | 审阅图 |
+|---|---|---|
+| 设计稿 1 | 按 1928 年图 | [qianwangci-design-1.jpg](钱王祠/qianwangci-design-1.jpg)、[和 1928 年图对照](钱王祠/qianwangci-1928-compare.jpg)、[1928 年图放大](钱王祠/qianwangci-1928-map.jpg) |

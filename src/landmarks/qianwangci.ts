@@ -1,0 +1,100 @@
+import * as THREE from 'three';
+import { createHall, type HallParams } from '../generators/hall';
+import { createGableHouse, type GableHouseParams } from '../generators/gableHouse';
+import { createGardenWall } from '../generators/gardenWall';
+import { createStonePath } from '../generators/stonePath';
+import { buildTree, SHAPES } from '../generators/tree';
+import { leafMaterial } from '../scene/vegetation';
+
+/**
+ * 钱王祠（表忠观），约 1915 年（2026-12-03 设计稿，按 1928 年 1:5000《杭州市近旁图·吴山》；考据 docs/research/钱王祠.md）。
+ * 本地坐标：原点 = 山门前墙线中点，Z 沿中轴往里，X 横向（往里看左手为正 = 北侧；three.js 面朝 +Z 时 +X 在左手），y = 0 地面。
+ */
+export interface QianwangciData {
+  wall: { path: [number, number][]; height: number; aged: number };
+  bazi: { inner: number; outer: [number, number]; height: number };
+  innerWalls: { path: [number, number][]; height: number }[];
+  gate: { x: number; z: number; house: GableHouseParams; plaque?: string };
+  halls: { name: string; x: number; z: number; rot: number; hall?: HallParams; house?: GableHouseParams; terrace?: number }[];
+  paths: { width: number; lines: [number, number][][] };
+  sidePaths?: { width: number; lines: [number, number][][] };
+  trees: { x: number; z: number; shape: string; h: number }[];
+}
+
+const WALL = '#d8d3c7';
+
+/** 匾：深色底、金色字，从右往左读（竖着写就按给的顺序） */
+function plaqueTexture(text: string): THREE.CanvasTexture {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 96;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#2c2a26'; g.fillRect(0, 0, 256, 96);
+  g.strokeStyle = '#8a6d3b'; g.lineWidth = 6; g.strokeRect(4, 4, 248, 88);
+  g.fillStyle = '#c9a75c'; g.font = '600 60px "Songti SC", "STSong", serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(text, 128, 50);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+
+export function createQianwangci(D: QianwangciData, o: { stone: THREE.Material; paving?: THREE.Material }): THREE.Group {
+  const grp = new THREE.Group();
+  grp.name = '钱王祠';
+  const ground = () => 0;
+  const shadow = (obj: THREE.Object3D) => obj.traverse((m) => { if (m instanceof THREE.Mesh) { m.castShadow = true; m.receiveShadow = true; } });
+
+  // 院墙（外圈）、院里分隔墙
+  grp.add(createGardenWall({ path: D.wall.path, height: D.wall.height, thick: 0.45, seed: 71, color: WALL, aged: D.wall.aged }, ground));
+  D.innerWalls.forEach((w, i) => grp.add(createGardenWall({ path: w.path, height: w.height, thick: 0.4, seed: 72 + i, color: WALL, aged: D.wall.aged }, ground)));
+  // 山门八字墙：从山门两边斜着往外、往前伸（今天留下的原物就是这道墙）
+  for (const s of [-1, 1]) {
+    grp.add(createGardenWall({ path: [[s * D.bazi.inner, 0], [s * D.bazi.outer[0], D.bazi.outer[1]]], height: D.bazi.height, thick: 0.6, seed: 80 + s, color: WALL, aged: 0.4 }, ground));
+  }
+  // 山门：三间硬山，前后门关着（1929 照片门屋硬山）；门上挂匾
+  {
+    const G = D.gate, h = createGableHouse({ ...G.house, wallColor: WALL, base: 0.45, sink: 0.6 }, o.stone);
+    h.position.set(G.x, 0, G.z); h.rotation.y = Math.PI; h.name = '山门'; shadow(h); grp.add(h);
+    if (G.plaque) {
+      const pl = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 0.95), new THREE.MeshStandardMaterial({ map: plaqueTexture(G.plaque), roughness: 0.7 }));
+      pl.position.set(G.x, 0.45 + G.house.wallHeight - 0.9, G.z - G.house.depth / 2 - 0.06); pl.rotation.y = Math.PI; pl.name = '山门匾'; grp.add(pl);
+    }
+  }
+  // 殿（歇山，带月台）和厢房（硬山）
+  for (const h of D.halls) {
+    let obj: THREE.Object3D;
+    const r = THREE.MathUtils.degToRad(h.rot);
+    if (h.hall) {
+      const T = h.terrace ?? 0.5;
+      const pl = new THREE.Mesh(new THREE.BoxGeometry(h.hall.width + 1.2, T, h.hall.depth + 1.2), o.stone);
+      pl.position.set(h.x, T / 2, h.z); pl.rotation.y = r; shadow(pl); grp.add(pl);
+      // 殿前月台 + 中间踏步
+      const fwd = new THREE.Vector3(Math.sin(r), 0, Math.cos(r)), dd = h.hall.depth / 2 + 0.6;
+      const pt = new THREE.Mesh(new THREE.BoxGeometry(h.hall.width * 0.6, T - 0.05, 4), o.stone);
+      pt.position.set(h.x + fwd.x * (dd + 2), (T - 0.05) / 2, h.z + fwd.z * (dd + 2)); pt.rotation.y = r; shadow(pt); grp.add(pt);
+      const n = Math.max(2, Math.round(T / 0.16));
+      for (let k = 0; k < n; k++) {
+        const st = new THREE.Mesh(new THREE.BoxGeometry(3.2, (T * (n - k)) / n, 0.32), o.stone);
+        const dz = dd + 4 + 0.16 + k * 0.32;
+        st.position.set(h.x + fwd.x * dz, (T * (n - k)) / n / 2, h.z + fwd.z * dz); st.rotation.y = r; shadow(st); grp.add(st);
+      }
+      obj = createHall({ ...h.hall, wallColor: WALL });
+      obj.position.set(h.x, T, h.z);
+    } else {
+      obj = createGableHouse({ ...h.house!, wallColor: WALL, base: 0.35, sink: 0.6 }, o.stone);
+      obj.position.set(h.x, 0, h.z);
+    }
+    obj.rotation.y = r; obj.name = h.name; shadow(obj); grp.add(obj);
+  }
+  // 中轴甬道（宽石板）、旁边小径
+  const pave = o.paving ?? o.stone;
+  { const m = createStonePath(D.paths.lines, D.paths.width, () => 0, pave); if (m) { m.name = '中轴甬道'; grp.add(m); } }
+  if (D.sidePaths) { const m = createStonePath(D.sidePaths.lines, D.sidePaths.width, () => 0, pave); if (m) { m.name = '小径'; grp.add(m); } }
+  // 大树
+  const bark = new THREE.MeshStandardMaterial({ color: '#4a3f35', roughness: 0.95, userData: { vege: true } });
+  D.trees.forEach((t, i) => {
+    const base = SHAPES[t.shape] ?? SHAPES.mid, k = t.h / base.height;
+    const { trunk, leaves } = buildTree({ ...base, height: t.h, crownRadius: base.crownRadius * k, trunkRadius: base.trunkRadius * k * 1.3 }, 1300 + i * 13);
+    const tree = new THREE.Group();
+    if (trunk) tree.add(new THREE.Mesh(trunk, bark));
+    tree.add(new THREE.Mesh(leaves, leafMaterial()));
+    tree.position.set(t.x, -0.1, t.z); tree.rotation.y = i * 1.3; shadow(tree); grp.add(tree);
+  });
+  return grp;
+}

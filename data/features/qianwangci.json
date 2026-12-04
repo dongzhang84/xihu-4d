@@ -1,0 +1,441 @@
+{
+  "name": "钱王祠（表忠观），约 1915",
+  "notes": "2026-12-03 用户：按 1928 年 1:5000《杭州市近旁图·吴山》为蓝本做设计稿，先审，不进主场景。考据 docs/research/钱王祠.md。本地坐标：原点 = 山门前墙线中点，Z 沿中轴往里（主场景里朝东南偏东，方位约 111°），X 横向（往里看左手为正 = 北侧；three.js 面朝 +Z 时 +X 在左手，第一版弄反成了镜像，12-03 对照 1928 图发现），y = 0 地面",
+  "placement": {
+    "x": 523,
+    "z": 1732,
+    "azimuth": 111,
+    "notes": "主场景用（这次不放）：OSM 今天钱王祠前沿中点；今天山门八字墙是原物"
+  },
+  "wall": {
+    "path": [
+      [
+        5.6,
+        0
+      ],
+      [
+        42,
+        0
+      ],
+      [
+        42,
+        68
+      ],
+      [
+        -23,
+        68
+      ],
+      [
+        -23,
+        0
+      ],
+      [
+        -5.6,
+        0
+      ]
+    ],
+    "height": 3.4,
+    "aged": 0.55,
+    "basis": "[地图] 1928 图院墙约 X −23…+42、Z 0…68；白粉墙 [照片 1929]"
+  },
+  "bazi": {
+    "inner": 5.6,
+    "outer": [
+      9.5,
+      -3.2
+    ],
+    "height": 4.2,
+    "basis": "[文献] 山门八字墙（今存原物）；尺寸 [推测]"
+  },
+  "innerWalls": [
+    {
+      "path": [
+        [
+          22,
+          0
+        ],
+        [
+          22,
+          10.5
+        ]
+      ],
+      "height": 3.0
+    },
+    {
+      "path": [
+        [
+          22,
+          14.5
+        ],
+        [
+          22,
+          68
+        ]
+      ],
+      "height": 3.0
+    },
+    {
+      "path": [
+        [
+          22,
+          22
+        ],
+        [
+          2.2,
+          22
+        ]
+      ],
+      "height": 3.0
+    },
+    {
+      "path": [
+        [
+          -2.2,
+          22
+        ],
+        [
+          -23,
+          22
+        ]
+      ],
+      "height": 3.0
+    }
+  ],
+  "innerWallsBasis": "[地图] 1928 图院里有分隔线：北院和中路之间一道，前院和正殿院之间一道；门洞位置 [推测]",
+  "gate": {
+    "x": 0,
+    "z": 3.2,
+    "house": {
+      "width": 11.5,
+      "depth": 6.4,
+      "wallHeight": 4.6,
+      "roofHeight": 2.6,
+      "eave": 0.8,
+      "front": "door",
+      "back": "door",
+      "aged": 0.45
+    },
+    "plaque": "錢王祠",
+    "basis": "[地图] 中轴最前一座；[照片 1929] 门屋硬山；三间、门关着 [推测]"
+  },
+  "halls": [
+    {
+      "name": "正殿（五王殿）",
+      "x": 0,
+      "z": 38,
+      "rot": 180,
+      "hall": {
+        "width": 17,
+        "depth": 12,
+        "bays": 5,
+        "storeys": 1,
+        "storey1": 5.2,
+        "roofOver": 1.3,
+        "roofHeight": 3.8,
+        "lift": 0.7,
+        "front": "window",
+        "back": "wall",
+        "frontBays": [
+          "kanchuang",
+          "geshan",
+          "geshan",
+          "geshan",
+          "kanchuang"
+        ],
+        "backBays": [
+          "wall",
+          "wall",
+          "wall",
+          "wall",
+          "wall"
+        ],
+        "plaque": "五王殿",
+        "aged": 0.3
+      },
+      "terrace": 0.9,
+      "basis": "[地图] 中轴中部一座，约 14 × 14；五开间单檐歇山、月台 [推测]；匾\"五王殿\"照今天的叫法 [推测]"
+    },
+    {
+      "name": "后殿",
+      "x": 6,
+      "z": 57,
+      "rot": 180,
+      "hall": {
+        "width": 17,
+        "depth": 11,
+        "bays": 5,
+        "storeys": 1,
+        "storey1": 4.8,
+        "roofOver": 1.3,
+        "roofHeight": 3.4,
+        "lift": 0.7,
+        "front": "window",
+        "back": "wall",
+        "frontBays": [
+          "kanchuang",
+          "geshan",
+          "geshan",
+          "geshan",
+          "kanchuang"
+        ],
+        "backBays": [
+          "wall",
+          "wall",
+          "wall",
+          "wall",
+          "wall"
+        ],
+        "aged": 0.3
+      },
+      "terrace": 0.6,
+      "basis": "[地图] 中轴后部一座，略偏北，约 18 × 16；形制 [推测]"
+    },
+    {
+      "name": "门房",
+      "x": 15,
+      "z": 6,
+      "rot": 180,
+      "house": {
+        "width": 11,
+        "depth": 8,
+        "wallHeight": 3.6,
+        "roofHeight": 2.2,
+        "front": "doorWindows",
+        "back": "wall",
+        "aged": 0.45
+      },
+      "basis": "[地图] 北侧前排；用途 [推测]"
+    },
+    {
+      "name": "斋房",
+      "x": 31,
+      "z": 5.5,
+      "rot": 180,
+      "house": {
+        "width": 12,
+        "depth": 8,
+        "wallHeight": 3.6,
+        "roofHeight": 2.2,
+        "front": "row",
+        "doors": 2,
+        "back": "wall",
+        "aged": 0.45
+      },
+      "basis": "[地图] 北侧前排；用途 [推测]"
+    },
+    {
+      "name": "南厢",
+      "x": -17,
+      "z": 36,
+      "rot": 90,
+      "house": {
+        "width": 15,
+        "depth": 8,
+        "wallHeight": 3.8,
+        "roofHeight": 2.3,
+        "front": "row",
+        "doors": 2,
+        "back": "wall",
+        "aged": 0.4
+      },
+      "basis": "[地图] 南侧一座，约 14 × 14；面向中轴 [推测]"
+    },
+    {
+      "name": "北院正屋",
+      "x": 32,
+      "z": 36,
+      "rot": 180,
+      "house": {
+        "width": 16,
+        "depth": 9,
+        "wallHeight": 3.8,
+        "roofHeight": 2.4,
+        "front": "row",
+        "doors": 3,
+        "back": "wall",
+        "aged": 0.4
+      },
+      "basis": "[地图] 北侧 L 形一组的一边；可能是 1924 年西园 [推测]"
+    },
+    {
+      "name": "北院厢房",
+      "x": 27,
+      "z": 25.5,
+      "rot": 90,
+      "house": {
+        "width": 10,
+        "depth": 7,
+        "wallHeight": 3.4,
+        "roofHeight": 2.1,
+        "front": "row",
+        "doors": 2,
+        "back": "wall",
+        "aged": 0.4
+      },
+      "basis": "[地图] L 形另一边 [推测]"
+    }
+  ],
+  "paths": {
+    "width": 2.4,
+    "lines": [
+      [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          31
+        ]
+      ],
+      [
+        [
+          0,
+          45
+        ],
+        [
+          0,
+          51
+        ]
+      ],
+      [
+        [
+          0,
+          15
+        ],
+        [
+          22,
+          15
+        ]
+      ]
+    ],
+    "basis": "中轴甬道石板 [推测]"
+  },
+  "sidePaths": {
+    "width": 1.2,
+    "lines": [
+      [
+        [
+          0,
+          28
+        ],
+        [
+          -12.5,
+          28
+        ],
+        [
+          -12.5,
+          36
+        ]
+      ],
+      [
+        [
+          22,
+          15
+        ],
+        [
+          27,
+          15
+        ],
+        [
+          27,
+          21.5
+        ]
+      ],
+      [
+        [
+          6,
+          45
+        ],
+        [
+          6,
+          51
+        ]
+      ]
+    ]
+  },
+  "trees": [
+    {
+      "x": 10,
+      "z": 14,
+      "shape": "big",
+      "h": 14
+    },
+    {
+      "x": -10,
+      "z": 13,
+      "shape": "big",
+      "h": 15
+    },
+    {
+      "x": -14,
+      "z": 4,
+      "shape": "mid",
+      "h": 11
+    },
+    {
+      "x": 9,
+      "z": 30,
+      "shape": "mid",
+      "h": 10
+    },
+    {
+      "x": -9,
+      "z": 48,
+      "shape": "big",
+      "h": 13
+    },
+    {
+      "x": 16,
+      "z": 62,
+      "shape": "mid",
+      "h": 11
+    },
+    {
+      "x": 36,
+      "z": 14,
+      "shape": "mid",
+      "h": 10
+    },
+    {
+      "x": 38,
+      "z": 55,
+      "shape": "big",
+      "h": 13
+    },
+    {
+      "x": -18,
+      "z": 60,
+      "shape": "mid",
+      "h": 11
+    },
+    {
+      "x": -18,
+      "z": -6,
+      "shape": "big",
+      "h": 14
+    },
+    {
+      "x": 20,
+      "z": -6,
+      "shape": "big",
+      "h": 15
+    }
+  ],
+  "treesBasis": "[照片 1929] 门前、墙内大树；位置 [推测]",
+  "ponds": [
+    {
+      "x": 12,
+      "z": -17,
+      "rx": 10,
+      "rz": 9
+    },
+    {
+      "x": -12,
+      "z": -17,
+      "rx": 10,
+      "rz": 9
+    }
+  ],
+  "pondsBasis": "[地图] 1928 门前两口圆池；设计稿只作参照（主场景里属柳浪闻莺）"
+}

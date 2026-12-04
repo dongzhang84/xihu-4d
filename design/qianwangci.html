@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>钱王祠设计稿 · 西湖 4D</title>
+    <style>
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #c9d3d8; }
+      canvas { display: block; }
+      #hud { position: fixed; left: 12px; bottom: 10px; font: 12px/1.5 system-ui, sans-serif; color: #2b3338; opacity: .8; pointer-events: none; }
+      #views { position: fixed; left: 12px; top: 10px; font: 13px system-ui, sans-serif; }
+      #views a { display: inline-block; margin-right: 6px; padding: 3px 8px; border-radius: 3px; background: rgba(30,34,36,.55); color: #f2efe6; text-decoration: none; }
+    </style>
+  </head>
+  <body>
+    <div id="views"></div>
+    <div id="hud">钱王祠（表忠观，约 1915）设计稿（待审，不进主场景）：按 1928 年 1:5000 地图 · 山门、八字墙、正殿、后殿、厢房、北院 · 拖动旋转，滚轮缩放 · ?view=front|bird|top|axis|north · ?labels=0</div>
+    <script type="module" src="/src/design/qianwangciPreview.ts"></script>
+  </body>
+</html>
