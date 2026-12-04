@@ -21,6 +21,8 @@ export interface BaiyunanData {
   halls: { name: string; x: number; z: number; rot: number; hall?: HallParams; house?: GableHouseParams }[];
   trees: { x: number; z: number; shape: string; h: number }[];
   paths?: { width: number; lines: [number, number][][] };
+  /** 临水平台（本地矩形）：草地面 = 岸高，西（临湖）、南、北三面条石驳岸砌到水下 */
+  pad?: { x0: number; x1: number; z0: number; z1: number };
   boat?: { x: number; z: number; rot: number; length: number; width: number };
 }
 
@@ -36,14 +38,27 @@ function flowerWindowTexture(): THREE.CanvasTexture {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 
-export function createBaiyunan(D: BaiyunanData, o: { stone: THREE.Material }): THREE.Group {
+export function createBaiyunan(D: BaiyunanData, o: { stone: THREE.Material; grass?: THREE.Material }): THREE.Group {
   const grp = new THREE.Group();
   grp.name = '白云庵';
   const Y = D.waterEdge.landY, ground = () => Y;
   const shadow = (obj: THREE.Object3D) => obj.traverse((m) => { if (m instanceof THREE.Mesh) { m.castShadow = true; m.receiveShadow = true; } });
 
-  // 驳岸：沿水边一道块石墙，顶和岸上地面平，往下砌到水下 1.5
-  {
+  // 临水平台（12-03 第二版）：草地面和岸一样高；西（临湖）、南、北三面条石驳岸砌到水下 1.5。
+  // 原来只在门前砌一道驳岸、地面靠地形，主场景里门前那条地被改回水面的地形压掉，墙脚、树悬在水上
+  if (D.pad) {
+    const P = D.pad, w = P.x1 - P.x0, d = P.z1 - P.z0;
+    const top = new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2);
+    { const uv = top.getAttribute('uv') as THREE.BufferAttribute; for (let k = 0; k < uv.count; k++) uv.setXY(k, (uv.getX(k) * w) / 6, (uv.getY(k) * d) / 6); }
+    const ground = new THREE.Mesh(top, o.grass ?? new THREE.MeshStandardMaterial({ color: '#56603f', roughness: 1 }));
+    ground.position.set((P.x0 + P.x1) / 2, Y + 0.01, (P.z0 + P.z1) / 2); ground.receiveShadow = true; ground.name = '平台地面'; grp.add(ground);
+    const T = 0.8, H = Y + 1.5, walls = [
+      new THREE.BoxGeometry(w + T, H, T).translate((P.x0 + P.x1) / 2, (Y - 1.5) / 2, P.z0 + T / 2), // 临湖
+      new THREE.BoxGeometry(T, H, d).translate(P.x0 + T / 2, (Y - 1.5) / 2, (P.z0 + P.z1) / 2), // 南头（-X）
+      new THREE.BoxGeometry(T, H, d).translate(P.x1 - T / 2, (Y - 1.5) / 2, (P.z0 + P.z1) / 2), // 北头（+X）
+    ];
+    const m = new THREE.Mesh(mergeGeometries(walls.map((g) => g.toNonIndexed())), o.stone); m.name = '驳岸'; shadow(m); grp.add(m);
+  } else {
     const W = D.waterEdge, b = new THREE.BoxGeometry(W.x1 - W.x0, Y + 1.5, 0.8);
     b.translate((W.x0 + W.x1) / 2, (Y - 1.5) / 2, W.z + 0.4);
     const m = new THREE.Mesh(b, o.stone); m.name = '驳岸'; shadow(m); grp.add(m);
@@ -146,9 +161,23 @@ export function createBaiyunan(D: BaiyunanData, o: { stone: THREE.Material }): T
       const [, , h, h0] = sec(t), x = (t - 0.5) * L, post = new THREE.BoxGeometry(0.1, h - h0 + 0.06, 0.1);
       post.translate(x + (t === 0 ? 0.03 : -0.03), (h + h0) / 2, 0); parts.push(post.toNonIndexed());
     }
+    // 首尾盖板（12-03 用户："小船的后面还是没有木板"）：船头、船尾各铺一块盖板，比舷顶低 4 厘米，盖住两头那一截；
+    // 盖板里口下面一块竖的封板，从船底封到盖板。盖板宽度按那个高度上船壳的实际宽度算，不戳出船外
+    const halfAt = (t: number, y: number) => { const [a, b, h, h0] = sec(t); return b + ((a - b) * (y - h0)) / Math.max(0.01, h - h0); };
+    for (const [tA, tB] of [[0, 0.18], [0.82, 1]]) {
+      const yD = sec(tA === 0 ? tB : tA)[2] - 0.04, sh = new THREE.Shape(), M = 8;
+      for (let k = 0; k <= M; k++) { const t = tA + ((tB - tA) * k) / M, px = (t - 0.5) * L, py = -Math.max(0, halfAt(t, yD) - 0.02); if (k === 0) sh.moveTo(px, py); else sh.lineTo(px, py); }
+      for (let k = M; k >= 0; k--) { const t = tA + ((tB - tA) * k) / M; sh.lineTo((t - 0.5) * L, Math.max(0, halfAt(t, yD) - 0.02)); }
+      const deck = new THREE.ExtrudeGeometry(sh, { depth: 0.04, bevelEnabled: false });
+      deck.rotateX(Math.PI / 2); deck.translate(0, yD + 0.04, 0); parts.push(deck.toNonIndexed());
+      const tIn = tA === 0 ? tB : tA, [, bIn, , h0In] = sec(tIn), wTop = halfAt(tIn, yD) - 0.02, x = (tIn - 0.5) * L;
+      const bh = new THREE.Shape([new THREE.Vector2(-Math.max(0.01, bIn - 0.02), h0In + 0.02), new THREE.Vector2(Math.max(0.01, bIn - 0.02), h0In + 0.02), new THREE.Vector2(wTop, yD), new THREE.Vector2(-wTop, yD)]);
+      const bulk = new THREE.ExtrudeGeometry(bh, { depth: 0.04, bevelEnabled: false });
+      bulk.rotateY(Math.PI / 2); bulk.translate(x - 0.02, 0, 0); parts.push(bulk.toNonIndexed()); // 封板
+    }
     for (const t of [0.3, 0.5, 0.7]) { const [a, , h] = sec(t); const th = new THREE.BoxGeometry(0.2, 0.05, a * 2 - 0.06); th.translate((t - 0.5) * L, h - 0.16, 0); parts.push(th.toNonIndexed()); } // 横档（座位）
     { const [, b0] = sec(0.5); const fl = new THREE.BoxGeometry(L * 0.62, 0.04, b0 * 2 - 0.02); fl.translate(0, 0.05, 0); parts.push(fl.toNonIndexed()); } // 底板
-    { const oar = new THREE.BoxGeometry(2.8, 0.045, 0.06); const blade = new THREE.BoxGeometry(0.55, 0.03, 0.16); blade.translate(1.65, 0, 0); const o2 = mergeGeometries([oar.toNonIndexed(), blade.toNonIndexed()]); o2.rotateZ(0.1); o2.rotateY(0.18); o2.translate(L * 0.08, H + 0.02, W * 0.18); parts.push(o2); } // 桨，横搁在船上
+    { const oar = new THREE.BoxGeometry(2.8, 0.045, 0.06); const blade = new THREE.BoxGeometry(0.55, 0.03, 0.16); blade.translate(1.65, 0, 0); const o2 = mergeGeometries([oar.toNonIndexed(), blade.toNonIndexed()]); o2.translate(-0.45, 0, 0); o2.rotateZ(0.08); o2.rotateY(0.06); o2.translate(L * 0.02, H - 0.08, W * 0.12); /* 桨顺着船放在横档上（原来斜着伸出船外搭到岸上） */ parts.push(o2); } // 桨，横搁在船上
     boat.add(new THREE.Mesh(mergeGeometries(parts.map((p) => { for (const k of Object.keys(p.attributes)) if (k !== 'position' && k !== 'normal') p.deleteAttribute(k); return p; })), trim));
     boat.position.set(B.x, -0.12, B.z); // 吃水约 0.12
     boat.rotation.y = THREE.MathUtils.degToRad(B.rot);

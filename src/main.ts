@@ -1478,13 +1478,17 @@ async function build() {
       const k = j * mt.nx + i, x = pa.getX(k), z = pa.getZ(k);
       if (z < 2850 || z > 3105) continue;
       let lim: number | null = null;
-      if (x < shoreX(z) - 1) lim = -1.5; // 1937 年是水：压到湖面下
-      else if (inByan(x, z, 2)) lim = byD.waterEdge.landY - 0.05; // 寺院里整平
+      const [bX, bZ] = byLocal(x, z), pd = (byD as unknown as { pad: { x0: number; x1: number; z0: number; z1: number } }).pad;
+      const onPad = bX > pd.x0 - 2 && bX < pd.x1 + 2 && bZ > pd.z0 - 2 && bZ < pd.z1;
+      // 临水平台底下压到湖面下 0.3（平台自己有草地面和驳岸，地形不许从平台里冒出来；12-03 用户：墙脚的草悬空、树长在水里）；
+      // 平台东边靠山那几米只往下压到岸高，免得墙外挖出一道沟
+      if (onPad) lim = bZ < pd.z1 - 6 ? -0.3 : byD.waterEdge.landY - 0.05;
+      else if (x < shoreX(z) - 1) lim = -1.5; // 1937 年是水：压到湖面下
       if (lim !== null && pa.getY(k) > lim) { pa.setY(k, lim); n++; }
     }
     if (n) { pa.needsUpdate = true; g.computeVertexNormals(); }
   }
-  const baiyunan = createBaiyunan(byD, { stone: bridgeMats.deck });
+  const baiyunan = createBaiyunan(byD, { stone: bridgeMats.deck, grass: new THREE.MeshStandardMaterial({ map: grass, roughness: 1, color: new THREE.Color().setRGB(0.95, 1.3, 0.8, THREE.LinearSRGBColorSpace) }) }); // 平台草地：同三潭印月岛面的草
   baiyunan.position.set(byP.x0, 0, byP.z0);
   baiyunan.rotation.y = Math.PI / 2;
   scene.add(baiyunan);
