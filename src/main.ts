@@ -10,7 +10,7 @@ import { loadTerrain, createOuterGround, fetchTerrainData, setTerrainOverlay } f
 import { createCauseway, type CausewayHead } from './scene/causeway';
 import { createVegetation, createLeafMaterial, barkMaterial } from './scene/vegetation';
 import { paintFarHills } from './scene/farHills';
-import { hillColorMap, createHillDetail, hillOwns, type HillDetailOpts } from './scene/hillDetail';
+import { hillColorMap, createHillDetail, hillOwns, beishanOpts, type HillDetailOpts } from './scene/hillDetail';
 import { createWeeds } from './scene/weeds';
 import { buildTree, SHAPES } from './generators/tree';
 import { leafMaterial } from './scene/vegetation';
@@ -630,7 +630,7 @@ async function build() {
   // 立体的只留山脚成团的树、山脊孤松、保俶塔边一丛树、山脊大岩石。原来这一片的随机树、灌木缩成 0（只缩不删，T03）
   {
     const bx = geo.baochuta.x, bz = geo.baochuta.z;
-    const hd: HillDetailOpts = { box: { x0: bx - 800, x1: bx + 500, z0: bz - 480, z1: bz + 720 }, heightAt: terrain.heightAt, summit: { x: bx, z: bz }, exclude: (x, z) => Math.hypot(x + 889, z - 742) < 420 /* 孤山 */, px: 1.25 };
+    const hd: HillDetailOpts = beishanOpts(terrain.heightAt, { x: bx, z: bz }); // 北山一整片：宝石山、葛岭、栖霞岭到岳王庙后山（12-04 往西扩）
     const t0 = performance.now();
     setTerrainOverlay(terrain.mesh, hillColorMap(hd), [hd.box.x0, hd.box.z0, hd.box.x1, hd.box.z1]);
     const t1 = performance.now();

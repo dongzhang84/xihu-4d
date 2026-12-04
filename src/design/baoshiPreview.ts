@@ -10,7 +10,7 @@ import { buildTree, SHAPES, rng } from '../generators/tree';
 import { createBaochuPagoda, type BaochuParams } from '../generators/brickPagoda';
 import { barkMaterial, createLeafMaterial, leafMaterial } from '../scene/vegetation';
 import { plantHills, valueNoise, type Placement } from '../scene/hillPlanting';
-import { hillColorMap, createHillDetail, type HillDetailOpts } from '../scene/hillDetail';
+import { hillColorMap, createHillDetail, beishanOpts, type HillDetailOpts } from '../scene/hillDetail';
 import baochuta from '../../data/features/baochuta.json';
 
 /**
@@ -41,7 +41,7 @@ controls.maxPolarAngle = Math.PI / 2 - 0.02;
 
 // ---- 真实地形：宝石山一块（世界坐标同主地图）----
 const PX = -351.5, PZ = -271.75; // 保俶塔（geo.json baochuta）
-const BOX = { x0: PX - 800, x1: PX + 500, z0: PZ - 480, z1: PZ + 720 };
+const WEST = query.get('west') !== '0'; // 12-04 北山一整片（往西到岳王庙后山）；?west=0 原来只有宝石山的框
 const [meta, buf] = await fetchTerrainData(import.meta.env.BASE_URL);
 const raw = new Int16Array(buf);
 const H = (x: number, z: number) => {
@@ -52,7 +52,7 @@ const H = (x: number, z: number) => {
 const slopeAt = (x: number, z: number) => Math.hypot(H(x + 5, z) - H(x - 5, z), H(x, z + 5) - H(x, z - 5)) / 10;
 const valleyAt = (x: number, z: number) => { const R = 30, y = H(x, z), ar = (H(x + R, z) + H(x - R, z) + H(x, z + R) + H(x, z - R)) / 4; return Math.max(-1, Math.min(1, (ar - y) / 8)); };
 const PEAK = 100;
-const HD: HillDetailOpts = { box: BOX, heightAt: H, summit: { x: PX, z: PZ }, px: 1.25 };
+const HD: HillDetailOpts = beishanOpts(H, { x: PX, z: PZ }, WEST), BOX = HD.box;
 const ss = THREE.MathUtils.smoothstep;
 /** 宝石山的地面覆盖（照片：中下坡大面积灌丛、上坡和山脊多岩石；通用 hillCover 只认陡坡，宝石山坡度不大，判不出岩石——第一版只出了 8 块） */
 const cover = (x: number, z: number, y: number) => {
@@ -87,8 +87,8 @@ const GRASS = new THREE.Color('#68733f'), SCRUB = new THREE.Color('#2b3519'), SC
   const m = new THREE.Mesh(g, mat); m.receiveShadow = true; scene.add(m); /* 天光压低：不压的话被天空环境光照成浅灰白（W01 同类） */
 }
 const normals = await new THREE.TextureLoader().loadAsync(`${import.meta.env.BASE_URL}textures/waternormals.jpg`);
-const water = createWater({ width: 3000, depth: 3000, normals, sunDir: atmo.sunDir, waterColor: new THREE.Color('#3b4a42') });
-water.mesh.position.set(PX, 0, PZ + 600); scene.add(water.mesh);
+const water = createWater({ width: 4500, depth: 3000, normals, sunDir: atmo.sunDir, waterColor: new THREE.Color('#3b4a42') });
+water.mesh.position.set(PX - 700, 0, PZ + 900); scene.add(water.mesh);
 { const pg = createBaochuPagoda(baochuta.states[0].params as BaochuParams); pg.position.set(PX, H(PX, PZ), PZ); scene.add(pg); }
 
 // ---- 植物 ----
@@ -180,11 +180,11 @@ if (NOW) { // 对照：现在主地图的种法（近山 3 倍、灌木）
 document.getElementById('hud')!.textContent += ' · ' + Object.entries(counts).map(([k, v]) => `${k} ${v}`).join('、');
 console.info('[baoshi]', MODE, JSON.stringify(counts));
 
-const center = new THREE.Vector3(PX - 150, 0, PZ + 100);
+const center = new THREE.Vector3((BOX.x0 + BOX.x1) / 2, 0, (BOX.z0 + BOX.z1) / 2);
 const sun = new THREE.DirectionalLight(0xfff1dc, 10.5);
 sun.position.copy(center).addScaledVector(atmo.sunDir, 1500); sun.target.position.copy(center);
 sun.castShadow = true; sun.shadow.mapSize.set(8192, 8192);
-Object.assign(sun.shadow.camera, { left: -800, right: 800, top: 800, bottom: -800, near: 300, far: 3000 });
+Object.assign(sun.shadow.camera, { left: -1300, right: 1300, top: 1300, bottom: -1300, near: 300, far: 3500 });
 sun.shadow.camera.updateProjectionMatrix(); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.08;
 scene.add(sun, sun.target);
 scene.add(new THREE.HemisphereLight(0x000000, 0x9a967f, 14));
@@ -199,12 +199,16 @@ const VIEWS: Record<string, [THREE.Vector3, THREE.Vector3]> = {
   photo1918: [V(PX + 60, 3, PZ + 420), V(PX, 45, PZ)], // 湖边仰看保俶塔南坡（甘博 1918）
   ridge: [V(PX - 420, 110, PZ + 40), V(PX - 150, 60, PZ - 10)], // 山脊上看岩石和塔
   top: [V(PX - 150, 900, PZ + 120.01), V(PX - 150, 0, PZ + 120)],
+  beishan: [V(-1050, 25, 1500), V(-1100, 40, 200)], // 12-04：湖上（北里湖南边）看北山一整排：宝石山、葛岭、栖霞岭
+  qixia: [V(-1600, 12, 1050), V(-1560, 55, 250)], // 岳湖上往北看栖霞岭和岳王庙后山（岳王庙那块空着：景点自己的地面，主地图里有庙）
+  west: [V(-2150, 160, 1000), V(-1650, 40, 300)], // 西南高处看西头收边
+  all: [V(-850, 1700, -60.01), V(-850, 0, -60)], // 俯视整片
 };
 const setCam = (p: THREE.Vector3, t: THREE.Vector3) => { camera.position.copy(p); controls.target.copy(t); camera.lookAt(t); controls.update(); };
 const camArg = query.get('cam')?.split(',').map(Number);
 if (camArg && camArg.length === 6 && camArg.every(Number.isFinite)) setCam(V(camArg[0], camArg[1], camArg[2]), V(camArg[3], camArg[4], camArg[5]));
 else { const v = VIEWS[query.get('view') ?? 'lake'] ?? VIEWS.lake; setCam(v[0], v[1]); }
-if (query.get('view') === 'top') { camera.up.set(0, 0, -1); camera.lookAt(controls.target); }
+if (query.get('view') === 'top' || query.get('view') === 'all') { camera.up.set(0, 0, -1); camera.lookAt(controls.target); }
 const views = document.getElementById('views')!;
 for (const v of Object.keys(VIEWS)) { const a = document.createElement('a'); a.href = `?view=${v}${NOW ? '&now=1' : `&mode=${MODE}`}`; a.textContent = v; views.appendChild(a); }
 for (const [m, t] of [['c', '着色为主'], ['3d', '立体灌丛'], ['now', '现在的种法']] as const) { const a = document.createElement('a'); a.href = `?view=${query.get('view') ?? 'lake'}${m === 'now' ? '&now=1' : `&mode=${m}`}`; a.textContent = (MODE === m ? '● ' : '') + t; views.appendChild(a); }
