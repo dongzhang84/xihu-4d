@@ -29,6 +29,11 @@ export interface PatchOpts {
   shade?: (x: number, z: number, s: [number, number, number, number]) => number;
 }
 
+/** 地面明暗起伏：几个不同方向、不同尺度的正弦相乘再加，低幅度。原来照蒋庄页用一个平面波 sin(0.53x + 0.29z)，周期约 10 米，
+ *  在山坡上就是一道道平行斜纹（2026-12-04 用户看灵隐寺设计页指出，查出来是它） */
+export function shadeNoise(x: number, z: number): number {
+  return 0.93 + 0.035 * Math.sin(x * 0.071 + Math.sin(z * 0.043) * 2.1) * Math.sin(z * 0.083 + Math.sin(x * 0.037) * 1.7) + 0.025 * Math.sin(x * 0.29 + z * 0.17 + Math.sin(x * 0.11 - z * 0.13) * 3) * Math.sin(z * 0.31 - x * 0.07);
+}
 let texCache: Promise<THREE.Texture[]> | null = null;
 export async function createTerrainPatch(o: PatchOpts): Promise<THREE.Mesh> {
   texCache ??= Promise.all(['grass', 'forest', 'rock', 'mud'].map((k) => loadTiled(`textures/ground/${k}.jpg`, 1)));
@@ -38,7 +43,7 @@ export async function createTerrainPatch(o: PatchOpts): Promise<THREE.Mesh> {
   for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) {
     const k = j * (nx + 1) + i, x = x0 + i * c, z = z0 + j * c, h = o.height(x, z), s = o.splat(x, z, h);
     pos.set([x, h, z], k * 3); spl.set(s, k * 4);
-    const v = o.shade ? o.shade(x, z, s) : (0.9 + 0.1 * Math.sin(x * 0.53 + z * 0.29)) * (1 - 0.45 * s[3]) * (1 - 0.25 * s[1]); /* 泥贴图偏浅，混进草里看不出，压暗（蒋庄设计页同） */
+    const v = o.shade ? o.shade(x, z, s) : shadeNoise(x, z) * (1 - 0.45 * s[3]) * (1 - 0.25 * s[1]); /* 泥贴图偏浅，混进草里看不出，压暗（蒋庄设计页同） */
     col.set([v, v * 0.97, v * 0.93], k * 3);
   }
   const idx: number[] = [];
