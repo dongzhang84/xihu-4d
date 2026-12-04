@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { buildTree, buildDeadTree, leafTexture, barkTexture, rng, SHAPES, type TreeShape } from '../generators/tree';
-import { buildSpeciesTree, speciesLeafTexture, bambooCulmTexture, type Species } from '../generators/speciesTree';
+import { buildSpeciesTree, speciesLeafTexture, bambooCulmTexture, speciesBillboardTexture, speciesBillboardGeometry, type Species } from '../generators/speciesTree';
 
 /**
  * 植被（1910 年代）。依据见 docs/research/白堤.md 和老照片：
@@ -298,6 +298,81 @@ export function createVegetation(o: VegetationInput): THREE.Group {
       });
     });
     console.info('[植被] 山上五种树', JSON.stringify(Object.fromEntries(Object.entries(species).map(([k, v]) => [k, v.length]))));
+  }
+
+  // ---- 远处的山（2026-12-03 用户："先做远处的山一起做了吧"→"只有几 MB 那我没意见，你就做吧"）：近山以外分两档，同一套树种规矩。
+  // 中景（离近山边界 2.5 公里内）：简化 3D 树（'far'：叶片约三成、不画树干），按 2.5 公里一块分组，看不见的块整块跳过；
+  // 远景（更远）：每棵一张正对镜头的树影贴片（两个三角形）。都不投影子。另用一串随机数 rf，不动 r、rs
+  {
+    const rf = rng(19150417), NB = { x0: -2800, x1: 2000, z0: -2000, z1: 2800 }, MID = 2500, TILE = 2500;
+    const pick = (low: boolean, v: number): Species => (low ? (v < 0.3 ? 'pine' : v < 0.6 ? 'kuzhu' : v < 0.8 ? 'camphor' : 'sweetgum') : (v < 0.7 ? 'pine' : v < 0.9 ? 'kuzhu' : 'sweetgum'));
+    const midTiles = new Map<string, Record<Species, Placement[]>>();
+    const farL: Record<Species, Placement[]> = { pine: [], kuzhu: [], sweetgum: [], camphor: [], bamboo: [] };
+    let nMid = 0, nFar = 0;
+    for (let x = -7000; x < 4000; x += 22) for (let z = -3000; z < 8000; z += 22) {
+      if (x > NB.x0 && x < NB.x1 && z > NB.z0 && z < NB.z1) continue;
+      const px = x + rf() * 22, pz = z + rf() * 22, u = rf(), v = rf(), sc = 0.72 + rf() * 0.5, rot = rf() * Math.PI * 2;
+      const y = o.heightAt(px, pz);
+      if (y < 10) continue;
+      const sl = slope(px, pz);
+      if (sl > 0.9) continue;
+      const d = Math.hypot(Math.max(NB.x0 - px, 0, px - NB.x1), Math.max(NB.z0 - pz, 0, pz - NB.z1)), mid = d < MID, low = y < 35;
+      let kind: Species | null = null;
+      if (low && sl < 0.5 && bambooZone(px, pz) > 0.92) { if (u < (mid ? 0.5 : 0.35)) kind = 'bamboo'; }
+      else if (u < (mid ? 0.16 : 0.12 * Math.max(0.4, 1 - (d - MID) / 6000)) * (hillK / 3) * (1 - sl) * (0.5 + grove(px, pz))) kind = pick(low, v);
+      if (!kind) continue;
+      if ((o.clearings ?? []).some((c) => Math.hypot(px - c.x, pz - c.z) < c.r)) continue;
+      const p: Placement = { x: px, y: y - 0.3, z: pz, scale: sc, rot };
+      if (mid) {
+        const key = `${Math.floor(px / TILE)},${Math.floor(pz / TILE)}`;
+        if (!midTiles.has(key)) midTiles.set(key, { pine: [], kuzhu: [], sweetgum: [], camphor: [], bamboo: [] });
+        midTiles.get(key)![kind].push(p); nMid++;
+      } else { farL[kind].push(p); nFar++; }
+    }
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), scv = new THREE.Vector3(), pos = new THREE.Vector3(), col = new THREE.Color();
+    const fill = (mesh: THREE.InstancedMesh, items: Placement[], rotate: boolean, bright = 1) => {
+      items.forEach((it, i) => {
+        q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), rotate ? it.rot : 0); scv.setScalar(it.scale);
+        mesh.setMatrixAt(i, m.compose(pos.set(it.x, it.y, it.z), q, scv));
+        mesh.setColorAt(i, col.setHSL(0.25, 0.1, 0.84 + rf() * 0.16).multiplyScalar(bright));
+      });
+      mesh.castShadow = false; mesh.receiveShadow = false; mesh.computeBoundingSphere(); group.add(mesh);
+    };
+    // 中景：每块每种一个实例网格（变体按块轮换），只画叶片
+    const midLeaf = Object.fromEntries((Object.keys(farL) as Species[]).map((k) => [k, createLeafMaterial(0xffffff, speciesLeafTexture(k))])) as Record<Species, THREE.MeshStandardMaterial>;
+    const midGeo = new Map<string, THREE.BufferGeometry>();
+    let ti = 0;
+    for (const [key, L] of midTiles) {
+      for (const kind of Object.keys(L) as Species[]) {
+        if (!L[kind].length) continue;
+        const gk = kind + (ti % 3);
+        if (!midGeo.has(gk)) midGeo.set(gk, buildSpeciesTree(kind, 4000 + (ti % 3) * 17 + kind.length, { detail: 'far' }).leaves);
+        const mesh = new THREE.InstancedMesh(midGeo.get(gk)!, midLeaf[kind], L[kind].length); mesh.name = `中景树·${key}·${kind}`;
+        fill(mesh, L[kind], true);
+      }
+      ti++;
+    }
+    // 远景：贴片，正对镜头（顶点着色器里按实例中心在视空间展开：横向 = 屏幕右、竖向 = 世界向上）
+    for (const kind of Object.keys(farL) as Species[]) {
+      if (!farL[kind].length) continue;
+      const mat = createLeafMaterial(0xffffff, speciesBillboardTexture(kind));
+      const prev = mat.onBeforeCompile;
+      mat.onBeforeCompile = (sh, rr) => {
+        prev.call(mat, sh, rr);
+        sh.vertexShader = sh.vertexShader.replace('#include <project_vertex>', `
+          vec4 bbC = modelViewMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+          float bbS = length(instanceMatrix[0].xyz);
+          vec3 bbUp = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
+          vec3 bbRight = normalize(vec3(1.0, 0.0, 0.0) - bbUp * bbUp.x);
+          vec4 mvPosition = vec4(bbC.xyz + bbRight * position.x * bbS + bbUp * position.y * bbS, 1.0);
+          gl_Position = projectionMatrix * mvPosition;`);
+      };
+      mat.customProgramCacheKey = () => 'billboard-tree';
+      const mesh = new THREE.InstancedMesh(speciesBillboardGeometry(kind), mat, farL[kind].length); mesh.name = `远景树贴片·${kind}`;
+      fill(mesh, farL[kind], false, 1.45); // 贴片比中景的 3D 树暗（贴图下半压暗、法线朝上），调亮接上
+      mesh.frustumCulled = false; // 贴片在着色器里展开，包围球按原几何算不准；整片远景两三万个三角形，不剔也便宜
+    }
+    console.info('[植被] 远处的山', JSON.stringify({ 中景: nMid, 中景块: midTiles.size, 远景: nFar, 远景各种: Object.fromEntries(Object.entries(farL).map(([k, v]) => [k, v.length])) }));
   }
 
   console.info('[植被]', Object.fromEntries(Object.entries(lists).map(([k, v]) => [k, v.length])));

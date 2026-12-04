@@ -120,10 +120,13 @@ function clump(out: THREE.BufferGeometry[], c: V3, rx: number, ry: number, rz: n
  * 一棵树（或一丛竹）：trunk = 树干和枝（竹子是竹竿，用竹竿材质），leaves = 叶片卡片。
  * height 不给用 SPECIES 的默认高；detail 'low'（山上几万棵实例）卡片和面数少一些。
  */
-export function buildSpeciesTree(kind: Species, seed: number, o: { height?: number; detail?: 'high' | 'low' } = {}): { trunk: THREE.BufferGeometry; leaves: THREE.BufferGeometry } {
-  const r = rng(seed * 2654435761 + 7), H = o.height ?? SPECIES[kind].height, k = H / SPECIES[kind].height, lo = o.detail === 'low';
-  const cardK = lo ? 0.6 : 1, T = lo ? { sides: 6, segs: 3 } : { sides: 9, segs: 5 }, B = lo ? { sides: 4, segs: 2 } : { sides: 6, segs: 3 };
+export function buildSpeciesTree(kind: Species, seed: number, o: { height?: number; detail?: 'high' | 'low' | 'far' } = {}): { trunk: THREE.BufferGeometry; leaves: THREE.BufferGeometry } {
+  // detail 'far'（2.5–5 公里的中景）：叶片约三成、每片放大 1.7 倍，树干照做但调用方可以不画
+  const r = rng(seed * 2654435761 + 7), H = o.height ?? SPECIES[kind].height, k = H / SPECIES[kind].height, far = o.detail === 'far', lo = o.detail === 'low' || far;
+  const cs = far ? 1.7 : 1;
+  const cardK = far ? 0.3 : lo ? 0.6 : 1, T = lo ? { sides: 6, segs: 3 } : { sides: 9, segs: 5 }, B = lo ? { sides: 4, segs: 2 } : { sides: 6, segs: 3 };
   const wood: THREE.BufferGeometry[] = [], cards: THREE.BufferGeometry[] = [];
+  const clumpK = (out: THREE.BufferGeometry[], c: V3, rx: number, ry: number, rz: number, n: number, size: number, rr: () => number, crown: V3, hang = false) => clump(out, c, rx, ry, rz, Math.max(2, Math.round(n)), size * cs, rr, crown, hang);
   const lean = () => V((r() - 0.5) * 0.06 * H, 0, (r() - 0.5) * 0.06 * H);
   const dirAt = (az: number, up: number, len: number) => V(Math.cos(az) * Math.cos(up) * len, Math.sin(up) * len, Math.sin(az) * Math.cos(up) * len);
 
@@ -135,9 +138,9 @@ export function buildSpeciesTree(kind: Species, seed: number, o: { height?: numb
       const t = 0.56 + (i / nb) * 0.34 + (r() - 0.5) * 0.04, b0 = base.clone().lerp(top, t);
       const len = (1.4 + r() * 1.8) * k * (1.15 - (t - 0.56) * 1.4), az = r() * Math.PI * 2 + i * 2.4, tip = b0.clone().add(dirAt(az, 0.15 + r() * 0.35, len));
       wood.push(limb(b0, tip, 0.006 * H, 0.0015 * H, r, { ...B, bend: 0.15 }));
-      clump(cards, tip.clone().add(V(0, 0.15 * k, 0)), (1.2 + r() * 0.8) * k, (0.42 + r() * 0.15) * k, (1.2 + r() * 0.8) * k, Math.round((22 + r() * 6) * cardK), 1.3 * k, r, crown);
+      clumpK(cards, tip.clone().add(V(0, 0.15 * k, 0)), (1.2 + r() * 0.8) * k, (0.42 + r() * 0.15) * k, (1.2 + r() * 0.8) * k, Math.round((22 + r() * 6) * cardK), 1.3 * k, r, crown);
     }
-    clump(cards, top.clone(), 1.5 * k, 0.6 * k, 1.5 * k, Math.round(24 * cardK), 1.3 * k, r, crown);
+    clumpK(cards, top.clone(), 1.5 * k, 0.6 * k, 1.5 * k, Math.round(24 * cardK), 1.3 * k, r, crown);
   } else if (kind === 'kuzhu' || kind === 'camphor') {
     const camph = kind === 'camphor';
     const fork = V(0, H * (camph ? 0.28 : 0.4), 0).add(lean().multiplyScalar(0.4)), base = V(0, -0.3, 0), crown = V(fork.x, H * (camph ? 0.6 : 0.7), fork.z);
@@ -151,13 +154,13 @@ export function buildSpeciesTree(kind: Species, seed: number, o: { height?: numb
         const tip = end.clone().add(dirAt(az + (j ? 0.6 : -0.6), 0.5 + r() * 0.4, (1.2 + r() * 1.2) * k));
         wood.push(limb(end, tip, 0.005 * H, 0.002 * H, r, { ...B, bend: 0.15 }));
         const rr = (camph ? 2.2 + r() * 0.8 : 2.1 + r() * 0.6) * k;
-        clump(cards, tip, rr, rr * (camph ? 0.62 : 0.9), rr, Math.round((camph ? 20 : 28) * cardK), (camph ? 1.5 : 1.85) * k, r, crown);
+        clumpK(cards, tip, rr, rr * (camph ? 0.62 : 0.9), rr, Math.round((camph ? 20 : 28) * cardK), (camph ? 1.5 : 1.85) * k, r, crown);
       }
     }
-    clump(cards, V(fork.x, H * (camph ? 0.72 : 0.86), fork.z), (camph ? 2.6 : 2.4) * k, (camph ? 1.3 : 2.0) * k, (camph ? 2.6 : 2.4) * k, Math.round((camph ? 22 : 30) * cardK), (camph ? 1.5 : 1.85) * k, r, crown);
+    clumpK(cards, V(fork.x, H * (camph ? 0.72 : 0.86), fork.z), (camph ? 2.6 : 2.4) * k, (camph ? 1.3 : 2.0) * k, (camph ? 2.6 : 2.4) * k, Math.round((camph ? 22 : 30) * cardK), (camph ? 1.5 : 1.85) * k, r, crown);
     for (let i = 0; i < 4; i++) { // 树冠里面补几团，各团连成一片，不是分开的绒球
       const az = i * 1.57 + r(), d = H * (camph ? 0.2 : 0.11);
-      clump(cards, V(fork.x + Math.cos(az) * d, H * (camph ? 0.64 : 0.72), fork.z + Math.sin(az) * d), (camph ? 2.4 : 2.2) * k, (camph ? 1.2 : 1.8) * k, (camph ? 2.4 : 2.2) * k, Math.round((camph ? 16 : 24) * cardK), (camph ? 1.5 : 1.85) * k, r, crown);
+      clumpK(cards, V(fork.x + Math.cos(az) * d, H * (camph ? 0.64 : 0.72), fork.z + Math.sin(az) * d), (camph ? 2.4 : 2.2) * k, (camph ? 1.2 : 1.8) * k, (camph ? 2.4 : 2.2) * k, Math.round((camph ? 16 : 24) * cardK), (camph ? 1.5 : 1.85) * k, r, crown);
     }
   } else if (kind === 'sweetgum') {
     const top = V(0, H * 0.97, 0).add(lean()), base = V(0, -0.3, 0), crown = V(top.x, H * 0.66, top.z);
@@ -168,9 +171,9 @@ export function buildSpeciesTree(kind: Species, seed: number, o: { height?: numb
       const len = (1.6 + r() * 1.4) * k * (1.25 - t), tip = b0.clone().add(dirAt(az, 0.6 + r() * 0.3, len));
       wood.push(limb(b0, tip, 0.006 * H, 0.0015 * H, r, { ...B, bend: 0.12 }));
       const rr = (1.5 + r() * 0.5) * k * (1.3 - t);
-      clump(cards, tip, rr, rr * 0.9, rr, Math.round((13 + r() * 4) * cardK), 1.25 * k, r, crown);
+      clumpK(cards, tip, rr, rr * 0.9, rr, Math.round((13 + r() * 4) * cardK), 1.25 * k, r, crown);
     }
-    clump(cards, top.clone().add(V(0, -0.6 * k, 0)), 1.0 * k, 1.4 * k, 1.0 * k, Math.round(12 * cardK), 1.2 * k, r, crown);
+    clumpK(cards, top.clone().add(V(0, -0.6 * k, 0)), 1.0 * k, 1.4 * k, 1.0 * k, Math.round(12 * cardK), 1.2 * k, r, crown);
   } else { // 毛竹：一丛
     const n = (lo ? 8 : 12) + Math.floor(r() * 4), crown = V(0, H * 0.75, 0);
     for (let i = 0; i < n; i++) {
@@ -180,10 +183,52 @@ export function buildSpeciesTree(kind: Species, seed: number, o: { height?: numb
       wood.push(limb(b0, tip, 0.07 + r() * 0.03, 0.02, r, { sides: lo ? 5 : 6, segs: lo ? 3 : 5, bend: 0.07 }));
       for (let j = 0; j < (lo ? 5 : 8); j++) { // 上半截一簇簇竹叶，往下挂
         const t = 0.5 + (j / 8) * 0.5 + r() * 0.04, p = b0.clone().lerp(tip, t);
-        clump(cards, p, 0.9 * k, 0.45 * k, 0.9 * k, lo ? 4 : 5, 1.5 * k, r, crown, true);
+        clumpK(cards, p, 0.9 * k, 0.45 * k, 0.9 * k, lo ? 4 : 5, 1.5 * k, r, crown, true);
       }
     }
   }
   const strip = (gs: THREE.BufferGeometry[]) => gs.map((g) => { for (const a of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(a)) g.deleteAttribute(a); return g.index ? g.toNonIndexed() : g; });
   return { trunk: mergeGeometries(strip(wood)), leaves: mergeGeometries(strip(cards)) };
+}
+
+/**
+ * 远景贴片（5 公里外）：每种树一张树影贴图（透明底，宽高比 aspect，高 = 树高）。树干一道深褐线，树冠按树种的轮廓用该树的叶片贴图填，
+ * 轮廓边是许多小圆拼的（参差），下半部压暗。几公里外一棵树只有几个像素，贴片和 3D 树看不出差别，顶点只有约百分之一（2026-12-03）。
+ */
+export const BILLBOARD_ASPECT: Record<Species, number> = { pine: 0.62, kuzhu: 0.8, sweetgum: 0.48, camphor: 1.1, bamboo: 0.62 };
+export function speciesBillboardTexture(kind: Species): THREE.CanvasTexture {
+  const key = 'bb2-' + kind, hit = texCache.get(key); if (hit) return hit;
+  const H = 256, W = Math.round(H * BILLBOARD_ASPECT[kind]), c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d')!, r = rng(kind.length * 131 + 17);
+  const leaf = speciesLeafTexture(kind).image as HTMLCanvasElement;
+  const pat = g.createPattern(leaf, 'repeat')!; pat.setTransform(new DOMMatrix().scale(0.45));
+  // 树冠轮廓：几个椭圆（中心 x、y 按 0–1，y 从下往上；半轴按 W、H）
+  const E: Record<Species, [number, number, number, number][]> = {
+    pine: [[0.5, 0.9, 0.3, 0.07], [0.35, 0.8, 0.28, 0.06], [0.66, 0.74, 0.3, 0.06], [0.45, 0.66, 0.26, 0.05], [0.6, 0.6, 0.2, 0.045]],
+    kuzhu: [[0.5, 0.7, 0.42, 0.26], [0.32, 0.6, 0.2, 0.14], [0.7, 0.62, 0.2, 0.14], [0.5, 0.86, 0.26, 0.1]],
+    sweetgum: [[0.5, 0.62, 0.4, 0.32], [0.5, 0.88, 0.22, 0.1]],
+    camphor: [[0.5, 0.6, 0.46, 0.2], [0.26, 0.54, 0.22, 0.12], [0.74, 0.54, 0.22, 0.12], [0.5, 0.74, 0.3, 0.1]],
+    bamboo: [[0.3, 0.72, 0.14, 0.24], [0.5, 0.8, 0.16, 0.2], [0.7, 0.7, 0.14, 0.24], [0.42, 0.6, 0.18, 0.16], [0.6, 0.58, 0.16, 0.15]],
+  };
+  const crownBase = Math.min(...E[kind].map(([, y, , ry]) => y - ry));
+  g.strokeStyle = kind === 'bamboo' ? '#5f7a3c' : '#3a2e25'; g.lineWidth = kind === 'bamboo' ? 2 : 3;
+  for (const dx of kind === 'bamboo' ? [-0.16, -0.05, 0.06, 0.15] : [0]) { g.beginPath(); g.moveTo(W * (0.5 + dx), H); g.lineTo(W * (0.5 + dx * 0.8), H * (1 - crownBase - 0.05)); g.stroke(); }
+  g.fillStyle = pat;
+  for (const [cx, cy, rx, ry] of E[kind]) for (let k = 0; k < 140; k++) { // 小圆拼出参差的轮廓
+    const a = r() * Math.PI * 2, d = Math.sqrt(r());
+    const x = W * (cx + Math.cos(a) * rx * d), y = H * (1 - (cy + Math.sin(a) * ry * d)), rad = 3 + r() * 5;
+    g.beginPath(); g.arc(x, y, rad, 0, Math.PI * 2); g.fill();
+  }
+  g.globalCompositeOperation = 'source-atop'; // 下半部压暗（树冠背光面）
+  const grd = g.createLinearGradient(0, H * (1 - 0.95), 0, H * (1 - crownBase)); grd.addColorStop(0, 'rgba(0,0,0,0)'); grd.addColorStop(1, 'rgba(0,0,0,0.2)');
+  g.fillStyle = grd; g.fillRect(0, 0, W, H); g.globalCompositeOperation = 'source-over';
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; texCache.set(key, t); return t;
+}
+
+/** 远景贴片的几何：底边中点在原点、高 = 树种默认高，法线朝上（远看和地面一样受光） */
+export function speciesBillboardGeometry(kind: Species): THREE.BufferGeometry {
+  const H = SPECIES[kind].height, g = new THREE.PlaneGeometry(H * BILLBOARD_ASPECT[kind], H);
+  g.translate(0, H / 2, 0);
+  const n = g.getAttribute('normal'); for (let i = 0; i < n.count; i++) n.setXYZ(i, 0, 1, 0);
+  return g;
 }
