@@ -1417,7 +1417,7 @@ async function build() {
     lfGrp.add(createScreenWall({ x: np.x + lx * sw.left - fx * sw.back, z: np.z + lz * sw.left - fz * sw.back, facing: [fx, fz], length: sw.length, height: sw.height, tablets: sw.tablets }, (x, z) => terrain.heightAt(x, z)));
   }
   scene.add(lfGrp);
-  // 净慈寺（2026-12-03 用户审过设计稿 jingci.html 后入库；data/features/jingcisi.json 的 design）：本地原点 = 北墙正中，
+  // 净慈寺（2026-12-03 用户审过设计稿 design/jingci.html 后入库；data/features/jingcisi.json 的 design）：本地原点 = 北墙正中，
   // 路面高度取门前广场北边的地形；寺院范围里的地形压到各级台面以下（carveTerrainForTemple）
   const jcD = (jingcisi as unknown as { design: JingciDesign & { origin: [number, number] } }).design;
   const jcBase = terrain.heightAt(jcD.origin[0], jcD.origin[1] - 20); // 路面高度取北墙外 20 米（门前广场往北接到路边以前的北沿，保持寺的高度不变）

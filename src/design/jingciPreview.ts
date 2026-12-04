@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { createAtmosphere, DEFAULT_ATMOSPHERE } from './scene/atmosphere';
-import { DEFAULT_TIME, parseLocalTime, sunPosition } from './scene/sun';
-import { createJingciTemple, type JingciDesign } from './landmarks/jingciTemple';
-import jingcisi from '../data/features/jingcisi.json';
+import { createAtmosphere, DEFAULT_ATMOSPHERE } from '../scene/atmosphere';
+import { DEFAULT_TIME, parseLocalTime, sunPosition } from '../scene/sun';
+import { createJingciTemple, type JingciDesign } from '../landmarks/jingciTemple';
+import jingcisi from '../../data/features/jingcisi.json';
 
 /**
- * 净慈寺设计稿预览页（jingci.html，2026-12-03）：只放寺院本身，平地，不进主场景，给用户审。
+ * 净慈寺设计稿预览页（design/jingci.html，2026-12-03）：只放寺院本身，平地，不进主场景，给用户审。
  * 灯光、天空照 showcase.ts。?view=bird | top | north | south | axis；?labels=0 不显示名字；?cam=x,y,z,tx,ty,tz。
  */
 const query = new URLSearchParams(location.search);

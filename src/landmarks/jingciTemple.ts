@@ -10,7 +10,7 @@ import { leafMaterial } from '../scene/vegetation';
 
 /**
  * 净慈寺设计稿（2026-12-03，待审）：按 data/features/jingcisi.json 的 design 摆出整座寺。
- * 本地坐标：原点 = 北墙正中，X 向东、Z 向南（往寺里），y 相对路面。返回的组还没放进主场景，只在 jingci.html 预览。
+ * 本地坐标：原点 = 北墙正中，X 向东、Z 向南（往寺里），y 相对路面。返回的组还没放进主场景，只在 design/jingci.html 预览。
  * 台地 → 台阶 → 院墙（外圈 + 台地之间的横墙）→ 殿（createHall，台明 0.6）→ 厢房寮舍（createGableHouse）→ 井亭。
  */
 export interface JingciDesign {

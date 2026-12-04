@@ -1,15 +1,15 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { createAtmosphere, DEFAULT_ATMOSPHERE } from './scene/atmosphere';
-import { DEFAULT_TIME, parseLocalTime, sunPosition } from './scene/sun';
-import { createWater } from './scene/water';
-import { createArchBridge, headingToRotationY, type ArchBridgeParams } from './generators/archBridge';
-import { createQuyuan, type QuyuanData } from './landmarks/quyuan';
-import quyuan from '../data/features/quyuan.json';
-import sudi from '../data/features/sudi.json';
+import { createAtmosphere, DEFAULT_ATMOSPHERE } from '../scene/atmosphere';
+import { DEFAULT_TIME, parseLocalTime, sunPosition } from '../scene/sun';
+import { createWater } from '../scene/water';
+import { createArchBridge, headingToRotationY, type ArchBridgeParams } from '../generators/archBridge';
+import { createQuyuan, type QuyuanData } from '../landmarks/quyuan';
+import quyuan from '../../data/features/quyuan.json';
+import sudi from '../../data/features/sudi.json';
 
 /**
- * 曲院风荷设计稿预览页（quyuan.html，2026-12-03）：平地 + 岳湖水面（和西湖同一套水）+ 跨虹桥（苏堤同一套桥参数）做参照，不进主场景。
+ * 曲院风荷设计稿预览页（design/quyuan.html，2026-12-03）：平地 + 岳湖水面（和西湖同一套水）+ 跨虹桥（苏堤同一套桥参数）做参照，不进主场景。
  * ?view=photo（二我轩 1911 的方向）| bird | top | pavilion | shore；?labels=0；?cam=x,y,z,tx,ty,tz
  */
 const query = new URLSearchParams(location.search);

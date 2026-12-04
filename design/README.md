@@ -1,0 +1,53 @@
+# 设计稿
+
+新景点先在这里做成单独的设计稿页面给用户审，审过才放进主场景（`index.html`）。每个设计稿一个页面，审阅截图按景点放在子文件夹里，每一轮的图都留着。
+
+- 本地：`npm run dev` 以后打开 `http://localhost:5173/xihu-4d/design/<页面>.html`
+- 线上：`https://dongzhang84.github.io/xihu-4d/design/<页面>.html`（合进 main 以后）
+- 页面脚本在 `src/design/`；构造函数在 `src/landmarks/`，主场景和设计稿用的是同一个，参数在 `data/features/`
+
+## 目录
+
+| 设计稿 | 页面 | 状态 | 修改记录 | 调研 |
+|---|---|---|---|---|
+| 净慈寺（南屏晚钟） | [jingci.html](jingci.html) | 已入库（2026-12-03，v3） | [净慈寺_修改记录](../docs/research/净慈寺_修改记录.md) | [净慈寺](../docs/调研/净慈寺.md) |
+| 曲院风荷（1915） | [quyuan.html](quyuan.html) | 待入库（2026-12-03 用户："我觉得可以"） | — | [曲院风荷](../docs/调研/曲院风荷.md) |
+| 南屏晚钟碑亭（雷峰塔四周） | 直接做在主场景里，没有单独页面 | 已入库（雷峰塔 v9） | [雷峰塔_修改记录](../docs/research/雷峰塔_修改记录.md) | [雷峰塔](../docs/调研/雷峰塔.md) |
+
+另一个会话做的两个样板页面还放在项目根目录，没有挪：[杭州城院落样板 `showcase.html`](../showcase.html)、[石牌坊样板 `pailou.html`](../pailou.html)。
+
+## 净慈寺
+
+页面：[jingci.html](jingci.html)（`?view=bird|top|north|south|axis`，`?labels=0` 不显示名字）
+
+| 轮次 | 改了什么 | 审阅图 |
+|---|---|---|
+| 地基 | 1937 年地图叠网格读院落轮廓；主场景里勾地基 | [jingci-1937-grid.jpg](净慈寺/jingci-1937-grid.jpg)、[jingci-footprint-1.jpg](净慈寺/jingci-footprint-1.jpg) |
+| 设计稿 1 | 三级台地，山门 → 天王殿 → 大殿 → 后殿，厢房、济祖殿、运木古井、东院 | [jingci-design-1.jpg](净慈寺/jingci-design-1.jpg) |
+| 设计稿 2 | 墙改寺院黄 | [jingci-design-2.jpg](净慈寺/jingci-design-2.jpg) |
+| 设计稿 3 | 墙新一点 | [jingci-design-3.jpg](净慈寺/jingci-design-3.jpg) |
+| 设计稿 4 | 中轴主路、殿前台阶、厢房多门加窗 | [jingci-design-4.jpg](净慈寺/jingci-design-4.jpg) |
+| 设计稿 5 | 殿门全部关上（格扇门、圆窗、槛窗、山门拱门） | [jingci-design-5.jpg](净慈寺/jingci-design-5.jpg) |
+| 设计稿 6 | 山门骑在墙线上、台基缩小 | [jingci-design-6.jpg](净慈寺/jingci-design-6.jpg) |
+| 入库 | 放进主场景，运行时压地形 | [jingci-main-1.jpg](净慈寺/jingci-main-1.jpg)、[jingci-main-2.jpg](净慈寺/jingci-main-2.jpg) |
+| 第二轮 | 寺前广场接土路、万工池、碑亭小路、上塔石阶、东院开门、绿化 | [jingci-r2-1.jpg](净慈寺/jingci-r2-1.jpg) |
+| 第三轮 | 广场贴地、万工池静水倒影 | [jingci-r3-1.jpg](净慈寺/jingci-r3-1.jpg) |
+| 第四轮 | 贴图共用（不那么卡）、池子四周整平、水湾石板桥、雷峰塔顶 | [jingci-r4-1.jpg](净慈寺/jingci-r4-1.jpg) |
+
+![净慈寺设计稿第六轮](净慈寺/jingci-design-6.jpg)
+
+## 曲院风荷（1915）
+
+页面：[quyuan.html](quyuan.html)（`?view=photo|bird|top|pavilion|shore`，`?labels=0`）。跨虹桥西头湖边的御碑亭（形制推测）、岳湖北岸一排白墙房子、临水白色矮栏、两层格窗楼、翘角小亭；跨虹桥、岳湖只做参照，页面里没有山。
+
+| 轮次 | 改了什么 | 审阅图 |
+|---|---|---|
+| 设计稿 1 | 按二我轩 1911 照片和 1937 年地图 | [quyuan-design-1.jpg](曲院风荷/quyuan-design-1.jpg) |
+
+![曲院风荷设计稿](曲院风荷/quyuan-design-1.jpg)
+
+## 南屏晚钟碑亭（雷峰塔四周）
+
+| 轮次 | 改了什么 | 审阅图 |
+|---|---|---|
+| R1 | 六角碑亭、石刻白墙，位置按 1911 照片反推，挪到山脚 | [leifeng-r1-1.jpg](雷峰塔/leifeng-r1-1.jpg)、[leifeng-r1-1b.jpg](雷峰塔/leifeng-r1-1b.jpg) |
