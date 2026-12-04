@@ -12,7 +12,7 @@
 |---|---|---|---|---|
 | 净慈寺（南屏晚钟） | [jingci.html](jingci.html) | 已入库（2026-12-03，v3） | [净慈寺_修改记录](../docs/research/净慈寺_修改记录.md) | [净慈寺](../docs/调研/净慈寺.md) |
 | 曲院风荷（1915） | [quyuan.html](quyuan.html) | 已入库（2026-12-03，v1） | [曲院风荷_修改记录](../docs/research/曲院风荷_修改记录.md) | [曲院风荷](../docs/调研/曲院风荷.md) |
-| 白云庵（漪园，1915） | [baiyunan.html](baiyunan.html) | 待审（2026-12-03） | — | [白云庵](../docs/调研/白云庵.md) |
+| 白云庵（漪园，1915） | [baiyunan.html](baiyunan.html) | 已入库（2026-12-03，v1） | [白云庵_修改记录](../docs/research/白云庵_修改记录.md) | [白云庵](../docs/调研/白云庵.md) |
 | 南屏晚钟碑亭（雷峰塔四周） | 直接做在主场景里，没有单独页面 | 已入库（雷峰塔 v9） | [雷峰塔_修改记录](../docs/research/雷峰塔_修改记录.md) | [雷峰塔](../docs/调研/雷峰塔.md) |
 
 另一个会话做的两个样板页面还放在项目根目录，没有挪：[杭州城院落样板 `showcase.html`](../showcase.html)、[石牌坊样板 `pailou.html`](../pailou.html)。
