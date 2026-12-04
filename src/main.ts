@@ -2197,6 +2197,29 @@ async function build() {
       /** all = 正常；roof = 只画屋顶（瓦、脊、山花）和天空；none = 只画天空（两张一减就是屋顶的像素）；novege = 不画植被 */
       /** 调试（12-03 用户："为什么……loading 这么久，之后这么卡"）：一帧里（含倒影、阴影各遍）一共画了几次、多少三角形 */
       /** 调试：一帧里每一遍 renderer.render（主画面、倒影、阴影图不走 render）的绘制次数、三角形数 */
+      /** 调试（12-04 用户："测试占了多少内存"）：几何体、贴图、渲染目标、阴影图各估多少 MB（按显存估，未压缩 RGBA、有 mipmap 乘 4/3） */
+      memStats() {
+        const geos = new Set<THREE.BufferGeometry>(), texs = new Set<THREE.Texture>(), byBlock: Record<string, number> = {};
+        const gBytes = (g: THREE.BufferGeometry) => { let b = g.index ? g.index.array.byteLength : 0; for (const k in g.attributes) { const at = g.attributes[k] as THREE.BufferAttribute; b += at.array ? at.array.byteLength : 0; } return b; };
+        const addTex = (v: unknown) => { if (v && (v as THREE.Texture).isTexture) texs.add(v as THREE.Texture); };
+        for (const ch of scene.children) {
+          let b = 0;
+          ch.traverse((o) => {
+            const m = o as THREE.Mesh; if (!m.geometry) return;
+            if (!geos.has(m.geometry)) { geos.add(m.geometry); b += gBytes(m.geometry); }
+            const im = o as THREE.InstancedMesh; if (im.isInstancedMesh) b += im.instanceMatrix.array.byteLength;
+            for (const mat of ([] as THREE.Material[]).concat(m.material as THREE.Material)) { if (!mat) continue; for (const k in mat) addTex((mat as unknown as Record<string, unknown>)[k]); const u = (mat as THREE.ShaderMaterial).uniforms; if (u) for (const k in u) addTex(u[k].value); }
+          });
+          const key = ch.name || ch.type; byBlock[key] = (byBlock[key] || 0) + b;
+        }
+        let tex = 0, rt = 0; const big: string[] = [];
+        for (const t of texs) { const im = t.image as { width?: number; height?: number } | undefined; const w = im?.width || 0, h = im?.height || 0; const b = w * h * 4 * (t.generateMipmaps !== false && !t.isRenderTargetTexture ? 4 / 3 : 1); if (t.isRenderTargetTexture) rt += b; else tex += b; if (b > 8e6) big.push(`${t.name || (t.isRenderTargetTexture ? '倒影目标' : '贴图')} ${w}×${h}`); }
+        let shadow = 0; scene.traverse((o) => { const l = o as THREE.DirectionalLight; if (l.isLight && l.castShadow && l.shadow) shadow += l.shadow.mapSize.x * l.shadow.mapSize.y * 4; });
+        const sz = renderer.getDrawingBufferSize(new THREE.Vector2()); const canvas = sz.x * sz.y * (4 + 4) * 4 * 2; // 颜色 + 深度，4 倍抗锯齿，双缓冲（粗估）
+        const MB = (b: number) => Math.round(b / 1048576);
+        const blocks = Object.entries(byBlock).filter(([, b]) => b > 2e6).sort((a, b) => b[1] - a[1]).map(([k, b]) => `${k} ${MB(b)}`);
+        return { 几何体MB: MB([...geos].reduce((a, g) => a + gBytes(g), 0)), 几何体个数: geos.size, 贴图MB: MB(tex), 贴图个数: texs.size, 倒影渲染目标MB: MB(rt), 阴影图MB: MB(shadow), 画布MB: MB(canvas), 画布: `${sz.x}×${sz.y}`, 大贴图: big, 各块几何体MB: blocks };
+      },
       /** 调试：场景里每一大块（scene 的直接子物件）有多少个网格、多少三角形（实例网格按实例数乘），投不投影 */
       meshStats() {
         const rows: { name: string; meshes: number; ktris: number; cast: number }[] = [];

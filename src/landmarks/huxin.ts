@@ -30,11 +30,23 @@ export interface HuxinCtx {
 /** 给几何体加地形材质要的 color、splat：草 [1,0,0,0] → 泥 [0,0,0,1]，按 mudOf(y) 混 */
 function groundAttrs(g: THREE.BufferGeometry, mudOf: (y: number) => number) {
   const pa = g.getAttribute('position'), col: number[] = [], spl: number[] = [];
-  for (let k = 0; k < pa.count; k++) { const m = Math.max(0, Math.min(1, mudOf(pa.getY(k)))); const v = 0.86 + 0.12 * Math.sin(pa.getX(k) * 0.37 + pa.getZ(k) * 0.23); col.push(v, v, v); spl.push(1 - m, 0, 0, m); }
+  for (let k = 0; k < pa.count; k++) { const m = Math.max(0, Math.min(1, mudOf(pa.getY(k)))); const v = (0.86 + 0.12 * Math.sin(pa.getX(k) * 0.37 + pa.getZ(k) * 0.23)) * (1 - 0.62 * m); col.push(v, v, v); spl.push((1 - m) * 0.75, (1 - m) * 0.25, 0, m); } // 泥压暗一半（湿泥；不压在太阳下发灰白），草里掺一点林地色
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setAttribute('splat', new THREE.Float32BufferAttribute(spl, 4));
   return g;
 }
 
+/** 岸线圆滑：Chaikin 切角两轮（12-04 用户："湖心亭的岸的轮廓太有棱有角了，应该更 smooth 一点"） */
+const smoothRing = (ring: P2[], n = 2): P2[] => { let r = ring; for (let k = 0; k < n; k++) { const o: P2[] = []; for (let i = 0; i < r.length; i++) { const a = r[i], b = r[(i + 1) % r.length]; o.push([a[0] * 0.75 + b[0] * 0.25, a[1] * 0.75 + b[1] * 0.25], [a[0] * 0.25 + b[0] * 0.75, a[1] * 0.25 + b[1] * 0.75]); } r = o; } return r; };
+/** 沿岸线法向往外推 d 米（负数往里）。岸坡用它，不用 shrink 的"从岛心放射"——凹进去的岸那样推会折叠，12-04 第一次东头翘出一片薄片 */
+const offsetRing = (ring: P2[], d: number): P2[] => {
+  let A = 0; for (let i = 0; i < ring.length; i++) { const a = ring[i], b = ring[(i + 1) % ring.length]; A += a[0] * b[1] - b[0] * a[1]; }
+  const sg = A > 0 ? 1 : -1; // 让法向朝外（第一次符号反了，坡推进岛里被岛面盖住；pick 自查过）
+  return ring.map((p, i) => {
+    const a = ring[(i - 1 + ring.length) % ring.length], b = ring[(i + 1) % ring.length];
+    const tx = b[0] - a[0], tz = b[1] - a[1], l = Math.hypot(tx, tz) || 1;
+    return [p[0] + (sg * tz / l) * d, p[1] - (sg * tx / l) * d];
+  });
+};
 const shrink = (ring: P2[], c: P2, d: number): P2[] => ring.map(([x, z]) => { const dx = x - c[0], dz = z - c[1], r = Math.hypot(dx, dz) || 1, k = Math.max(0.2, (r - d) / r); return [c[0] + dx * k, c[1] + dz * k]; });
 /** 环上最靠某个方向的点（序号） */
 const extreme = (ring: P2[], dx: number, dz: number) => ring.reduce((bi, p, i) => (p[0] * dx + p[1] * dz > ring[bi][0] * dx + ring[bi][1] * dz ? i : bi), 0);
@@ -47,12 +59,12 @@ function makeTree(kind: 'willow' | 'broad' | 'shrub', seed: number, s: number, b
   return t;
 }
 /** 岛面：多边形平地 + 外圈斜坡（土岸）或竖直条石墙（石岸），一直伸到水下 */
-function islandGround(ring: P2[], top: number, stoneWall: boolean, c: HuxinCtx, grp: THREE.Group, center: P2) {
+function islandGround(ring: P2[], top: number, stoneWall: boolean, c: HuxinCtx, grp: THREE.Group, _center: P2) {
   const grass = c.grass ?? new THREE.MeshStandardMaterial({ color: '#3b4a24', roughness: 1 }); // 第一稿 5a6342 太浅（照片里岛是深色的）；434d2f 在太阳下发灰，再绿一点
   const mud = c.mud ?? new THREE.MeshStandardMaterial({ color: '#33291c', roughness: 0.85 }); // 湿泥：深褐
   const sh = new THREE.Shape(ring.map(([x, z]) => new THREE.Vector2(x, -z)));
   const topG = new THREE.ShapeGeometry(sh).rotateX(-Math.PI / 2);
-  const mudOf = (y: number) => (0.35 - y) / 0.9; // 水面上 0.35 米以下渐渐是泥
+  const mudOf = (y: number) => (top - 0.3 - y) / (top * 0.5); // 坡上半截草土混杂，下半截湿泥（12-04 岛加厚以后按岛高算）
   if (c.ground) { topG.translate(0, top, 0); groundAttrs(topG, mudOf); topG.translate(0, -top, 0); const n = topG.getAttribute('normal'); for (let k = 0; k < n.count; k++) n.setXYZ(k, 0, 1, 0); }
   const top0 = new THREE.Mesh(topG, c.ground ?? grass);
   top0.position.y = top; top0.receiveShadow = true; top0.name = '岛面'; grp.add(top0);
@@ -77,15 +89,18 @@ function islandGround(ring: P2[], top: number, stoneWall: boolean, c: HuxinCtx, 
   };
   if (stoneWall) band(ring, top, ring, -1.5, c.stone, '条石驳岸', true);
   else {
-    const mid = shrink(ring, center, -1.8), out = shrink(ring, center, -4.0);
-    band(ring, top, mid, 0.08, grass, '岸边草坡', false);
-    band(mid, 0.08, out, -0.6, mud, '岸边湿泥', false);
+    // 12-04 用户："岛没有厚度，应该有一定的厚度，然后斜着进入水里"：圆肩 → 约 30° 土坡 → 水线 → 水下 1.5 米
+    const prof: [number, number][] = [[0, top], [0.3, top - 0.1], [0.7, top - 0.35], [1.6, 0.05], [2.3, -0.35], [4.3, -1.5]]; // 第一次 30° 缓坡从远处看和水面混成一片，看不出厚度 → 土坎约 45°
+    for (let k = 0; k + 1 < prof.length; k++) {
+      const [o0, y0] = prof[k], [o1, y1] = prof[k + 1];
+      band(offsetRing(ring, o0), y0, offsetRing(ring, o1), y1, y1 > top * 0.4 ? grass : mud, k < 2 ? '岸肩' : '岸坡', false);
+    }
   }
 }
 
 export function createHuxinting(d: HuxinData, c: HuxinCtx): THREE.Group {
   const grp = new THREE.Group(); grp.name = '湖心亭';
-  const H = d.huxin, C = H.center, Y = H.land;
+  const H = { ...d.huxin, ring: smoothRing(d.huxin.ring) }, C = H.center, Y = H.land;
   const bark = new THREE.MeshStandardMaterial({ color: '#4a3f35', roughness: 0.95, userData: { vege: true } });
   islandGround(H.ring, Y, false, c, grp, C); // 岸边泥土、草坡缓缓伸进水里（12-03 用户："湖心亭岸的边缘，你画的都是白色的，不对，应该是泥土和绿草延伸到水里"；1908–10 照片岸很低、深色）
   // ---- 围墙：岛岸往里 wallInset 米，四面开门 ----
@@ -130,7 +145,7 @@ export function createHuxinting(d: HuxinData, c: HuxinCtx): THREE.Group {
   // 码头：南岸外，条石台伸进水里、两级台阶
   { const iSr = extreme(H.ring, 0, 1), zS = H.ring[iSr][1] - C[1], xS = H.ring[iSr][0] - C[0];
     const dk = new THREE.Mesh(new THREE.BoxGeometry(6, Y + 1.5, 4), c.stone); const [wx, wz] = at(xS, zS + 1.6); dk.position.set(wx, (Y - 1.5) / 2, wz); dk.castShadow = true; dk.receiveShadow = true; dk.name = '码头'; grp.add(dk);
-    for (let k = 1; k <= 2; k++) { const st = new THREE.Mesh(new THREE.BoxGeometry(4, Y - 0.25 * k + 1.5, 0.45), c.stone); const [sx, sz] = at(xS, zS + 3.6 + 0.45 * k - 0.2); st.position.set(sx, (Y - 0.25 * k - 1.5) / 2, sz); grp.add(st); } }
+    for (let k = 1; k <= Math.ceil((Y - 0.2) / 0.25); k++) { /* 岛加厚以后台阶多几级，最下一级贴水面 */ const st = new THREE.Mesh(new THREE.BoxGeometry(4, Y - 0.25 * k + 1.5, 0.45), c.stone); const [sx, sz] = at(xS, zS + 3.6 + 0.45 * k - 0.2); st.position.set(sx, (Y - 0.25 * k - 1.5) / 2, sz); grp.add(st); } }
   // ---- 树：大冠阔叶树盖满全岛（照片），围墙内外 ----
   // 树（12-03 第二稿，用户："很多树你画到水里了，而且你确认湖心亭上树这么多吗？……亭子模型我看不清楚"）：
   // 照片 1908–10 树盖满全岛，1930 树在两头、中间长条大屋顶露出来 → 10 棵，放东西两头和北边，正中层楼前后留空；
@@ -160,7 +175,7 @@ export function createHuxinting(d: HuxinData, c: HuxinCtx): THREE.Group {
 
 export function createRuangongdun(d: HuxinData, c: HuxinCtx): THREE.Group {
   const grp = new THREE.Group(); grp.name = '阮公墩';
-  const R = d.ruangong, C = R.center, Y = R.land;
+  const R = { ...d.ruangong, ring: smoothRing(d.ruangong.ring) }, C = R.center, Y = R.land;
   const bark = new THREE.MeshStandardMaterial({ color: '#4a3f35', roughness: 0.95, userData: { vege: true } });
   islandGround(R.ring, Y, false, c, grp, C);
   // 一圈柳树（岸里 3 米），西头两三棵大阔叶树
