@@ -29,7 +29,7 @@ export interface HuagangData {
   /** H1-1 古鱼池（OSM 轮廓）：水面高、池外平地高、压顶宽、池外平地宽 */
   estates?: {
     cangshan: XZ & { name: string; sides: number; span: number; rock: XZ & { height: number; seed: number } };
-    jiang: XZ & { name: string; facing: [number, number]; width: number; depth: number; hall: Omit<HallParams, 'width' | 'depth'>; wall: { path: [number, number][]; gate: [number, number][]; height: number } };
+    jiang: XZ & { replaced?: string; name: string; facing: [number, number]; width: number; depth: number; hall: Omit<HallParams, 'width' | 'depth'>; wall: { path: [number, number][]; gate: [number, number][]; height: number } };
   };
   fishPond?: { ring: [number, number][]; water: number; ground: number; coping: number; landBuffer: number };
   dingxiang: { path: [number, number][]; width: number; deckY: number; rail: 'stone' | 'wood' };
@@ -153,6 +153,7 @@ export function createHuagang(d: HuagangData, c: Ctx): THREE.Group {
     rk.position.set(cs.rock.x, Math.max(G, c.heightAt(cs.rock.x, cs.rock.z)) - 0.3, cs.rock.z);
     grp.add(rk);
     const jg = d.estates.jiang;
+    if (!jg.replaced) { // 12-04 蒋庄定稿后改由 jiangzhuang.ts 画
     const jr = range(jg.x, jg.z, Math.max(jg.width, jg.depth) / 2 + 1.5);
     const hg = new THREE.Group();
     hg.add(createHall({ width: jg.width, depth: jg.depth, ...jg.hall }));
@@ -171,6 +172,7 @@ export function createHuagang(d: HuagangData, c: Ctx): THREE.Group {
     const wall = createGardenWall({ path: W.path, height: W.height, gates: [{ a: ga, b: gb }], seed: 23 }, (x, z) => Math.max(G, c.heightAt(x, z)));
     wall.name = '蒋庄院墙';
     grp.add(wall);
+    }
   }
   // ---- 古鱼池（H1-1）：按 OSM way 161451426 的轮廓和位置（碑西北，约 28 × 24 米，御碑在池子东南角）。
   //      池岸一圈条石（压顶 1 米宽，从水下砌上来），池里水面比地面低 0.2；池外一圈 8 米宽的平地（H1-2：池和西里湖之间隔一条地，

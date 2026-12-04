@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { hipGable } from './hall';
 import { tileTexture } from './pavilion';
 import { ageWalls } from './gardenWall';
+import { pavedPatch, squareTileTexture } from './paving';
 
 /**
  * 走马廊楼（中西合璧的两层别墅，2026-12-04 蒋庄 / 小万柳堂主楼起用）：
@@ -125,6 +126,9 @@ export function createVerandaVilla(p: VerandaVillaParams): THREE.Group {
   const nStep = Math.max(1, Math.round(PL / 0.15));
   for (let k = 0; k < nStep; k++) { const h = PL - k * (PL / nStep); base.push(box(3.2, h, 0.35, 0, h / 2, z1 + 0.3 + 0.35 * k + 0.175)); }
   grp.add(new THREE.Mesh(mergeGeometries(base), stone));
+  // 台基面、外廊地面：方砖墁地（12-04 用户："地有点假"；廊下方砖是江南通行做法 [推测]）
+  { const fl = pavedPatch([[x0 - 0.3, z0 - 0.3], [x1 + 0.3, z0 - 0.3], [x1 + 0.3, z1 + 0.3], [x0 - 0.3, z1 + 0.3]], PL + 0.006);
+    const m = new THREE.Mesh(fl, new THREE.MeshStandardMaterial({ map: squareTileTexture(), roughness: 0.92, side: THREE.DoubleSide })); m.receiveShadow = true; grp.add(m); }
 
   // ---- 主体白墙（四面），墙顶伸进屋面下 ----
   const walls = new THREE.Mesh(mergeGeometries([

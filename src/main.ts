@@ -53,6 +53,8 @@ import padsGeo from '../data/geo/pads.json';
 import huagangData from '../data/features/huagang.json';
 import yudaiData from '../data/features/yudaiqiao.json';
 import { createHuagang, createYudai, type HuagangData, type YudaiData } from './landmarks/huagang';
+import { createJiangFoundations, type JiangData } from './landmarks/jiangzhuang';
+import jiangData from '../data/features/jiangzhuang.json';
 import { createCity, type CityData } from './landmarks/city';
 import { createLiulang, regroundLiulang, type LiulangData } from './landmarks/liulang';
 import liulangData from '../data/features/liulangwenying.json';
@@ -1256,12 +1258,43 @@ async function build() {
     // 西头（H3-2）：从定香桥西头的桥面，铺条石小路到蒋庄园门（门外 0.6 米），顺着地面走
     const w = (dx?.userData.ends as BridgeEndInfo[] | undefined)?.find((q) => q.end === 'end' && q.landing);
     const jw = (huagangData as unknown as HuagangData).estates?.jiang.wall;
-    if (w?.landing && jw) {
+    if (w?.landing) console.log('[蒋庄] 定香桥西头落点', w.landing.map((v) => v.toFixed(1)).join(', '));
+    if (w?.landing && jw && !(jw as unknown as { replaced?: string }).replaced && !(huagangData as unknown as HuagangData).estates?.jiang.replaced) {
       const [ga, gb] = jw.gate, gx = (ga[0] + gb[0]) / 2, gz = (ga[1] + gb[1]) / 2;
       const tx = w.landing[0] - gx, tz = w.landing[2] - gz, tl = Math.hypot(tx, tz);
       const m = createStonePath([[[w.landing[0], w.landing[2]], [gx + (tx / tl) * 0.6, gz + (tz / tl) * 0.6]]], 1.2, (x, z) => Math.max(terrain.heightAt(x, z), 0.3), bridgeMats.deck);
       if (m) { m.name = '定香桥到蒋庄石径'; huagangGrp.add(m); }
     }
+  }
+  // 蒋庄（1915 年叫小万柳堂）：12-04 设计稿定稿（design/jiangzhuang.html），用户："在 3D 图上你先画个地基我看一下" → 先只画地基。
+  // 院子里的地形整平到 1.7 米（原来 1.3–2.0，边上 6 米渐变；水边 0.6 米以下的格点不动），这片随机树清掉
+  {
+    const JD = jiangData as unknown as JiangData;
+    const tg = terrain.mesh.geometry.getAttribute('position') as THREE.BufferAttribute, tm = terrain.meta;
+    const R = { x0: -976, x1: -912, z0: 3001, z1: 3058 }, B = 6, flatY = 1.7;
+    const wgt = (x: number, z: number) => { const dx = Math.max(R.x0 - x, 0, x - R.x1), dz = Math.max(R.z0 - z, 0, z - R.z1), dd = Math.hypot(dx, dz); if (dd >= B) return 0; const t = 1 - dd / B; return t * t * (3 - 2 * t); };
+    let n = 0;
+    for (let j = Math.floor((R.z0 - B - tm.z0) / tm.cell); j <= Math.ceil((R.z1 + B - tm.z0) / tm.cell); j++) for (let i = Math.floor((R.x0 - B - tm.x0) / tm.cell); i <= Math.ceil((R.x1 + B - tm.x0) / tm.cell); i++) {
+      const k = j * tm.nx + i, y0 = tg.getY(k), w = wgt(tg.getX(k), tg.getZ(k));
+      if (w <= 0 || y0 < 0.6) continue;
+      const y1 = y0 + (flatY - y0) * w; if (Math.abs(y1 - y0) > 0.01) { tg.setY(k, y1); n++; }
+    }
+    if (n) { tg.needsUpdate = true; terrain.mesh.geometry.computeVertexNormals(); }
+    const meshY = (x: number, z: number) => { // 按地形网格三角形插值（heightAt 不知道运行时改过的地形）
+      const fx = (x - tm.x0) / tm.cell, fz = (z - tm.z0) / tm.cell, i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j;
+      const a = j * tm.nx + i, b = a + 1, d = a + tm.nx, e = d + 1, ya = tg.getY(a), yb = tg.getY(b), yd = tg.getY(d), ye = tg.getY(e);
+      return u + v <= 1 ? ya + (yb - ya) * u + (yd - ya) * v : ye + (yd - ye) * (1 - u) + (yb - ye) * (1 - v);
+    };
+    const m4 = new THREE.Matrix4(), zero = new THREE.Matrix4().makeScale(0, 0, 0), v = new THREE.Vector3(); let hid = 0;
+    vegGroup.traverse((o) => {
+      if (!(o instanceof THREE.InstancedMesh)) return;
+      let ch = false;
+      for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, m4); v.setFromMatrixPosition(m4); if (v.x > -982 && v.x < -898 && v.z > 2994 && v.z < 3070) { o.setMatrixAt(i, zero); ch = true; hid++; } }
+      if (ch) { o.instanceMatrix.needsUpdate = true; o.computeBoundingSphere(); }
+    });
+    const fd = createJiangFoundations(JD, { stone: bridgeMats.deck, groundAt: meshY });
+    scene.add(fd);
+    console.log('[蒋庄] 只画地基：整平格点', n, '清树', hid);
   }
   // 玉带桥（金沙堤西头的三孔石梁桥，二我轩 1912；data/features/yudaiqiao.json、docs/research/玉带桥.md）和金沙堤东段（堤身构件铺在水上，不改地形）
   const yudaiGrp = createYudai(yudaiData as unknown as YudaiData, { wall: bridgeMats.wall, deck: bridgeMats.deck, vine: bridgeMats.vine });
