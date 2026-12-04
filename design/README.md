@@ -15,6 +15,7 @@
 | 白云庵（漪园，1915） | [baiyunan.html](baiyunan.html) | 已入库（2026-12-03，v1） | [白云庵_修改记录](../docs/research/白云庵_修改记录.md) | [白云庵](../docs/调研/白云庵.md) |
 | 柳浪闻莺功德坊（石牌坊样板） | [pailou.html](pailou.html) | 已入库（2026-12-03，柳浪闻莺 v2 待审） | [柳浪闻莺_修改记录](../docs/research/柳浪闻莺_修改记录.md) | [景点卡](../docs/research/柳浪闻莺.md) |
 | 杭城房屋（杭州城里的十种房子） | [houses.html](houses.html) | 已入库（全城约 21,800 个院落在用，杭州城 v5 起） | [造城记](../docs/造城记.md) | [杭州民居类型卡](../docs/调研/杭州民居类型卡.md) |
+| 杭州城（C 类背景：城墙、河道、街巷、南山路、湖岸） | 直接做在主场景里，没有单独页面（房子见上一行） | 已入库（v25） | [造城记](../docs/造城记.md) | [杭州城](../docs/调研/杭州城.md) |
 | 南屏晚钟碑亭（雷峰塔四周） | 直接做在主场景里，没有单独页面 | 已入库（雷峰塔 v9） | [雷峰塔_修改记录](../docs/research/雷峰塔_修改记录.md) | [雷峰塔](../docs/调研/雷峰塔.md) |
 
 杭州城房屋样板（原根目录 `showcase.html`）、石牌坊样板 2026-12-03 从根目录挪进这里。
@@ -100,4 +101,28 @@
 | 进 design | 页面挪进来；十种全摆出来（院落全部 18 个变体 + 五种小房子），名字牌、做旧三档切换 | [houses-design-1.jpg](杭城房屋/houses-design-1.jpg) |
 
 ![杭城房屋样板](杭城房屋/houses-design-1.jpg)
+
+## 杭州城（C 类背景）
+
+直接做在主场景里，没有单独页面；房子的样板见上面"杭城房屋"。审阅截图 2026-12-03 从 `docs/research/` 挪到 `杭州城/`（54 张），每一版改了什么见 [造城记](../docs/造城记.md) 和 [更新记录](../CHANGELOG.md)。
+
+| 主题 | 审阅图 |
+|---|---|
+| 骨架对齐（老地图叠模型底图） | [city-1915-oldmap-overlay-1921.jpg](杭州城/city-1915-oldmap-overlay-1921.jpg)、[city-1915-oldmap-overlay.jpg](杭州城/city-1915-oldmap-overlay.jpg)、[city-1915-overlay.jpg](杭州城/city-1915-overlay.jpg) |
+| 城 1：城墙、城门、城内地面 | [city-step1.jpg](杭州城/city-step1.jpg) |
+| 城 2：河道 | [city-step2-canals-v2.jpg](杭州城/city-step2-canals-v2.jpg)、[city-step2-canals.jpg](杭州城/city-step2-canals.jpg) |
+| 城 3：街巷、街坊 | [city-step3-blocks.jpg](杭州城/city-step3-blocks.jpg)、[city-step3-lake.jpg](杭州城/city-step3-lake.jpg)、[city-step3-near.jpg](杭州城/city-step3-near.jpg)、[city-step3-wushan.jpg](杭州城/city-step3-wushan.jpg) |
+| 城 4：铺院落 | [city-step4-duanqiao.jpg](杭州城/city-step4-duanqiao.jpg)、[city-step4-lake.jpg](杭州城/city-step4-lake.jpg)、[city-step4-mid.jpg](杭州城/city-step4-mid.jpg)、[city-step4-top.jpg](杭州城/city-step4-top.jpg)、[city-step4b-canal.jpg](杭州城/city-step4b-canal.jpg)、[city-step4b-close.jpg](杭州城/city-step4b-close.jpg)、[city-step4b-lake.jpg](杭州城/city-step4b-lake.jpg)、[city-step4b-top.jpg](杭州城/city-step4b-top.jpg) |
+| 补空地 | [city-fill.jpg](杭州城/city-fill.jpg) |
+| 旗营（新市场） | [city-qiying-overview.jpg](杭州城/city-qiying-overview.jpg)、[city-qiying-wall.jpg](杭州城/city-qiying-wall.jpg)、[city-qiying-wall2.jpg](杭州城/city-qiying-wall2.jpg) |
+| 绿化 | [city-trees-canal.jpg](杭州城/city-trees-canal.jpg)、[city-trees-close.jpg](杭州城/city-trees-close.jpg)、[city-trees-lake.jpg](杭州城/city-trees-lake.jpg)、[city-trees-qiying.jpg](杭州城/city-trees-qiying.jpg) |
+| 城墙、垛口、山上城墙 | [city-hill-wall.jpg](杭州城/city-hill-wall.jpg)、[city-hill-wall2.jpg](杭州城/city-hill-wall2.jpg)、[city-hill-wall3.jpg](杭州城/city-hill-wall3.jpg)、[city-wall-merlons.jpg](杭州城/city-wall-merlons.jpg)、[city-wall-top.jpg](杭州城/city-wall-top.jpg) |
+| 城门、城门外的桥、水门、城门直街 | [city-gate-bridge.jpg](杭州城/city-gate-bridge.jpg)、[city-gate-open.jpg](杭州城/city-gate-open.jpg)、[city-gate-streets.jpg](杭州城/city-gate-streets.jpg)、[city-gates-close.jpg](杭州城/city-gates-close.jpg)、[city-gates-qingbo-yongjin.jpg](杭州城/city-gates-qingbo-yongjin.jpg)、[city-water-gates.jpg](杭州城/city-water-gates.jpg) |
+| 西护城河 | [city-west-moat.jpg](杭州城/city-west-moat.jpg) |
+| 河道驳岸、倒影 | [city-canal-bank.jpg](杭州城/city-canal-bank.jpg)、[city-canal-mirror-1024.jpg](杭州城/city-canal-mirror-1024.jpg)、[city-canal-mirror.jpg](杭州城/city-canal-mirror.jpg)、[city-canal-reflection.jpg](杭州城/city-canal-reflection.jpg)、[city-canal-reflection2.jpg](杭州城/city-canal-reflection2.jpg) |
+| 路面（大路石板、小路泥土、满城） | [city-manchu-roads-close.jpg](杭州城/city-manchu-roads-close.jpg)、[city-manchu-roads.jpg](杭州城/city-manchu-roads.jpg)、[city-road-surfaces.jpg](杭州城/city-road-surfaces.jpg) |
+| 南山路、涌金闸、湖滨路涌金段 | [南山路-涌金闸.jpg](杭州城/南山路-涌金闸.jpg)、[南山路-第二版.jpg](杭州城/南山路-第二版.jpg)、[南山路-行道柳-AB.jpg](杭州城/南山路-行道柳-AB.jpg)、[南山路-闸北衔接.jpg](杭州城/南山路-闸北衔接.jpg)、[涌金闸-湖湾驳岸.jpg](杭州城/涌金闸-湖湾驳岸.jpg)、[涌金闸-线上.png](杭州城/涌金闸-线上.png) |
+| 东岸湖岸平滑 | [湖岸平滑-东岸.jpg](杭州城/湖岸平滑-东岸.jpg)、[湖岸平滑-南段.jpg](杭州城/湖岸平滑-南段.jpg) |
+
+![从湖上看城](杭州城/city-trees-lake.jpg)
 

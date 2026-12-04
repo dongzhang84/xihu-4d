@@ -12,8 +12,8 @@ C 类背景（杭州老城）建模第 ② 步。城墙、城门、河道、街�
   pictures/杭州老城/*.jpg        老图（不进库；只有 render 的老图叠加要用）
 输出：
   data/geo/city-1915.json                     骨架（本地坐标，米）+ 各图对齐残差 + 城市范围
-  docs/research/city-1915-overlay.jpg         模型平面底图 + 骨架 + 景点
-  docs/research/city-1915-oldmap-overlay.jpg  对齐后的老地图_2 半透明叠底图 + 骨架
+  design/杭州城/city-1915-overlay.jpg         模型平面底图 + 骨架 + 景点
+  design/杭州城/city-1915-oldmap-overlay.jpg  对齐后的老地图_2 半透明叠底图 + 骨架
 
 拟合：二次多项式（线约束迭代投影 8 次）+ 薄板样条残差修正（scipy RBFInterpolator，smoothing 30000）。
 残差报告里 quad = 只用二次多项式；tps = 加样条修正后；loo = 去掉该点重拟合后的预测误差（更接近真实精度）。
@@ -455,7 +455,7 @@ def warp_oldmap(mid):
 
 def render(data):
     from PIL import Image
-    outdir = ROOT / "docs/research"
+    outdir = ROOT / "design/杭州城"  # 2026-12-03 截图挪进 design/杭州城/
     ext = data["extent"]
     base = basemap()
     img = base.copy()
