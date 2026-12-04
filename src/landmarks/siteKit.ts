@@ -47,14 +47,14 @@ export function stairParapets(w: number, hi: number, lo: number, run: number, t 
  * 台明每边比墙宽 0.3（有外廊时比廊柱宽 0.3），高 plinth；台明顶面另放一块 6 厘米石板（比台明边多出 2 厘米，顶面不和台明盒子顶面同高）。
  * steps：'front' 只正面，'both' 前后都有；台阶宽 stepW（不给 = 面阔的 0.4，最多 6 米）。
  */
-export function hallOnPlinth(hp: HallParams, o: { plinth?: number; steps?: 'front' | 'both' | 'none'; stepW?: number; stone: THREE.Material; floor?: THREE.Material; name?: string; noHall?: boolean }): THREE.Group {
+export function hallOnPlinth(hp: HallParams, o: { plinth?: number; steps?: 'front' | 'both' | 'none'; stepW?: number; stone: THREE.Material; floor?: THREE.Material; name?: string; noHall?: boolean; stepLo?: number }): THREE.Group {
   const g = new THREE.Group(); g.name = o.name ?? '殿';
   const ph = o.plinth ?? 0.6, ver = hp.veranda ?? 0, PW = hp.width + 2 * ver + 0.6, PD = hp.depth + 2 * ver + 0.6;
   if (!o.noHall) { const hall = createHall(hp); hall.position.y = ph; if (o.name) hall.name = o.name; g.add(hall); } /* noHall：只要台明和台阶（先打地基那一版） */
   const base = new THREE.Mesh(new THREE.BoxGeometry(PW, ph - 0.06 + 1.0, PD).translate(0, (ph - 0.06 - 1.0) / 2, 0), o.stone); base.name = '台明'; g.add(base);
   const top = new THREE.Mesh(new THREE.BoxGeometry(PW + 0.04, 0.06, PD + 0.04).translate(0, ph - 0.03, 0), o.floor ?? o.stone); top.name = '台明面'; g.add(top);
   const sw = o.stepW ?? Math.min(6, hp.width * 0.4);
-  const st = stairsGeo(sw, ph, 0);
+  const st = stairsGeo(sw, ph, o.stepLo ?? 0); /* stepLo：台阶下面接的铺地面高（不给 = 地面 0） */
   const parts: THREE.BufferGeometry[] = [];
   if ((o.steps ?? 'front') !== 'none') parts.push(st.geo.clone().translate(0, 0, PD / 2 + 0.02));
   if (o.steps === 'both') parts.push(st.geo.clone().rotateY(Math.PI).translate(0, 0, -PD / 2 - 0.02));
@@ -101,4 +101,47 @@ export function embankment(p: P2[], width: number, top: number, bottom: number, 
   for (const k of [0, p.length - 1]) { const i0 = [inner[k][0], top, inner[k][1]], o0 = [outer[k][0], top, outer[k][1]]; quad(i0, o0, [o0[0], bottom, o0[2]], [i0[0], bottom, i0[2]]); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
   return g;
+}
+
+/** 块石挡土墙贴图（台地四边）：不规则块石、深色灰缝，一张 3 米 */
+export function rubbleTexture(): THREE.CanvasTexture {
+  const S = 512, c = document.createElement('canvas'); c.width = c.height = S;
+  const g = c.getContext('2d')!; g.fillStyle = '#3a3833'; g.fillRect(0, 0, S, S);
+  let sd = 11; const r = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+  for (let row = 0, y = 0; y < S; row++) {
+    const h = 34 + r() * 30; let x = -r() * 40;
+    while (x < S) { const w = 40 + r() * 60, v = 105 + r() * 50; g.fillStyle = `rgb(${v},${v - 4},${v - 12})`; g.beginPath(); g.moveTo(x + 3 + r() * 5, y + 3); g.lineTo(x + w - 3, y + 2 + r() * 5); g.lineTo(x + w - 2 - r() * 6, y + h - 3); g.lineTo(x + 2, y + h - 2 - r() * 5); g.closePath(); g.fill(); x += w; }
+    y += h;
+  }
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+
+
+/**
+ * 条石铺面贴图（临水平台、院子用；2026-12-04 刘庄第三轮，用户："这里的铺砖太假"）：一张 4 米见方。
+ * 一行 0.5 米宽的条石，长 0.8–1.6 米错缝；每块深浅不一、带细斑；石缝深色；几处水渍（暗斑）、缝边青苔（绿点）。
+ */
+export function stoneSlabTexture(seed = 5): THREE.CanvasTexture {
+  const S = 512, c = document.createElement('canvas'); c.width = c.height = S;
+  const g = c.getContext('2d')!; g.fillStyle = '#2f2d29'; g.fillRect(0, 0, S, S);
+  let sd = seed; const r = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+  const px = S / 4; // 一米多少像素
+  for (let row = 0; row < 8; row++) {
+    let x = -r() * px; const y = row * px * 0.5;
+    while (x < S) {
+      const L = px * (0.8 + r() * 0.8), v = 128 + r() * 46, warm = r() * 8;
+      g.fillStyle = `rgb(${v + warm},${v + warm * 0.5},${v - 6})`; g.fillRect(x + 2, y + 2, L - 4, px * 0.5 - 4);
+      for (let k = 0; k < 40; k++) { const q = v + (r() - 0.5) * 34; g.fillStyle = `rgba(${q},${q},${q - 4},0.5)`; g.fillRect(x + 2 + r() * (L - 6), y + 2 + r() * (px * 0.5 - 6), 2 + r() * 4, 2 + r() * 3); }
+      x += L;
+    }
+  }
+  for (let k = 0; k < 9; k++) { const gx = r() * S, gy = r() * S, rr = 20 + r() * 60, gr = g.createRadialGradient(gx, gy, 0, gx, gy, rr); gr.addColorStop(0, 'rgba(40,40,34,0.35)'); gr.addColorStop(1, 'rgba(40,40,34,0)'); g.fillStyle = gr; g.fillRect(gx - rr, gy - rr, rr * 2, rr * 2); } // 水渍
+  for (let k = 0; k < 500; k++) { const row = Math.floor(r() * 8), y = row * px * 0.5 + (r() < 0.5 ? 1 : px * 0.5 - 3) + (r() - 0.5) * 4; g.fillStyle = `rgba(${60 + r() * 30},${85 + r() * 35},${40 + r() * 20},${0.35 + r() * 0.4})`; g.fillRect(r() * S, y, 1 + r() * 3, 1 + r() * 2); } // 缝边青苔
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+/** 盒子的贴图坐标改成按米（顶面 x、z，侧面沿边、y），一张 scale 米 */
+export function meterUV(g: THREE.BufferGeometry, scale = 4): THREE.BufferGeometry {
+  const p = g.getAttribute('position'), n = g.getAttribute('normal'), uv = new Float32Array(p.count * 2);
+  for (let i = 0; i < p.count; i++) { const ny = Math.abs(n.getY(i)), nx = Math.abs(n.getX(i)); uv[i * 2] = (ny > 0.5 ? p.getX(i) : nx > 0.5 ? p.getZ(i) : p.getX(i)) / scale; uv[i * 2 + 1] = (ny > 0.5 ? p.getZ(i) : p.getY(i)) / scale; }
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); return g;
 }

@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { createWater, createCanalWater, setReflectionSky } from '../scene/water';
-import { createLiuzhuang, liuGround, liuInGarden, liuIsland, liuWaterTris, type LiuData } from '../landmarks/liuzhuang';
+import { createLiuzhuang, liuGround, liuInGarden, liuIsland, liuWaterTris, shoreAt, type LiuData } from '../landmarks/liuzhuang';
 import { prebuildTaihu } from '../generators/taihuStone';
 import { setupPage } from './pageKit';
-import { createTerrainPatch, gridSampler, type HeightGrid } from './terrainPatch';
+import { createTerrainPatch, createGrassTufts, gridSampler, inPoly, mudPatches, type HeightGrid } from './terrainPatch';
 import { installCoplanar } from './coplanarCheck';
 import liu from '../../data/features/liuzhuang.json';
 
@@ -33,7 +33,8 @@ const splat = (x: number, z: number, h: number): [number, number, number, number
   let pd = 1e9; for (const p of paths) pd = Math.min(pd, segD(x, z, p));
   mud = Math.max(mud, 0.8 * Math.max(0, 1 - (pd - 0.8) / 1.2));
   for (const [tx, tz] of trees) { const dd = Math.hypot(x - tx, z - tz); if (dd < 2.6) mud = Math.max(mud, 0.7 * Math.min(1, 1.4 * (1 - dd / 2.6))); }
-  const n = Math.sin(x * 0.71 + z * 0.37) * Math.sin(x * 0.23 - z * 0.61); if (n > 0.55) mud = Math.max(mud, (n - 0.55) * 0.7);
+  mud = Math.max(mud, 0.6 * mudPatches(x, z)); // 草地上自然露泥的斑块（多尺度噪声，没有方向性）
+  const sh = shoreAt(D, x, z); if (liuIsland(D, x, z) && !sh.hard && sh.e < 1.6) mud = Math.max(mud, 0.65 * (1 - sh.e / 1.6)); // 土岸入水处露泥
   return [1 - mud, 0, 0, mud];
 };
 const box = { x0: -1720, x1: -1340, z0: 2000, z1: 2620 };
@@ -42,6 +43,19 @@ scene.add(await createTerrainPatch({ box, cell: 1, height: GR.terrain, splat }))
 await prebuildTaihu([[0.9, 40], [1.2, 41], [1.5, 42]]);
 const site = createLiuzhuang(D, { stone, groundAt });
 scene.add(site);
+{ // 草丛（第三轮"草地没有质感"）：园里草地、丁家山脚；铺地、房子、路、块石驳岸、水边、树下不长
+  const paved = site.userData.paved as [number, number][][];
+  const weight = (x: number, z: number) => {
+    const h = groundAt(x, z); if (h < 0.4) return 0;
+    if (!liuIsland(D, x, z)) return h < 12 ? 0.5 : 0.2;
+    if (paved.some((q) => inPoly(q, x, z))) return 0;
+    for (const p of paths) if (segD(x, z, p) < 1.3) return 0;
+    const sh = shoreAt(D, x, z); if (sh.hard && sh.e < 2.8) return 0;
+    for (const [tx, tz] of trees) if (Math.hypot(x - tx, z - tz) < 2.2) return 0;
+    return 1 - 0.8 * mudPatches(x, z);
+  };
+  scene.add(createGrassTufts({ box: { x0: -1640, x1: -1400, z0: 2190, z1: 2560 }, count: 45000, weight, height: groundAt }));
+}
 { // 丁家山上的树（布景，不进叠面检查）：苦槠、樟、松混种，山脚稀、山上密；园外田边零星几棵 [推测]
   const { buildSpeciesTree, speciesLeafTexture } = await import('../generators/speciesTree');
   const { barkMaterial, createLeafMaterial } = await import('../scene/vegetation');
@@ -73,6 +87,7 @@ scene.add(pond);
 water.hideInReflection.push(labels, pond);
 
 label('长白墙楼（照片 Ar01-033）', D.longHall.x, 13, D.longHall.z);
+label('主楼（今 1 号楼位置）', D.mainHall.x, 17, D.mainHall.z, 2.2);
 label('门亭', D.longHall.x, 8, D.longHall.z + 9);
 label('内院（卵石地）', -1452, 4.5, 2400);
 for (const b of D.longBuildings) label(b.name, b.x, 12, b.z);
@@ -80,12 +95,12 @@ label('刘氏家祠', D.shrine.hall.x, 10, D.shrine.hall.z);
 label('月华池、生圹', D.shrine.tombs.x - 4, 5, D.shrine.tombs.z);
 label('临湖碑亭', D.tabletPavilion.x, 10, D.tabletPavilion.z);
 label('湖山春晓（水榭）', D.waterHall.x, 9, D.waterHall.z);
-label('望山楼', D.wangshan.x, 15, D.wangshan.z);
+if (!D.wangshan.removed) label('望山楼', D.wangshan.x, 15, D.wangshan.z);
 label('梦香阁', D.mengxiang.x, 14, D.mengxiang.z);
 label('园中大水面（通西里湖）', -1540, 3, 2405, 2); label('曲桥', -1542, 4, 2441);
 label('水竹居（竹亭）', D.bambooPavilion.x, 8, D.bambooPavilion.z);
 label('码头', D.dock.x + 3, 4.5, D.dock.z);
-label('门楼、东北角石桥', D.gate.x, 8, D.gate.z); label('两岛间石桥', -1426, 5, 2350);
+label('门楼、丁家山脚院墙、东北角石桥', D.gate.x, 8, D.gate.z); label('两岛间石桥', -1426, 5, 2350);
 label('丁家山', -1690, 52, 2110, 3);
 label('蕉石鸣琴', D.jiaoshi.x, groundAt(D.jiaoshi.x, D.jiaoshi.z) + 7, D.jiaoshi.z);
 label('西里湖', -1360, 3, 2330, 2.4);
@@ -95,6 +110,7 @@ K.light(V(-1480, 0, 2370), 220);
 // 池水镜子只画图层 3：除了名字牌，所有东西都进这个图层
 scene.traverse((o) => { if (o !== pond && !labels.children.includes(o as THREE.Sprite) && o !== labels) o.layers.enable(POND_LAYER); });
 installCoplanar(site);
+(window as unknown as { __site: THREE.Object3D }).__site = site;
 (window as unknown as { __site: THREE.Object3D }).__site = site;
 
 K.views({
@@ -106,9 +122,13 @@ K.views({
   channel: [V(-1433, 4.5, 2222), V(-1505, 3, 2262)], // 东北角石桥上往西看北边水道、临水楼甲
   shrine: [V(-1445, 16, 2308), V(-1495, 3, 2285)],
   middle: [V(-1404, 4, 2349), V(-1460, 4, 2350)], // 东边水口往西看两岛间水道、两岛间石桥、临水楼乙、长楼背面
-  wangshan: [V(-1550, 5, 2428), V(-1562, 6, 2381)], // 大水面上看望山楼
+  west: [V(-1548, 6, 2432), V(-1540, 3, 2380)], // 大水面西北看北岛西头（第四轮望山楼、临水楼戊去掉后改回园林）
   pond: [V(-1495, 14, 2475), V(-1545, 1, 2405)], // 南岛上看大水面、曲桥、竹亭、临水楼戊
   dock: [V(-1392, 3, 2300), V(-1418, 3, 2292)],
+  main: [V(-1360, 7, 2405), V(-1420, 7, 2399)], // 西里湖上看主楼（今 1 号楼位置）
+  deck: [V(-1463, 5.5, 2223), V(-1447, 2, 2236)], // 北边水道上看临水楼甲前的临水平台、石栏
+  grass: [V(-1478, 3.2, 2318), V(-1500, 1.5, 2340)], // 北岛草地近看（离地 3 米）
+  wall: [V(-1470, 14, 2190), V(-1450, 3, 2225)], // 丁家山上看院墙、门楼
   hill: [V(-1420, 45, 2120), V(-1480, 0, 2330)],
 }, 'lake');
 K.run((t) => water.update(t));

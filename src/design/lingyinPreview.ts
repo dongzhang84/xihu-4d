@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createCanalWater, setReflectionSky } from '../scene/water';
 import { createLingyin, lingyinFrame, lingyinGround, lingyinWaterTris, type LingyinData } from '../landmarks/lingyin';
 import { setupPage } from './pageKit';
-import { createTerrainPatch, gridSampler, type HeightGrid } from './terrainPatch';
+import { createTerrainPatch, createGrassTufts, gridSampler, mudPatches, type HeightGrid } from './terrainPatch';
 import { installCoplanar } from './coplanarCheck';
 import ly from '../../data/features/lingyin.json';
 
@@ -32,13 +32,25 @@ const splat = (x: number, z: number, h: number): [number, number, number, number
   const south = lz < -60, inTemple = Math.abs(lx) < 48 && lz > -36 && lz < 136;
   const mud = Math.abs(lz + 40) < 4.5 || inTemple ? 0.55 : 0.1;
   const forest = south ? 0.75 : lz > 120 || Math.abs(lx) > 60 ? 0.6 : 0.2;
-  const g = Math.max(0, 1 - forest - mud);
-  return [g * (1 - rock), forest * (1 - rock), rock, mud * (1 - rock)];
+  const mud2 = Math.max(mud, 0.55 * mudPatches(x, z)); // 草地上自然露泥（多尺度噪声）
+  const g = Math.max(0, 1 - forest - mud2);
+  return [g * (1 - rock), forest * (1 - rock), rock, mud2 * (1 - rock)];
 };
 scene.add(await createTerrainPatch({ box, cell: 2, height: (x, z) => GR.terrain(...F.toLocal(x, z)), splat }));
 
 const site = createLingyin(D, { stone, ground: GR.ground, terraceY: GR.terraceY }, mode);
 scene.add(site);
+{ // 草丛（第三轮"草地质感"，和刘庄页同一套）：寺外草地、飞来峰脚；寺里铺石板的台地、路、溪、陡坡不长
+  const weight = (x: number, z: number) => {
+    const [lx, lz] = F.toLocal(x, z), h = GR.terrain(lx, lz);
+    if (h < D.waterY + 0.6) return 0;
+    if (D.terraces.some((t) => lx > t.x0 - 0.5 && lx < t.x1 + 0.5 && lz > t.z0 - 0.5 && lz < t.z1 + 0.5)) return 0;
+    if (Math.abs(lz + 40) < 3.2 || (Math.abs(lx) < 6 && lz > -40 && lz < -33)) return 0; // 寺前路、门前路
+    const sl = Math.abs(GR.terrain(lx + 1, lz) - GR.terrain(lx - 1, lz)) + Math.abs(GR.terrain(lx, lz + 1) - GR.terrain(lx, lz - 1));
+    return sl > 1.6 ? 0.15 : (1 - 0.8 * mudPatches(x, z)) * (lz < -60 ? 0.5 : 1);
+  };
+  scene.add(createGrassTufts({ box: { x0: -4990, x1: -4630, z0: 1900, z1: 2240 }, count: 40000, weight, height: (x, z) => GR.terrain(...F.toLocal(x, z)) }));
+}
 
 // 飞来峰北坡的石灰岩露头（布景）[推测]：灰白石灰岩，表面多尺度起伏、竖向溶蚀纹，缝里压暗；石头上、石缝里长灌木、小树
 { const g = new THREE.Group(); g.name = '飞来峰石';
@@ -90,7 +102,7 @@ L('头山门', D.gate.x, D.gate.z, mode === 'full' ? 10 : 3);
 L('经幢', 15, -27, mode === 'full' ? 12 : 3, 1.4);
 L('石塔', 20, 57, mode === 'full' ? 13 : 3, 1.4);
 L('东配房', -38, 41, 8); L('西配房', 38, 41, 8);
-L('联灯阁', 0, 148, mode === 'full' ? 16 : 3); L('库房', -31, 148, mode === 'full' ? 9 : 3); L('方丈楼', 31, 148, mode === 'full' ? 12 : 3); L('客堂', -28, 121, 8); L('禅堂', 28, 121, 8); L('后院高台', 0, 175, 3);
+L('联灯阁', 0, 148, mode === 'full' ? 16 : 3); L('库房', -31, 148, mode === 'full' ? 9 : 3); L('方丈楼', 31, 148, mode === 'full' ? 12 : 3); L('客堂', -28, 121, 8); L('禅堂', 28, 121, 8); L('后院高台', 0, 175, 3); L('西小门', 60, -40, 6);
 L('飞来峰', 0, -130, 40, 3);
 labels.visible = query.get('labels') !== '0';
 
@@ -118,5 +130,9 @@ K.views({
   back: C(-30, Y + 24, 95, 0, Y + 12, 150), // 大殿东北角高处往后看：殿后院、联灯阁院、后院高台
   rear: C(0, Y + 9, 126, 0, Y + 15, 150), // 殿后院台阶上看联灯阁
   rocks: C(-20, Y + 6, -55, 20, Y + 6, -95), // 溪边往南看飞来峰北坡的石灰岩
+  walls: C(-175, Y + 30, -90, -40, Y, 40), // 东南高处看一圈院墙：溪边长墙、头山门、东墙
+  westgate: C(85, Y + 4, -44, 60, Y + 2.5, -40), // 寺前路西头看西小门（横过路的墙上）
+  backhill: C(-60, Y + 30, 150, 0, Y + 14, 185), // 东边高处看后院高台接后山
+  grass: C(-100, Y + 3, -20, -80, Y + 1, 10), // 寺东草地近景（离地 3 米）
 }, 'front');
 K.run(() => {});

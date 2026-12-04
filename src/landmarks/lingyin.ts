@@ -6,7 +6,7 @@ import { createGardenWall, wallUV } from '../generators/gardenWall';
 import { pavedRibbon, pebbleTexture, branchJoin } from '../generators/paving';
 import { slabTexture } from '../generators/courtyard';
 import { pathTexture } from './jingciTemple';
-import { hallOnPlinth, stairsGeo, treeAt, offsetLine } from './siteKit';
+import { hallOnPlinth, stairsGeo, treeAt, offsetLine, rubbleTexture } from './siteKit';
 
 /**
  * 灵隐寺（云林禅寺）约 1915 年，设计稿，2026-12-04。资料 docs/research/灵隐寺.md。
@@ -14,14 +14,14 @@ import { hallOnPlinth, stairsGeo, treeAt, offsetLine } from './siteKit';
  * 寺院本地坐标（见 lingyin.json notes）：原点天王殿中心，+z 沿中轴往里，y 是绝对高度。整组放到世界里：position = origin、rotation.y = rot。
  */
 type P2 = [number, number];
-export interface Terrace { name: string; x0: number; x1: number; z0: number; z1: number; y: number; slab?: boolean }
+export interface Terrace { name: string; x0: number; x1: number; z0: number; z1: number; y: number; slab?: boolean; blend?: number }
 export interface LingyinData {
   origin: P2; rot: number; Y0: number; waterY: number;
   terraces: Terrace[];
   stairs: { name: string; x: number; z: number; w: number; from: string; to: string; ramp?: number; axis?: 'x' }[];
   halls: { name: string; x: number; z: number; rot?: number; plinth: number; steps: 'front' | 'both'; stepW: number; hall: HallParams }[];
   houses: { name: string; x: number; z: number; rot: number; width: number; depth: number; wallHeight: number; roofHeight: number }[];
-  walls: { height: number; color: string; lines: P2[][]; gates: { line: number; a: P2; b: P2 }[] };
+  walls: { height: number; heights?: number[]; color: string; lines: P2[][]; gates: { line: number; a: P2; b: P2 }[] };
   pagodas: P2[]; pillars: P2[]; stream: P2[]; road: P2[];
   lengquan: { x: number; z: number }; helei: { x: number; z: number }; chuncong: { x: number; z: number }; ligong: { x: number; z: number }; gate: { x: number; z: number };
 }
@@ -58,7 +58,7 @@ export function lingyinGround(d: LingyinData, natural: (x: number, z: number) =>
     let n = natural(wx, wz);
     const rz = lerpAlong(roadPts, lx), rh = roadH(lx), dr = Math.abs(lz - rz);
     if (lz < rz + 9 && lz > -75) n = n + (rh - n) * (1 - sstep((dr - 5) / 6)); // 寺前路一带：顺成路面高
-    for (const t of d.terraces) { const ty = Y0 + t.y, dt = rectD(t, lx, lz); if (dt < 10 && n > ty) n = ty + (n - ty) * sstep(dt / 10); } // 台地边：高出台面的坡削下来
+    for (const t of d.terraces) { const ty = Y0 + t.y, dt = rectD(t, lx, lz), bl = t.blend ?? 10; if (dt < bl && n > ty) n = ty + (n - ty) * sstep(dt / bl); } // 台地边：高出台面的坡削下来（后院高台 28 米慢慢接上后山，第三轮：原来 10 米内削出一道陡坡）
     const dc = segDist(d.stream, lx, lz);
     if (dc < HALF + 0.3) return d.waterY - BED;
     if (dc < HALF + 6) n = Math.max(n, d.waterY + 0.9); // 岸顶比水面高
@@ -79,19 +79,6 @@ export function lingyinWaterTris(d: LingyinData): number[] {
     for (const [x, z] of q) pos.push(x, d.waterY, z);
   }
   return pos;
-}
-
-/** 块石挡土墙贴图（台地四边）：不规则块石、深色灰缝，一张 3 米 */
-function rubbleTexture(): THREE.CanvasTexture {
-  const S = 512, c = document.createElement('canvas'); c.width = c.height = S;
-  const g = c.getContext('2d')!; g.fillStyle = '#3a3833'; g.fillRect(0, 0, S, S);
-  let sd = 11; const r = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
-  for (let row = 0, y = 0; y < S; row++) {
-    const h = 34 + r() * 30; let x = -r() * 40;
-    while (x < S) { const w = 40 + r() * 60, v = 105 + r() * 50; g.fillStyle = `rgb(${v},${v - 4},${v - 12})`; g.beginPath(); g.moveTo(x + 3 + r() * 5, y + 3); g.lineTo(x + w - 3, y + 2 + r() * 5); g.lineTo(x + w - 2 - r() * 6, y + h - 3); g.lineTo(x + 2, y + h - 2 - r() * 5); g.closePath(); g.fill(); x += w; }
-    y += h;
-  }
-  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 
 /** 八角（或六角）多层石塔：须弥座 + 每层塔身 + 檐，层层收；顶上塔刹。石塔一对（八角九层 11 米）、理公塔（六面七层 8 米）用 */
@@ -221,8 +208,8 @@ export function createLingyin(d: LingyinData, c: { stone: THREE.Material; ground
   // ---- 墙：地基版画墙基（贴地的条石带）；完整版画杏黄院墙 ----
   for (const [k, line] of d.walls.lines.entries()) {
     // 墙脚按前后 3 米内最低的地面（跨台地时墙脚不悬在低的那级上）
-    const WG = (x: number, z: number) => Math.min(G(x, z), G(x + 3, z), G(x - 3, z), G(x, z + 3), G(x, z - 3));
-    if (full) { const gates = d.walls.gates.filter((q) => q.line === k).map((q) => ({ a: q.a, b: q.b })); add(createGardenWall({ path: line, height: d.walls.height - (k === 1 ? 0.4 : 0), thick: 0.45, seed: 81 + k, color: d.walls.color, aged: 0.45, gates }, WG), `院墙 ${k + 1}`); }
+    const WG = (x: number, z: number) => Math.max(Math.min(G(x, z), G(x + 3, z), G(x - 3, z), G(x, z + 3), G(x, z - 3)), d.waterY + 0.3); // 砌进溪里那截：按水面上 0.3 米算墙高、墙脚埋到水下（照蒋庄）
+    if (full) { const gates = d.walls.gates.filter((q) => q.line === k).map((q) => ({ a: q.a, b: q.b })); add(createGardenWall({ path: line, height: d.walls.heights?.[k] ?? d.walls.height, thick: 0.45, seed: 81 + k, color: d.walls.color, aged: 0.45, gates }, WG), `院墙 ${k + 1}`); }
     else { const r = pavedRibbon(line, 0.9, WG, 0.25 + 0.06 * k, 0); add(new THREE.Mesh(r.surface, c.stone), `墙基 ${k + 1}`); } /* 每道墙基高差 6 厘米：墙线在转角处相接，同高的两条带子叠在一起会闪（Z01） */
   }
   // ---- 冷泉亭（溪南岸、一半在水上）、壑雷亭（对岸路边）：石台 ----
