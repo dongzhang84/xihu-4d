@@ -144,8 +144,8 @@ export function createHuxinting(d: HuxinData, c: HuxinCtx): THREE.Group {
   put(createGableHouse({ width: 6, depth: 5, wallHeight: 3.2, roofHeight: 1.8, front: 'door', back: 'wall', wallColor: '#c9a86a', aged: 0.7, agedSeed: 9 }), 13, -17, Y, -Math.PI / 2).name = '龙王庙';
   // 码头：南岸外，条石台伸进水里、两级台阶
   { const iSr = extreme(H.ring, 0, 1), zS = H.ring[iSr][1] - C[1], xS = H.ring[iSr][0] - C[0];
-    const dk = new THREE.Mesh(new THREE.BoxGeometry(6, Y + 1.5, 4), c.stone); const [wx, wz] = at(xS, zS + 1.6); dk.position.set(wx, (Y - 1.5) / 2, wz); dk.castShadow = true; dk.receiveShadow = true; dk.name = '码头'; grp.add(dk);
-    for (let k = 1; k <= Math.ceil((Y - 0.2) / 0.25); k++) { /* 岛加厚以后台阶多几级，最下一级贴水面 */ const st = new THREE.Mesh(new THREE.BoxGeometry(4, Y - 0.25 * k + 1.5, 0.45), c.stone); const [sx, sz] = at(xS, zS + 3.6 + 0.45 * k - 0.2); st.position.set(sx, (Y - 0.25 * k - 1.5) / 2, sz); grp.add(st); } }
+    const dk = new THREE.Mesh(new THREE.BoxGeometry(6, Y + 0.06 + 1.5, 4), c.stone); const [wx, wz] = at(xS, zS + 1.6); dk.position.set(wx, (Y + 0.06 - 1.5) / 2, wz); /* 台面比岛面高 6 厘米：码头伸进岛里 0.4 米，原来和岛面同高，重叠处闪（12-04 用户：水边的台阶还在闪烁；Z01） */ dk.castShadow = true; dk.receiveShadow = true; dk.name = '码头'; grp.add(dk);
+    for (let k = 1; k <= Math.floor((Y - 0.12) / 0.25); k++) { /* 岛加厚以后台阶多几级；最下一级离水面至少 0.12（原来 ceil 算到 0.0，和湖面重合闪烁，12-04 用户；Z01） */ const st = new THREE.Mesh(new THREE.BoxGeometry(4, Y - 0.25 * k + 1.5, 0.45), c.stone); const [sx, sz] = at(xS, zS + 3.6 + 0.45 * k - 0.2); st.position.set(sx, (Y - 0.25 * k - 1.5) / 2, sz); grp.add(st); } }
   // ---- 树：大冠阔叶树盖满全岛（照片），围墙内外 ----
   // 树（12-03 第二稿，用户："很多树你画到水里了，而且你确认湖心亭上树这么多吗？……亭子模型我看不清楚"）：
   // 照片 1908–10 树盖满全岛，1930 树在两头、中间长条大屋顶露出来 → 10 棵，放东西两头和北边，正中层楼前后留空；
