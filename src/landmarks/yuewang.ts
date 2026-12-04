@@ -143,6 +143,11 @@ export function createYueFoundation(D: YueData, M: YueMats, G: ReturnType<typeof
         if (stepRects.some((r) => inRect(r, ou, ov, 0.3))) continue;
         const outAt = (q: number) => { const pu = a + (c - a) * q, pv = b + (d - b) * q; return Math.max(G.ground(pu + nu, pv + nv), G.ground(pu + nu * 0.6, pv + nv * 0.6)); };
         const out = Math.max(G.ground(ou, ov), G.ground(mu + nu * 0.6, mv + nv * 0.6));
+        const low = G.terraceAt(mu + nu * 0.4, mv + nv * 0.4);
+        if (low && low !== t && t.y - low.y > 0.2) { // 往下一级台地：边上砌一道石坎（地形陡坎落在低处台地边 0.5 米内），坎顶高出铺地 7 厘米
+          retain.push(bar(a + (c - a) * s0 + nu * 0.25, b + (d - b) * s0 + nv * 0.25, a + (c - a) * s1 + nu * 0.25, b + (d - b) * s1 + nv * 0.25, low.y - 0.3, t.y + 0.12, 0.6));
+          continue;
+        }
         if (out - t.y < 0.25) continue;
         const o = 0.35; // 墙中线往外挪 0.35、厚 1.1：盖住边里 0.2 到边外 0.9
         retain.push(bar(a + (c - a) * s0 + nu * o, b + (d - b) * s0 + nv * o, a + (c - a) * s1 + nu * o, b + (d - b) * s1 + nv * o, t.y - 0.3, Math.max(t.y + 0.1, outAt(s0)) + 0.12, 1.1, 0, Math.max(t.y + 0.1, outAt(s1)) + 0.12));

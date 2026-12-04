@@ -6,6 +6,7 @@ import { createWater } from '../scene/water';
 import { fetchTerrainData } from '../scene/terrain';
 import { createYueFoundation, yueFrame, yueGround, yueMaterials, type YueData } from '../landmarks/yuewang';
 import { createYueBuildings, type YueBuildingData } from '../landmarks/yuewangBuildings';
+import { createYueTomb, type YueTombData } from '../landmarks/yuewangTomb';
 import data from '../../data/features/yuewang.json';
 
 /**
@@ -54,7 +55,9 @@ const U0 = -90, U1 = 180, V0 = -140, V1 = 140, N = U1 - U0, M = V1 - V0; // 0.5 
 }
 const mats = yueMaterials();
 scene.add(createYueFoundation(D, mats, G));
-if (query.get('step') !== '1') scene.add(createYueBuildings(D as YueData & YueBuildingData, mats, G)); // ?step=1 只看地基
+const STEP = Number(query.get('step') ?? 9); // ?step=1 只看地基，2 = 地基 + 建筑，不给 = 全部
+if (STEP >= 2) scene.add(createYueBuildings(D as YueData & YueBuildingData, mats, G));
+if (STEP >= 3) scene.add(createYueTomb(D as YueData & YueTombData, mats, G));
 
 // 水：西湖（湖面 y = 0，在南边）、方池（反光、倒影，同西湖一套）
 const normals = await new THREE.TextureLoader().loadAsync(`${import.meta.env.BASE_URL}textures/waternormals.jpg`);
