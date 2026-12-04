@@ -45,6 +45,7 @@ import { createFlatBridge, attachToSeat, attachToRect, seatRotation, inSeat, typ
 import { createTaihuStone, prebuildTaihu } from './generators/taihuStone';
 import { createCorridor } from './generators/corridor';
 import { createStonePath } from './generators/stonePath';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { buildIslandLand } from './landmarks/santanLand';
 import padsGeo from '../data/geo/pads.json';
 import huagangData from '../data/features/huagang.json';
@@ -1379,6 +1380,51 @@ async function build() {
     water.hideInReflection.push(river);
     water.extraUpdate.push(river.userData.update);
     console.log('[钱塘江] 岸线', Math.round(qt.group.userData.bankLen), '米，压低格点', qt.group.userData.terrainChanged, '清树', qt.group.userData.vegHidden);
+  }
+
+  // 六和塔上山石阶路（12-03 用户："六和塔是不是有一条小路从江边一直到塔下面？"→ 考证后"改"）：1891 Moule 照片里从江边之字形绕上山坡到塔脚的石砌台阶路，
+  // 路边一段段挡土墙（景点卡 docs/research/六和塔.md 第 14 节）。走法 [推测]：塔基东南出来，往西南斜下 → 折回东北 → 折向西南 → 下到江边，每段顺坡斜着走。
+  // 要在钱塘江、六和塔两处改完地形以后做（按地形网格当前的高度铺）
+  {
+    const tg = terrain.mesh.geometry.getAttribute('position') as THREE.BufferAttribute, tm = terrain.meta;
+    const meshY = (x: number, z: number) => { // 按地形网格的三角形插值（data 里的 heightAt 不知道运行时改过的地形）
+      const fx = (x - tm.x0) / tm.cell, fz = (z - tm.z0) / tm.cell, i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j;
+      const a = j * tm.nx + i, b = a + 1, d = a + tm.nx, e = d + 1, ya = tg.getY(a), yb = tg.getY(b), yd = tg.getY(d), ye = tg.getY(e);
+      return u + v <= 1 ? ya + (yb - ya) * u + (yd - ya) * v : ye + (yd - ye) * (1 - u) + (yb - ye) * (1 - v);
+    };
+    const W: [number, number][] = [[-1952, 6980], [-1985, 7050], [-1925, 7065], [-1965, 7100], [-1946, 7113]];
+    // 路面高：路中线和两边各 1 米取最高（横坡上条石不埋进上坡一侧）；每段先按 0.5 米取点
+    const line: [number, number, number][] = [];
+    for (let k = 1; k < W.length; k++) { const [ax, az] = W[k - 1], [bx, bz] = W[k], L = Math.hypot(bx - ax, bz - az), n = Math.ceil(L / 0.5); for (let q = k === 1 ? 0 : 1; q <= n; q++) { const t = q / n; line.push([ax + (bx - ax) * t, az + (bz - az) * t, k]); } }
+    const roadY = (x: number, z: number) => Math.max(meshY(x, z), meshY(x + 1, z), meshY(x - 1, z), meshY(x, z + 1), meshY(x, z - 1), -2.6);
+    const path = createStonePath([W], 1.6, (x, z) => roadY(x, z), bridgeMats.deck);
+    if (path) { path.name = '六和塔上山石阶路'; scene.add(path); }
+    // 挡土墙：下坡一侧，路面比路外 1.6 米处的地面高 0.4 米以上的地方，每 1 米一段（首尾搭 0.1 米），从地面下 0.3 米砌到和路面齐平
+    // （第一稿每 2 米一段、墙顶高出路面 0.25 米，高低错落像城墙垛口）
+    const wallG: THREE.BufferGeometry[] = [];
+    for (let q = 0; q + 2 < line.length; q += 2) {
+      if (line[q][2] !== line[q + 2][2]) continue; // 转角处不砌（两段方向不同）
+      const [x0, z0] = line[q], [x1, z1] = line[q + 2], dx = x1 - x0, dz = z1 - z0, L = Math.hypot(dx, dz) || 1, px = -dz / L, pz = dx / L;
+      const mx = (x0 + x1) / 2, mz = (z0 + z1) / 2, ry = roadY(mx, mz);
+      const gl = meshY(mx + px * 1.6, mz + pz * 1.6), gr = meshY(mx - px * 1.6, mz - pz * 1.6), side = gl < gr ? 1 : -1, g = Math.min(gl, gr);
+      if (ry - g < 0.4) continue;
+      const top = ry + 0.06, bot = g - 0.3, wx = mx + px * side * 1.0, wz = mz + pz * side * 1.0;
+      wallG.push(new THREE.BoxGeometry(L + 0.1, top - bot, 0.45).rotateY(-Math.atan2(dz, dx)).translate(wx, (top + bot) / 2, wz));
+    }
+    if (wallG.length) { const m = new THREE.Mesh(mergeGeometries(wallG.map((g) => g.toNonIndexed()))!, bridgeMats.wall); m.name = '六和塔上山路挡土墙'; m.castShadow = true; m.receiveShadow = true; scene.add(m); }
+    // 随机树：路中线 2.5 米内缩成 0（T03）
+    const m4 = new THREE.Matrix4(), zero = new THREE.Matrix4().makeScale(0, 0, 0), v = new THREE.Vector3(); let hid = 0;
+    vegGroup.traverse((o) => {
+      if (!(o instanceof THREE.InstancedMesh)) return;
+      let ch = false;
+      for (let i = 0; i < o.count; i++) {
+        o.getMatrixAt(i, m4); v.setFromMatrixPosition(m4);
+        if (Math.abs(v.x + 1960) > 60 || Math.abs(v.z - 7045) > 80) continue;
+        if (line.some(([x, z]) => Math.hypot(v.x - x, v.z - z) < 2.5)) { o.setMatrixAt(i, zero); ch = true; hid++; }
+      }
+      if (ch) { o.instanceMatrix.needsUpdate = true; o.computeBoundingSphere(); }
+    });
+    console.log('[六和塔] 上山路', Math.round(line.length * 0.5), '米，挡土墙', wallG.length, '段，清树', hid, '，高差', roadY(...W[0]).toFixed(1), '→', roadY(...W[W.length - 1]).toFixed(1));
   }
 
   // 钱王祠（表忠观，约 1915；2026-12-03 设计稿 design/qianwangci.html 审过后放进主地图；考据 docs/research/钱王祠.md）：
