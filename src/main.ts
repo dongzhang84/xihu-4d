@@ -53,7 +53,8 @@ import { createHuagang, createYudai, type HuagangData, type YudaiData } from './
 import { createCity, type CityData } from './landmarks/city';
 import { createLiulang, type LiulangData } from './landmarks/liulang';
 import liulangData from '../data/features/liulangwenying.json';
-import { createNanshanRoad, createYongjinSluice, createYongjinBay, type NanshanData } from './landmarks/nanshan';
+import { createNanshanRoad, createYongjinSluice, type NanshanData } from './landmarks/nanshan';
+import { createSmoothShore } from './landmarks/shore';
 import nanshanData from '../data/features/nanshanlu.json';
 import { HOUSE_LAYER } from './landmarks/cityHouses';
 import cityData from '../data/geo/city-1915.json';
@@ -1372,10 +1373,25 @@ async function build() {
       const gate = P(lo), dl = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]);
       const sluice = createYongjinSluice({ gate, dir: [(p1[0] - p0[0]) / dl, (p1[1] - p0[1]) / dl], through: nd.road.width + 0.6, canalWidth: nd.sluice.canalWidth, canalWater: gAt(gate[0], gate[1]) - 1.5, topY: road.roadYAt(gate[0], gate[1]), stone: bridgeMats.deck });
       scene.add(sluice);
-      const bay = createYongjinBay({ box: nd.bay!.box, heightAt: terrain.heightAt, landAt: road.heightAt, roadOffset: road.offsetAt, hw, terrainMesh: terrain.mesh, meta: terrain.meta, stone: bridgeMats.deck });
-      scene.add(bay);
-      (window as unknown as { __bay: unknown }).__bay = bay.userData; // 调试：湖湾等高线和驳岸段
-      console.log('[南山路] 地形格点', road.group.userData.terrainChanged, '随机树', JSON.stringify(road.group.userData.veg), '行道柳', road.group.userData.trees, '城内地面收回顶点', road.group.userData.groundPulled, '涌金闸', gate.map((v) => v.toFixed(1)).join(','), '湖湾驳岸', bay.userData.runs, '段', bay.userData.wallLen, '米，压低格点', bay.userData.terrainChanged);
+      // 东岸湖岸平滑（12-03 v25 用户选 B：湖滨、柳浪闻莺、南山路一带）：城墙线（湖滨路、南山路中线）城一侧和路上不动
+      const wallLine = [...south, ...north.slice(1)];
+      const wallOff = (x: number, z: number) => { // 到城墙线的带符号距离，> 0 城一侧
+        let bd = Infinity, off = 0;
+        for (let k = 1; k < wallLine.length; k++) { const [ax, az] = wallLine[k - 1], [bx, bz] = wallLine[k], dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2)), ex = x - ax - dx * t, ez = z - az - dz * t, d2 = Math.hypot(ex, ez); if (d2 < bd) { bd = d2; off = Math.sign(ex * -dz + ez * dx) * d2; } }
+        return off;
+      };
+      const citySign = Math.sign(wallOff(1000, 1600)) || 1; // 城里一点
+      const sd = nd.shore!;
+      const shore = createSmoothShore({
+        box: sd.box, heightAt: terrain.heightAt, landAt: road.heightAt,
+        exclude: (x, z) => wallOff(x, z) * citySign > -hw - 0.8,
+        stoneAt: (x, z) => sd.stone.some(([a, b, c2, d2]) => x >= a && x <= b && z >= c2 && z <= d2),
+        terrainMesh: terrain.mesh, meta: terrain.meta, stone: bridgeMats.deck, vegGroup,
+      });
+      if (!query.has('noshore')) scene.add(shore); // ?noshore：调试对照（地形格点、植被照样改了，只是不画岸带和驳岸）
+      const bay = shore;
+      (window as unknown as { __bay: unknown }).__bay = bay.userData; // 调试：岸线段
+      console.log('[南山路] 地形格点', road.group.userData.terrainChanged, '随机树', JSON.stringify(road.group.userData.veg), '行道柳', road.group.userData.trees, '城内地面收回顶点', road.group.userData.groundPulled, '涌金闸', gate.map((v) => v.toFixed(1)).join(','), '湖岸平滑', bay.userData.runs, '段', bay.userData.shoreLen, '米（条石', bay.userData.stoneLen, '米），压低格点', bay.userData.terrainChanged, '清树', bay.userData.vegHidden);
     }
     { // 城里的河：单独一面镜子，只画城里的东西和天空（图层 CITY_REFLECT）；镜头离城 300 米以内、高度 300 米以下才更新倒影图
       const cityBox = new THREE.Box3().setFromObject(city);
