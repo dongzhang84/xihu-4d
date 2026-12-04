@@ -51,7 +51,7 @@ import huagangData from '../data/features/huagang.json';
 import yudaiData from '../data/features/yudaiqiao.json';
 import { createHuagang, createYudai, type HuagangData, type YudaiData } from './landmarks/huagang';
 import { createCity, type CityData } from './landmarks/city';
-import { createLiulang, type LiulangData } from './landmarks/liulang';
+import { createLiulang, regroundLiulang, type LiulangData } from './landmarks/liulang';
 import liulangData from '../data/features/liulangwenying.json';
 import qianwangciData from '../data/features/qianwangci.json';
 import { createQianwangci, type QianwangciData } from './landmarks/qianwangci';
@@ -1358,6 +1358,12 @@ async function build() {
   const qwDist = (x: number, z: number) => { const [X, Z] = qwLocal(x, z); return Math.hypot(Math.max(qwX0 - X, 0, X - qwX1), Math.max(qwZ0 - Z, 0, Z - qwZ1)); };
   const qwBefore = new Map<number, number>();
   const tMeta = terrain.meta, tPos = (terrain.mesh.geometry as THREE.BufferGeometry).getAttribute('position') as THREE.BufferAttribute;
+  /** 地形网格上的精确高度（按网格实际三角形：每格 a-d-b、b-d-e 两个三角形，见 scene/terrain.ts）。双线性和三角形面最多差几十厘米，放路面石板要用这个 */
+  const terrainExact = (x: number, z: number) => {
+    const fi = (x - tMeta.x0) / tMeta.cell, fj = (z - tMeta.z0) / tMeta.cell, i = Math.floor(fi), j = Math.floor(fj), u = fi - i, w = fj - j;
+    const k = j * tMeta.nx + i, a = tPos.getY(k), b = tPos.getY(k + 1), dd = tPos.getY(k + tMeta.nx), e = tPos.getY(k + tMeta.nx + 1);
+    return u + w <= 1 ? a + u * (b - a) + w * (dd - a) : e + (1 - u) * (dd - e) + (1 - w) * (b - e);
+  };
   /** 改过以后的地形网格高度（双线性；orig = 压之前） */
   const meshHeight = (x: number, z: number, orig = false) => {
     const fi = (x - tMeta.x0) / tMeta.cell, fj = (z - tMeta.z0) / tMeta.cell, i = Math.floor(fi), j = Math.floor(fj), u = fi - i, w = fj - j;
@@ -1370,7 +1376,7 @@ async function build() {
     let n = 0;
     for (let j = Math.floor((za - tMeta.z0) / tMeta.cell); j <= Math.ceil((zb - tMeta.z0) / tMeta.cell); j++) for (let i = Math.floor((xa - tMeta.x0) / tMeta.cell); i <= Math.ceil((xb - tMeta.x0) / tMeta.cell); i++) {
       const k = j * tMeta.nx + i, x = tPos.getX(k), z = tPos.getZ(k), d = qwDist(x, z);
-      const lim = d < 1 ? QW_FLOOR - 0.15 : QW_FLOOR + 0.3 * Math.max(0, d - 12.5);
+      const lim = d < 1 ? QW_FLOOR - 0.4 : QW_FLOOR - 0.1 + 0.3 * Math.max(0, d - 12.5); // 院里压到铺地下 0.43、墙外一圈低于铺地 0.13（12-03 用户：地砖闪烁；Z01 至少错开 5 厘米）
       if (tPos.getY(k) > lim) { qwBefore.set(k, tPos.getY(k)); tPos.setY(k, lim); n++; }
     }
     if (n) { tPos.needsUpdate = true; terrain.mesh.geometry.computeVertexNormals(); }
@@ -1393,9 +1399,12 @@ async function build() {
   qianwangci.position.set(qwP.x, QW_FLOOR, qwP.z);
   qianwangci.rotation.y = Math.atan2(qwP.inward[0], qwP.inward[1]); // 本地 +Z → 中轴往里，+X → 北
   scene.add(qianwangci);
+  let liulangGrp: THREE.Group | null = null;
   // 柳浪闻莺（12-03）：钱王祠门前临湖一带——功德坊、方池、石板道、御碑亭、柳树（docs/research/柳浪闻莺.md）；钱王祠本身见上面
   {
-    const ll = createLiulang(liulangData as unknown as LiulangData, { heightAt: (x, z) => meshHeight(x, z), stone: bridgeMats.deck, skipQianwangci: true, treeSkip: (x, z) => qwDist(x, z) < 4 });
+    const ll = createLiulang(liulangData as unknown as LiulangData, { heightAt: (x, z) => meshHeight(x, z), stone: bridgeMats.deck, skipQianwangci: true, treeSkip: (x, z) => qwDist(x, z) < 4, deferTrees: true });
+    liulangGrp = ll;
+    qianwangci.traverse((o) => o.layers.enable(CITY_REFLECT)); // 方池里映出山门、院墙、树（12-03 用户：水池要反光倒影；原来漏了钱王祠这组）
     scene.add(ll);
     // 方池水面：西湖同一套水（反光 + 倒影），一面镜子只画 CITY_REFLECT 图层；坊、树、池岸、天空打开这个图层（构件库"总规矩"）
     const pw = ll.userData.pondWaterPos as number[];
@@ -1459,6 +1468,39 @@ async function build() {
         terrainMesh: terrain.mesh, meta: terrain.meta, stone: bridgeMats.deck, vegGroup,
       });
       if (!query.has('noshore')) scene.add(shore); // ?noshore：调试对照（地形格点、植被照样改了，只是不画岸带和驳岸）
+      // 柳浪闻莺：岸带铺在它上面、岸边地形压到了水下，石板道和树按最终地面重新落地，再沿湖岸种一排柳树（12-03 用户："钱王祠前的路断了""几棵树在水里""没有很多柳树"）
+      if (liulangGrp) {
+        const llg = liulangGrp, band = query.has('noshore') ? null : (shore.getObjectByName('湖岸岸带') as THREE.Mesh | undefined);
+        // 岸带按 0.5 米格子栅格化（只取柳浪闻莺一带），topAt = 地形网格三角形和岸带两者取高
+        const BX0 = 420, BZ0 = 1560, BC = 0.5, BW = 480, BH = 640, bandH = new Float32Array(BW * BH).fill(-Infinity);
+        if (band) {
+          const bp = band.geometry.getAttribute('position') as THREE.BufferAttribute, bi = band.geometry.getIndex();
+          const nTri = (bi ? bi.count : bp.count) / 3, vi = (t: number) => (bi ? bi.getX(t) : t);
+          for (let t = 0; t < nTri; t++) {
+            const ia = vi(3 * t), ib = vi(3 * t + 1), ic = vi(3 * t + 2);
+            const ax = bp.getX(ia), az = bp.getZ(ia), bx = bp.getX(ib), bz = bp.getZ(ib), cx = bp.getX(ic), cz = bp.getZ(ic);
+            const x0 = Math.max(0, Math.floor((Math.min(ax, bx, cx) - BX0) / BC)), x1 = Math.min(BW - 1, Math.ceil((Math.max(ax, bx, cx) - BX0) / BC));
+            const z0 = Math.max(0, Math.floor((Math.min(az, bz, cz) - BZ0) / BC)), z1 = Math.min(BH - 1, Math.ceil((Math.max(az, bz, cz) - BZ0) / BC));
+            if (x0 > x1 || z0 > z1) continue;
+            const den = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz);
+            if (Math.abs(den) < 1e-9) continue;
+            for (let zj = z0; zj <= z1; zj++) for (let xi = x0; xi <= x1; xi++) {
+              const px = BX0 + xi * BC, pz = BZ0 + zj * BC;
+              const l1 = ((bz - cz) * (px - cx) + (cx - bx) * (pz - cz)) / den, l2 = ((cz - az) * (px - cx) + (ax - cx) * (pz - cz)) / den, l3 = 1 - l1 - l2;
+              if (l1 < -1e-4 || l2 < -1e-4 || l3 < -1e-4) continue;
+              const h = l1 * bp.getY(ia) + l2 * bp.getY(ib) + l3 * bp.getY(ic), q = zj * BW + xi;
+              if (h > bandH[q]) bandH[q] = h;
+            }
+          }
+        }
+        const topAt = (x: number, z: number) => {
+          const xi = Math.round((x - BX0) / BC), zj = Math.round((z - BZ0) / BC), bh = xi >= 0 && xi < BW && zj >= 0 && zj < BH ? bandH[zj * BW + xi] : -Infinity;
+          return Math.max(terrainExact(x, z), bh);
+        };
+        const r = regroundLiulang(llg, liulangData as unknown as LiulangData, { heightAt: topAt, stone: bridgeMats.deck, treeSkip: (x, z) => qwDist(x, z) < 4 }, topAt);
+        llg.traverse((o) => o.layers.enable(CITY_REFLECT));
+        console.log('[柳浪闻莺] 重新落地：柳树', r.willows, '棵，挪上岸', r.moved, '，水里不种', r.dropped);
+      }
       const bay = shore;
       (window as unknown as { __bay: unknown }).__bay = bay.userData; // 调试：岸线段
       console.log('[南山路] 地形格点', road.group.userData.terrainChanged, '随机树', JSON.stringify(road.group.userData.veg), '行道柳', road.group.userData.trees, '城内地面收回顶点', road.group.userData.groundPulled, '涌金闸', gate.map((v) => v.toFixed(1)).join(','), '湖岸平滑', bay.userData.runs, '段', bay.userData.shoreLen, '米（条石', bay.userData.stoneLen, '米），压低格点', bay.userData.terrainChanged, '清树', bay.userData.vegHidden);

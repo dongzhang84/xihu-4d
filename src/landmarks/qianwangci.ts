@@ -90,7 +90,7 @@ export function createQianwangci(D: QianwangciData, o: { stone: THREE.Material; 
   const bx0 = Math.min(...xs), bx1 = Math.max(...xs), bz0 = Math.min(...zs), bz1 = Math.max(...zs);
   {
     const w = bx1 - bx0, d = bz1 - bz0, g = new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2);
-    g.translate((bx0 + bx1) / 2, 0.02, (bz0 + bz1) / 2);
+    g.translate((bx0 + bx1) / 2, 0.03, (bz0 + bz1) / 2); /* 铺地顶 0.03；甬道、小径顶 0.10，树池土面 0.09（12-03 用户：地砖闪烁——原来铺地 0.02、甬道 0.03、树池 0.035，只差 1 厘米；Z01 至少错开 5 厘米） */
     const uv = g.getAttribute('uv') as THREE.BufferAttribute, pos = g.getAttribute('position') as THREE.BufferAttribute;
     for (let k = 0; k < uv.count; k++) uv.setXY(k, pos.getX(k) / 4, pos.getZ(k) / 4);
     const floor = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: slabTexture(), color: '#c9c3b6', roughness: 0.95 }));
@@ -101,14 +101,14 @@ export function createQianwangci(D: QianwangciData, o: { stone: THREE.Material; 
   for (const t of D.trees) {
     if (t.x < bx0 || t.x > bx1 || t.z < bz0 || t.z > bz1) continue;
     const pit = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 2.4).rotateX(-Math.PI / 2), soil);
-    pit.position.set(t.x, 0.035, t.z); pit.receiveShadow = true; grp.add(pit);
-    for (const [dx, dz, w, d] of [[0, -1.25, 2.7, 0.2], [0, 1.25, 2.7, 0.2], [-1.25, 0, 0.2, 2.3], [1.25, 0, 0.2, 2.3]]) curbs.push(new THREE.BoxGeometry(w, 0.14, d).translate(t.x + dx, 0.07, t.z + dz));
+    pit.position.set(t.x, 0.09, t.z); pit.receiveShadow = true; grp.add(pit);
+    for (const [dx, dz, w, d] of [[0, -1.25, 2.7, 0.2], [0, 1.25, 2.7, 0.2], [-1.25, 0, 0.2, 2.3], [1.25, 0, 0.2, 2.3]]) curbs.push(new THREE.BoxGeometry(w, 0.2, d).translate(t.x + dx, 0.1, t.z + dz));
   }
   if (curbs.length) { const m = new THREE.Mesh(mergeGeometries(curbs), o.stone); m.name = '树池'; shadow(m); grp.add(m); }
   // 中轴甬道（宽石板）、旁边小径
   const pave = o.paving ?? o.stone;
-  { const m = createStonePath(D.paths.lines, D.paths.width, () => 0, pave); if (m) { m.name = '中轴甬道'; grp.add(m); } }
-  if (D.sidePaths) { const m = createStonePath(D.sidePaths.lines, D.sidePaths.width, () => 0, pave); if (m) { m.name = '小径'; grp.add(m); } }
+  { const m = createStonePath(D.paths.lines, D.paths.width, () => 0.07, pave); if (m) { m.name = '中轴甬道'; grp.add(m); } }
+  if (D.sidePaths) { const m = createStonePath(D.sidePaths.lines, D.sidePaths.width, () => 0.07, pave); if (m) { m.name = '小径'; grp.add(m); } }
   // 大树
   const bark = new THREE.MeshStandardMaterial({ color: '#4a3f35', roughness: 0.95, userData: { vege: true } });
   D.trees.forEach((t, i) => {

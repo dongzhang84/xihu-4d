@@ -35,6 +35,8 @@ export interface LiulangCtx {
   skipQianwangci?: boolean;
   /** 这些地方不种树（钱王祠院子里） */
   treeSkip?: (x: number, z: number) => boolean;
+  /** 先不种树（等东岸湖岸平滑的岸带铺好以后用 regroundLiulang 按最终地面种） */
+  deferTrees?: boolean;
 }
 
 export function createLiulang(d: LiulangData, c: LiulangCtx): THREE.Group {
@@ -77,7 +79,7 @@ export function createLiulang(d: LiulangData, c: LiulangCtx): THREE.Group {
     const sh = new THREE.Shape(r.map(([x, z]) => new THREE.Vector2(x, z)));
     const tg = new THREE.ShapeGeometry(sh).toNonIndexed();
     const tp = tg.getAttribute('position');
-    for (let i = 0; i < tp.count; i++) pondWaterPos.push(tp.getX(i), top - 0.1, tp.getY(i));
+    for (let i = 0; i < tp.count; i++) pondWaterPos.push(tp.getX(i), top - 0.04, tp.getY(i)); // 水几乎齐岸（12-03 用户：方池要和西湖一样反光倒影；原来低 0.1，从高处看像井）
     for (let i = 0; i < r.length; i++) {
       const p0 = r[i], p1 = r[(i + 1) % r.length], L = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]);
       const e = new THREE.Mesh(new THREE.BoxGeometry(L + 0.5, top + 1.3, 0.5), c.stone);
@@ -126,8 +128,8 @@ export function createLiulang(d: LiulangData, c: LiulangCtx): THREE.Group {
     slab(C0[0], C0[1], gh.width + 1.2, gh.depth + 1.2, hall.position.y - 1.5, hall.position.y, '钱王祠门屋台基');
   }
 
-  // ---- 树 ----
-  {
+  // ---- 树（deferTrees 时由 regroundLiulang 种）----
+  if (!c.deferTrees) {
     const bark = new THREE.MeshStandardMaterial({ color: '#4a3f35', roughness: 0.95, userData: { vege: true } });
     d.trees.forEach((t, i) => {
       const { trunk, leaves } = buildTree(t.kind === 'willow' ? SHAPES.willow : SHAPES.broad, 900 + i * 17);
@@ -146,3 +148,59 @@ export function createLiulang(d: LiulangData, c: LiulangCtx): THREE.Group {
   }
   return grp;
 }
+
+/**
+ * 东岸湖岸平滑（杭州城 v25）的岸带铺在柳浪闻莺上面，还把岸边十几米的地形压到水下（12-03 用户："钱王祠前的路断了""几棵树在水里"）。
+ * 岸带铺好以后调这个：topAt = 地形网格和岸带两者取高。功德坊到祠门的石板道、沿岸石板小路按 topAt 重铺（高出地面 5 厘米以上）；
+ * 原来的树按 topAt 落地，落在水里的沿朝岸方向往里挪，挪不出来就不种；再沿湖岸种一排柳树（12-03 用户选 B："否则太荒凉了"）[推测]。
+ */
+export function regroundLiulang(grp: THREE.Group, d: LiulangData, c: LiulangCtx, topAt: (x: number, z: number) => number): { willows: number; moved: number; dropped: number } {
+  const O = d.axisOut, A = d.axisAlong, P: P2 = [d.pailou.x, d.pailou.z], G = d.walk.gate;
+  const inPond = (x: number, z: number, m = 0) => d.ponds.rings.some((r) => {
+    const xs = r.map((q) => q[0]), zs = r.map((q) => q[1]);
+    if (x < Math.min(...xs) - m || x > Math.max(...xs) + m || z < Math.min(...zs) - m || z > Math.max(...zs) + m) return false;
+    if (m > 0) return true;
+    let ins = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) if ((r[i][1] > z) !== (r[j][1] > z) && x < ((r[j][0] - r[i][0]) * (z - r[i][1])) / (r[j][1] - r[i][1]) + r[i][0]) ins = !ins; return ins;
+  });
+  for (const nm of ['功德坊到祠门石板道', '沿岸石板小路']) { const o = grp.getObjectByName(nm); if (o) { grp.remove(o); (o as THREE.Mesh).geometry.dispose(); } }
+  const walkFrom: P2 = [P[0] - O[0] * 1.6, P[1] - O[1] * 1.6];
+  const walk = createStonePath([[walkFrom, G]], d.walk.width, (x, z) => (inPond(x, z) ? null : Math.max(topAt(x, z), 0.6) + 0.05), c.stone);
+  if (walk) { walk.name = '功德坊到祠门石板道'; grp.add(walk); }
+  const shore = createStonePath([d.shorePath.pts], d.shorePath.width, (x, z) => { const h = topAt(x, z); return h > 0.3 ? h + 0.05 : null; }, c.stone);
+  if (shore) { shore.name = '沿岸石板小路'; grp.add(shore); }
+
+  // 树：原来的 + 沿湖岸一排柳树
+  const bark = new THREE.MeshStandardMaterial({ color: '#4a3f35', roughness: 0.95, userData: { vege: true } });
+  let sd = 20261203; const rnd = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+  const list: { kind: 'willow' | 'broad'; x: number; z: number; s: number }[] = d.trees.map((t) => ({ ...t }));
+  const T = d.stelePavilion;
+  for (let s = -115; s <= 115; s += 10.5) {
+    if (Math.abs(s) < 9) continue; // 功德坊正前方留空，看得见坊
+    const along = s + (rnd() - 0.5) * 3;
+    let x = P[0] + A[0] * along + O[0] * 30, z = P[1] + A[1] * along + O[1] * 30, k = 0;
+    for (; k < 160 && topAt(x, z) < 0.5; k++) { x -= O[0] * 0.5; z -= O[1] * 0.5; } // 从湖里往岸上走，到岸
+    if (k >= 160) continue;
+    const inl = 2.5 + rnd() * 3.5; x -= O[0] * inl; z -= O[1] * inl;
+    if (inPond(x, z, 3) || c.treeSkip?.(x, z) || Math.hypot(x - T.x, z - T.z) < 7 || list.some((t) => Math.hypot(t.x - x, t.z - z) < 6)) continue;
+    list.push({ kind: 'willow', x, z, s: 0.75 + rnd() * 0.5 });
+  }
+  let moved = 0, dropped = 0, willows = 0;
+  list.forEach((t, i) => {
+    if (c.treeSkip?.(t.x, t.z)) return;
+    let tx = t.x, tz = t.z, k = 0;
+    for (; k < 80 && topAt(tx, tz) < 0.4; k++) { tx -= O[0] * 0.5; tz -= O[1] * 0.5; }
+    if (topAt(tx, tz) < 0.4) { dropped++; return; }
+    if (k) moved++;
+    const { trunk, leaves } = buildTree(t.kind === 'willow' ? SHAPES.willow : SHAPES.broad, 900 + i * 17);
+    const tree = new THREE.Group();
+    if (trunk) tree.add(new THREE.Mesh(trunk, bark));
+    tree.add(new THREE.Mesh(leaves, leafMaterial()));
+    tree.position.set(tx, topAt(tx, tz) - 0.1, tz);
+    tree.scale.setScalar(t.s); tree.rotation.y = i * 1.9; tree.name = '柳浪闻莺树';
+    tree.traverse((m) => { if (m instanceof THREE.Mesh) { m.castShadow = true; m.receiveShadow = true; } });
+    grp.add(tree);
+    if (t.kind === 'willow') willows++;
+  });
+  return { willows, moved, dropped };
+}
+
