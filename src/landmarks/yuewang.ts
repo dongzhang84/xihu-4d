@@ -14,8 +14,8 @@ export interface YueData {
   templeAxis: number;
   /** bank：临水一侧砌直上直下的石驳岸，不往外垫坡（郭庄临湖） */
   terraces: { name: string; rect: Rect; poly?: [number, number][]; y: number; pave: 'slab' | null; bank?: boolean }[];
-  /** open：这几边不砌池壁（通湖的水道口）；两池相交的地方也不砌 */
-  pools: { name: string; rect: Rect; water: number; bottom: number; open?: ('+u' | '-u' | '+v' | '-v')[] }[];
+  /** open：这几边不砌池壁（通湖的水道口）；两池相交的地方也不砌。poly：不规则池子（郭庄，按今天的地图），rect 填它的外框 */
+  pools: { name: string; rect: Rect; poly?: [number, number][]; water: number; bottom: number; open?: ('+u' | '-u' | '+v' | '-v')[] }[];
   /** 地形数据冒高的地方削成缓坡（岳王庙：大殿、古樟没扣干净）：u > u0 一带，y ≤ y0 + slope·max(0, −v − v0) */
   cap?: { u0: number; v1: number; y0: number; v0: number; slope: number };
   /** 整片往下削（郭庄：园子和门前的路），rect 里不高于 y，外面 blend 米内过渡 */
@@ -54,6 +54,9 @@ const polyDist = (P: [number, number][], u: number, v: number) => {
   }
   return d;
 };
+type Pool = YueData['pools'][number];
+/** (u, v) 在池子里（m：往外放宽 m 米） */
+export const inPool = (p: Pool, u: number, v: number, m = 0) => (p.poly ? inPoly(p.poly, u, v) || (m > 0 && polyDist(p.poly, u, v) < m) : inRect(p.rect, u, v, m));
 const terrDist = (t: Terr, u: number, v: number) => (inTerr(t, u, v) ? 0 : polyDist(terrPoly(t), u, v));
 const smooth = (t: number) => { t = Math.min(1, Math.max(0, t)); return t * t * (3 - 2 * t); };
 
@@ -72,7 +75,7 @@ export function yueGround(D: YueData, dem: (u: number, v: number) => number) {
   };
   const terraceAt = (u: number, v: number) => { let t: Terr | null = null; for (const q of D.terraces) if (inTerr(q, u, v)) t = q; return t; };
   const ground = (u: number, v: number) => {
-    for (const p of D.pools) if (inRect(p.rect, u, v)) return p.bottom;
+    for (const p of D.pools) if (inPool(p, u, v)) return p.bottom;
     const t = terraceAt(u, v); if (t) return t.y;
     const b = base(u, v);
     // 挖方一侧：台地边外 0.35 米以内还算台地，陡坎落在挡土墙里（墙从边里 0.2 到边外 0.9，地形网格 0.5 米）
@@ -95,7 +98,7 @@ export function yueMaterials(): YueMats {
   return {
     stone: new THREE.MeshStandardMaterial({ color: '#77726a', roughness: 0.92, userData: { envScale: 0.25 } }),
     rubble: new THREE.MeshStandardMaterial({ color: '#625d53', roughness: 1, userData: { envScale: 0.25 } }),
-    paving: new THREE.MeshStandardMaterial({ map: tex, color: '#c9c3b6', roughness: 0.95, userData: { envScale: 0.12 } }), // 天光压低：阴影里不发蓝
+    paving: new THREE.MeshStandardMaterial({ map: tex, color: '#a6abad', roughness: 0.95, userData: { envScale: 0.12 } }), // 天光压低：阴影里不发蓝
     plaster: new THREE.MeshStandardMaterial({ color: '#d8d3c7', roughness: 0.95, userData: { envScale: 0.4 } }),
   };
 }
@@ -129,7 +132,8 @@ export function createYueFoundation(D: YueData, M: YueMats, G: ReturnType<typeof
     if (!t.pave) continue;
     const sh = new THREE.Shape(terrPoly(t).map(([a, b]) => new THREE.Vector2(a, -b)));
     for (const p of D.pools) if (inRect(t.rect, (p.rect[0] + p.rect[2]) / 2, (p.rect[1] + p.rect[3]) / 2)) {
-      const [a, b, c, d] = p.rect; sh.holes.push(new THREE.Path([new THREE.Vector2(a, -b), new THREE.Vector2(a, -d), new THREE.Vector2(c, -d), new THREE.Vector2(c, -b)]));
+      const [a, b, c, d] = p.rect;
+      sh.holes.push(new THREE.Path(p.poly ? p.poly.map(([x, z]) => new THREE.Vector2(x, -z)) : [new THREE.Vector2(a, -b), new THREE.Vector2(a, -d), new THREE.Vector2(c, -d), new THREE.Vector2(c, -b)]));
     }
     const g = new THREE.ShapeGeometry(sh).rotateX(-Math.PI / 2);
     const pos = g.getAttribute('position') as THREE.BufferAttribute, uv = g.getAttribute('uv') as THREE.BufferAttribute;
@@ -150,7 +154,7 @@ export function createYueFoundation(D: YueData, M: YueMats, G: ReturnType<typeof
         const s0 = k / n, s1 = (k + 1) / n, mu = a + (c - a) * (s0 + s1) / 2, mv = b + (d - b) * (s0 + s1) / 2;
         const ou = mu + nu * 1.0, ov = mv + nv * 1.0;
         if (stepRects.some((r) => inRect(r, ou, ov, 0.3))) continue;
-        if (D.pools.some((p) => inRect(p.rect, mu - nu * 0.3, mv - nv * 0.3))) continue; // 池子、通湖水道口不砌
+        if (D.pools.some((p) => inPool(p, mu - nu * 0.3, mv - nv * 0.3))) continue; // 池子、通湖水道口不砌
         const outAt = (q: number) => { const pu = a + (c - a) * q, pv = b + (d - b) * q; return Math.max(G.ground(pu + nu, pv + nv), G.ground(pu + nu * 0.6, pv + nv * 0.6)); };
         const out = Math.max(G.ground(ou, ov), G.ground(mu + nu * 0.6, mv + nv * 0.6));
         const low = G.terraceAt(mu + nu * 0.4, mv + nv * 0.4);
@@ -171,8 +175,23 @@ export function createYueFoundation(D: YueData, M: YueMats, G: ReturnType<typeof
   add(retain, M.rubble, '挡土墙');
 
   // 方池：条石池壁（从池底到台地上 0.25），内面贴池边
-  const pool: THREE.BufferGeometry[] = [];
+  const pool: THREE.BufferGeometry[] = [], rock: THREE.BufferGeometry[] = [];
   for (const p of D.pools) {
+    if (p.poly) { // 不规则池子：沿轮廓每米一块乱石驳岸，从池边里 0.6 到池边外 0.3（地形 0.5 米一格，岸线不落在格线上，池边里那半格的斜坡要盖住），顶高出岸上地面 0.15；和别的池子、水道相通处不砌
+      const P = p.poly, t = 0.9, off = -0.15;
+      for (let e = 0; e < P.length; e++) {
+        const [a, b] = P[e], [c, d] = P[(e + 1) % P.length], L = Math.hypot(c - a, d - b), n = Math.max(1, Math.round(L));
+        let nu = (d - b) / L, nv = -(c - a) / L;
+        if (inPool(p, (a + c) / 2 + nu * 0.3, (b + d) / 2 + nv * 0.3)) { nu = -nu; nv = -nv; }
+        for (let k = 0; k < n; k++) {
+          const s0 = k / n, s1 = (k + 1) / n, mu = a + (c - a) * (s0 + s1) / 2, mv = b + (d - b) * (s0 + s1) / 2;
+          if (D.pools.some((q) => q !== p && inPool(q, mu + nu * 0.8, mv + nv * 0.8))) continue;
+          const top = (G.terraceAt(mu + nu * 1.2, mv + nv * 1.2)?.y ?? p.water + 0.7) + 0.15;
+          rock.push(bar(a + (c - a) * s0, b + (d - b) * s0, a + (c - a) * s1, b + (d - b) * s1, p.bottom - 0.2, top, t, 0).translate(nu * off, 0, nv * off));
+        }
+      }
+      continue;
+    }
     const [u0, v0, u1, v1] = p.rect, t = 0.6;
     const sides: ['-v' | '+v' | '-u' | '+u', number, number, number, number, number, number][] = [['-v', u0 - t, v0 - t / 2, u1 + t, v0 - t / 2, 0, -1], ['+v', u0 - t, v1 + t / 2, u1 + t, v1 + t / 2, 0, 1], ['-u', u0 - t / 2, v0, u0 - t / 2, v1, -1, 0], ['+u', u1 + t / 2, v0, u1 + t / 2, v1, 1, 0]];
     for (const [side, a, b, c, d, nu, nv] of sides) {
@@ -180,13 +199,13 @@ export function createYueFoundation(D: YueData, M: YueMats, G: ReturnType<typeof
       const L = Math.hypot(c - a, d - b), n = Math.max(1, Math.round(L));
       for (let k = 0; k < n; k++) {
         const s0 = k / n, s1 = (k + 1) / n, mu = a + (c - a) * (s0 + s1) / 2, mv = b + (d - b) * (s0 + s1) / 2;
-        if (D.pools.some((q) => q !== p && inRect(q.rect, mu + nu * 0.5, mv + nv * 0.5) && inRect(q.rect, mu - nu * 0.5, mv - nv * 0.5, 1))) continue; // 两池相通处不砌
+        if (D.pools.some((q) => q !== p && inPool(q, mu + nu * 0.5, mv + nv * 0.5) && inPool(q, mu - nu * 0.5, mv - nv * 0.5, 1))) continue; // 两池相通处不砌
         const top = (G.terraceAt(mu + nu * 1.2, mv + nv * 1.2)?.y ?? p.water + 0.7) + 0.25;
         pool.push(bar(a + (c - a) * s0, b + (d - b) * s0, a + (c - a) * s1, b + (d - b) * s1, p.bottom - 0.2, top, t));
       }
     }
   }
-  add(pool, M.stone, '方池池壁');
+  add(pool, M.stone, '方池池壁'); add(rock, M.rubble, '池岸乱石驳岸');
 
   // 墙基：墙线上 0.7 宽、露出地面 0.5 的石基（第 2 步再在上面砌墙身），门洞让开
   const footW: THREE.BufferGeometry[] = [], footR: THREE.BufferGeometry[] = [];
@@ -210,6 +229,14 @@ export function createYueFoundation(D: YueData, M: YueMats, G: ReturnType<typeof
     bases.push(new THREE.BoxGeometry(b.w, b.h + 0.4, b.d).translate(b.c[0], y + b.h / 2 - 0.2, b.c[1]));
   }
   add(bases, M.stone, '台基');
+  { // 台基顶面铺石板（敞开的门楼里看得见地面，光是石头底色在阴影里发蓝）：高出台基顶 2 厘米
+    const tops = D.bases.map((b) => {
+      const g = new THREE.PlaneGeometry(b.w - 0.1, b.d - 0.1).rotateX(-Math.PI / 2), uv = g.getAttribute('uv') as THREE.BufferAttribute;
+      for (let k = 0; k < uv.count; k++) uv.setXY(k, uv.getX(k) * (b.w - 0.1) / 4, uv.getY(k) * (b.d - 0.1) / 4);
+      return g.translate(b.c[0], G.ground(b.c[0], b.c[1]) + b.h + 0.02, b.c[1]);
+    });
+    if (tops.length) { const m = new THREE.Mesh(mergeGeometries(tops), M.paving); m.name = '台基铺地'; m.receiveShadow = true; grp.add(m); }
+  }
   // 墓基：圆形石座（第 3 步在上面砌三合土圆顶）
   const tombs: THREE.BufferGeometry[] = [];
   for (const t of D.tombs) { const y = G.ground(t.c[0], t.c[1]); tombs.push(new THREE.CylinderGeometry(t.r, t.r + 0.15, t.baseH + 0.3, 48).translate(t.c[0], y + t.baseH / 2 - 0.15, t.c[1])); }

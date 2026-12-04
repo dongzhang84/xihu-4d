@@ -122,6 +122,7 @@ export function createGuozhuang(D: YueData & GuoData, M: YueMats, G: ReturnType<
   // ---- 树 ----
   {
     const bark = barkMaterial(), mats = new Map<string, THREE.Material>();
+    const beds: THREE.BufferGeometry[] = [], rims: THREE.BufferGeometry[] = [];
     D.trees.forEach((t, i) => {
       const [u, v] = t.c, y = G.ground(u, v), tree = new THREE.Group();
       if (t.kind === 'willow') {
@@ -134,10 +135,18 @@ export function createGuozhuang(D: YueData & GuoData, M: YueMats, G: ReturnType<
         tree.add(new THREE.Mesh(trunk, bark), new THREE.Mesh(leaves, mats.get(t.kind)!));
       }
       tree.position.set(u, y - 0.1, v); tree.rotation.y = i * 1.9; tree.name = `树·${t.kind}`; grp.add(tree);
+      if (G.terraceAt(u, v)?.pave) { // 铺地上的树长在圆形土坑里：土面高出铺地 5 厘米，一圈乱石矮沿
+        const r = t.kind === 'bamboo' ? 2.4 : 1.5;
+        beds.push(new THREE.CircleGeometry(r, 28).rotateX(-Math.PI / 2).translate(u, y + 0.1, v));
+        rims.push(new THREE.CylinderGeometry(r + 0.12, r + 0.12, 0.24, 28, 1, true).translate(u, y + 0.1, v), new THREE.CylinderGeometry(r, r, 0.24, 28, 1, true).translate(u, y + 0.1, v), new THREE.RingGeometry(r, r + 0.12, 28).rotateX(-Math.PI / 2).translate(u, y + 0.22, v));
+      }
     });
+    if (beds.length) {
+      grp.add(Object.assign(new THREE.Mesh(mergeGeometries(beds), new THREE.MeshStandardMaterial({ color: '#4a3d2e', roughness: 1, userData: { envScale: 0.2 } })), { name: '树坑土面' }));
+      grp.add(Object.assign(new THREE.Mesh(mergeGeometries(rims.map((g) => g.toNonIndexed())), M.rubble), { name: '树坑石沿' }));
+    }
   }
 
-  void mergeGeometries;
   grp.traverse((o) => { if (o instanceof THREE.Mesh) { o.castShadow = true; o.receiveShadow = true; } });
   return grp;
 }
