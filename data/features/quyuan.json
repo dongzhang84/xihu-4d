@@ -1,0 +1,382 @@
+{
+  "id": "quyuan",
+  "name": "曲院风荷（1915）",
+  "type": "stele-pavilion-and-shore",
+  "exists": {
+    "from": 1699,
+    "to": null
+  },
+  "notes": "设计稿（2026-12-03，待用户审，没放进主场景，预览页 quyuan.html）。世界坐标。1915 年的曲院风荷只是跨虹桥西头湖边一座矮小的御碑亭；岳湖北岸一排白墙房子、临水白色矮栏、两层格窗楼、翘角小亭按二我轩 1908–1911 照片。调研见 docs/调研/曲院风荷.md",
+  "shore": {
+    "line": [
+      [
+        -1890,
+        900
+      ],
+      [
+        -1760,
+        902
+      ],
+      [
+        -1640,
+        903
+      ],
+      [
+        -1570,
+        899
+      ],
+      [
+        -1540,
+        893
+      ]
+    ],
+    "basis": "[照片] 1937 年日本 2 万分之一图：岳湖北岸从岳坟往东到跨虹桥西头；走向按图描 [推测：±10 米]"
+  },
+  "stelePavilion": {
+    "x": -1552,
+    "z": 886,
+    "facing": [
+      0,
+      1
+    ],
+    "params": {
+      "sides": 4,
+      "span": 3.4,
+      "columnHeight": 2.7,
+      "overhang": 0.9,
+      "roofHeight": 1.9,
+      "baseHeight": 0.35,
+      "steps": true,
+      "content": "stele",
+      "steleFront": true
+    },
+    "stele": "康熙御碑：太湖石，通高 2.33、宽 1.12、厚 0.22（杭州网 2018-05-11）",
+    "basis": "位置 [文献] 康熙时移至「岳坟以南、跨虹桥西」；[照片] 1937 图跨虹桥西头岸边一块建筑。形制只知「矮小」（杭州网 2018-01-03），方亭 [推测]"
+  },
+  "railing": {
+    "from": [
+      -1880,
+      898
+    ],
+    "to": [
+      -1640,
+      900
+    ],
+    "height": 0.8,
+    "basis": "[照片] 二我轩 1908–1911：沿水一道镂空的白色矮栏，一长段"
+  },
+  "buildings": [
+    {
+      "name": "两层格窗楼",
+      "kind": "hall",
+      "x": -1862,
+      "z": 884,
+      "rot": 0,
+      "hall": {
+        "width": 14,
+        "depth": 9,
+        "bays": 3,
+        "storeys": 2,
+        "storey1": 4.0,
+        "storey2": 3.2,
+        "upperInset": 0.6,
+        "skirtOver": 1.0,
+        "roofOver": 1.0,
+        "roofHeight": 2.8,
+        "lift": 0.5,
+        "front": "lattice",
+        "back": "wall",
+        "aged": 0.3
+      },
+      "basis": "[照片] 岸边最西头一栋两层楼，上下整面大格子窗；用途不详（茶楼？）"
+    },
+    {
+      "name": "临水白墙房一",
+      "kind": "house",
+      "x": -1825,
+      "z": 882,
+      "rot": 0,
+      "house": {
+        "width": 18,
+        "depth": 8,
+        "wallHeight": 4.2,
+        "roofHeight": 2.6,
+        "front": "wall",
+        "back": "wall",
+        "aged": 0.5
+      }
+    },
+    {
+      "name": "临水白墙房二",
+      "kind": "house",
+      "x": -1790,
+      "z": 878,
+      "rot": 0,
+      "house": {
+        "width": 22,
+        "depth": 9,
+        "wallHeight": 4.6,
+        "roofHeight": 2.8,
+        "front": "row",
+        "doors": 2,
+        "back": "wall",
+        "aged": 0.5
+      }
+    },
+    {
+      "name": "临水白墙房三（山墙朝湖）",
+      "kind": "house",
+      "x": -1748,
+      "z": 876,
+      "rot": 90,
+      "house": {
+        "width": 16,
+        "depth": 9,
+        "wallHeight": 4.4,
+        "roofHeight": 2.6,
+        "front": "door",
+        "back": "wall",
+        "aged": 0.5
+      }
+    },
+    {
+      "name": "临水白墙房四",
+      "kind": "house",
+      "x": -1712,
+      "z": 880,
+      "rot": 0,
+      "house": {
+        "width": 20,
+        "depth": 8,
+        "wallHeight": 4.0,
+        "roofHeight": 2.5,
+        "front": "row",
+        "doors": 2,
+        "back": "wall",
+        "aged": 0.5
+      }
+    },
+    {
+      "name": "临水白墙房五",
+      "kind": "house",
+      "x": -1660,
+      "z": 878,
+      "rot": 0,
+      "house": {
+        "width": 24,
+        "depth": 9,
+        "wallHeight": 4.4,
+        "roofHeight": 2.7,
+        "front": "row",
+        "doors": 3,
+        "back": "wall",
+        "aged": 0.5
+      }
+    },
+    {
+      "name": "后排房一",
+      "kind": "house",
+      "x": -1800,
+      "z": 862,
+      "rot": 0,
+      "house": {
+        "width": 26,
+        "depth": 9,
+        "wallHeight": 4.4,
+        "roofHeight": 2.8,
+        "front": "wall",
+        "back": "wall",
+        "aged": 0.5
+      }
+    },
+    {
+      "name": "后排房二",
+      "kind": "house",
+      "x": -1690,
+      "z": 860,
+      "rot": 0,
+      "house": {
+        "width": 30,
+        "depth": 9,
+        "wallHeight": 4.6,
+        "roofHeight": 2.9,
+        "front": "wall",
+        "back": "wall",
+        "aged": 0.5
+      }
+    },
+    {
+      "name": "临水翘角小亭",
+      "kind": "pavilion",
+      "x": -1735,
+      "z": 897,
+      "rot": 0,
+      "params": {
+        "sides": 4,
+        "span": 3.0,
+        "columnHeight": 2.8,
+        "overhang": 0.9,
+        "roofHeight": 1.8,
+        "baseHeight": 0.3,
+        "steps": false,
+        "content": "none"
+      },
+      "basis": "[照片] 岸边中段一座翘角小亭顶"
+    },
+    {
+      "name": "临水白墙房六",
+      "kind": "house",
+      "x": -1770,
+      "z": 883,
+      "rot": 0,
+      "house": {
+        "width": 12,
+        "depth": 8,
+        "wallHeight": 4.0,
+        "roofHeight": 2.5,
+        "front": "wall",
+        "back": "wall",
+        "aged": 0.5
+      }
+    },
+    {
+      "name": "后排房三",
+      "kind": "house",
+      "x": -1740,
+      "z": 858,
+      "rot": 0,
+      "house": {
+        "width": 20,
+        "depth": 9,
+        "wallHeight": 4.8,
+        "roofHeight": 2.9,
+        "front": "wall",
+        "back": "wall",
+        "aged": 0.5
+      }
+    },
+    {
+      "name": "后排房四",
+      "kind": "house",
+      "x": -1845,
+      "z": 860,
+      "rot": 0,
+      "house": {
+        "width": 18,
+        "depth": 9,
+        "wallHeight": 4.4,
+        "roofHeight": 2.7,
+        "front": "wall",
+        "back": "wall",
+        "aged": 0.5
+      }
+    },
+    {
+      "name": "临水白墙房七",
+      "kind": "house",
+      "x": -1628,
+      "z": 881,
+      "rot": 0,
+      "house": {
+        "width": 14,
+        "depth": 8,
+        "wallHeight": 4.0,
+        "roofHeight": 2.4,
+        "front": "row",
+        "back": "wall",
+        "aged": 0.5,
+        "doors": 2
+      }
+    },
+    {
+      "name": "后排房五",
+      "kind": "house",
+      "x": -1620,
+      "z": 862,
+      "rot": 0,
+      "house": {
+        "width": 16,
+        "depth": 9,
+        "wallHeight": 4.6,
+        "roofHeight": 2.8,
+        "front": "wall",
+        "back": "wall",
+        "aged": 0.5
+      }
+    }
+  ],
+  "walls": [
+    {
+      "path": [
+        [
+          -1852,
+          892
+        ],
+        [
+          -1745,
+          892
+        ]
+      ],
+      "height": 3.0
+    },
+    {
+      "path": [
+        [
+          -1726,
+          892
+        ],
+        [
+          -1640,
+          892
+        ]
+      ],
+      "height": 3.0
+    }
+  ],
+  "trees": [
+    {
+      "x": -1625,
+      "z": 892,
+      "shape": "willow",
+      "h": 9
+    },
+    {
+      "x": -1605,
+      "z": 896,
+      "shape": "big",
+      "h": 11
+    },
+    {
+      "x": -1585,
+      "z": 890,
+      "shape": "big",
+      "h": 12
+    },
+    {
+      "x": -1570,
+      "z": 880,
+      "shape": "mid",
+      "h": 9
+    },
+    {
+      "x": -1540,
+      "z": 878,
+      "shape": "mid",
+      "h": 8
+    },
+    {
+      "x": -1775,
+      "z": 896,
+      "shape": "willow",
+      "h": 8
+    },
+    {
+      "x": -1870,
+      "z": 897,
+      "shape": "willow",
+      "h": 9
+    }
+  ],
+  "treesBasis": "[照片] 1911 照片里桥西头到村子之间一片树，岸边垂柳 [推测：位置、种类]",
+  "wallsBasis": "[照片] 1911 照片沿水一长段白墙，墙前白色矮栏；中间翘角小亭处断开"
+}
