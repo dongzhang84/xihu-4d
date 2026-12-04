@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createVerandaVilla } from '../generators/verandaVilla';
 import { createHall } from '../generators/hall';
 import { createCorridor } from '../generators/corridor';
+import { createGableHouse } from '../generators/gableHouse';
 import { createGardenWall, gableCap, ageWalls } from '../generators/gardenWall';
 import { createStonePath } from '../generators/stonePath';
 import { createTaihuStone } from '../generators/taihuStone';
@@ -21,6 +22,7 @@ export interface JiangData {
   main: { x: number; z: number; rot: number; width: number; depth: number; bays: number; storey1: number; storey2: number; veranda: number; roofOver: number; roofHeight: number; lift: number; aged: number };
   west: { x: number; z: number; width: number; depth: number; bays: number; storey1: number; storey2: number; veranda: number; roofOver: number; roofHeight: number; lift: number; aged: number };
   corridor: P2[];
+  service: { name: string; x: number; z: number; rot: number; width: number; depth: number; wallHeight: number; roofHeight: number }[];
   jizhao: { x: number; z: number; rot: number; width: number; depth: number };
   wall: { height: number; north: number; west: number; east: number; moonGate: P2; panel: number };
   ironGate: { x: number; z: number; width: number };
@@ -111,6 +113,11 @@ export function createJiangzhuang(d: JiangData, c: JiangCtx): THREE.Group {
   const Wd = d.west;
   const west = createVerandaVilla({ width: Wd.width, depth: Wd.depth, bays: Wd.bays, storey1: Wd.storey1, storey2: Wd.storey2, veranda: Wd.veranda, verandaSides: ['front'], roofOver: Wd.roofOver, roofHeight: Wd.roofHeight, lift: Wd.lift, aged: Wd.aged, agedSeed: 8, frontDoor: true });
   west.position.set(Wd.x, G(Wd.x, Wd.z) - 0.05, Wd.z); west.rotation.y = Math.PI / 2; west.name = '西楼'; grp.add(west);
+  // ---- 附属平房（厨房柴房、仆人房）：北墙内侧，单层硬山 [推测] ----
+  d.service.forEach((h, k) => {
+    const o = createGableHouse({ width: h.width, depth: h.depth, wallHeight: h.wallHeight, roofHeight: h.roofHeight, front: 'doorWindows', back: 'wall', aged: 0.7, agedSeed: 11 + k }, c.stone);
+    o.position.set(h.x, G(h.x, h.z) - 0.05, h.z); o.rotation.y = h.rot; o.name = h.name; grp.add(o);
+  });
   // ---- 游廊：西楼外廊 → 主楼外廊 ----
   const cor = createCorridor({ path: d.corridor, width: 2.2, height: 2.8, roofHeight: 0.9 });
   cor.position.y = G(d.corridor[0][0], d.corridor[0][1]) + 0.4; cor.name = '游廊'; grp.add(cor);

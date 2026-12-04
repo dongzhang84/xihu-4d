@@ -80,6 +80,8 @@ const label = (text: string, x: number, y: number, z: number) => {
 label('主楼（走马廊楼）', D.main.x, 16, D.main.z);
 label('西楼', D.west.x, 13, D.west.z);
 label('游廊', -963, 7, 3036);
+for (const h of D.service) label(h.name, h.x, 7, h.z);
+
 label('寂照亭', D.jizhao.x, 9, D.jizhao.z);
 label('月洞门', D.wall.moonGate[0], 6.5, D.wall.moonGate[1]);
 label('定香桥头铁门', D.ironGate.x, 6.5, D.ironGate.z);
@@ -119,6 +121,7 @@ const VIEWS: Record<string, [THREE.Vector3, THREE.Vector3]> = {
   villa: [V(-934, 3.5, 3052), V(-946, 5, 3039)], // 主楼正面近看
   wing: [V(-958, 3, 3046), V(-972, 5, 3036)], // 西楼和游廊
   gate: [V(-908, 2.5, 3024), V(-902, 2, 3016)], // 院内看铁门
+  back: [V(-945, 6, 3022), V(-966, 3, 3010)], // 院子北头：附属平房、西楼北端
 };
 const setCam = (p: THREE.Vector3, t: THREE.Vector3) => { camera.position.copy(p); controls.target.copy(t); camera.lookAt(t); controls.update(); };
 const camArg = query.get('cam')?.split(',').map(Number);
