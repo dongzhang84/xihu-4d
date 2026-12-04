@@ -338,17 +338,24 @@ export function createVegetation(o: VegetationInput): THREE.Group {
       });
       mesh.castShadow = false; mesh.receiveShadow = false; mesh.computeBoundingSphere(); group.add(mesh);
     };
-    // 中景：每块每种一个实例网格（变体按块轮换），只画叶片
+    // 中景：每块每种一组叶片、一组树干（变体按块轮换）
     const midLeaf = Object.fromEntries((Object.keys(farL) as Species[]).map((k) => [k, createLeafMaterial(0xffffff, speciesLeafTexture(k))])) as Record<Species, THREE.MeshStandardMaterial>;
-    const midGeo = new Map<string, THREE.BufferGeometry>();
+    const midGeo = new Map<string, { trunk: THREE.BufferGeometry; leaves: THREE.BufferGeometry }>();
+    const culmTexMid = bambooCulmTexture(); culmTexMid.wrapS = culmTexMid.wrapT = THREE.RepeatWrapping;
+    const culmMatMid = new THREE.MeshStandardMaterial({ map: culmTexMid, roughness: 0.6, metalness: 0, userData: { vege: true, envScale: 0.5 } });
     let ti = 0;
     for (const [key, L] of midTiles) {
       for (const kind of Object.keys(L) as Species[]) {
         if (!L[kind].length) continue;
         const gk = kind + (ti % 3);
-        if (!midGeo.has(gk)) midGeo.set(gk, buildSpeciesTree(kind, 4000 + (ti % 3) * 17 + kind.length, { detail: 'far' }).leaves);
-        const mesh = new THREE.InstancedMesh(midGeo.get(gk)!, midLeaf[kind], L[kind].length); mesh.name = `中景树·${key}·${kind}`;
+        if (!midGeo.has(gk)) midGeo.set(gk, buildSpeciesTree(kind, 4000 + (ti % 3) * 17 + kind.length, { detail: 'far' }));
+        const g = midGeo.get(gk)!;
+        const mesh = new THREE.InstancedMesh(g.leaves, midLeaf[kind], L[kind].length); mesh.name = `中景树·${key}·${kind}`;
         fill(mesh, L[kind], true);
+        // 树干（12-03 用户："你画的许多树木没有树干"——原来中景只画叶片）：同一批位置，fill 里的随机数要和叶片那次一样，先存起来再复用
+        const tm = new THREE.InstancedMesh(g.trunk, kind === 'bamboo' ? culmMatMid : barkMat, L[kind].length); tm.name = `中景树干·${key}·${kind}`;
+        for (let i = 0; i < L[kind].length; i++) { const mm = new THREE.Matrix4(); mesh.getMatrixAt(i, mm); tm.setMatrixAt(i, mm); }
+        tm.castShadow = false; tm.receiveShadow = false; tm.computeBoundingSphere(); group.add(tm);
       }
       ti++;
     }

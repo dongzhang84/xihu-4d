@@ -124,7 +124,8 @@ export function buildSpeciesTree(kind: Species, seed: number, o: { height?: numb
   // detail 'far'（2.5–5 公里的中景）：叶片约三成、每片放大 1.7 倍，树干照做但调用方可以不画
   const r = rng(seed * 2654435761 + 7), H = o.height ?? SPECIES[kind].height, k = H / SPECIES[kind].height, far = o.detail === 'far', lo = o.detail === 'low' || far;
   const cs = far ? 1.7 : 1;
-  const cardK = far ? 0.3 : lo ? 0.6 : 1, T = lo ? { sides: 6, segs: 3 } : { sides: 9, segs: 5 }, B = lo ? { sides: 4, segs: 2 } : { sides: 6, segs: 3 };
+  // 'far' 也要树干（12-03 用户："你画的许多树木没有树干"——中景原来只画叶片）：四棱一段，松、枫香的侧枝藏在叶团里不画，苦槠、樟树的粗枝要画（不然树冠悬空）
+  const cardK = far ? 0.3 : lo ? 0.6 : 1, T = far ? { sides: 4, segs: 1 } : lo ? { sides: 6, segs: 3 } : { sides: 9, segs: 5 }, B = far ? { sides: 4, segs: 1 } : lo ? { sides: 4, segs: 2 } : { sides: 6, segs: 3 };
   const wood: THREE.BufferGeometry[] = [], cards: THREE.BufferGeometry[] = [];
   const clumpK = (out: THREE.BufferGeometry[], c: V3, rx: number, ry: number, rz: number, n: number, size: number, rr: () => number, crown: V3, hang = false) => clump(out, c, rx, ry, rz, Math.max(2, Math.round(n)), size * cs, rr, crown, hang);
   const lean = () => V((r() - 0.5) * 0.06 * H, 0, (r() - 0.5) * 0.06 * H);
@@ -137,7 +138,7 @@ export function buildSpeciesTree(kind: Species, seed: number, o: { height?: numb
     for (let i = 0; i < nb; i++) {
       const t = 0.56 + (i / nb) * 0.34 + (r() - 0.5) * 0.04, b0 = base.clone().lerp(top, t);
       const len = (1.4 + r() * 1.8) * k * (1.15 - (t - 0.56) * 1.4), az = r() * Math.PI * 2 + i * 2.4, tip = b0.clone().add(dirAt(az, 0.15 + r() * 0.35, len));
-      wood.push(limb(b0, tip, 0.006 * H, 0.0015 * H, r, { ...B, bend: 0.15 }));
+      if (!far) wood.push(limb(b0, tip, 0.006 * H, 0.0015 * H, r, { ...B, bend: 0.15 }));
       clumpK(cards, tip.clone().add(V(0, 0.15 * k, 0)), (1.2 + r() * 0.8) * k, (0.42 + r() * 0.15) * k, (1.2 + r() * 0.8) * k, Math.round((22 + r() * 6) * cardK), 1.3 * k, r, crown);
     }
     clumpK(cards, top.clone(), 1.5 * k, 0.6 * k, 1.5 * k, Math.round(24 * cardK), 1.3 * k, r, crown);
@@ -169,7 +170,7 @@ export function buildSpeciesTree(kind: Species, seed: number, o: { height?: numb
     for (let i = 0; i < nb; i++) {
       const t = 0.36 + (i / nb) * 0.56, b0 = base.clone().lerp(top, t), az = i * 2.4 + r() * 0.6;
       const len = (1.6 + r() * 1.4) * k * (1.25 - t), tip = b0.clone().add(dirAt(az, 0.6 + r() * 0.3, len));
-      wood.push(limb(b0, tip, 0.006 * H, 0.0015 * H, r, { ...B, bend: 0.12 }));
+      if (!far) wood.push(limb(b0, tip, 0.006 * H, 0.0015 * H, r, { ...B, bend: 0.12 }));
       const rr = (1.5 + r() * 0.5) * k * (1.3 - t);
       clumpK(cards, tip, rr, rr * 0.9, rr, Math.round((13 + r() * 4) * cardK), 1.25 * k, r, crown);
     }
@@ -197,7 +198,7 @@ export function buildSpeciesTree(kind: Species, seed: number, o: { height?: numb
  */
 export const BILLBOARD_ASPECT: Record<Species, number> = { pine: 0.62, kuzhu: 0.8, sweetgum: 0.48, camphor: 1.1, bamboo: 0.62 };
 export function speciesBillboardTexture(kind: Species): THREE.CanvasTexture {
-  const key = 'bb2-' + kind, hit = texCache.get(key); if (hit) return hit;
+  const key = 'bb3-' + kind, hit = texCache.get(key); if (hit) return hit;
   const H = 256, W = Math.round(H * BILLBOARD_ASPECT[kind]), c = document.createElement('canvas'); c.width = W; c.height = H;
   const g = c.getContext('2d')!, r = rng(kind.length * 131 + 17);
   const leaf = speciesLeafTexture(kind).image as HTMLCanvasElement;
@@ -211,7 +212,7 @@ export function speciesBillboardTexture(kind: Species): THREE.CanvasTexture {
     bamboo: [[0.3, 0.72, 0.14, 0.24], [0.5, 0.8, 0.16, 0.2], [0.7, 0.7, 0.14, 0.24], [0.42, 0.6, 0.18, 0.16], [0.6, 0.58, 0.16, 0.15]],
   };
   const crownBase = Math.min(...E[kind].map(([, y, , ry]) => y - ry));
-  g.strokeStyle = kind === 'bamboo' ? '#5f7a3c' : '#3a2e25'; g.lineWidth = kind === 'bamboo' ? 2 : 3;
+  g.strokeStyle = kind === 'bamboo' ? '#5f7a3c' : '#3a2e25'; g.lineWidth = kind === 'bamboo' ? 4 : 7; // 原来 2 / 3 像素，远看树干看不见（12-03 用户）
   for (const dx of kind === 'bamboo' ? [-0.16, -0.05, 0.06, 0.15] : [0]) { g.beginPath(); g.moveTo(W * (0.5 + dx), H); g.lineTo(W * (0.5 + dx * 0.8), H * (1 - crownBase - 0.05)); g.stroke(); }
   g.fillStyle = pat;
   for (const [cx, cy, rx, ry] of E[kind]) for (let k = 0; k < 140; k++) { // 小圆拼出参差的轮廓
