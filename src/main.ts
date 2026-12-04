@@ -53,6 +53,7 @@ import { createHuagang, createYudai, type HuagangData, type YudaiData } from './
 import { createCity, type CityData } from './landmarks/city';
 import { createLiulang, type LiulangData } from './landmarks/liulang';
 import liulangData from '../data/features/liulangwenying.json';
+import qiantangData from '../data/features/qiantang.json';
 import { createNanshanRoad, createYongjinSluice, type NanshanData } from './landmarks/nanshan';
 import { createSmoothShore } from './landmarks/shore';
 import nanshanData from '../data/features/nanshanlu.json';
@@ -1324,6 +1325,47 @@ async function build() {
   }
 
   tmark('花港观鱼、玉带桥、金沙堤');
+  // 钱塘江草图（12-03 用户："勘探钱塘江在哪里，找资料，然后勾勒出 3D 里钱塘江的位置"）：只在 ?qiantang 时画——
+  // 1937 日本 1:20000 图描的江面（半透明蓝）、岸线（深蓝带，贴地形）、名字牌。还没建模（data/features/qiantang.json）
+  if (query.has('qiantang')) {
+    const qd = qiantangData as unknown as { rings: [number, number][][]; labels: Record<string, [number, number]> };
+    const grp = new THREE.Group(); grp.name = '钱塘江草图';
+    const fillMat = new THREE.MeshBasicMaterial({ color: '#2f6fd0', transparent: true, opacity: 0.45, depthWrite: false, side: THREE.DoubleSide });
+    const edgeMat = new THREE.MeshBasicMaterial({ color: '#0b2f7a', depthTest: false, transparent: true, opacity: 0.9, side: THREE.DoubleSide });
+    for (const ring of qd.rings) {
+      const sh = new THREE.Shape(ring.map(([x, z]) => new THREE.Vector2(x, -z)));
+      const fg = new THREE.ShapeGeometry(sh).rotateX(-Math.PI / 2);
+      const fm = new THREE.Mesh(fg, fillMat); fm.position.y = 10; fm.renderOrder = 5; grp.add(fm); // 抬到 10 米：今天的高程里江边有填出来的地（钱江新城等），1.5 米会被它们盖住
+      // 岸线：每 15 米一段，贴地形上 2 米，宽 12 米的带
+      const pts: [number, number][] = [];
+      for (let i = 0; i < ring.length; i++) { const a = ring[i], b = ring[(i + 1) % ring.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.ceil(L / 15)); for (let k = 0; k < n; k++) pts.push([a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n]); }
+      const pos: number[] = [];
+      for (let i = 0; i < pts.length; i++) {
+        const a = pts[i], b = pts[(i + 1) % pts.length], dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1, nx = -dz / l * 6, nz = dx / l * 6;
+        const ya = Math.max(terrain.heightAt(a[0], a[1]), 0) + 2, yb = Math.max(terrain.heightAt(b[0], b[1]), 0) + 2;
+        pos.push(a[0] - nx, ya, a[1] - nz, b[0] - nx, yb, b[1] - nz, b[0] + nx, yb, b[1] + nz, a[0] - nx, ya, a[1] - nz, b[0] + nx, yb, b[1] + nz, a[0] + nx, ya, a[1] + nz);
+      }
+      const eg = new THREE.BufferGeometry(); eg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      const em = new THREE.Mesh(eg, edgeMat); em.renderOrder = 6; grp.add(em);
+    }
+    const label = (text: string, x: number, z: number, big = false) => {
+      const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 128;
+      const g2 = cv.getContext('2d')!; g2.font = `${big ? 72 : 54}px system-ui, "PingFang SC", sans-serif`;
+      const w = Math.min(1024, g2.measureText(text).width + 48); cv.width = w; g2.font = `${big ? 72 : 54}px system-ui, "PingFang SC", sans-serif`;
+      g2.fillStyle = 'rgba(30,34,36,0.75)'; g2.fillRect(0, 0, w, 128); g2.fillStyle = '#f2efe6'; g2.textBaseline = 'middle'; g2.fillText(text, 24, 66);
+      const tx = new THREE.CanvasTexture(cv); tx.colorSpace = THREE.SRGBColorSpace;
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tx, depthTest: false, transparent: true, sizeAttenuation: false })); // 固定屏幕大小，高空俯看也看得清
+      const hgt = big ? 0.045 : 0.032; sp.scale.set(hgt * w / 128, hgt, 1); sp.position.set(x, Math.max(terrain.heightAt(x, z), 0) + 15, z); sp.renderOrder = 10; grp.add(sp);
+    };
+    for (const [n, [x, z]] of Object.entries(qd.labels)) label(n, x, z);
+    label('钱塘江（1937 年图的江面）', 1200, 6900, true);
+    label('北岸：清代石塘，1915 年同 1937 年', 1300, 5300);
+    label('南岸：1937 年线；1915 年更靠北（1912–26 年坍江以前）', 2300, 7750);
+    label('地形边界（再往南、往东模型里没有地形）', 2600, 7980);
+    label('1937 年图的图框（不是岸线）', -3150, 7700);
+    scene.add(grp);
+  }
+
   // 柳浪闻莺（12-03）：钱王祠门前临湖一带——功德坊、方池、石板道、御碑亭、柳树；钱王祠只做院墙和门屋（docs/research/柳浪闻莺.md）
   {
     const ll = createLiulang(liulangData as unknown as LiulangData, { heightAt: terrain.heightAt, stone: bridgeMats.deck });
@@ -1669,7 +1711,7 @@ async function build() {
   if (cam && cam.length === 6 && cam.every(Number.isFinite)) {
     camera.position.set(cam[0], cam[1], cam[2]);
     controls.target.set(cam[3], cam[4], cam[5]);
-  }
+  } else if (query.has('qiantang')) { camera.position.set(-2600, 3200, 1200); controls.target.set(700, 0, 5600); } // 钱塘江草图：从西湖西北上空往东南看
   controls.update();
 
   // 双击导航：景点飞到预设视角，别处以点为中心拉近，天空回全景
