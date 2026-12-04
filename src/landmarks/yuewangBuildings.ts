@@ -13,7 +13,8 @@ import type { YueData, YueMats, yueGround } from './yuewang';
  */
 type Rot = '+v' | '-v' | '+u' | '-u';
 export interface YueBuildingData {
-  halls: { name: string; c: [number, number]; rot: Rot; hall: HallParams }[];
+  /** doors：门楼中线（本地 z）上每间两扇板门，h 门高，open 往里开的角度（度） */
+  halls: { name: string; c: [number, number]; rot: Rot; hall: HallParams; doors?: { z: number; h: number; open: number } }[];
   houses: { name: string; c: [number, number]; rot: Rot; house: GableHouseParams }[];
   archGates: { name: string; c: [number, number]; rot: Rot; depth: number; sections: { w: number; h: number; arch: [number, number]; roof: number }[]; plaque?: string; couplets?: boolean }[];
   screen: { c: [number, number]; rot: Rot; length: number; height: number; text: string };
@@ -58,6 +59,44 @@ function bigCharsTexture(text: string): THREE.CanvasTexture {
   g.fillStyle = '#9a2a1c'; g.font = '700 200px "Kaiti SC", "STKaiti", "Songti SC", serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
   chars.forEach((ch, i) => g.fillText(ch, c.width - 128 - 256 * i, 136));
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+
+/** 板门一扇的贴图：深红漆、四边木框、横五排金色门钉 */
+function doorTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas'); c.width = 128; c.height = 384;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#5e1d14'; g.fillRect(0, 0, 128, 384);
+  g.strokeStyle = '#3e130d'; g.lineWidth = 8; g.strokeRect(4, 4, 120, 376);
+  g.strokeStyle = 'rgba(40,10,6,0.35)'; g.lineWidth = 2; for (let x = 26; x < 128; x += 25) { g.beginPath(); g.moveTo(x, 8); g.lineTo(x, 376); g.stroke(); } // 拼板缝
+  g.fillStyle = '#b48a3c';
+  for (let r = 0; r < 5; r++) for (let k = 0; k < 4; k++) { g.beginPath(); g.arc(22 + k * 28, 70 + r * 52, 6, 0, Math.PI * 2); g.fill(); }
+  g.beginPath(); g.arc(112, 200, 9, 0, Math.PI * 2); g.fill(); // 门环座
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+
+/**
+ * 门楼的门（岳王庙头门，2026-12-04 用户："头门的柱子应该有几扇门……做出门来，而且让门打开"）：
+ * 中线上一道门墙（门框、门槛、门上走马板），每间两扇板门，往里（−z）开 open 度。本地坐标同 createHall：面阔沿 x、正面 +z。
+ */
+function gateDoors(hp: HallParams, o: { z: number; h: number; open: number }, plaster: THREE.Material): THREE.Group {
+  const grp = new THREE.Group(); grp.name = '门';
+  const wood = new THREE.MeshStandardMaterial({ color: '#4a1a12', roughness: 0.8, userData: { envScale: 0.3 } });
+  const leafMat = new THREE.MeshStandardMaterial({ map: doorTexture(), roughness: 0.75, userData: { envScale: 0.3 } });
+  const hw = hp.width / 2 - 0.3, bay = (hw * 2) / hp.bays, H = o.h, top = hp.storey1, z = o.z, a = THREE.MathUtils.degToRad(o.open);
+  const parts: THREE.BufferGeometry[] = [];
+  for (let k = 0; k <= hp.bays; k++) parts.push(new THREE.BoxGeometry(0.3, H + 0.3, 0.3).translate(-hw + k * bay, (H + 0.3) / 2, z)); // 门框立柱
+  parts.push(new THREE.BoxGeometry(hw * 2, 0.3, 0.32).translate(0, H + 0.15, z)); // 门楣
+  for (let k = 0; k < hp.bays; k++) parts.push(new THREE.BoxGeometry(bay - 0.3, 0.22, 0.24).translate(-hw + (k + 0.5) * bay, 0.11, z)); // 门槛
+  grp.add(Object.assign(new THREE.Mesh(mergeGeometries(parts), wood), { name: '门框' }));
+  grp.add(Object.assign(new THREE.Mesh(new THREE.BoxGeometry(hw * 2, top - H - 0.3, 0.2).translate(0, H + 0.3 + (top - H - 0.3) / 2, z), plaster), { name: '门上走马板' }));
+  const lw = (bay - 0.3) / 2 - 0.02, lh = H - 0.24;
+  for (let k = 0; k < hp.bays; k++) for (const s of [-1, 1]) {
+    const hingeX = -hw + k * bay + (s < 0 ? 0.15 : bay - 0.15);
+    const g = new THREE.BoxGeometry(lw, lh, 0.09).translate(-s * lw / 2, lh / 2 + 0.22, 0);
+    const leaf = new THREE.Mesh(g, leafMat); leaf.position.set(hingeX, 0, z - 0.05); leaf.rotation.y = -s * a; // 往里（−z）开
+    leaf.name = '门扇'; grp.add(leaf);
+  }
+  return grp;
 }
 
 /** 小瓦顶（两坡 + 两头歇山式收山的简化）：宽 w（沿 x）、深 d（沿 z），檐口高 y0，出檐 over，坡高 rise */
@@ -129,7 +168,7 @@ export function createYueBuildings(D: YueData & YueBuildingData, M: YueMats, G: 
   });
 
   // ---- 殿（歇山）、硬山房 ----
-  for (const h of D.halls) { const o = createHall({ ...h.hall, wallColor: WALL }); o.position.set(h.c[0], baseTop(h.name.replace(/（.*）/, ''), h.c), h.c[1]); o.rotation.y = rotY(h.rot); o.name = h.name; grp.add(o); }
+  for (const h of D.halls) { const o = createHall({ ...h.hall, wallColor: WALL }); if (h.doors) o.add(gateDoors(h.hall, h.doors, plaster)); o.position.set(h.c[0], baseTop(h.name.replace(/（.*）/, ''), h.c), h.c[1]); o.rotation.y = rotY(h.rot); o.name = h.name; grp.add(o); }
   for (const h of D.houses) { const o = createGableHouse({ ...h.house, wallColor: WALL, base: 0, sink: 0 }, M.stone); o.position.set(h.c[0], baseTop(h.name, h.c), h.c[1]); o.rotation.y = rotY(h.rot); o.name = h.name; grp.add(o); }
 
   // ---- 拱门：墓道门屋（一节，挂匾、对联）、三洞墓门（三节） ----
