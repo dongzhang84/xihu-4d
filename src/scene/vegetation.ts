@@ -186,8 +186,8 @@ export function createVegetation(o: VegetationInput): THREE.Group {
   // ---- 山上的五种树（2026-12-03）：另用一串随机数 rs，不动 r 的序列。
   // 1915 年山上树稀：大面积马尾松零散；海拔 35 米以下的山脚、山坳多苦槠、樟树、枫香；几个山坳成片毛竹 [推测]（docs/research/山上的树.md）
   const rs = rng(19150416);
-  // ?hilltrees=倍数：调试山上树的疏密（12-03 给用户比较用；默认 1 = 照 1915 年山上树稀）
-  const hillK = Math.max(0, Number(new URLSearchParams(globalThis.location?.search ?? '').get('hilltrees') ?? 1) || 1);
+  // 山上树的疏密：默认 3 倍（12-03 用户比较 1 倍和 3 倍后定"用 3 倍吧"；1 倍 = 照 1915 年老照片山上树稀）。?hilltrees=倍数 可临时调
+  const hillK = Math.max(0, Number(new URLSearchParams(globalThis.location?.search ?? '').get('hilltrees') ?? 3) || 3);
   const species: Record<Species, Placement[]> = { pine: [], kuzhu: [], sweetgum: [], camphor: [], bamboo: [] };
   const bambooZone = (x: number, z: number) => 0.5 + 0.5 * Math.sin(x / 97 + Math.sin(z / 83) * 2.1) * Math.cos(z / 89 + Math.sin(x / 113) * 1.7);
   const speciesCell = (px: number, pz: number, y: number, sl: number) => {
