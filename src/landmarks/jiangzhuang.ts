@@ -203,3 +203,34 @@ export function jiangSplat(d: JiangData): (x: number, z: number) => [number, num
   };
 }
 
+
+/**
+ * 只画地基（2026-12-04 用户："定稿了……在 3D 图上你先画个地基我看一下"）：和设计稿同一份数据。
+ * 楼、平房、游廊的台基，寂照亭石台，院墙、石栏的墙基，铁门柱础，路先画成浅色石带。地基都往下埋 1.5 米，坡地上不悬空。
+ */
+export function createJiangFoundations(d: JiangData, c: JiangCtx): THREE.Group {
+  const grp = new THREE.Group(); grp.name = '蒋庄地基';
+  const G = c.groundAt, geo: THREE.BufferGeometry[] = [], light: THREE.BufferGeometry[] = [];
+  /** 旋转矩形台基：中心 (x, z)、局部 x 宽 w、局部 z 深 dp、局部中心偏移 (ox, oz)、高出地面 h */
+  const slab = (x: number, z: number, rot: number, w: number, dp: number, h: number, ox = 0, oz = 0, out = geo) => {
+    const cx = x + ox * Math.cos(rot) + oz * Math.sin(rot), cz = z - ox * Math.sin(rot) + oz * Math.cos(rot);
+    let gy = -1e9; for (const sx of [-1, 1]) for (const sz of [-1, 1]) { const px = cx + (sx * w / 2) * Math.cos(rot) + (sz * dp / 2) * Math.sin(rot), pz = cz - (sx * w / 2) * Math.sin(rot) + (sz * dp / 2) * Math.cos(rot); gy = Math.max(gy, G(px, pz)); }
+    const top = gy + h; out.push(new THREE.BoxGeometry(w, h + 1.5, dp).rotateY(rot).translate(cx, top - (h + 1.5) / 2, cz));
+  };
+  const strip = (pth: P2[], width: number, h: number, out = geo) => {
+    for (let i = 0; i + 1 < pth.length; i++) { const [ax, az] = pth[i], [bx, bz] = pth[i + 1], L = Math.hypot(bx - ax, bz - az); slab((ax + bx) / 2, (az + bz) / 2, Math.atan2(bx - ax, bz - az), width, L + width, h, 0, 0, out); }
+  };
+  const M = d.main, Wd = d.west;
+  slab(M.x, M.z, M.rot, M.width + 2 * M.veranda + 0.6, M.depth + 2 * M.veranda + 0.6, 0.45); // 主楼台基（含四周外廊）
+  slab(Wd.x, Wd.z, Math.PI / 2, Wd.width + 0.6, Wd.depth + Wd.veranda + 0.6, 0.45, 0, Wd.veranda / 2); // 西楼（朝东一面外廊）
+  for (const h of d.service) slab(h.x, h.z, h.rot, h.width + 0.4, h.depth + 0.4, 0.25); // 附属平房
+  strip(d.corridor, 2.4, 0.3); // 游廊
+  { const J = d.jizhao; geo.push(new THREE.BoxGeometry(J.width + 1.2, 2.6, J.depth + 1.2).rotateY(J.rot).translate(J.x, 1.05 - 1.3, J.z)); } // 寂照亭石台：台面离水 1.05，一半在水里
+  { const Wl = d.wall; strip([[Wl.east, Wl.north], [Wl.west, Wl.north], [Wl.west, d.railing[d.railing.length - 1][1] - 0.3]], 0.6, 0.25); } // 院墙墙基（北墙含月洞门段、西墙）
+  strip(d.railing, 0.4, 0.15); // 南岸石栏基
+  { const I = d.ironGate, a = Math.atan2(-0.97, 0.244) + Math.PI / 2; for (const s of [-1, 1]) slab(I.x, I.z, a, 0.8, 0.8, 0.2, s * (I.width / 2 + 0.28), 0); } // 铁门柱础
+  for (const p of d.paths) strip(p, 1.5, 0.05, light); // 路（浅色石带）
+  const m = new THREE.Mesh(mergeGeometries(geo), c.stone); m.castShadow = true; m.receiveShadow = true; m.name = '台基、墙基'; grp.add(m);
+  const lm = new THREE.Mesh(mergeGeometries(light), new THREE.MeshStandardMaterial({ color: '#b9b2a2', roughness: 0.95 })); lm.receiveShadow = true; lm.name = '路线'; grp.add(lm);
+  return grp;
+}

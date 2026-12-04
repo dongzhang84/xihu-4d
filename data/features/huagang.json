@@ -407,6 +407,7 @@
    }
   },
   "jiang": {
+   "replaced": "2026-12-04 蒋庄定稿，改由 src/landmarks/jiangzhuang.ts + data/features/jiangzhuang.json 画，这里的主楼、院墙不再画",
    "name": "蒋庄主楼（小万柳堂）",
    "x": -950,
    "z": 3046,
