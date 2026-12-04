@@ -106,7 +106,7 @@ export function createBaiyunan(D: BaiyunanData, o: { stone: THREE.Material }): T
     const B = D.boat, L = B.length, W = B.width, H = 0.62, N = 17;
     const sec = (t: number) => { // t ∈ [0,1] 船头到船尾：[舷半宽, 底半宽, 舷高, 底高]
       const e = Math.abs(t - 0.5) * 2, k = Math.pow(Math.sin(Math.PI * t), 0.5);
-      return [Math.max(0.03, (W / 2) * k), Math.max(0.015, (W / 2) * 0.55 * k), H + 0.32 * Math.pow(e, 2.5), 0.12 * Math.pow(e, 3)]; // 两头翘起，底也往上收
+      return [(W / 2) * k, (W / 2) * 0.55 * k, H + 0.32 * Math.pow(e, 2.5), 0.12 * Math.pow(e, 3)]; // 两头翘起，底也往上收；两头宽度收到 0，两侧船板合成一条线（原来留了 3 厘米下限，船尾开口像叉子，12-03 用户）
     };
     const pos: number[] = [], uv: number[] = [];
     const pt = (t: number, j: number) => { const [a, b, h, h0] = sec(t), x = (t - 0.5) * L; return [[x, h, -a], [x, h0, -b], [x, h0, b], [x, h, a]][j]; };
@@ -141,6 +141,10 @@ export function createBaiyunan(D: BaiyunanData, o: { stone: THREE.Material }): T
       const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(1, 0, 0), p1.clone().sub(p0).normalize());
       const bb = new THREE.BoxGeometry(len + 0.02, 0.06, 0.07); bb.applyQuaternion(q); bb.translate(mid.x, mid.y + 0.02, mid.z);
       parts.push(bb.toNonIndexed());
+    }
+    for (const t of [0, 1]) { // 船头柱、船尾柱：从底到舷顶一根方木，把两侧船板的接缝包住
+      const [, , h, h0] = sec(t), x = (t - 0.5) * L, post = new THREE.BoxGeometry(0.1, h - h0 + 0.06, 0.1);
+      post.translate(x + (t === 0 ? 0.03 : -0.03), (h + h0) / 2, 0); parts.push(post.toNonIndexed());
     }
     for (const t of [0.3, 0.5, 0.7]) { const [a, , h] = sec(t); const th = new THREE.BoxGeometry(0.2, 0.05, a * 2 - 0.06); th.translate((t - 0.5) * L, h - 0.16, 0); parts.push(th.toNonIndexed()); } // 横档（座位）
     { const [, b0] = sec(0.5); const fl = new THREE.BoxGeometry(L * 0.62, 0.04, b0 * 2 - 0.02); fl.translate(0, 0.05, 0); parts.push(fl.toNonIndexed()); } // 底板

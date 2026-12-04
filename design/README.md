@@ -57,7 +57,7 @@
 | 设计稿 1 | 按布里斯托 Ar01-026；第一次左右做反了（从湖上看门楼应在左），翻过来 | [baiyunan-design-1.jpg](白云庵/baiyunan-design-1.jpg) |
 | 设计稿 2 | 院里石板小径、码头边小木船、码头木板改深木色 | [baiyunan-design-2.jpg](白云庵/baiyunan-design-2.jpg) |
 
-![白云庵设计稿](白云庵/baiyunan-design-2.jpg)
+![白云庵设计稿](白云庵/baiyunan-design-4.jpg)
 
 ## 南屏晚钟碑亭（雷峰塔四周）
 
