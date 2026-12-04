@@ -160,9 +160,9 @@ if (overlayOn > 0.5) {
     vec4 o = texture2D(tOverlay, vec2(ouv.x, 1.0 - ouv.y));
     float wr = o.g, ws = o.r * (1.0 - o.g), wg = (1.0 - o.r) * (1.0 - o.g);
     vec3 og = twoScale(tGrass, gp, 5.0, 41.0) * vec3(1.0, 1.4, 0.85) * wg
-            + twoScale(tForest, gp, 6.0, 47.0) * vec3(0.085, 0.115, 0.06) * ws
+            + vec3(0.04, 0.082, 0.029) * (0.55 + 1.3 * dot(twoScale(tForest, gp, 6.0, 47.0), vec3(0.3, 0.59, 0.11))) * ws // 灌丛：深绿，只借林地贴图的明暗（12-04 用户："远处看像发霉了一样，搞成深绿色就好"——原来整张林地贴图压暗，偏灰褐）
             + twoScale(tRock, gp, 7.0, 53.0) * vec3(0.95, 0.76, 0.62) * wr;
-    ground = mix(ground, og * (0.5 + 1.0 * o.b), o.a); // 灌丛压得很深、岩石偏红：远看要和效果图一样有一圈深色灌丛（第一次调成 0.36 远看看不出）
+    ground = mix(ground, og * (0.8 + 0.4 * o.b), o.a); // 深浅幅度收小（原来 0.5–1.5 倍，远看一块块斑） // 灌丛压得很深、岩石偏红：远看要和效果图一样有一圈深色灌丛（第一次调成 0.36 远看看不出）
   }
 }
 diffuseColor.rgb *= ground;`);
