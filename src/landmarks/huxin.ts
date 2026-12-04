@@ -2,7 +2,7 @@
  * 湖心亭岛、阮公墩（约 1915 年）。2026-12-03 建（用户："湖心亭（连带阮公墩）你找资料，然后开始建模吧"），景点卡 docs/research/湖心亭.md，
  * 数据 data/features/huxinting.json（世界坐标）。
  *
- * 湖心亭岛：条石驳岸一圈；岛上一圈白墙青瓦（四面开门，南门石牌坊）；院里两层重檐层楼居中朝南，后面三间敞堂、再后伸到湖上的水轩，
+ * 湖心亭岛：泥土草坡入水（不砌石岸）；岛上一圈白墙青瓦（四面开门，南门石牌坊；只有二手资料和 1916 示意画，用户 12-03 要保留）；院里两层重檐层楼居中朝南，后面三间敞堂、再后伸到湖上的水轩，
  * 西边一道画廊把楼和敞堂连成"匚"形（开口朝东，1937 图）；东边碑亭、东北角龙王庙；南岸码头；大冠阔叶树盖满全岛（1908–10 照片）。
  * 民国初"废圮不治"（1921《西湖新志》）→ 房子做旧。
  * 阮公墩：贴着水面的低平土墩，土岸缓坡入水，一圈柳树、西头两三棵大树，没有房子（照片、彭玉麟"软公墩"）。
@@ -37,31 +37,37 @@ function makeTree(kind: 'willow' | 'broad', seed: number, s: number, bark: THREE
 }
 /** 岛面：多边形平地 + 外圈斜坡（土岸）或竖直条石墙（石岸），一直伸到水下 */
 function islandGround(ring: P2[], top: number, stoneWall: boolean, c: HuxinCtx, grp: THREE.Group, center: P2) {
-  const grass = c.grass ?? new THREE.MeshStandardMaterial({ color: '#434d2f', roughness: 1 }); // 第一稿 5a6342 太浅（照片里岛是深色的）
-  const mud = c.mud ?? new THREE.MeshStandardMaterial({ color: '#4f4a3a', roughness: 1 });
+  const grass = c.grass ?? new THREE.MeshStandardMaterial({ color: '#3b4a24', roughness: 1 }); // 第一稿 5a6342 太浅（照片里岛是深色的）；434d2f 在太阳下发灰，再绿一点
+  const mud = c.mud ?? new THREE.MeshStandardMaterial({ color: '#33291c', roughness: 0.85 }); // 湿泥：深褐
   const sh = new THREE.Shape(ring.map(([x, z]) => new THREE.Vector2(x, -z)));
   const top0 = new THREE.Mesh(new THREE.ShapeGeometry(sh).rotateX(-Math.PI / 2), grass);
   top0.position.y = top; top0.receiveShadow = true; top0.name = '岛面'; grp.add(top0);
-  const pos: number[] = [];
-  const out = stoneWall ? ring : shrink(ring, center, -3.5); // 土岸：外伸 3.5 米缓坡到水下
-  const yb = stoneWall ? -1.5 : -0.6;
-  for (let i = 0; i < ring.length; i++) {
-    const j = (i + 1) % ring.length, a = ring[i], b = ring[j], oa = out[i], ob = out[j];
-    const q = [[a[0], top, a[1]], [b[0], top, b[1]], [ob[0], yb, ob[1]], [oa[0], yb, oa[1]]];
-    for (const t of [0, 1, 2, 0, 2, 3]) pos.push(...q[t]);
+  // 岸：石岸 = 竖直条石墙到水下 1.5 米；土岸 = 两段缓坡——上段草地（岸线外 1.8 米降到水面上 0.08），下段湿泥（再外 2.2 米到水下 0.6）
+  // （12-03 用户："湖心亭岸的边缘，你画的都是白色的，不对，应该是泥土和绿草延伸到水里"；一段泥坡在太阳下发灰白，看不出土和草）
+  const band = (inner: P2[], yi: number, outer: P2[], yo: number, mat: THREE.Material, name: string, cast: boolean) => {
+    const pos: number[] = [];
+    for (let i = 0; i < inner.length; i++) {
+      const j = (i + 1) % inner.length, a = inner[i], b = inner[j], oa = outer[i], ob = outer[j];
+      const q = [[a[0], yi, a[1]], [b[0], yi, b[1]], [ob[0], yo, ob[1]], [oa[0], yo, oa[1]]];
+      for (const t of [0, 1, 2, 0, 2, 3]) pos.push(...q[t]);
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
+    const mm = (mat as THREE.MeshStandardMaterial).clone(); mm.side = THREE.DoubleSide;
+    const m = new THREE.Mesh(g, mm); m.name = name; m.receiveShadow = true; m.castShadow = cast; grp.add(m);
+  };
+  if (stoneWall) band(ring, top, ring, -1.5, c.stone, '条石驳岸', true);
+  else {
+    const mid = shrink(ring, center, -1.8), out = shrink(ring, center, -4.0);
+    band(ring, top, mid, 0.08, grass, '岸边草坡', false);
+    band(mid, 0.08, out, -0.6, mud, '岸边湿泥', false);
   }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
-  const m = new THREE.Mesh(g, stoneWall ? c.stone : mud);
-  (m.material as THREE.Material).side = THREE.DoubleSide;
-  m.name = stoneWall ? '条石驳岸' : '土岸'; m.receiveShadow = true; m.castShadow = stoneWall; grp.add(m);
 }
 
 export function createHuxinting(d: HuxinData, c: HuxinCtx): THREE.Group {
   const grp = new THREE.Group(); grp.name = '湖心亭';
   const H = d.huxin, C = H.center, Y = H.land;
   const bark = new THREE.MeshStandardMaterial({ color: '#4a3f35', roughness: 0.95, userData: { vege: true } });
-  islandGround(H.ring, Y, true, c, grp, C);
-  // 压顶石：驳岸顶一圈条石
+  islandGround(H.ring, Y, false, c, grp, C); // 岸边泥土、草坡缓缓伸进水里（12-03 用户："湖心亭岸的边缘，你画的都是白色的，不对，应该是泥土和绿草延伸到水里"；1908–10 照片岸很低、深色）
   // ---- 围墙：岛岸往里 wallInset 米，四面开门 ----
   const wall = shrink(H.ring, C, H.wallInset);
   const gate = (i: number, half: number): { a: P2; b: P2 } => {
