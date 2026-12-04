@@ -6,12 +6,12 @@ import { createWater } from '../scene/water';
 import { buildSpeciesTree, speciesLeafTexture, bambooCulmTexture, speciesBillboardGeometry, type Species } from '../generators/speciesTree';
 import { buildTree, SHAPES, rng } from '../generators/tree';
 import { barkMaterial, createLeafMaterial, leafMaterial, billboardTreeMaterial } from '../scene/vegetation';
-import { plantHills, valueNoise, type Placement, type PlantResult } from '../scene/hillPlanting';
+import { plantHills, valueNoise, hillCover, type Placement, type PlantResult } from '../scene/hillPlanting';
 
 /**
  * 山上种树效果图（design/hills.html，2026-12-04 用户："你先不要画在 3D 里，帮我画效果图建模，我来 review"）。
- * 同一座假山做两份并排：A 现在的种法（均匀撒，含现在的灌木）、B 成团种（山坳山脚成林、坡面留空、山脊孤松、灌木少）。
- * 后面 4–5 公里一道远山（树影贴片）：A 一样深，B 越远越淡（空气透视）。湖在前面。
+ * 同一座假山做两份并排：A 现在的种法（均匀撒，含现在的灌木）、B 照老照片（地面是深浅斑驳的灌丛毯子、上坡草坡、山脊露岩，
+ * 树只在山脚山坳成团，山脊零星孤松）。后面 4–5 公里一道远山：A 一棵棵贴片，B 粗画（只画地面明暗，不种树）。湖在前面。
  * ?view=lake | a | b | close | far；?labels=0
  */
 const query = new URLSearchParams(location.search);
@@ -41,18 +41,32 @@ const hLocal = (lx: number, lz: number) => {
   return (ridge * spurs + 16 * (valueNoise(lx / 140, lz / 140, 3) - 0.3)) * shore + 1.5;
 };
 // 面朝 +z（湖上看山）时 +x 在左手：A 放 +x 一侧才在画面左边
-const RANGES = [{ key: 'A', x0: 100, mode: 'uniform' as const, label: 'A 现在：均匀撒' }, { key: 'B', x0: -1500, mode: 'cluster' as const, label: 'B 成团种' }];
+const RANGES = [{ key: 'A', x0: 100, mode: 'uniform' as const, label: 'A 现在：均匀撒' }, { key: 'B', x0: -1500, mode: 'photo' as const, label: 'B 照老照片：灌丛毯子 + 山脚成团的林子' }];
 const grassMat = new THREE.MeshStandardMaterial({ color: '#7d8656', roughness: 1 });
 const heightAt = (x: number, z: number) => {
   for (const R of RANGES) if (x >= R.x0 && x <= R.x0 + W && z >= 0 && z <= D) return hLocal(x - R.x0, z);
   return 1.5;
 };
+// 照老照片的地面颜色：草坡（浅）、灌丛（深、斑驳）、裸岩（灰）；按 hillCover
+const GRASS = new THREE.Color('#9da36a'), SCRUB = new THREE.Color('#2f3a1c'), SCRUB2 = new THREE.Color('#46522a'), ROCK = new THREE.Color('#a8a396');
+const coverColor = (h: (x: number, z: number) => number, lx: number, lz: number, peak: number, out: THREE.Color) => {
+  const y = h(lx, lz), R = 40, ar = (h(lx + R, lz) + h(lx - R, lz) + h(lx, lz + R) + h(lx, lz - R)) / 4, vl = Math.max(-1, Math.min(1, (ar - y) / 10));
+  const sl = Math.hypot(h(lx + 4, lz) - h(lx - 4, lz), h(lx, lz + 4) - h(lx, lz - 4)) / 8;
+  const c = hillCover(lx, lz, y, vl, sl, peak);
+  out.copy(GRASS).lerp(SCRUB.clone().lerp(SCRUB2, c.mottle), c.scrub).lerp(ROCK, c.rock * 0.85);
+  return out;
+};
+const vcMat = new THREE.MeshStandardMaterial({ color: '#ffffff', vertexColors: true, roughness: 1 });
 for (const R of RANGES) {
-  const g = new THREE.PlaneGeometry(W, D, 220, 140).rotateX(-Math.PI / 2);
-  const pa = g.getAttribute('position') as THREE.BufferAttribute;
-  for (let i = 0; i < pa.count; i++) pa.setY(i, hLocal(pa.getX(i) + W / 2, pa.getZ(i) + D / 2));
+  const g = new THREE.PlaneGeometry(W, D, 280, 180).rotateX(-Math.PI / 2);
+  const pa = g.getAttribute('position') as THREE.BufferAttribute, cols: number[] = [], c = new THREE.Color();
+  for (let i = 0; i < pa.count; i++) {
+    const lx = pa.getX(i) + W / 2, lz = pa.getZ(i) + D / 2; pa.setY(i, hLocal(lx, lz));
+    if (R.mode === 'photo') { coverColor(hLocal, lx, lz, 200, c); cols.push(c.r, c.g, c.b); }
+  }
+  if (cols.length) g.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
   g.computeVertexNormals();
-  const m = new THREE.Mesh(g, grassMat); m.position.set(R.x0 + W / 2, 0, D / 2); m.receiveShadow = true; scene.add(m);
+  const m = new THREE.Mesh(g, R.mode === 'photo' ? vcMat : grassMat); m.position.set(R.x0 + W / 2, 0, D / 2); m.receiveShadow = true; scene.add(m);
 }
 { const g = new THREE.PlaneGeometry(14000, 7000).rotateX(-Math.PI / 2); const m = new THREE.Mesh(g, grassMat); m.position.set(0, 1.4, 3500); m.receiveShadow = true; scene.add(m); } // 湖岸以后一整块平地（两座山之间、后面）
 const normals = await new THREE.TextureLoader().loadAsync(`${import.meta.env.BASE_URL}textures/waternormals.jpg`);
@@ -100,13 +114,19 @@ for (const R of RANGES) {
 // ---- 远山（4–5 公里）：树影贴片；A 半边一样深，B 半边越远越淡 ----
 {
   const hFar = (x: number, z: number) => 230 * Math.exp(-(((z - 4600) / 450) ** 2)) * (0.55 + 0.45 * (0.5 + 0.5 * Math.sin(x / 420)) * (0.7 + 0.3 * Math.cos(x / 180)));
-  const g = new THREE.PlaneGeometry(9000, 1800, 300, 60).rotateX(-Math.PI / 2);
-  const pa = g.getAttribute('position') as THREE.BufferAttribute;
-  for (let i = 0; i < pa.count; i++) pa.setY(i, hFar(pa.getX(i), pa.getZ(i) + 4600));
-  g.computeVertexNormals();
-  const m = new THREE.Mesh(g, grassMat); m.position.set(0, 0, 4600); scene.add(m);
+  for (const half of [-1, 1]) { // A 半边（+x）草绿一色 + 贴片；B 半边（−x）粗画：地面颜色画大块明暗，不种树
+    const g = new THREE.PlaneGeometry(4500, 1800, 200, 80).rotateX(-Math.PI / 2);
+    const pa = g.getAttribute('position') as THREE.BufferAttribute, cols: number[] = [], c = new THREE.Color();
+    for (let i = 0; i < pa.count; i++) {
+      const wx = pa.getX(i) + half * 2250, wz = pa.getZ(i) + 4600; pa.setY(i, hFar(wx, wz));
+      if (half < 0) { coverColor(hFar, wx, wz, 230, c); cols.push(c.r, c.g, c.b); }
+    }
+    if (cols.length) g.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+    g.computeVertexNormals();
+    const m = new THREE.Mesh(g, half < 0 ? vcMat : grassMat); m.position.set(half * 2250, 0, 4600); scene.add(m);
+  }
   const haze = new THREE.Color('#c3cdd2');
-  for (const half of [-1, 1]) {
+  for (const half of [1]) { // 只有 A 半边种贴片
     const res = plantHills({ x0: half < 0 ? -4500 : 0, x1: half < 0 ? 0 : 4500, z0: 3800, z1: 5400, step: 22, heightAt: hFar, rng: rng(half < 0 ? 21 : 22), mode: half > 0 ? 'uniform' : 'cluster', peak: 230 });
     (Object.keys(res.species) as Species[]).forEach((k) => inst(speciesBillboardGeometry(k), billboardTreeMaterial(k), res.species[k], (p) => {
       const c = new THREE.Color(1.45, 1.45, 1.45);
