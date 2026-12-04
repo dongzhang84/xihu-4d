@@ -26,8 +26,8 @@
 | 六和塔（1915） | [liuhe.html](liuhe.html) | 已入库（v1，2026-12-03，待审） | — | [景点卡](../docs/research/六和塔.md) |
 | 湖心亭、阮公墩（1915） | [huxin.html](huxin.html) | 已入库（v1，2026-12-03，待审） | — | [景点卡](../docs/research/湖心亭.md) |
 | 南屏晚钟碑亭（雷峰塔四周） | 直接做在主场景里，没有单独页面 | 已入库（雷峰塔 v9） | [雷峰塔_修改记录](../docs/research/雷峰塔_修改记录.md) | [雷峰塔](../docs/调研/雷峰塔.md) |
-| 灵隐寺（约 1915） | [lingyin.html](lingyin.html) | 已进主场景（2026-12-04 合入 main，v1） | [灵隐寺_修改记录](../docs/research/灵隐寺_修改记录.md) | [景点卡](../docs/research/灵隐寺.md) |
-| 刘庄（水竹居，1915） | [liuzhuang.html](liuzhuang.html) | 设计稿 6 审过；主场景地基 1 在 liuzhuang 分支（2026-12-04） | [刘庄_修改记录](../docs/research/刘庄_修改记录.md) | [景点卡](../docs/research/刘庄.md) |
+| 灵隐寺（约 1915） | [lingyin.html](lingyin.html) | 已进主场景（2026-12-04 合入 main，v1） | — | [景点卡](../docs/research/灵隐寺.md) |
+| 刘庄（水竹居，1915） | [liuzhuang.html](liuzhuang.html) | 设计稿 6 审过；主场景地基 1 在 liuzhuang 分支（2026-12-04） | — | [景点卡](../docs/research/刘庄.md) |
 
 杭州城房屋样板（原根目录 `showcase.html`）、石牌坊样板 2026-12-03 从根目录挪进这里。
 
