@@ -8,6 +8,18 @@
 
 ---
 
+## 2026-12-04：蒋庄设计稿 1
+
+用户："开始建模，不要加入 3D 大图，建模好了给我看。"
+- 新构件 `verandaVilla.ts`（走马廊楼，入构件库）。
+- 新文件：`landmarks/jiangzhuang.ts`、`data/features/jiangzhuang.json`、`design/jiangzhuang.html` + `src/design/jiangzhuangPreview.ts`，vite 入口已加。
+- 内容：主楼、西楼、游廊、寂照亭、北墙月洞门、西墙、南岸石栏、铁门、路、树、石。
+- 自查改了三处：
+  - 寂照亭台子按岸上地面算，高出水面近 2 米，改成离水 0.75 米；
+  - 石材在太阳下发白，压深；
+  - main 视角镜头在树里，挪开。
+- 图 `design/蒋庄/设计稿-1.jpg`、`设计稿-1-细节.jpg`。
+
 ## 2026-12-04：蒋庄调研
 
 用户："回到花港观鱼那个蒋庄，你能找到资料，这里面的房屋布局吗"。新开景点卡 `docs/research/蒋庄.md`。
