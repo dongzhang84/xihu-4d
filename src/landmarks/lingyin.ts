@@ -217,7 +217,7 @@ export function createLingyin(d: LingyinData, c: { stone: THREE.Material; ground
   for (const [k, line] of d.walls.lines.entries()) {
     // 墙脚按前后 3 米内最低的地面（跨台地时墙脚不悬在低的那级上）
     const WG = (x: number, z: number) => Math.min(G(x, z), G(x + 3, z), G(x - 3, z), G(x, z + 3), G(x, z - 3));
-    if (full) { const gates = d.walls.gates.filter((q) => q.line === k).map((q) => ({ a: q.a, b: q.b })); add(createGardenWall({ path: line, height: d.walls.height, thick: 0.45, seed: 81 + k, color: d.walls.color, aged: 0.45, gates }, WG), `院墙 ${k + 1}`); }
+    if (full) { const gates = d.walls.gates.filter((q) => q.line === k).map((q) => ({ a: q.a, b: q.b })); add(createGardenWall({ path: line, height: d.walls.height - (k === 1 ? 0.4 : 0), thick: 0.45, seed: 81 + k, color: d.walls.color, aged: 0.45, gates }, WG), `院墙 ${k + 1}`); }
     else { const r = pavedRibbon(line, 0.9, WG, 0.25 + 0.06 * k, 0); add(new THREE.Mesh(r.surface, c.stone), `墙基 ${k + 1}`); } /* 每道墙基高差 6 厘米：墙线在转角处相接，同高的两条带子叠在一起会闪（Z01） */
   }
   // ---- 冷泉亭（溪南岸、一半在水上）、壑雷亭（对岸路边）：石台 ----
@@ -228,7 +228,7 @@ export function createLingyin(d: LingyinData, c: { stone: THREE.Material; ground
     if (full) { const h = createHall({ width: size - 1.6, depth: size - 1.6, bays: 1, storeys: 1, storey1: 3.4, roofOver: 1.1, roofHeight: 2.2, lift: 0.75, front: 'open', back: 'open', sides: 'open', aged: 0.4, agedSeed: 91 }); h.position.y = top; t.add(h); }
     t.position.set(P.x, 0, P.z); t.rotation.y = rot; add(t, name);
   };
-  pav(d.lengquan, '冷泉亭', d.waterY + 1.6, 7.6, true);
+  pav(d.lengquan, '冷泉亭', Math.max(d.waterY + 1.6, G(d.lengquan.x, d.lengquan.z - 3.5) + 0.3), 7.6, true); // 台面比溪南岸地面高 0.3（第一次按水面上 1.6 米，岸上那半边埋进土里、亭柱插在土里）
   pav(d.helei, '壑雷亭', G(d.helei.x, d.helei.z) + 0.45, 7.2, false);
   // ---- 春淙亭 + 回龙桥：条石平桥跨溪，桥上重檐方亭（完整版） ----
   { const C = d.chuncong, nb = G(C.x, C.z + 5.5), sb = G(C.x, C.z - 5.5), top = Math.max(nb, sb) + 0.25, t = new THREE.Group();
@@ -243,11 +243,25 @@ export function createLingyin(d: LingyinData, c: { stone: THREE.Material; ground
     if (full) { const h = createHall({ width: 8.6, depth: 6.4, bays: 3, storeys: 1, storey1: 4.6, roofOver: 1.2, roofHeight: 2.8, lift: 0.9, front: 'lattice', back: 'lattice', frontBays: ['wall', 'gate', 'wall'], backBays: ['wall', 'gate', 'wall'], wallColor: '#d2b46e', aged: 0.4, agedSeed: 95 }); h.position.y = top; t.add(h); }
     t.position.set(P.x, 0, P.z); t.rotation.y = -Math.PI / 2; add(t, '头山门'); }
   // ---- 石塔一对（大殿前）、经幢一对（天王殿前）、理公塔（飞来峰脚）：地基版只画须弥座 ----
-  const pstone = new THREE.MeshStandardMaterial({ color: '#7d786d', roughness: 0.95 });
+  const pstone = new THREE.MeshStandardMaterial({ color: '#5c5850', roughness: 0.95 }); // 浅了在太阳下发白
   for (const [x, z] of d.pagodas) { const t = stoneTower(8, 9, 11, 1.15, pstone, !full); t.position.set(x, G(x, z) - 0.05, z); add(t, '石塔（吴越）'); }
   for (const [x, z] of d.pillars) { const t = dharani(10, pstone, !full); t.position.set(x, G(x, z) - 0.05, z); add(t, '经幢'); }
   { const L = d.ligong, t = stoneTower(6, 7, 8, 1.1, pstone, !full); t.position.set(L.x, G(L.x, L.z) - 0.1, L.z); add(t, '理公塔'); }
 
+  // ---- 大殿台地前沿石栏（照 Ar01-042：台基周边石栏，台阶口断开）、殿前铜香炉（完整版） ----
+  if (full) {
+    const T = d.terraces.find((t) => t.name === '大殿台地')!, y = Y0 + T.y, z = T.z0 + 0.35, st = d.stairs.find((q) => q.name === '大殿下跑')!, parts: THREE.BufferGeometry[] = [];
+    for (const [a0, a1] of [[T.x0 + 0.6, -st.w / 2 - 0.3], [st.w / 2 + 0.3, T.x1 - 0.6]]) {
+      const n = Math.max(1, Math.round((a1 - a0) / 2.2)), L = (a1 - a0) / n;
+      for (let k = 0; k <= n; k++) parts.push(new THREE.BoxGeometry(0.24, 1.05, 0.24).translate(a0 + k * L, y + 0.5, z), new THREE.BoxGeometry(0.3, 0.12, 0.3).translate(a0 + k * L, y + 1.08, z)); // 望柱 + 柱头
+      for (let k = 0; k < n; k++) { const xm = a0 + (k + 0.5) * L; parts.push(new THREE.BoxGeometry(L - 0.24, 0.62, 0.14).translate(xm, y + 0.45, z), new THREE.BoxGeometry(L - 0.24, 0.1, 0.2).translate(xm, y + 0.85, z)); } // 栏板 + 扶手（夹在两根望柱之间，端面藏进柱里 0）
+    }
+    add(new THREE.Mesh(mergeGeometries(parts.map((q) => q.toNonIndexed())), c.stone), '大殿台地石栏');
+    const bronze = new THREE.MeshStandardMaterial({ color: '#3b342a', roughness: 0.55, metalness: 0.6 }), cz = st.z + 2.6, cy = y + 0.06;
+    const cg = [new THREE.BoxGeometry(1.4, 0.3, 1.4).translate(0, 0.15, 0), new THREE.CylinderGeometry(0.55, 0.45, 0.8, 16).translate(0, 0.7, 0), new THREE.CylinderGeometry(0.5, 0.62, 0.25, 16).translate(0, 1.22, 0), new THREE.CylinderGeometry(0.32, 0.5, 0.5, 6).translate(0, 1.6, 0), new THREE.ConeGeometry(0.42, 0.55, 6).translate(0, 2.12, 0)];
+    for (const sg of [-1, 1]) cg.push(new THREE.BoxGeometry(0.08, 0.45, 0.3).translate(sg * 0.62, 1.25, 0)); // 两耳
+    const cm = new THREE.Mesh(mergeGeometries(cg.map((q) => q.toNonIndexed())), bronze); cm.position.set(0, cy + 0.02, cz); add(cm, '铜香炉');
+  }
   // ---- 树（完整版）：院里大树（照片：天王殿—大殿院子两侧大树）、寺前溪边大树 ----
   if (full) {
     const trees: [number, number, number][] = [[-14, 30, 0], [14, 30, 0], [-14, 50, 1], [14, 50, 1], [-26, -28, 2], [26, -28, 2], [-60, -47, 1], [30, -47, 2], [60, -47, 0], [-100, -47, 2], [120, -48, 1], [-25, 118, 1], [25, 118, 1]];

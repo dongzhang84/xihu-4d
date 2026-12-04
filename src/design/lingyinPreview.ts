@@ -15,7 +15,7 @@ import ly from '../../data/features/lingyin.json';
 const K = setupPage();
 const { scene, atmo, label, labels, V, query } = K;
 const D = ly as unknown as LingyinData & { terrain: HeightGrid };
-const mode = query.get('mode') === 'full' ? 'full' : 'foundation'; // 地基版：默认只看地基（建筑版做完再改默认）
+const mode = query.get('mode') === 'foundation' ? 'foundation' : 'full'; // 默认放上建筑；?mode=foundation 只看地基
 const F = lingyinFrame(D);
 const natural = gridSampler(D.terrain);
 const GR = lingyinGround(D, natural);
@@ -91,6 +91,7 @@ K.views({
   axis: C(0, Y + 3.5, -46, 0, Y + 6, 20), // 寺前路上顺中轴看天王殿大台阶
   court: C(-8, Y + 5, 20, 0, Y + 10, 85), // 中院往北看大殿
   hall: C(-30, Y + 9, 58, 0, Y + 12, 85), // 大殿东南角
+  rail: C(-14, Y + 5.5, 60, 0, Y + 6.5, 70), // 大殿台地石栏、香炉
   stream: C(-70, Y + 2.5, -46, 40, Y + 1, -56), // 路上往西看溪、冷泉亭、春淙亭
   gate: C(-175, Y + 5, -48, -120, Y + 3, -38), // 头山门东面
   side: C(110, Y + 30, 60, 30, Y + 4, 60), // 西面高处看罗汉堂、西配房

@@ -302,7 +302,7 @@ export function createHall(p: HallParams): THREE.Group {
       hall.add(m);
       return m;
     };
-    for (let i = 0; i <= bays; i++) woods.push(box(0.26, ph0, 0.26, -hw + i * bw, ph0 / 2, zf));
+    for (let i = 0; i <= bays; i++) woods.push(box(0.26, ph0, 0.34, -hw + i * bw, ph0 / 2, zf + sz * 0.06)); /* 柱比实墙外皮凸 11 厘米、里面比墙里皮缩 7 厘米（原来外面只凸 1 厘米，实墙间的柱和墙面闪，2026-12-04 灵隐寺，Z01） */
     woods.push(box(p.width - 0.04, 0.4, 0.3, 0, ph0 - 0.2, zf)); // 额枋（两头各缩 2 厘米藏进山墙：原来端面和山墙外皮同平面，墙角檐下会闪，2026-12-04 Z01）
     if (two) walls.push(box(p.width, S1 - p.storey1 + 0.2, 0.28, 0, p.storey1 + (S1 - p.storey1) / 2 - 0.1, zf));
     const ph = p.storey1 - 0.4, tH = 0.7; // 门窗顶（额枋下），横披高
@@ -319,7 +319,7 @@ export function createHall(p: HallParams): THREE.Group {
         } else {
           const sill = p.sillHeight ?? 0.9;
           walls.push(box(w + 0.1, sill, 0.26, xc, sill / 2, zf));
-          woods.push(box(w + 0.1, 0.1, 0.32, xc, sill + 0.02, zf)); // 窗台
+          woods.push(box(w + 0.14, 0.1, 0.32, xc, sill + 0.02, zf)); // 窗台（比槛墙两头各长 2 厘米，端面不和槛墙同平面，Z01）
           const n = Math.max(2, Math.round(w / 0.9)), lw = w / n;
           for (let k = 0; k < n; k++) plane(lw - 0.04, mid - sill - 0.1, x0 + lw * (k + 0.5), sill + (mid - sill) / 2, paperMat);
         }
@@ -329,10 +329,8 @@ export function createHall(p: HallParams): THREE.Group {
       if (kind === 'gate' || kind === 'gateSmall') {
         const k = kind === 'gate' ? 1 : 0.72, aw = Math.min(w * 0.62, 3.0 * k), ah = Math.min(S1 * 0.78, 3.8 * k), r = aw / 2;
         const sh = new THREE.Shape();
-        sh.moveTo(x0, 0); sh.lineTo(x1, 0); sh.lineTo(x1, S1); sh.lineTo(x0, S1); sh.lineTo(x0, 0);
-        const hole = new THREE.Path();
-        hole.moveTo(xc - r, 0); hole.lineTo(xc - r, ah - r); hole.absarc(xc, ah - r, r, Math.PI, 0, true); hole.lineTo(xc + r, 0); hole.lineTo(xc - r, 0);
-        sh.holes.push(hole);
+        // 拱门是墙底的缺口（不是洞）：洞底和墙底重合时多出一个朝上的面，和台明面同高会闪（2026-12-04 灵隐寺叠面检查查出，Z01）
+        sh.moveTo(x0, 0); sh.lineTo(xc - r, 0); sh.lineTo(xc - r, ah - r); sh.absarc(xc, ah - r, r, Math.PI, 0, true); sh.lineTo(xc + r, 0); sh.lineTo(x1, 0); sh.lineTo(x1, S1); sh.lineTo(x0, S1); sh.lineTo(x0, 0);
         const g = new THREE.ExtrudeGeometry(sh, { depth: 0.3, bevelEnabled: false, curveSegments: 16 });
         g.translate(0, 0, sz * (hd - 0.15) - 0.15);
         walls.push(g.toNonIndexed());
@@ -457,11 +455,11 @@ export function createHall(p: HallParams): THREE.Group {
     walls.push(box(0.25, H2 - 0.06, ud * 2, -uw + 0.12, uy + (H2 - 0.06) / 2, 0), box(0.25, H2 - 0.06, ud * 2, uw - 0.12, uy + (H2 - 0.06) / 2, 0));
     for (const sz of [1, -1]) {
       if (p.upperPlain) { walls.push(box(uw * 2 + 0.2, H2 - 0.06, 0.25, 0, uy + (H2 - 0.06) / 2, sz * (ud - 0.06))); continue; } // 上层白墙：外皮比两山墙端面凸 6.5 厘米、两头伸出山墙外皮 9.5 厘米（Z01）
-      const pane = new THREE.Mesh(new THREE.PlaneGeometry(uw * 2 - 0.5, H2 - 0.3), lattice);
-      pane.position.set(0, uy + (H2 - 0.3) / 2 + 0.1, sz * (ud - 0.05));
+      const pane = new THREE.Mesh(new THREE.PlaneGeometry(uw * 2 - 0.5, H2 - 0.45), lattice); /* 顶比檐下填实块底低 5 厘米（原来高 0.3，和填实块正面同平面叠 10 厘米，Z01） */
+      pane.position.set(0, uy + (H2 - 0.45) / 2 + 0.1, sz * (ud - 0.05));
       if (sz < 0) pane.rotation.y = Math.PI;
       hall.add(pane);
-      for (let i = 0; i <= 4; i++) woods.push(box(0.22, H2 - 0.08, 0.22, -uw + 0.1 + (i * (uw * 2 - 0.2)) / 4, uy + (H2 - 0.08) / 2, sz * (ud - 0.02)));
+      for (let i = 0; i <= 4; i++) woods.push(box(0.22, H2 - 0.08, 0.22, /* 两头的柱比两山墙外皮凸 5.5 厘米（原来差 5 毫米，Z01） */ -uw + 0.05 + (i * (uw * 2 - 0.1)) / 4, uy + (H2 - 0.08) / 2, sz * (ud - 0.02)));
     }
     // 平座栏杆（收窄、抬高，地板不戳穿腰檐）
     const rw = uw + 0.45, rd = ud + 0.45, ry = uy + 0.05;
@@ -480,11 +478,11 @@ export function createHall(p: HallParams): THREE.Group {
       uw -= in3; ud -= in3; uy = t2 - 0.05; uH = H3;
       walls.push(box(0.25, H3 - 0.06, ud * 2, -uw + 0.12, uy + (H3 - 0.06) / 2, 0), box(0.25, H3 - 0.06, ud * 2, uw - 0.12, uy + (H3 - 0.06) / 2, 0));
       for (const sz of [1, -1]) {
-        const pane = new THREE.Mesh(new THREE.PlaneGeometry(uw * 2 - 0.5, H3 - 0.3), lattice);
-        pane.position.set(0, uy + (H3 - 0.3) / 2 + 0.1, sz * (ud - 0.05));
+        const pane = new THREE.Mesh(new THREE.PlaneGeometry(uw * 2 - 0.5, H3 - 0.45), lattice); /* 顶比檐下填实块底低 5 厘米（原来高 0.3，和填实块正面同平面叠 10 厘米，Z01） */
+        pane.position.set(0, uy + (H3 - 0.45) / 2 + 0.1, sz * (ud - 0.05));
         if (sz < 0) pane.rotation.y = Math.PI;
         hall.add(pane);
-        for (let i = 0; i <= 4; i++) woods.push(box(0.22, H3 - 0.08, 0.22, -uw + 0.1 + (i * (uw * 2 - 0.2)) / 4, uy + (H3 - 0.08) / 2, sz * (ud - 0.02)));
+        for (let i = 0; i <= 4; i++) woods.push(box(0.22, H3 - 0.08, 0.22, -uw + 0.05 + (i * (uw * 2 - 0.1)) / 4, uy + (H3 - 0.08) / 2, sz * (ud - 0.02)));
       }
       const rw3 = uw + 0.45, rd3 = ud + 0.45, ry3 = uy + 0.05;
       for (const [sx, sz, len, alongX] of [[0, rd3, rw3 * 2, true], [0, -rd3, rw3 * 2, true], [rw3, 0, rd3 * 2, false], [-rw3, 0, rd3 * 2, false]] as const) {
@@ -525,8 +523,8 @@ export function createHall(p: HallParams): THREE.Group {
   fills.push(box(uw * 2 - 0.1, lo - b0, ud * 2 - 0.1, 0, (lo + b0) / 2, 0));
   if (hi > lo + 0.01) {
     for (const s of [1, -1]) {
-      if (fSide > fFront) fills.push(box(0.25, hi - b0, ud * 2 - 0.6, s * (uw - 0.13), (hi + b0) / 2, 0));
-      else fills.push(box(uw * 2 - 0.6, hi - b0, 0.25, 0, (hi + b0) / 2, s * (ud - 0.13)));
+      if (fSide > fFront) fills.push(box(0.15, hi - b0, ud * 2 - 0.6, s * (uw - 0.13), (hi + b0) / 2, 0)); /* 补缝薄墙厚 0.25 → 0.15：外皮比墙外皮缩进 5.5 厘米、里皮比墙里皮凸 9.5 厘米（原来都差 5 毫米，和墙顶叠在一起，Z01） */
+      else fills.push(box(uw * 2 - 0.6, hi - b0, 0.15, 0, (hi + b0) / 2, s * (ud - 0.13)));
     }
   }
   hall.add(new THREE.Mesh(mergeGeometries(fills), white));
