@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { createYueFoundation, terrPoly, yueFrame, yueGround, yueMaterials, type YueData } from './yuewang';
+import { createYueBuildings, type YueBuildingData } from './yuewangBuildings';
+import { createYueTomb, type YueTombData } from './yuewangTomb';
 
 /**
  * 岳王庙放进主地图，第 1 步只打地基（2026-12-04 用户："你在3D大图上先打地基，给我review一下。注意不要和对面的曲院风荷冲突"）。
@@ -11,7 +13,7 @@ import { createYueFoundation, terrPoly, yueFrame, yueGround, yueMaterials, type 
  * - 范围往外对齐到主地形格线；里面的主地形顶点压到局部地面下 8 米，边上一圈不动，接缝对得上。
  * - 方池水面用西湖同一套静水材质，水面高 = 池子的 water。
  */
-export function placeYuewangFoundation(D: YueData, terrain: { mesh: THREE.Mesh; meta: { nx: number; x0: number; z0: number; cell: number } }, vegGroup: THREE.Object3D, calmWater: THREE.Material): THREE.Group {
+export function placeYuewang(D: YueData, terrain: { mesh: THREE.Mesh; meta: { nx: number; x0: number; z0: number; cell: number } }, vegGroup: THREE.Object3D, calmWater: THREE.Material): THREE.Group {
   const F = yueFrame(D), mt = terrain.meta, geo = terrain.mesh.geometry as THREE.BufferGeometry;
   const pa = geo.getAttribute('position') as THREE.BufferAttribute, col = geo.getAttribute('color') as THREE.BufferAttribute, spl = geo.getAttribute('splat') as THREE.BufferAttribute;
   const sample = (x: number, z: number, attr: THREE.BufferAttribute, c: number) => {
@@ -54,7 +56,7 @@ export function placeYuewangFoundation(D: YueData, terrain: { mesh: THREE.Mesh; 
   const j0 = Math.floor((Z0 - OUT - 2 - mt.z0) / mt.cell), j1 = Math.ceil((Z1 + OUT + 2 - mt.z0) / mt.cell);
   const WX0 = mt.x0 + i0 * mt.cell, WZ0 = mt.z0 + j0 * mt.cell, NX = (i1 - i0) * mt.cell * 2, NZ = (j1 - j0) * mt.cell * 2;
 
-  const root = new THREE.Group(); root.name = '岳王庙（地基）';
+  const root = new THREE.Group(); root.name = '岳王庙';
   let patchPos = new Float32Array(0);
   {
     const n = (NX + 1) * (NZ + 1), pos = (patchPos = new Float32Array(n * 3)), cc = new Float32Array(n * 3), ss = new Float32Array(n * 4);
@@ -83,7 +85,10 @@ export function placeYuewangFoundation(D: YueData, terrain: { mesh: THREE.Mesh; 
     const land = new THREE.Mesh(g, terrain.mesh.material); land.name = '岳王庙局部地面（0.5 米）'; land.receiveShadow = true; root.add(land);
   }
   const site = new THREE.Group(); site.name = '岳王庙'; site.position.set(D.frame.x, 0, D.frame.z); site.rotation.y = F.rotY;
-  site.add(createYueFoundation(D, yueMaterials(), G));
+  const mats = yueMaterials();
+  site.add(createYueFoundation(D, mats, G));
+  // 第 2 步（12-04 用户："岳王庙的地基没有问题，开始在上面建模吧"）：建筑、墓园（圆顶墓、碑、石像生、铁跪像）、树，同设计稿
+  site.add(createYueBuildings(D as YueData & YueBuildingData, mats, G), createYueTomb(D as YueData & YueTombData, mats, G));
   for (const p of D.pools) { // 方池水面
     const [a, b, c, d] = p.rect, w = new THREE.Mesh(new THREE.PlaneGeometry(c - a, d - b).rotateX(-Math.PI / 2), calmWater);
     w.position.set((a + c) / 2, p.water, (b + d) / 2); w.name = `水面·${p.name}`; site.add(w);
