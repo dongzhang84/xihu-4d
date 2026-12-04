@@ -14,7 +14,7 @@
 | 曲院风荷（1915） | [quyuan.html](quyuan.html) | 已入库（2026-12-03，v1） | [曲院风荷_修改记录](../docs/research/曲院风荷_修改记录.md) | [曲院风荷](../docs/调研/曲院风荷.md) |
 | 白云庵（漪园，1915） | [baiyunan.html](baiyunan.html) | 已入库（2026-12-03，v1） | [白云庵_修改记录](../docs/research/白云庵_修改记录.md) | [白云庵](../docs/调研/白云庵.md) |
 | 钱王祠（表忠观，约 1915） | [qianwangci.html](qianwangci.html) | 已入库（2026-12-03，v1） | [钱王祠_修改记录](../docs/research/钱王祠_修改记录.md) | [钱王祠](../docs/research/钱王祠.md) |
-| 山上的树（五种） | [trees.html](trees.html) | 待审（2026-12-03），还没换进主场景 | — | [山上的树](../docs/research/山上的树.md) |
+| 山上的树（五种） | [trees.html](trees.html) | 审过（2026-12-03，样板 2），还没换进主场景 | — | [山上的树](../docs/research/山上的树.md) |
 | 柳浪闻莺功德坊（石牌坊样板） | [pailou.html](pailou.html) | 已入库（2026-12-03，柳浪闻莺 v2 待审） | [柳浪闻莺_修改记录](../docs/research/柳浪闻莺_修改记录.md) | [景点卡](../docs/research/柳浪闻莺.md) |
 | 杭城房屋（杭州城里的十种房子） | [houses.html](houses.html) | 已入库（全城约 21,800 个院落在用，杭州城 v5 起） | [造城记](../docs/造城记.md) | [杭州民居类型卡](../docs/调研/杭州民居类型卡.md) |
 | 杭州城（C 类背景：城墙、河道、街巷、南山路、湖岸） | 直接做在主场景里，没有单独页面（房子见上一行） | 已入库（v25） | [造城记](../docs/造城记.md) | [杭州城](../docs/调研/杭州城.md) |
