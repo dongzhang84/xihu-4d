@@ -140,8 +140,9 @@
 
 ## 钱王祠（表忠观，约 1915）
 
-页面：[qianwangci.html](qianwangci.html)（`?view=front|bird|top|axis|north`，`?labels=0`）。按 1928 年 1:5000《杭州市近旁图·吴山》读格局：山门（三间硬山、八字墙）、门房和斋房、正殿（五王殿，五开间歇山、月台）、后殿、南厢、北院；院墙和分隔墙白粉墙。门前两口池只作参照。各座房子的用途、形制 [推测]，见调研。
+页面：[qianwangci.html](qianwangci.html)（`?view=front|bird|top|axis|north`，`?labels=0`）。按 1928 年 1:5000《杭州市近旁图·吴山》读格局：山门（三间硬山、八字墙）、门房和斋房、正殿（五王殿，五开间歇山、月台）、后殿、南厢、北院；院墙和分隔墙白粉墙。门前两口方池、石板道、功德坊是柳浪闻莺现成的，只作参照。各座房子的用途、形制 [推测]，见调研。
 
 | 轮次 | 改了什么 | 审阅图 |
 |---|---|---|
+| 设计稿 2 | 门前改用柳浪闻莺现成的两口方池、石板道、功德坊当参照（不改它们）；原点挪到柳浪闻莺的祠门 | [qianwangci-design-2.jpg](钱王祠/qianwangci-design-2.jpg) |
 | 设计稿 1 | 按 1928 年图 | [qianwangci-design-1.jpg](钱王祠/qianwangci-design-1.jpg)、[和 1928 年图对照](钱王祠/qianwangci-1928-compare.jpg)、[1928 年图放大](钱王祠/qianwangci-1928-map.jpg) |
