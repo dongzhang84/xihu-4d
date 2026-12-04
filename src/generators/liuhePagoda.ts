@@ -9,7 +9,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
  * - 十三层，每层一圈白墙身 + 红褐柱子、额枋、窗框，墙上一排深色窗（明层大窗、暗层小窗交替）；
  *   每层一圈灰瓦檐，翼角上翘、檐角挂铁铃（13 × 8 = 104 只，用户 12-03 要挂）；顶上八角攒尖（坡比今天陡，1991 年改缓过）。
  * - 颜色按今天的六和塔（用户 12-03："颜色就按照今天的六和塔来做"；第一稿白墙酱红柱，用户："不是白墙啊！偏红色，但是不是大红色"）：
- *   墙身偏红的浅赭色，柱子窗框同色系深一些，檐底檐口浅灰白，深灰瓦。
+ *   墙身偏红的浅赭色，柱子窗框同色系深一些，檐底檐口黑，深灰瓦。
  * - 层高、收分、出檐、起翘没有测绘数字，按照片比例和总高推 [推测]。
  *
  * 原点：塔基底面中心，y 向上；一个面朝 +z（南，对江）。
@@ -65,7 +65,7 @@ export function createLiuhePagoda(p: LiuhePagodaParams = {}): THREE.Group {
   const M = {
     wall: new THREE.MeshStandardMaterial({ color: '#a86c5a', roughness: 0.92 }), // 偏红的浅赭色（c49a86 在太阳下发白只剩一点粉）（12-03 用户："不是白墙啊！偏红色，但是不是大红色"，按用户给的今天照片）
     wood: new THREE.MeshStandardMaterial({ color: '#74402f', roughness: 0.85 }), // 柱子、额枋、窗框：和墙同一色系、深一些（不是醒目的酱红）
-    soffit: new THREE.MeshStandardMaterial({ color: '#aaa49b', roughness: 0.9, side: THREE.DoubleSide }), // 檐底（d6d0c6 太白太亮）、檐口：浅灰白（照片里一层层浅色横线）
+    soffit: new THREE.MeshStandardMaterial({ color: '#0d0b0a', roughness: 0.95, side: THREE.DoubleSide }), // 檐底、檐口：黑（24201d 被地面反光照成灰）（12-03 用户："屋檐下是黑色啊，你是白色"；之前 d6d0c6、aaa49b 都错）、檐口：浅灰白（照片里一层层浅色横线）
     tile: new THREE.MeshStandardMaterial({ color: '#6c6b68', map: typeof document !== 'undefined' ? tileTexture() : null, roughness: 0.85, side: THREE.DoubleSide }),
     window: new THREE.MeshStandardMaterial({ color: '#2a211c', roughness: 0.95 }),
     stone: new THREE.MeshStandardMaterial({ color: '#a49d90', roughness: 0.95 }),
