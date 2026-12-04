@@ -1,12 +1,18 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { createAtmosphere, DEFAULT_ATMOSPHERE } from './scene/atmosphere';
-import { DEFAULT_TIME, parseLocalTime, sunPosition } from './scene/sun';
-import { rng } from './generators/tree';
-import { COURTYARD_VARIANTS, slabTexture, courtyardMaterials, courtyardVariant, courtyardVariantParams, type CourtyardGeometry, type CourtyardTemplate } from './generators/courtyard';
+import { createAtmosphere, DEFAULT_ATMOSPHERE } from '../scene/atmosphere';
+import { DEFAULT_TIME, parseLocalTime, sunPosition } from '../scene/sun';
+import { rng } from '../generators/tree';
+import { courtyardWallTier } from '../generators/courtyard';
+import { createStelePavilion } from '../generators/pavilion';
+import { TIER_COL, TING_PARAMS, XIPENG_COLORS, minorMaterials, minorParts, xipengGeometry } from '../landmarks/cityHouses';
+import { COURTYARD_VARIANTS, slabTexture, courtyardMaterials, courtyardVariant, courtyardVariantParams, type CourtyardGeometry, type CourtyardTemplate } from '../generators/courtyard';
 
 /**
- * 院落样板展示页（showcase.html）：五种院落模板排成一排（T1 … T5），每种前排变体 0、后排变体 1、2，前面各一条巷子。
+ * 杭州城房子样板页（design/houses.html；原来根目录 showcase.html，2026-12-03 用户："这些房子的 design 应该进入 design"）：
+ * 城里用到的十种房子全摆出来——五种院落模板（T1 … T5，每列从前往后是全部变体，前面各一条巷子）+ 一排小房子（木板屋 6、小庙、凉棚 2、路亭、席棚）。
+ * 构件和城里（landmarks/cityHouses.ts）是同一份：院落 generators/courtyard.ts，小房子 cityHouses.ts 的 minorParts / xipengGeometry / TING_PARAMS。
+ * ?aged=0|1|2 白墙做旧三档（同城里 courtyardWallTier + TIER_COL，默认 1 中），?labels=0 不显示名字牌。
  * 灯光、天空照主场景（main.ts）简化：同一套大气、ACES 曝光 0.42、直射 10.5、天光 0.9、地面反光 14、瓦面 envScale。
  * ?view=all | T1 … T5 | top | far 选机位（截图用 tools/showcase_shots.mjs）；?cam=x,y,z,tx,ty,tz 任意机位。
  */
@@ -38,11 +44,11 @@ const columns: Record<string, { x0: number; x1: number; z0: number; z1: number }
 let cx = 0;
 const laneMat = new THREE.MeshStandardMaterial({ map: slabTexture(), color: '#cfc9bd', roughness: 0.95 }); // 巷子也是石板（2026-12-02 用户）
 for (const t of TEMPLATES) {
-  const cgs = [0, 1, 2].map((i) => courtyardVariant(t, i));
+  const cgs = Array.from({ length: COURTYARD_VARIANTS[t] }, (_, i) => courtyardVariant(t, i)); // 全部变体（原来只摆 0、1、2，T1、T2、T5 各少一个）
   const colW = Math.max(...cgs.map((c) => c.spec.width));
   const x = cx + colW / 2;
   let z = 0;
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < cgs.length; i++) {
     placed.push({ t, i, cg: cgs[i], x, z });
     // 巷子：院落正面前 0.3–5.3 米（比地面高 4 厘米，院地 2 厘米，互不叠）
     const laneG = new THREE.PlaneGeometry(colW + 8, LANE - 0.6).rotateX(-Math.PI / 2);
@@ -60,8 +66,11 @@ const X1 = cx - 12;
 const Z0 = Math.min(...Object.values(columns).map((c) => c.z0));
 const center = new THREE.Vector3(X1 / 2, 0, Z0 / 2);
 
+// 白墙做旧档（同城里：每档一套墙面贴图 + 墙色，cityHouses.ts）
+const AGED = Math.max(0, Math.min(2, Number(query.get('aged') ?? 1))) as 0 | 1 | 2;
+const tierWall = courtyardWallTier(AGED).clone(); tierWall.color.setRGB(TIER_COL[AGED][0], TIER_COL[AGED][1], TIER_COL[AGED][2]);
 for (const p of placed) {
-  const m = courtyardMaterials(p.cg.spec.aged);
+  const m = { ...courtyardMaterials(p.cg.spec.aged), wall: tierWall };
   const g = new THREE.Group();
   for (const k of ['wall', 'tile', 'dark', 'door', 'yard'] as const) {
     const mesh = new THREE.Mesh(p.cg[k], m[k]);
@@ -72,6 +81,46 @@ for (const p of placed) {
   g.position.set(p.x, 0, p.z);
   g.userData = { template: p.t, variant: p.i };
   scene.add(g);
+}
+
+// ---- 小房子一排（院落前面 30 米）：木板屋 6 个变体、小庙、凉棚 2 个、路亭、席棚。和城里同一份造法 ----
+const labels: { text: string; x: number; y: number; z: number }[] = [];
+for (const p of placed) labels.push({ text: `${p.t}-${p.i}`, x: p.x, y: 9, z: p.z - p.cg.spec.depth / 2 });
+const MINOR_Z = LANE + 30;
+const minorBox = { x0: 0, x1: 0 };
+{
+  const mm = minorMaterials();
+  const items: { name: string; w: number; build: () => THREE.Object3D }[] = [];
+  const parts = (kind: 'cot' | 'temple' | 'shed', v: number) => () => { const g = new THREE.Group(); for (const q of minorParts(kind, v, mm)) { const me = new THREE.Mesh(q.g, q.mat); me.castShadow = q.cast; me.receiveShadow = true; me.name = q.name; g.add(me); } return g; };
+  const COT_NAMES = ['木板屋 小（瓦）', '木板屋 中（瓦）', '木板屋 大（瓦）', '木板屋 小（草）', '木板屋 中（草）', '木板屋 大（草）'];
+  for (let v = 0; v < 6; v++) items.push({ name: COT_NAMES[v], w: [5, 7, 9][v % 3], build: parts('cot', v) });
+  items.push({ name: '小庙', w: 6, build: parts('temple', 0) });
+  items.push({ name: '凉棚（瓦）', w: 4, build: parts('shed', 0) });
+  items.push({ name: '凉棚（草）', w: 6, build: parts('shed', 1) });
+  items.push({ name: '路亭', w: 5.2, build: () => createStelePavilion({ ...TING_PARAMS }, -0.3, 0) });
+  items.push({ name: '席棚（新市场）', w: 16, build: () => {
+    const g = new THREE.Group(), xp = xipengGeometry(16, 5, 2.75);
+    for (const [geo, col, nm] of [[xp.wall, XIPENG_COLORS.wall, '席棚板墙'], [xp.roof, XIPENG_COLORS.roof, '席棚顶']] as const) { const me = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: col, roughness: 1, side: THREE.DoubleSide, userData: { envScale: 0.3 } })); me.castShadow = true; me.receiveShadow = true; me.name = nm; g.add(me); }
+    return g;
+  } });
+  let x = 0;
+  for (const it of items) {
+    const o = it.build(); o.position.set(x + it.w / 2, 0, MINOR_Z); scene.add(o);
+    labels.push({ text: it.name, x: x + it.w / 2, y: 6.5, z: MINOR_Z });
+    x += it.w + 6;
+  }
+  minorBox.x0 = 0; minorBox.x1 = x - 6;
+  const laneG = new THREE.PlaneGeometry(x + 6, 5).rotateX(-Math.PI / 2);
+  { const uv = laneG.getAttribute('uv') as THREE.BufferAttribute; for (let k = 0; k < uv.count; k++) uv.setXY(k, uv.getX(k) * (x + 6) / 4, uv.getY(k) * 5 / 4); }
+  const lane = new THREE.Mesh(laneG, laneMat); lane.position.set((x - 6) / 2, 0.04, MINOR_Z + 6); lane.receiveShadow = true; scene.add(lane);
+}
+// 名字牌（?labels=0 不显示）
+if (query.get('labels') !== '0') for (const l of labels) {
+  const cv = document.createElement('canvas'); cv.width = 512; cv.height = 96;
+  const g2 = cv.getContext('2d')!; g2.fillStyle = 'rgba(30,34,36,0.72)'; g2.fillRect(0, 0, 512, 96);
+  g2.fillStyle = '#f2efe6'; g2.font = '52px system-ui, "PingFang SC", sans-serif'; g2.textAlign = 'center'; g2.textBaseline = 'middle'; g2.fillText(l.text, 256, 50);
+  const tx = new THREE.CanvasTexture(cv); tx.colorSpace = THREE.SRGBColorSpace;
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tx, depthTest: false, transparent: true })); sp.scale.set(9.6, 1.8, 1); sp.position.set(l.x, l.y, l.z); sp.renderOrder = 10; sp.name = '名字牌'; scene.add(sp);
 }
 
 // ---- 远看用的一片"城"（只在远看机位显示）：按类型卡占比随机铺，背靠背成街坊；同一变体用 InstancedMesh 一次画（以后铺全城的做法） ----
@@ -189,6 +238,9 @@ function view(name: string): { pos: THREE.Vector3; target: THREE.Vector3 } {
   if (name === 'corner') { const p = at('T2', 0), w = p.cg.spec.width; return { pos: new THREE.Vector3(p.x - w / 2 - 5, 5.5, p.z + 4), target: new THREE.Vector3(p.x - w / 2 + 1.5, 3, p.z - 3) }; }
   if (name === 'back') { const p = at('T5', 0), w = p.cg.spec.width, d = p.cg.spec.depth; return { pos: new THREE.Vector3(p.x + w / 2 + 5, 8, p.z - d - 3), target: new THREE.Vector3(p.x + w / 2 - 3, 3, p.z - d + 4) }; }
   if (name === 'eave') { const p = at('T4', 0); return { pos: new THREE.Vector3(p.x + p.cg.spec.width / 2 + 4, 7, p.z - 12), target: new THREE.Vector3(p.x + p.cg.spec.width / 2 - 2, 4.5, p.z - 16) }; }
+  if (name === 'minor') { const tg = new THREE.Vector3((minorBox.x0 + minorBox.x1) / 2, 2, MINOR_Z); return orbit(tg, fitDist((minorBox.x1 - minorBox.x0 + 12) / camera.aspect) * 1.1, 24, 0); }
+  if (name === 'minor-top') { const tg = new THREE.Vector3((minorBox.x0 + minorBox.x1) / 2, 0, MINOR_Z); return { pos: tg.clone().add(new THREE.Vector3(0, fitDist((minorBox.x1 - minorBox.x0 + 10) / camera.aspect), 0.01)), target: tg }; }
+  if (name === 'everything') { const W2 = Math.max(X1, minorBox.x1) + 16, tg = new THREE.Vector3(W2 / 2 - 8, 0, (Z0 + MINOR_Z + 8) / 2); return orbit(tg, fitDist(Math.max(W2 / camera.aspect, (MINOR_Z + 8 - Z0) * 0.9)) * 1.45, 58, 0); }
   const c = columns[name];
   if (c) {
     const tg = new THREE.Vector3((c.x0 + c.x1) / 2, 2, (c.z0 + c.z1) / 2 + 3);
@@ -209,12 +261,12 @@ function setView(name: string) {
 function setCam(p: number[], t: number[]) { camera.position.set(p[0], p[1], p[2]); controls.target.set(t[0], t[1], t[2]); controls.update(); }
 const camArg = query.get('cam')?.split(',').map(Number);
 if (camArg && camArg.length === 6 && camArg.every(Number.isFinite)) setCam(camArg.slice(0, 3), camArg.slice(3));
-else setView(query.get('view') ?? 'all');
+else setView(query.get('view') ?? 'everything');
 
 const views = document.getElementById('views')!;
-for (const v of ['all', ...TEMPLATES, 'top', 'far', 'far2']) {
+for (const v of ['everything', 'all', ...TEMPLATES, 'minor', 'minor-top', 'top', 'far', 'far2']) {
   const a = document.createElement('a');
-  a.href = `?view=${v}`; a.textContent = v === 'all' ? '全部' : v === 'top' ? '俯视' : v === 'far' ? '远看' : v === 'far2' ? '远看长焦' : v;
+  a.href = `?view=${v}`; a.textContent = v === 'everything' ? '十种全部' : v === 'all' ? '院落' : v === 'minor' ? '小房子' : v === 'minor-top' ? '小房子俯视' : v === 'top' ? '院落俯视' : v === 'far' ? '远看' : v === 'far2' ? '远看长焦' : v;
   a.onclick = (e) => { e.preventDefault(); setView(v); };
   views.appendChild(a);
 }

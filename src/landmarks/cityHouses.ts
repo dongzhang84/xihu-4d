@@ -20,6 +20,49 @@ import type { CityTreeSpot } from './cityTrees';
 type GateSide = NonNullable<CourtyardParams['gateSide']>;
 /** 院落投影件的图层（主相机、近处两层级联阴影的相机打开它） */
 export const HOUSE_LAYER = 3;
+/** 做旧三档的白墙颜色（新、中、旧，每个院落再 ±3%）。城里和房子样板页（design/houses.html）共用 */
+export const TIER_COL = [[0.97, 0.965, 0.95], [0.8, 0.75, 0.66], [0.5, 0.44, 0.34]];
+
+// ---- 城里的小房子：木板屋、小庙、凉棚、路亭、席棚。尺寸和材质城里（buildMinor、buildFields）和房子样板页共用（12-03 用户："这些房子的 design 应该进入 design"）----
+/** 木板屋 6 个变体：0–2 瓦顶、3–5 草顶，大小按 v % 3 取 [面宽, 进深, 檐高] */
+export const COT_SIZES = [[5, 4, 2.8], [7, 4.5, 3], [9, 5, 3.2]];
+/** 凉棚 2 个变体：0 瓦顶、1 草顶 */
+export const SHED_SIZES = [[4, 3, 2.6], [6, 3.5, 2.7]];
+/** 路亭：方亭，空亭（亭子构件） */
+export const TING_PARAMS = { sides: 4, span: 3.2, columnHeight: 2.8, overhang: 1, roofHeight: 1.9, baseHeight: 0.35, content: 'none' } as const;
+export type MinorMats = { base: ReturnType<typeof courtyardMaterials>; plank: THREE.MeshStandardMaterial; thatch: THREE.MeshStandardMaterial; ochre: THREE.MeshStandardMaterial; post: THREE.MeshStandardMaterial };
+export function minorMaterials(): MinorMats {
+  const base = courtyardMaterials(0.3);
+  const plank = new THREE.MeshStandardMaterial({ map: plankTexture(), roughness: 0.95, side: THREE.DoubleSide });
+  plank.map!.wrapT = THREE.ClampToEdgeWrapping;
+  const thatch = new THREE.MeshStandardMaterial({ map: thatchTexture(), roughness: 1, side: THREE.DoubleSide, userData: { envScale: 0.3 } });
+  const ochre = courtyardWallTier(1).clone(); ochre.color.set('#d9b06e'); // 小庙：土黄墙
+  const post = new THREE.MeshStandardMaterial({ color: '#3d2c1f', roughness: 0.9 });
+  return { base, plank, thatch, ochre, post };
+}
+/** 一种小房子的各块网格（本地坐标同城里的实例矩阵）。cast = 投影（门窗、檐下不投） */
+export function minorParts(kind: 'cot' | 'temple' | 'shed', v: number, m: MinorMats): { g: THREE.BufferGeometry; mat: THREE.Material; name: string; cast: boolean }[] {
+  if (kind === 'cot') {
+    const [w, d, H] = COT_SIZES[v % 3], g = cottageGeometry(w, d, H, 27 + v * 1.5, 1);
+    return [{ g: g.wall, mat: m.plank, name: '木板屋墙', cast: true }, { g: g.tile, mat: v >= 3 ? m.thatch : m.base.tile, name: v >= 3 ? '草顶' : '木板屋瓦', cast: true }, { g: g.dark, mat: m.base.dark, name: '木板屋暗面', cast: true }, { g: g.door, mat: m.base.door, name: '木板屋门窗', cast: false }];
+  }
+  if (kind === 'temple') {
+    const g = cottageGeometry(6, 5, 3.4, 30, 1.6);
+    return [{ g: g.wall, mat: m.ochre, name: '小庙墙', cast: true }, { g: g.tile, mat: m.base.tile, name: '小庙瓦', cast: true }, { g: g.dark, mat: m.base.dark, name: '小庙暗面', cast: true }, { g: g.door, mat: m.base.door, name: '小庙门', cast: false }];
+  }
+  const [w, d, H] = SHED_SIZES[v], g = shedGeometry(w, d, H, 26);
+  return [{ g: g.posts, mat: m.post, name: '凉棚柱', cast: true }, { g: g.roof, mat: v ? m.thatch : m.base.tile, name: '凉棚顶', cast: true }, { g: g.under, mat: m.base.dark, name: '凉棚檐下', cast: false }];
+}
+/** 席棚（新市场新路边临时搭的一长排棚屋铺子）：木板墙盒子 + 两坡席子顶，本地坐标（中心在地面，长边沿 x）。h = 墙高 */
+export function xipengGeometry(L: number, D: number, h: number): { wall: THREE.BufferGeometry; roof: THREE.BufferGeometry } {
+  const wall = new THREE.BoxGeometry(L - 0.4, h + 0.2, D - 0.6).translate(0, -0.2 + (h + 0.2) / 2, 0);
+  const hw = L / 2, hd = D / 2 + 0.4, rise = 1.3; // 两坡顶：脊顺长边，出檐 0.4
+  const v = [[-hw, h, hd], [hw, h, hd], [hw, h + rise, 0], [-hw, h + rise, 0], [-hw, h, -hd], [hw, h, -hd]];
+  const idx = [0, 1, 2, 0, 2, 3, 5, 4, 3, 5, 3, 2];
+  const roof = new THREE.BufferGeometry(); roof.setAttribute('position', new THREE.Float32BufferAttribute(idx.flatMap((k) => v[k]), 3)); roof.computeVertexNormals();
+  return { wall, roof };
+}
+export const XIPENG_COLORS = { wall: '#5e5142', roof: '#8a806c' };
 
 export interface HousesInput {
   roads: Road[];
@@ -455,7 +498,6 @@ export function buildHouses(c: HousesInput) {
   // 每档一套墙面贴图（courtyardWallTier）+ 每个院落一点颜色差别：新 0.95 上下、中 0.86 偏暖、旧 0.72 偏黄灰（亮部被色调映射压扁，主要靠贴图和色相，R09）
   let tris = 0, n = 0, calls = 0;
   const tierCount = [0, 0, 0];
-  const TIER_COL = [[0.97, 0.965, 0.95], [0.8, 0.75, 0.66], [0.5, 0.44, 0.34]];
   for (const [key, ms] of inst) {
     const [t, i, g] = key.split('-');
     const cg = geo(t as CourtyardTemplate, Number(i), g as GateSide), m = courtyardMaterials(cg.spec.aged);
@@ -551,13 +593,9 @@ function buildGrounds(grp: THREE.Group, fields: { kind: 0 | 1 | 2; cx: number; c
   for (const sh of sheds) {
     const ang = Math.atan2(sh.Zx, sh.Zz), y = c.Gat(sh.cx, sh.cz) + (c.canalDist(sh.cx, sh.cz) < 40 ? 0.62 : 0.18);
     const h = 2.5 + rnd() * 0.5;
-    box(shedWall, sh.cx, sh.cz, y - 0.2, sh.L - 0.4, h + 0.2, sh.D - 0.6, ang);
-    // 两坡顶：脊顺长边，出檐 0.4
-    const hw = sh.L / 2, hd = sh.D / 2 + 0.4, rise = 1.3;
-    const v = [[-hw, h, hd], [hw, h, hd], [hw, h + rise, 0], [-hw, h + rise, 0], [-hw, h, -hd], [hw, h, -hd]];
-    const idx = [0, 1, 2, 0, 2, 3, 5, 4, 3, 5, 3, 2];
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(idx.flatMap((k) => v[k]), 3)); g.computeVertexNormals();
-    shedRoof.push(g.rotateY(ang).translate(sh.cx, y, sh.cz));
+    const xp = xipengGeometry(sh.L, sh.D, h);
+    shedWall.push(xp.wall.rotateY(ang).translate(sh.cx, y, sh.cz));
+    shedRoof.push(xp.roof.rotateY(ang).translate(sh.cx, y, sh.cz));
   }
   const add = (gs: THREE.BufferGeometry[], col: string, name: string) => {
     if (!gs.length) return;
@@ -570,19 +608,13 @@ function buildGrounds(grp: THREE.Group, fields: { kind: 0 | 1 | 2; cx: number; c
     grp.add(m);
   };
   add(piles, '#7d756a', '工地料堆');
-  add(shedWall, '#5e5142', '席棚板墙');
-  add(shedRoof, '#8a806c', '席棚顶');
+  add(shedWall, XIPENG_COLORS.wall, '席棚板墙');
+  add(shedRoof, XIPENG_COLORS.roof, '席棚顶');
 }
 
 // ---- 木板屋、凉棚、小庙、路亭（12-03）：同一种同一变体一次画；路亭用亭子构件，一座一组 ----
 function buildMinor(grp: THREE.Group, minor: { kind: 'cot' | 'shed' | 'temple' | 'ting'; v: number; cx: number; cz: number; Zx: number; Zz: number; D: number }[], c: HousesInput) {
-  const base = courtyardMaterials(0.3);
-  const plank = new THREE.MeshStandardMaterial({ map: plankTexture(), roughness: 0.95, side: THREE.DoubleSide });
-  plank.map!.wrapT = THREE.ClampToEdgeWrapping;
-  const thatch = new THREE.MeshStandardMaterial({ map: thatchTexture(), roughness: 1, side: THREE.DoubleSide, userData: { envScale: 0.3 } });
-  const ochre = courtyardWallTier(1).clone(); ochre.color.set('#d9b06e'); // 小庙：土黄墙
-  const post = new THREE.MeshStandardMaterial({ color: '#3d2c1f', roughness: 0.9 });
-  const COT = [[5, 4, 2.8], [7, 4.5, 3], [9, 5, 3.2]], SHED = [[4, 3, 2.6], [6, 3.5, 2.7]];
+  const mm = minorMaterials();
   const mat4 = (m: { cx: number; cz: number; Zx: number; Zz: number; D: number }) => {
     const y = c.Gat(m.cx, m.cz) + (c.canalDist(m.cx, m.cz) < 40 ? 0.62 : 0.18);
     return new THREE.Matrix4().makeBasis(new THREE.Vector3(m.Zz, 0, -m.Zx), new THREE.Vector3(0, 1, 0), new THREE.Vector3(m.Zx, 0, m.Zz)).setPosition(m.cx + m.Zx * (m.D / 2), y, m.cz + m.Zz * (m.D / 2));
@@ -597,19 +629,16 @@ function buildMinor(grp: THREE.Group, minor: { kind: 'cot' | 'shed' | 'temple' |
   };
   for (let v = 0; v < 6; v++) { // 木板屋：0–2 瓦顶，3–5 草顶
     const ms = minor.filter((m) => m.kind === 'cot' && m.v === v).map(mat4); if (!ms.length) continue;
-    const [w, d, H] = COT[v % 3], g = cottageGeometry(w, d, H, 27 + v * 1.5, 1);
-    inst(g.wall, plank, ms, '木板屋墙', true); inst(g.tile, v >= 3 ? thatch : base.tile, ms, v >= 3 ? '草顶' : '木板屋瓦', true);
-    inst(g.dark, base.dark, ms, '木板屋暗面', true); inst(g.door, base.door, ms, '木板屋门窗', false);
+    for (const p of minorParts('cot', v, mm)) inst(p.g, p.mat, ms, p.name, p.cast);
   }
-  { const ms = minor.filter((m) => m.kind === 'temple').map(mat4); const g = cottageGeometry(6, 5, 3.4, 30, 1.6);
-    inst(g.wall, ochre, ms, '小庙墙', true); inst(g.tile, base.tile, ms, '小庙瓦', true); inst(g.dark, base.dark, ms, '小庙暗面', true); inst(g.door, base.door, ms, '小庙门', false); }
+  { const ms = minor.filter((m) => m.kind === 'temple').map(mat4);
+    for (const p of minorParts('temple', 0, mm)) inst(p.g, p.mat, ms, p.name, p.cast); }
   for (let v = 0; v < 2; v++) { // 凉棚：0 瓦顶、1 草顶
     const ms = minor.filter((m) => m.kind === 'shed' && m.v === v).map(mat4); if (!ms.length) continue;
-    const [w, d, H] = SHED[v], g = shedGeometry(w, d, H, 26);
-    inst(g.posts, post, ms, '凉棚柱', true); inst(g.roof, v ? thatch : base.tile, ms, '凉棚顶', true); inst(g.under, base.dark, ms, '凉棚檐下', false);
+    for (const p of minorParts('shed', v, mm)) inst(p.g, p.mat, ms, p.name, p.cast);
   }
   for (const m of minor.filter((x) => x.kind === 'ting')) { // 路亭：方亭，空亭
-    const t = createStelePavilion({ sides: 4, span: 3.2, columnHeight: 2.8, overhang: 1, roofHeight: 1.9, baseHeight: 0.35, content: 'none' }, -0.3, 0);
+    const t = createStelePavilion({ ...TING_PARAMS }, -0.3, 0);
     t.position.set(m.cx, c.Gat(m.cx, m.cz) + (c.canalDist(m.cx, m.cz) < 40 ? 0.62 : 0.18), m.cz);
     t.rotation.y = Math.atan2(m.Zx, m.Zz);
     t.name = '路亭';

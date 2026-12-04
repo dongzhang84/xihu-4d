@@ -54,7 +54,7 @@
 - `src/landmarks/cityStreets.ts`：街道、巷子、街坊（城 3）。`city.userData.streets` = { roads, blocks, blockAt, grid, stats }；调试 `?cityblocks` 盖街坊图。
 - `src/landmarks/cityHouses.ts`：铺院落（城 4）。`city.userData.houses` = { stats, instances }。
 - `src/landmarks/cityTrees.ts`：城里的树（位置在 cityHouses.ts 里算）。
-- `src/generators/courtyard.ts`：院落构件（`courtyardVariant`、`courtyardMaterials`、`doorAtlasTexture`、`slabTexture`）。展示页 `showcase.html` + `src/showcase.ts`，截图 `tools/showcase_shots.mjs`。
+- `src/generators/courtyard.ts`：院落构件（`courtyardVariant`、`courtyardMaterials`、`doorAtlasTexture`、`slabTexture`）。展示页 `design/houses.html`（原 `showcase.html`）+ `src/design/housesPreview.ts`，截图 `tools/showcase_shots.mjs`。
 - 主场景标签栏"杭州城"机位。
 
 ## 5. 检查

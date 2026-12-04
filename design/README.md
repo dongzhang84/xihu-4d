@@ -14,9 +14,10 @@
 | 曲院风荷（1915） | [quyuan.html](quyuan.html) | 已入库（2026-12-03，v1） | [曲院风荷_修改记录](../docs/research/曲院风荷_修改记录.md) | [曲院风荷](../docs/调研/曲院风荷.md) |
 | 白云庵（漪园，1915） | [baiyunan.html](baiyunan.html) | 已入库（2026-12-03，v1） | [白云庵_修改记录](../docs/research/白云庵_修改记录.md) | [白云庵](../docs/调研/白云庵.md) |
 | 柳浪闻莺功德坊（石牌坊样板） | [pailou.html](pailou.html) | 已入库（2026-12-03，柳浪闻莺 v2 待审） | [柳浪闻莺_修改记录](../docs/research/柳浪闻莺_修改记录.md) | [景点卡](../docs/research/柳浪闻莺.md) |
+| 杭城房屋（杭州城里的十种房子） | [houses.html](houses.html) | 已入库（全城约 21,800 个院落在用，杭州城 v5 起） | [造城记](../docs/造城记.md) | [杭州民居类型卡](../docs/调研/杭州民居类型卡.md) |
 | 南屏晚钟碑亭（雷峰塔四周） | 直接做在主场景里，没有单独页面 | 已入库（雷峰塔 v9） | [雷峰塔_修改记录](../docs/research/雷峰塔_修改记录.md) | [雷峰塔](../docs/调研/雷峰塔.md) |
 
-杭州城院落样板 [`showcase.html`](../showcase.html) 还放在项目根目录。石牌坊样板 2026-12-03 从根目录挪进这里（`design/pailou.html`）。
+杭州城房屋样板（原根目录 `showcase.html`）、石牌坊样板 2026-12-03 从根目录挪进这里。
 
 ## 净慈寺
 
@@ -79,3 +80,24 @@
 | 样板 2 | 立体感：暖灰石面（斑驳、雨水痕、柱脚暗）、凹处压暗、倒角、字牌凸框、线脚、浮雕凸出；样板页太阳相对牌坊的方向同主场景（上午、正面背光，`?t=1915-04-15T16:00` 看下午斜光）。图：左上 1922 照片、右上同角度、中排正面和字牌近看、下排主场景 | [石牌坊-样板-2.jpg](柳浪闻莺/石牌坊-样板-2.jpg) |
 
 ![石牌坊样板第二版](柳浪闻莺/石牌坊-样板-2.jpg)
+
+## 杭城房屋（杭州城里的十种房子）
+
+页面：[houses.html](houses.html)（原根目录 `showcase.html`，2026-12-03 挪进来）。`?view=everything|all|T1…T5|minor|minor-top|top|far|far2`，`?aged=0|1|2` 白墙新 / 中 / 旧，`?labels=0` 不显示名字牌。构件和城里同一份：院落 `src/generators/courtyard.ts`，小房子 `src/landmarks/cityHouses.ts`（`minorParts`、`xipengGeometry`、`TING_PARAMS`）；页面脚本 `src/design/housesPreview.ts`。
+
+| 类 | 种类 | 变体 |
+|---|---|---|
+| 院落 | T1 小户 · T2 三合院 · T3 四合院（一进）· T4 两进宅院 · T5 沿街店屋排 | 4 · 4 · 3 · 3 · 4 |
+| 小房子 | 木板屋（三种大小 × 瓦顶 / 草顶）· 小庙 · 凉棚（瓦 / 草）· 路亭 · 席棚（新市场） | 6 · 1 · 2 · 1 · 1 |
+
+| 轮次 | 改了什么 | 审阅图 |
+|---|---|---|
+| 民居类型 | 老照片按类型拼图（C1–C5），定五种院落模板 | [minju-c1.jpg](杭城房屋/minju-c1.jpg) … [minju-c5.jpg](杭城房屋/minju-c5.jpg)、[yuanluo-templates.jpg](杭城房屋/yuanluo-templates.jpg) |
+| 院落样板 | 五种模板三维样板、远看 | [yuanluo-3d-overview.jpg](杭城房屋/yuanluo-3d-overview.jpg)、[T1](杭城房屋/yuanluo-3d-T1.jpg)–[T5](杭城房屋/yuanluo-3d-T5.jpg)、[yuanluo-3d-far.jpg](杭城房屋/yuanluo-3d-far.jpg) |
+| 院门 | 院落都有门、门头 | [yuanluo-3d-doors.jpg](杭城房屋/yuanluo-3d-doors.jpg)、[city-doors.jpg](杭城房屋/city-doors.jpg) |
+| 做旧 | 第一版做旧；新、中、旧三档 | [city-aged-near.jpg](杭城房屋/city-aged-near.jpg)、[city-aged-mid.jpg](杭城房屋/city-aged-mid.jpg)、[city-aged-lake.jpg](杭城房屋/city-aged-lake.jpg)、[city-aged3-near.jpg](杭城房屋/city-aged3-near.jpg)、[city-aged3-mid.jpg](杭城房屋/city-aged3-mid.jpg) |
+| 小房子 | 木板屋、凉棚、小庙、路亭 | [city-minor-4.jpg](杭城房屋/city-minor-4.jpg) |
+| 进 design | 页面挪进来；十种全摆出来（院落全部 18 个变体 + 五种小房子），名字牌、做旧三档切换 | [houses-design-1.jpg](杭城房屋/houses-design-1.jpg) |
+
+![杭城房屋样板](杭城房屋/houses-design-1.jpg)
+

@@ -1,8 +1,8 @@
-// 院落样板展示页截图（showcase.html）+ 几何自查（叠面、墙顶露出屋面、三角形数）。
+// 杭州城房子样板页截图（design/houses.html，原 showcase.html）+ 几何自查（叠面、墙顶露出屋面、三角形数）。
 //
 // 先 npm run build && npx vite preview --port 4180，然后：
 //   node tools/showcase_shots.mjs            → checks/showcase/：all、T1…T5、top、far 截图（png），check.json（自查结果）
-//   node tools/showcase_shots.mjs --jpg      → 另外拼好 docs/research/yuanluo-3d-*.jpg（overview = 斜看全部 + 俯视，far = 50° + 16° 长焦，都是上下拼）
+//   node tools/showcase_shots.mjs --jpg      → 另外拼好 design/杭城房屋/yuanluo-3d-*.jpg（overview = 斜看全部 + 俯视，far = 50° + 16° 长焦，都是上下拼）
 //   --gpu   用本机显卡（开窗口，快）；默认无头软件渲染
 import { spawn, spawnSync } from 'node:child_process';
 import { writeFileSync, mkdtempSync, rmSync, mkdirSync } from 'node:fs';
@@ -14,7 +14,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
 const flag = (k) => args.includes('--' + k);
 const W = 1600, H = 1000;
-const URL0 = 'http://localhost:4180/xihu-4d/showcase.html';
+const URL0 = process.env.URL0 || 'http://localhost:4179/xihu-4d/design/houses.html';
 const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const PORT = 9400 + Math.floor(Math.random() * 400);
 const OUT = join(ROOT, 'checks', 'showcase');
@@ -76,5 +76,5 @@ fr = Image.new('RGB', (a.width, a.height + b.height + 8), (255, 255, 255))
 fr.paste(a, (0, 0)); fr.paste(b, (0, a.height + 8))
 save(fr.resize((fr.width * 3 // 4, fr.height * 3 // 4), Image.LANCZOS), 'yuanluo-3d-far.jpg')
 `;
-  spawnSync(process.env.PYTHON || 'python3.12', ['-I', '-c', py, OUT, join(ROOT, 'docs', 'research')], { stdio: 'inherit' });
+  spawnSync(process.env.PYTHON || 'python3.12', ['-I', '-c', py, OUT, join(ROOT, 'design', '杭城房屋')], { stdio: 'inherit' });
 }
