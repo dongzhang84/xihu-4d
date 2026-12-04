@@ -82,7 +82,7 @@ const GRASS = new THREE.Color('#68733f'), SCRUB = new THREE.Color('#2b3519'), SC
   g.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3)); g.computeVertexNormals();
   let mat: THREE.MeshStandardMaterial;
   if (MODE === 'c') { // 地面颜色图：和主地图共用 scene/hillDetail.ts（1.25 米一像素）
-    mat = new THREE.MeshStandardMaterial({ map: hillColorMap(HD), roughness: 1, userData: { envScale: 0.45 } });
+    mat = new THREE.MeshStandardMaterial({ map: hillColorMap(HD, 'color'), roughness: 1, userData: { envScale: 0.45 } }); /* 效果图没有地形贴图，用颜色版；主地图用数据版配细贴图 */
   } else mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, userData: { envScale: 0.45 } });
   const m = new THREE.Mesh(g, mat); m.receiveShadow = true; scene.add(m); /* 天光压低：不压的话被天空环境光照成浅灰白（W01 同类） */
 }

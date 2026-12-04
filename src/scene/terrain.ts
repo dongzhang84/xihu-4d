@@ -154,9 +154,14 @@ vec3 ground = twoScale(tGrass, gp, 5.0, 41.0) * vec3(1.0, 1.4, 0.85) * w.x
 if (overlayOn > 0.5) {
   vec2 ouv = (gp - overlayBox.xy) / (overlayBox.zw - overlayBox.xy);
   if (ouv.x >= 0.0 && ouv.x <= 1.0 && ouv.y >= 0.0 && ouv.y <= 1.0) {
+    // 覆盖图（12-04 第二版）：r = 灌丛、g = 裸岩、b = 深浅、a = 盖多少。用的仍是地形的细贴图（林地、岩石、草地），
+    // 近看有纹理；第一版把颜色图直接当地面颜色，1.25 米一个像素，近看一块块糊（用户："保俶塔下面的陆地分辨率太粗"）
     vec4 o = texture2D(tOverlay, vec2(ouv.x, 1.0 - ouv.y));
-    // 颜色图里是地面本色（sRGB 解码后的线性值）；地形的四层贴图乘过反照率，这里照草地那层的量级缩一下再混
-    ground = mix(ground, o.rgb * 0.8, o.a);
+    float wr = o.g, ws = o.r * (1.0 - o.g), wg = (1.0 - o.r) * (1.0 - o.g);
+    vec3 og = twoScale(tGrass, gp, 5.0, 41.0) * vec3(1.0, 1.4, 0.85) * wg
+            + twoScale(tForest, gp, 6.0, 47.0) * vec3(0.085, 0.115, 0.06) * ws
+            + twoScale(tRock, gp, 7.0, 53.0) * vec3(0.95, 0.76, 0.62) * wr;
+    ground = mix(ground, og * (0.5 + 1.0 * o.b), o.a); // 灌丛压得很深、岩石偏红：远看要和效果图一样有一圈深色灌丛（第一次调成 0.36 远看看不出）
   }
 }
 diffuseColor.rgb *= ground;`);

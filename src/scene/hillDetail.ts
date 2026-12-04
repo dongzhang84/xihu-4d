@@ -42,7 +42,9 @@ export function baoshiCover(H: (x: number, z: number) => number, x: number, z: n
 }
 
 /** 地面颜色图（sRGB，第 0 行是 z0）。alpha：山上 1，山脚（海拔 3–8 米）、框边 60 米内渐变到 0，exclude 处 0 */
-export function hillColorMap(o: HillDetailOpts): THREE.CanvasTexture {
+export function hillColorMap(o: HillDetailOpts, kind: 'data' | 'color' = 'data'): THREE.CanvasTexture {
+  // 'data'（主地图）：r 灌丛、g 裸岩、b 深浅、a 盖多少，地形着色器用细贴图按它混（12-04 第二版，近看不糊）；
+  // 'color'（效果图页面，没有地形贴图）：直接是地面颜色
   const { box, heightAt: H } = o, CP = o.px ?? 1.25;
   const cw = Math.round((box.x1 - box.x0) / CP), ch = Math.round((box.z1 - box.z0) / CP);
   const cv = document.createElement('canvas'); cv.width = cw; cv.height = ch;
@@ -70,10 +72,14 @@ export function hillColorMap(o: HillDetailOpts): THREE.CanvasTexture {
     c = lerp3(c, MD, 1 - ss(y, 0.3, 1.5));
     const edge = Math.min(x - box.x0, box.x1 - x, z - box.z0, box.z1 - z);
     const a = o.exclude?.(x, z) ? 0 : ss(y, 3, 8) * ss(edge, 0, 60);
-    const k = 4 * (j * cw + i); d[k] = c[0]; d[k + 1] = c[1]; d[k + 2] = c[2]; d[k + 3] = Math.round(a * 255);
+    const k = 4 * (j * cw + i);
+    if (kind === 'data') {
+      const sc = Math.min(1, c0.scrub * (0.75 + 0.5 * clump)), shade = b * (0.85 + 0.3 * c0.mottle) * (0.9 + 0.2 * fastNoise(x / 4, z / 4, 64) * c0.rock);
+      d[k] = sc * 255; d[k + 1] = Math.min(1, c0.rock * 0.8) * 255; d[k + 2] = Math.max(0, Math.min(1, (shade - 0.6) / 0.8)) * 255; d[k + 3] = Math.round(a * 255);
+    } else { d[k] = c[0]; d[k + 1] = c[1]; d[k + 2] = c[2]; d[k + 3] = Math.round(a * 255); }
   }
   ctx.putImageData(img, 0, 0);
-  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.premultiplyAlpha = false;
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = kind === 'data' ? THREE.NoColorSpace : THREE.SRGBColorSpace; t.anisotropy = 8; t.premultiplyAlpha = false;
   return t;
 }
 
