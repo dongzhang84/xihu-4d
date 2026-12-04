@@ -1,0 +1,204 @@
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { slabTexture } from '../generators/courtyard';
+
+/**
+ * 岳王庙和岳飞墓，约 1915（2026-12-04 设计稿；考据 docs/research/岳王庙.md，数据 data/features/yuewang.json）。
+ * 第 1 步只做地基（用户："先建立地基，然后是建筑，然后是墓等等"）：台地整平、挡土墙、铺地、方池、墙基、台基、台阶、墓基。
+ * 本地坐标 (u, v)：原点 = 岳飞墓，u 朝东偏南 17°（墓轴），v 朝南偏西 17°（庙轴）。three.js 里 x = u、z = v，
+ * 整组 rotation.y = −17° 放到世界坐标（世界 x = X0 + u cos − v sin，z = Z0 + u sin + v cos）。标高相对湖面。
+ */
+export type Rect = [number, number, number, number];
+export interface YueData {
+  frame: { x: number; z: number; angle: number };
+  templeAxis: number;
+  terraces: { name: string; rect: Rect; poly?: [number, number][]; y: number; pave: 'slab' | null }[];
+  pools: { name: string; rect: Rect; water: number; bottom: number }[];
+  walls: { name: string; kind: 'white' | 'rubble'; h: number; path: [number, number][]; gates?: [[number, number], [number, number]][] }[];
+  bases: { name: string; c: [number, number]; w: number; d: number; h: number }[];
+  tombs: { name: string; c: [number, number]; r: number; baseH: number }[];
+  steps: { name: string; c: [number, number]; w: number; from: number; to: number; dir: '+u' | '-u' | '+v' | '-v' }[];
+}
+
+export function yueFrame(D: YueData) {
+  const a = THREE.MathUtils.degToRad(D.frame.angle), c = Math.cos(a), s = Math.sin(a);
+  return {
+    rotY: -a,
+    toWorld: (u: number, v: number): [number, number] => [D.frame.x + u * c - v * s, D.frame.z + u * s + v * c],
+    toLocal: (x: number, z: number): [number, number] => { const dx = x - D.frame.x, dz = z - D.frame.z; return [dx * c + dz * s, -dx * s + dz * c]; },
+  };
+}
+
+const inRect = (r: Rect, u: number, v: number, m = 0) => u >= r[0] - m && u <= r[2] + m && v >= r[1] - m && v <= r[3] + m;
+type Terr = YueData['terraces'][number];
+/** 台地轮廓（逆时针、外法线朝外）：给了 poly 用 poly（墓台跟着弧形墙走），否则用 rect */
+export const terrPoly = (t: Terr): [number, number][] => t.poly ?? [[t.rect[0], t.rect[1]], [t.rect[2], t.rect[1]], [t.rect[2], t.rect[3]], [t.rect[0], t.rect[3]]];
+const inPoly = (P: [number, number][], u: number, v: number) => {
+  let c = false;
+  for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [ui, vi] = P[i], [uj, vj] = P[j]; if ((vi > v) !== (vj > v) && u < ((uj - ui) * (v - vi)) / (vj - vi) + ui) c = !c; }
+  return c;
+};
+const inTerr = (t: Terr, u: number, v: number) => (t.poly ? inPoly(t.poly, u, v) || polyDist(t.poly, u, v) < 1e-6 : inRect(t.rect, u, v));
+const polyDist = (P: [number, number][], u: number, v: number) => {
+  let d = Infinity;
+  for (let i = 0; i < P.length; i++) {
+    const [a, b] = P[i], [c, e] = P[(i + 1) % P.length], L2 = (c - a) ** 2 + (e - b) ** 2, t = Math.max(0, Math.min(1, ((u - a) * (c - a) + (v - b) * (e - b)) / L2));
+    d = Math.min(d, Math.hypot(u - a - t * (c - a), v - b - t * (e - b)));
+  }
+  return d;
+};
+const terrDist = (t: Terr, u: number, v: number) => (inTerr(t, u, v) ? 0 : polyDist(terrPoly(t), u, v));
+const smooth = (t: number) => { t = Math.min(1, Math.max(0, t)); return t * t * (3 - 2 * t); };
+
+/**
+ * 整平后的地面 (u, v) → y。dem 是原地形（相对湖面）。
+ * 庙那一块（u > 70）地形数据冒到 13–28 米：今天的大殿、古樟没扣干净 [推测]，削成从北山路缓缓往北升的坡（每米 0.09）。
+ * 台地里取台地标高（后列的盖前列的），池子里取池底。台地外：比台地低的地方 6 米内垫平过渡；比台地高的地方不动，砌挡土墙（yueFoundation）。
+ */
+export function yueGround(D: YueData, dem: (u: number, v: number) => number) {
+  const B = 6;
+  const base = (u: number, v: number) => {
+    const y = dem(u, v), f = smooth((u - 62) / 10) * (1 - smooth((v - 40) / 12));
+    return y * (1 - f) + Math.min(y, 9.2 + 0.09 * Math.max(0, -v - 40)) * f;
+  };
+  const terraceAt = (u: number, v: number) => { let t: Terr | null = null; for (const q of D.terraces) if (inTerr(q, u, v)) t = q; return t; };
+  const ground = (u: number, v: number) => {
+    for (const p of D.pools) if (inRect(p.rect, u, v)) return p.bottom;
+    const t = terraceAt(u, v); if (t) return t.y;
+    const b = base(u, v);
+    // 挖方一侧：台地边外 0.35 米以内还算台地，陡坎落在挡土墙里（墙从边里 0.2 到边外 0.9，地形网格 0.5 米）
+    for (const q of D.terraces) if (b > q.y && terrDist(q, u, v) < 0.35) return q.y;
+    let best = b, bw = 0;
+    for (const q of D.terraces) {
+      if (b >= q.y) continue;
+      const w = smooth(1 - terrDist(q, u, v) / B);
+      if (w > bw) { bw = w; best = q.y * w + b * (1 - w); }
+    }
+    return best;
+  };
+  return { ground, base, terraceAt };
+}
+
+export interface YueMats { stone: THREE.Material; rubble: THREE.Material; paving: THREE.Material; plaster: THREE.Material }
+
+export function yueMaterials(): YueMats {
+  const tex = slabTexture(); tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  return {
+    stone: new THREE.MeshStandardMaterial({ color: '#77726a', roughness: 0.92, userData: { envScale: 0.25 } }),
+    rubble: new THREE.MeshStandardMaterial({ color: '#625d53', roughness: 1, userData: { envScale: 0.25 } }),
+    paving: new THREE.MeshStandardMaterial({ map: tex, color: '#c9c3b6', roughness: 0.95, userData: { envScale: 0.22 } }), // 天光压低：阴影里不发蓝
+    plaster: new THREE.MeshStandardMaterial({ color: '#d8d3c7', roughness: 0.95, userData: { envScale: 0.4 } }),
+  };
+}
+
+/** 一段 (u0,v0)→(u1,v1) 的长方块，底 y0、顶 y1、厚 t（以线为中线；off 把它往线的左/右挪） */
+function bar(u0: number, v0: number, u1: number, v1: number, y0: number, y1: number, t: number, off = 0, y1End?: number) {
+  const L = Math.hypot(u1 - u0, v1 - v0), nu = -(v1 - v0) / L, nv = (u1 - u0) / L;
+  const g = new THREE.BoxGeometry(L, y1 - y0, t);
+  if (y1End !== undefined) { // 顶面斜：起点顶 y1、终点顶 y1End（挡土墙顶顺着坡走，不成锯齿）
+    const pos = g.getAttribute('position') as THREE.BufferAttribute;
+    for (let k = 0; k < pos.count; k++) if (pos.getY(k) > 0) pos.setY(k, (y1 - y0) / 2 + (pos.getX(k) > 0 ? y1End - y1 : 0));
+    g.computeVertexNormals();
+  }
+  g.rotateY(-Math.atan2(v1 - v0, u1 - u0));
+  g.translate((u0 + u1) / 2 + nu * off, (y0 + y1) / 2, (v0 + v1) / 2 + nv * off);
+  return g;
+}
+
+export function createYueFoundation(D: YueData, M: YueMats, G: ReturnType<typeof yueGround>): THREE.Group {
+  const grp = new THREE.Group(); grp.name = '岳王庙地基';
+  const add = (gs: THREE.BufferGeometry[], m: THREE.Material, name: string) => {
+    if (!gs.length) return; const mesh = new THREE.Mesh(mergeGeometries(gs), m); mesh.name = name; mesh.castShadow = mesh.receiveShadow = true; grp.add(mesh);
+  };
+  const stepRects: Rect[] = D.steps.map((s) => {
+    const n = Math.max(1, Math.ceil((s.to - s.from) / 0.16)), run = n * 0.32, along = s.dir.endsWith('u');
+    return along ? [s.c[0] - run / 2, s.c[1] - s.w / 2, s.c[0] + run / 2, s.c[1] + s.w / 2] : [s.c[0] - s.w / 2, s.c[1] - run / 2, s.c[0] + s.w / 2, s.c[1] + run / 2];
+  });
+
+  // 铺地：台地标高上 5 厘米（Z01：上下叠着的面至少错开 5 厘米），池子挖洞
+  for (const t of D.terraces) {
+    if (!t.pave) continue;
+    const sh = new THREE.Shape(terrPoly(t).map(([a, b]) => new THREE.Vector2(a, -b)));
+    for (const p of D.pools) if (inRect(t.rect, (p.rect[0] + p.rect[2]) / 2, (p.rect[1] + p.rect[3]) / 2)) {
+      const [a, b, c, d] = p.rect; sh.holes.push(new THREE.Path([new THREE.Vector2(a, -b), new THREE.Vector2(a, -d), new THREE.Vector2(c, -d), new THREE.Vector2(c, -b)]));
+    }
+    const g = new THREE.ShapeGeometry(sh).rotateX(-Math.PI / 2);
+    const pos = g.getAttribute('position') as THREE.BufferAttribute, uv = g.getAttribute('uv') as THREE.BufferAttribute;
+    for (let k = 0; k < pos.count; k++) uv.setXY(k, pos.getX(k) / 4, pos.getZ(k) / 4);
+    g.translate(0, t.y + 0.05, 0);
+    const m = new THREE.Mesh(g, M.paving); m.name = `铺地·${t.name}`; m.receiveShadow = true; grp.add(m);
+  }
+
+  // 挡土墙：台地边外面的地比台地高 0.25 米以上的地方（沿边每米一块；台阶处让开）
+  const retain: THREE.BufferGeometry[] = [];
+  for (const t of D.terraces) {
+    const P = terrPoly(t);
+    for (let e = 0; e < P.length; e++) {
+      const [a, b] = P[e], [c, d] = P[(e + 1) % P.length], L = Math.hypot(c - a, d - b), n = Math.max(1, Math.round(L));
+      let nu = (d - b) / L, nv = -(c - a) / L; // 边的一侧法线，指向台地外面的那一侧
+      if (inTerr(t, (a + c) / 2 + nu * 0.3, (b + d) / 2 + nv * 0.3)) { nu = -nu; nv = -nv; }
+      for (let k = 0; k < n; k++) {
+        const s0 = k / n, s1 = (k + 1) / n, mu = a + (c - a) * (s0 + s1) / 2, mv = b + (d - b) * (s0 + s1) / 2;
+        const ou = mu + nu * 1.0, ov = mv + nv * 1.0;
+        if (stepRects.some((r) => inRect(r, ou, ov, 0.3))) continue;
+        const outAt = (q: number) => { const pu = a + (c - a) * q, pv = b + (d - b) * q; return Math.max(G.ground(pu + nu, pv + nv), G.ground(pu + nu * 0.6, pv + nv * 0.6)); };
+        const out = Math.max(G.ground(ou, ov), G.ground(mu + nu * 0.6, mv + nv * 0.6));
+        if (out - t.y < 0.25) continue;
+        const o = 0.35; // 墙中线往外挪 0.35、厚 1.1：盖住边里 0.2 到边外 0.9
+        retain.push(bar(a + (c - a) * s0 + nu * o, b + (d - b) * s0 + nv * o, a + (c - a) * s1 + nu * o, b + (d - b) * s1 + nv * o, t.y - 0.3, Math.max(t.y + 0.1, outAt(s0)) + 0.12, 1.1, 0, Math.max(t.y + 0.1, outAt(s1)) + 0.12));
+      }
+    }
+  }
+  add(retain, M.rubble, '挡土墙');
+
+  // 方池：条石池壁（从池底到台地上 0.25），内面贴池边
+  const pool: THREE.BufferGeometry[] = [];
+  for (const p of D.pools) {
+    const [u0, v0, u1, v1] = p.rect, top = (G.terraceAt(u0 - 1, (v0 + v1) / 2)?.y ?? p.water + 0.7) + 0.25, t = 0.6;
+    pool.push(bar(u0 - t, v0 - t / 2, u1 + t, v0 - t / 2, p.bottom - 0.2, top, t), bar(u0 - t, v1 + t / 2, u1 + t, v1 + t / 2, p.bottom - 0.2, top, t));
+    pool.push(bar(u0 - t / 2, v0, u0 - t / 2, v1, p.bottom - 0.2, top, t), bar(u1 + t / 2, v0, u1 + t / 2, v1, p.bottom - 0.2, top, t));
+  }
+  add(pool, M.stone, '方池池壁');
+
+  // 墙基：墙线上 0.7 宽、露出地面 0.5 的石基（第 2 步再在上面砌墙身），门洞让开
+  const footW: THREE.BufferGeometry[] = [], footR: THREE.BufferGeometry[] = [];
+  for (const w of D.walls) {
+    for (let i = 0; i < w.path.length - 1; i++) {
+      const [a, b] = w.path[i], [c, d] = w.path[i + 1], L = Math.hypot(c - a, d - b), n = Math.max(1, Math.round(L));
+      for (let k = 0; k < n; k++) {
+        const s0 = k / n, s1 = (k + 1) / n, mu = a + (c - a) * (s0 + s1) / 2, mv = b + (d - b) * (s0 + s1) / 2;
+        if (w.gates?.some(([[ga, gb], [gc, gd]]) => mu >= Math.min(ga, gc) - 0.01 && mu <= Math.max(ga, gc) + 0.01 && mv >= Math.min(gb, gd) - 0.01 && mv <= Math.max(gb, gd) + 0.01)) continue;
+        const y = Math.max(G.ground(mu, mv), G.ground(mu + 0.5, mv), G.ground(mu - 0.5, mv), G.ground(mu, mv + 0.5), G.ground(mu, mv - 0.5));
+        (w.kind === 'rubble' ? footR : footW).push(bar(a + (c - a) * s0, b + (d - b) * s0, a + (c - a) * s1, b + (d - b) * s1, y - 0.6, y + 0.5, w.kind === 'rubble' ? 0.9 : 0.7));
+      }
+    }
+  }
+  add(footW, M.stone, '墙基'); add(footR, M.rubble, '隔墙墙基');
+
+  // 台基：底埋到地面下 0.4，顶 = 中心地面 + h
+  const bases: THREE.BufferGeometry[] = [];
+  for (const b of D.bases) {
+    const y = G.ground(b.c[0], b.c[1]);
+    bases.push(new THREE.BoxGeometry(b.w, b.h + 0.4, b.d).translate(b.c[0], y + b.h / 2 - 0.2, b.c[1]));
+  }
+  add(bases, M.stone, '台基');
+  // 墓基：圆形石座（第 3 步在上面砌三合土圆顶）
+  const tombs: THREE.BufferGeometry[] = [];
+  for (const t of D.tombs) { const y = G.ground(t.c[0], t.c[1]); tombs.push(new THREE.CylinderGeometry(t.r, t.r + 0.15, t.baseH + 0.3, 48).translate(t.c[0], y + t.baseH / 2 - 0.15, t.c[1])); }
+  add(tombs, M.stone, '墓基');
+
+  // 台阶：每级高不过 0.16、深 0.32；最高一级贴着高处，往 dir 方向一级级下
+  const steps: THREE.BufferGeometry[] = [];
+  D.steps.forEach((s, i) => {
+    const n = Math.max(1, Math.ceil((s.to - s.from) / 0.16)), rise = (s.to - s.from) / n, run = n * 0.32;
+    const sgn = s.dir.startsWith('+') ? 1 : -1, along = s.dir.endsWith('u');
+    void i;
+    for (let k = 0; k < n; k++) { // 第 k 级（从高往低数），沿 dir 从高处那头排到低处那头，下面实心埋 0.3
+      const top = s.to - k * rise, h = top - s.from + 0.3, off = sgn * (-run / 2 + (k + 0.5) * 0.32);
+      const g = along ? new THREE.BoxGeometry(0.32, h, s.w) : new THREE.BoxGeometry(s.w, h, 0.32);
+      steps.push(g.translate(along ? s.c[0] + off : s.c[0], s.from - 0.3 + h / 2, along ? s.c[1] : s.c[1] + off));
+    }
+  });
+  add(steps, M.stone, '台阶');
+  return grp;
+}

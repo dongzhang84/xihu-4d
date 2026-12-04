@@ -22,6 +22,7 @@ export default defineConfig({
         baoshi: fileURLToPath(new URL('./design/baoshi.html', import.meta.url)), // 宝石山上的树（2026-12-04，效果图，待审）
         huxin: fileURLToPath(new URL('./design/huxin.html', import.meta.url)), // 湖心亭、阮公墩设计稿（2026-12-03，待审）
         jiangzhuang: fileURLToPath(new URL('./design/jiangzhuang.html', import.meta.url)), // 蒋庄（小万柳堂）设计稿（2026-12-04，待审）
+        yuewang: fileURLToPath(new URL('./design/yuewang.html', import.meta.url)), // 岳王庙设计稿（2026-12-04，第 1 步地基，待审）
         liuhe: fileURLToPath(new URL('./design/liuhe.html', import.meta.url)), // 六和塔样板（2026-12-03，待审，还没进主场景）
         pailou: fileURLToPath(new URL('./design/pailou.html', import.meta.url)), // 石牌坊样板（柳浪闻莺功德坊，2026-12-03 挪进 design/）
       },
