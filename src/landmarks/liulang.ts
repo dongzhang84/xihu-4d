@@ -31,6 +31,10 @@ export interface LiulangCtx {
   heightAt: (x: number, z: number) => number;
   /** 条石（台、池岸、路），同三潭印月桥面那种浅灰条石 */
   stone: THREE.Material;
+  /** 钱王祠已经单独做了（12-03，landmarks/qianwangci.ts）：不画这里的院墙 + 门屋轮廓 */
+  skipQianwangci?: boolean;
+  /** 这些地方不种树（钱王祠院子里） */
+  treeSkip?: (x: number, z: number) => boolean;
 }
 
 export function createLiulang(d: LiulangData, c: LiulangCtx): THREE.Group {
@@ -109,8 +113,8 @@ export function createLiulang(d: LiulangData, c: LiulangCtx): THREE.Group {
     }
   }
 
-  // ---- 钱王祠轮廓：院墙（门屋处留口）+ 门屋 ----
-  {
+  // ---- 钱王祠轮廓：院墙（门屋处留口）+ 门屋（钱王祠单独做了以后不画） ----
+  if (!c.skipQianwangci) {
     const q = d.qianwangci, gh = q.gateHall;
     const ga = at(G, -gh.width / 2 + 0.3, 0), gb = at(G, gh.width / 2 - 0.3, 0);
     const wall = createGardenWall({ path: q.wall, height: q.wallHeight, thick: 0.35, gates: [{ a: ga, b: gb }], seed: 17 }, gAt);
@@ -131,6 +135,7 @@ export function createLiulang(d: LiulangData, c: LiulangCtx): THREE.Group {
       if (trunk) tree.add(new THREE.Mesh(trunk, bark));
       tree.add(new THREE.Mesh(leaves, leafMaterial()));
       // 落在水里（地面低于 0.4）就沿朝岸方向（−axisOut）往里挪，最多 60 米；还在水里就不种
+      if (c.treeSkip?.(t.x, t.z)) return;
       let tx = t.x, tz = t.z;
       for (let k = 0; k < 120 && gAt(tx, tz) < 0.4; k++) { tx -= O[0] * 0.5; tz -= O[1] * 0.5; }
       if (gAt(tx, tz) < 0.4) return;

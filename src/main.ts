@@ -53,6 +53,8 @@ import { createHuagang, createYudai, type HuagangData, type YudaiData } from './
 import { createCity, type CityData } from './landmarks/city';
 import { createLiulang, type LiulangData } from './landmarks/liulang';
 import liulangData from '../data/features/liulangwenying.json';
+import qianwangciData from '../data/features/qianwangci.json';
+import { createQianwangci, type QianwangciData } from './landmarks/qianwangci';
 import qiantangData from '../data/features/qiantang.json';
 import { createQiantang, type QiantangData } from './landmarks/qiantang';
 import { createNanshanRoad, createYongjinSluice, type NanshanData } from './landmarks/nanshan';
@@ -1344,9 +1346,56 @@ async function build() {
     console.log('[钱塘江] 岸线', Math.round(qt.group.userData.bankLen), '米，压低格点', qt.group.userData.terrainChanged, '清树', qt.group.userData.vegHidden);
   }
 
-  // 柳浪闻莺（12-03）：钱王祠门前临湖一带——功德坊、方池、石板道、御碑亭、柳树；钱王祠只做院墙和门屋（docs/research/柳浪闻莺.md）
+  // 钱王祠（表忠观，约 1915；2026-12-03 设计稿 design/qianwangci.html 审过后放进主地图；考据 docs/research/钱王祠.md）：
+  // 按 1928 年 1:5000 图。原点 = 柳浪闻莺的祠门，Z 沿中轴往里（东南偏东），X 往北。院子整平到门口高（地面约 2.3 米），
+  // 院墙外一圈 12.5 米同高，再往外每米最多升 0.3 米接回原地形（同白云庵，不出陡坎）。运行时压地形，不改高度图
+  const qwD = qianwangciData as unknown as QianwangciData & { placement: { x: number; z: number; inward: [number, number]; north: [number, number] } };
+  const qwP = qwD.placement, QW_FLOOR = 2.3;
+  const qwX0 = Math.min(...qwD.wall.path.map((q) => q[0])), qwX1 = Math.max(...qwD.wall.path.map((q) => q[0]));
+  const qwZ0 = Math.min(...qwD.wall.path.map((q) => q[1])), qwZ1 = Math.max(...qwD.wall.path.map((q) => q[1]));
+  const qwLocal = (x: number, z: number) => { const dx = x - qwP.x, dz = z - qwP.z; return [dx * qwP.north[0] + dz * qwP.north[1], dx * qwP.inward[0] + dz * qwP.inward[1]] as const; };
+  const qwWorld = (X: number, Z: number) => [qwP.x + X * qwP.north[0] + Z * qwP.inward[0], qwP.z + X * qwP.north[1] + Z * qwP.inward[1]] as const;
+  const qwDist = (x: number, z: number) => { const [X, Z] = qwLocal(x, z); return Math.hypot(Math.max(qwX0 - X, 0, X - qwX1), Math.max(qwZ0 - Z, 0, Z - qwZ1)); };
+  const qwBefore = new Map<number, number>();
+  const tMeta = terrain.meta, tPos = (terrain.mesh.geometry as THREE.BufferGeometry).getAttribute('position') as THREE.BufferAttribute;
+  /** 改过以后的地形网格高度（双线性；orig = 压之前） */
+  const meshHeight = (x: number, z: number, orig = false) => {
+    const fi = (x - tMeta.x0) / tMeta.cell, fj = (z - tMeta.z0) / tMeta.cell, i = Math.floor(fi), j = Math.floor(fj), u = fi - i, w = fj - j;
+    const at = (ii: number, jj: number) => { const k = jj * tMeta.nx + ii; return orig ? qwBefore.get(k) ?? tPos.getY(k) : tPos.getY(k); };
+    return at(i, j) * (1 - u) * (1 - w) + at(i + 1, j) * u * (1 - w) + at(i, j + 1) * (1 - u) * w + at(i + 1, j + 1) * u * w;
+  };
   {
-    const ll = createLiulang(liulangData as unknown as LiulangData, { heightAt: terrain.heightAt, stone: bridgeMats.deck });
+    const cs = [qwWorld(qwX0, qwZ0), qwWorld(qwX1, qwZ0), qwWorld(qwX1, qwZ1), qwWorld(qwX0, qwZ1)], M = 40;
+    const xa = Math.min(...cs.map((c) => c[0])) - M, xb = Math.max(...cs.map((c) => c[0])) + M, za = Math.min(...cs.map((c) => c[1])) - M, zb = Math.max(...cs.map((c) => c[1])) + M;
+    let n = 0;
+    for (let j = Math.floor((za - tMeta.z0) / tMeta.cell); j <= Math.ceil((zb - tMeta.z0) / tMeta.cell); j++) for (let i = Math.floor((xa - tMeta.x0) / tMeta.cell); i <= Math.ceil((xb - tMeta.x0) / tMeta.cell); i++) {
+      const k = j * tMeta.nx + i, x = tPos.getX(k), z = tPos.getZ(k), d = qwDist(x, z);
+      const lim = d < 1 ? QW_FLOOR - 0.15 : QW_FLOOR + 0.3 * Math.max(0, d - 12.5);
+      if (tPos.getY(k) > lim) { qwBefore.set(k, tPos.getY(k)); tPos.setY(k, lim); n++; }
+    }
+    if (n) { tPos.needsUpdate = true; terrain.mesh.geometry.computeVertexNormals(); }
+    // 随机树：院子里和院墙外 3 米缩成 0（只缩不删，T03）；压低的坡上的树跟着往下挪
+    const m4 = new THREE.Matrix4(), zero = new THREE.Matrix4().makeScale(0, 0, 0), v = new THREE.Vector3();
+    vegGroup.traverse((o) => {
+      if (!(o instanceof THREE.InstancedMesh)) return;
+      let ch = false;
+      for (let i = 0; i < o.count; i++) {
+        o.getMatrixAt(i, m4); v.setFromMatrixPosition(m4);
+        if (v.x < xa || v.x > xb || v.z < za || v.z > zb) continue;
+        if (qwDist(v.x, v.z) < 3) { o.setMatrixAt(i, zero); ch = true; continue; }
+        const dy = meshHeight(v.x, v.z) - meshHeight(v.x, v.z, true);
+        if (dy < -0.02) { m4.elements[13] += dy; o.setMatrixAt(i, m4); ch = true; }
+      }
+      if (ch) { o.instanceMatrix.needsUpdate = true; o.computeBoundingSphere(); }
+    });
+  }
+  const qianwangci = createQianwangci(qwD, { stone: bridgeMats.deck });
+  qianwangci.position.set(qwP.x, QW_FLOOR, qwP.z);
+  qianwangci.rotation.y = Math.atan2(qwP.inward[0], qwP.inward[1]); // 本地 +Z → 中轴往里，+X → 北
+  scene.add(qianwangci);
+  // 柳浪闻莺（12-03）：钱王祠门前临湖一带——功德坊、方池、石板道、御碑亭、柳树（docs/research/柳浪闻莺.md）；钱王祠本身见上面
+  {
+    const ll = createLiulang(liulangData as unknown as LiulangData, { heightAt: (x, z) => meshHeight(x, z), stone: bridgeMats.deck, skipQianwangci: true, treeSkip: (x, z) => qwDist(x, z) < 4 });
     scene.add(ll);
     // 方池水面：西湖同一套水（反光 + 倒影），一面镜子只画 CITY_REFLECT 图层；坊、树、池岸、天空打开这个图层（构件库"总规矩"）
     const pw = ll.userData.pondWaterPos as number[];
@@ -1752,6 +1801,9 @@ async function build() {
     { name: '花港观鱼', x: -940, z: 2958, radius: 45,
       view: { position: V(-966, 12, 2988), target: V(-934, 5, 2954) } },
     // 柳浪闻莺：从钱王祠门前隔方池往湖边看功德坊，和二我轩 1908–1911 那张同一个方向（背后是湖和西山）
+    { name: '钱王祠', x: qwWorld(10, 34)[0], z: qwWorld(10, 34)[1], radius: 55,
+      // 功德坊外看：方池、石板道、山门（同设计稿 front 机位）
+      view: { position: V(qwWorld(-8, -50)[0], QW_FLOOR + 0.6, qwWorld(-8, -50)[1]), target: V(qwWorld(0, 10)[0], QW_FLOOR + 4, qwWorld(0, 10)[1]) } },
     { name: '柳浪闻莺', x: 510, z: 1725, radius: 60,
       view: { position: V(519, 2.9, 1720), target: V(492, 3.9, 1709.5) } }, // 地面约 1.2，眼高 1.7
     // 玉带桥：从岳湖一侧（北边）水上往南看，和二我轩 1912 明信片差不多的方向
@@ -1765,7 +1817,7 @@ async function build() {
   const nav = new Navigator({
     camera, controls, dom: renderer.domElement,
     heightAt: terrain.heightAt,
-    pickables: [bridge, jdb, xlb, tomb, pagoda, leifeng, jingci, quyuan, baiyunan, sudiBridges, hall, santanGrp, huagangGrp, yudaiGrp, ...(pav ? [pav] : [])],
+    pickables: [bridge, jdb, xlb, tomb, pagoda, leifeng, jingci, quyuan, baiyunan, qianwangci, sudiBridges, hall, santanGrp, huagangGrp, yudaiGrp, ...(pav ? [pav] : [])],
     landmarks,
     overview: { position: V(700, 2200, 3000), target: V(-600, 0, 1300) }, // 和标签栏“全景”同一个
     bounds: {
@@ -1783,7 +1835,7 @@ async function build() {
   });
 
   // 景点标签栏：用户定的 9 个，一排平铺，按游湖路线排（东 → 西 → 南）
-  const TAB_ORDER = ['全景', '断桥', '白堤', '锦带桥', '平湖秋月', '西泠桥', '曲院风荷', '苏堤', '三潭印月', '花港观鱼', '玉带桥', '雷峰塔', '白云庵', '净慈寺', '保俶塔', '柳浪闻莺', '杭州城'];
+  const TAB_ORDER = ['全景', '断桥', '白堤', '锦带桥', '平湖秋月', '西泠桥', '曲院风荷', '苏堤', '三潭印月', '花港观鱼', '玉带桥', '雷峰塔', '白云庵', '净慈寺', '保俶塔', '柳浪闻莺', '钱王祠', '杭州城'];
   const overview = { position: V(700, 2200, 3000), target: V(-600, 0, 1300) };
   const goTo = (name: string) => {
     if (name === '全景') return nav.flyTo(overview.position, overview.target, '全景');

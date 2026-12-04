@@ -13,7 +13,7 @@
 | 净慈寺（南屏晚钟） | [jingci.html](jingci.html) | 已入库（2026-12-03，v3） | [净慈寺_修改记录](../docs/research/净慈寺_修改记录.md) | [净慈寺](../docs/调研/净慈寺.md) |
 | 曲院风荷（1915） | [quyuan.html](quyuan.html) | 已入库（2026-12-03，v1） | [曲院风荷_修改记录](../docs/research/曲院风荷_修改记录.md) | [曲院风荷](../docs/调研/曲院风荷.md) |
 | 白云庵（漪园，1915） | [baiyunan.html](baiyunan.html) | 已入库（2026-12-03，v1） | [白云庵_修改记录](../docs/research/白云庵_修改记录.md) | [白云庵](../docs/调研/白云庵.md) |
-| 钱王祠（表忠观，约 1915） | [qianwangci.html](qianwangci.html) | 审过（2026-12-03，设计稿 7），还没放进主场景 | [钱王祠_修改记录](../docs/research/钱王祠_修改记录.md) | [钱王祠](../docs/research/钱王祠.md) |
+| 钱王祠（表忠观，约 1915） | [qianwangci.html](qianwangci.html) | 已入库（2026-12-03，v1） | [钱王祠_修改记录](../docs/research/钱王祠_修改记录.md) | [钱王祠](../docs/research/钱王祠.md) |
 | 柳浪闻莺功德坊（石牌坊样板） | [pailou.html](pailou.html) | 已入库（2026-12-03，柳浪闻莺 v2 待审） | [柳浪闻莺_修改记录](../docs/research/柳浪闻莺_修改记录.md) | [景点卡](../docs/research/柳浪闻莺.md) |
 | 杭城房屋（杭州城里的十种房子） | [houses.html](houses.html) | 已入库（全城约 21,800 个院落在用，杭州城 v5 起） | [造城记](../docs/造城记.md) | [杭州民居类型卡](../docs/调研/杭州民居类型卡.md) |
 | 杭州城（C 类背景：城墙、河道、街巷、南山路、湖岸） | 直接做在主场景里，没有单独页面（房子见上一行） | 已入库（v25） | [造城记](../docs/造城记.md) | [杭州城](../docs/调研/杭州城.md) |
@@ -148,6 +148,7 @@
 
 | 轮次 | 改了什么 | 审阅图 |
 |---|---|---|
+| 入库 | 放进主地图：换掉柳浪闻莺的院墙门屋占位，院子整平、四周缓坡 | [qianwangci-main-1.jpg](钱王祠/qianwangci-main-1.jpg) |
 | 设计稿 7 | 门前两口方池改成一样大、以中轴对称、离石板道各 2.5 米（改的是柳浪闻莺的方池数据，比 OSM 挪动不到 1 米）；门外两棵树对称（用户） | [qianwangci-design-7.jpg](钱王祠/qianwangci-design-7.jpg) |
 | 设计稿 6 | 树参差不齐：高 5.5–18.5 米，大树、高树、矮阔、小树混着（用户：庭院中的树一样高） | [qianwangci-design-6.jpg](钱王祠/qianwangci-design-6.jpg) |
 | 设计稿 5 | 后殿挪到中轴、正殿正后方（用户：通常应该在中轴上；图上偏 6 米在读图误差内），再往后 2 米，月台离正殿后墙留 3 米多 | [qianwangci-design-5.jpg](钱王祠/qianwangci-design-5.jpg) |
