@@ -22,6 +22,8 @@ import { createBaochuPagoda, createLeifengRuin, type BaochuParams, type LeifengP
 import leifengta from '../data/features/leifengta.json';
 import jingcisi from '../data/features/jingcisi.json';
 import quyuanData from '../data/features/quyuan.json';
+import baiyunanData from '../data/features/baiyunan.json';
+import { createBaiyunan, type BaiyunanData } from './landmarks/baiyunan';
 import { createQuyuan, type QuyuanData } from './landmarks/quyuan';
 import { createJingciTemple, carveTerrainForTemple, nearTemple, pathTexture as jcPathTexture, shareMaterials, type JingciDesign } from './landmarks/jingciTemple';
 import { createJingciSurround, distToPolyline, type JingciSurround } from './landmarks/jingciSurround';
@@ -1446,6 +1448,43 @@ async function build() {
     lfGrp.add(createScreenWall({ x: np.x + lx * sw.left - fx * sw.back, z: np.z + lz * sw.left - fz * sw.back, facing: [fx, fz], length: sw.length, height: sw.height, tablets: sw.tablets }, (x, z) => terrain.heightAt(x, z)));
   }
   scene.add(lfGrp);
+  // 白云庵（漪园，1915；2026-12-03 用户审过设计稿 design/baiyunan.html 后放进主地图；data/features/baiyunan.json）：雷峰塔西脚临湖，
+  // 门楼朝西、长墙往南。雷峰塔西脚这一段湖岸改回 1937 年的水边（运行时压地形，不改高度图）
+  const byD = baiyunanData as unknown as BaiyunanData & { placement: { x0: number; z0: number; shore1937: [number, number][] } };
+  const byP = byD.placement;
+  const shoreX = (z: number) => { const L = byP.shore1937; if (z <= L[0][1]) return L[0][0]; for (let k = 0; k < L.length - 1; k++) if (z <= L[k + 1][1]) return L[k][0] + ((L[k + 1][0] - L[k][0]) * (z - L[k][1])) / (L[k + 1][1] - L[k][1]); return L[L.length - 1][0]; };
+  const byLocal = (x: number, z: number) => [byP.z0 - z, x - byP.x0] as const; // 世界 → 本地 (X, Z)
+  const inByan = (x: number, z: number, m: number) => { const [X, Z] = byLocal(x, z); return X > -56 - 1.5 - m && X < 12 + m && Z > -6 - m && Z < 34 + m; };
+  {
+    const g = terrain.mesh.geometry as THREE.BufferGeometry, pa = g.getAttribute('position') as THREE.BufferAttribute, mt = terrain.meta;
+    let n = 0;
+    for (let j = Math.floor((2840 - mt.z0) / mt.cell); j <= Math.ceil((3110 - mt.z0) / mt.cell); j++) for (let i = Math.floor((-640 - mt.x0) / mt.cell); i <= Math.ceil((-440 - mt.x0) / mt.cell); i++) {
+      const k = j * mt.nx + i, x = pa.getX(k), z = pa.getZ(k);
+      if (z < 2850 || z > 3105) continue;
+      let lim: number | null = null;
+      if (x < shoreX(z) - 1) lim = -1.5; // 1937 年是水：压到湖面下
+      else if (inByan(x, z, 2)) lim = byD.waterEdge.landY - 0.05; // 寺院里整平
+      if (lim !== null && pa.getY(k) > lim) { pa.setY(k, lim); n++; }
+    }
+    if (n) { pa.needsUpdate = true; g.computeVertexNormals(); }
+  }
+  const baiyunan = createBaiyunan(byD, { stone: bridgeMats.deck });
+  baiyunan.position.set(byP.x0, 0, byP.z0);
+  baiyunan.rotation.y = Math.PI / 2;
+  scene.add(baiyunan);
+  { // 改回水面的地方、寺院和外面 15 米里的随机树缩成 0（只缩不删，T03）
+    const m4 = new THREE.Matrix4(), zero = new THREE.Matrix4().makeScale(0, 0, 0), v = new THREE.Vector3();
+    vegGroup.traverse((o) => {
+      if (!(o instanceof THREE.InstancedMesh)) return;
+      let ch = false;
+      for (let i = 0; i < o.count; i++) {
+        o.getMatrixAt(i, m4); v.setFromMatrixPosition(m4);
+        if (v.x < -660 || v.x > -420 || v.z < 2840 || v.z > 3110) continue;
+        if (v.x < shoreX(v.z) + 2 || inByan(v.x, v.z, 15)) { o.setMatrixAt(i, zero); ch = true; }
+      }
+      if (ch) o.instanceMatrix.needsUpdate = true;
+    });
+  }
   // 曲院风荷（1915；2026-12-03 用户审过设计稿 design/quyuan.html 后放进主地图；data/features/quyuan.json）：跨虹桥西头岸边的御碑亭，
   // 岳湖北岸一排白墙房子、临水白色矮栏、两层格窗楼、翘角小亭。岸线用模型里的岳湖北岸
   const qyD = quyuanData as unknown as QuyuanData;
@@ -1604,6 +1643,9 @@ async function build() {
     { name: '雷峰塔', x: leifeng.position.x, z: leifeng.position.z, radius: 60,
       // 从湖上往南看，和二我轩《雷峰夕照》那张差不多的方向
       view: { position: V(leifeng.position.x - 60, 12, leifeng.position.z - 420), target: V(leifeng.position.x, leifeng.position.y + 18, leifeng.position.z) } },
+    { name: '白云庵', x: byP.x0 + 15, z: byP.z0 + 25, radius: 70,
+      // 布里斯托 Ar01-026 的方向：湖上看门楼、码头、沿水花窗长墙
+      view: { position: V(byP.x0 - 42, 2.5, byP.z0 + 14), target: V(byP.x0 + 4, 4, byP.z0 + 18) } },
     { name: '净慈寺', x: jingci.position.x, z: jingci.position.z + 70, radius: 110,
       // 从西北高处往东南看整座寺，南屏晚钟碑亭在左前
       view: { position: V(jingci.position.x - 150, jcBase + 95, jingci.position.z - 110), target: V(jingci.position.x + 5, jcBase + 4, jingci.position.z + 70) } },
@@ -1645,7 +1687,7 @@ async function build() {
   const nav = new Navigator({
     camera, controls, dom: renderer.domElement,
     heightAt: terrain.heightAt,
-    pickables: [bridge, jdb, xlb, tomb, pagoda, leifeng, jingci, quyuan, sudiBridges, hall, santanGrp, huagangGrp, yudaiGrp, ...(pav ? [pav] : [])],
+    pickables: [bridge, jdb, xlb, tomb, pagoda, leifeng, jingci, quyuan, baiyunan, sudiBridges, hall, santanGrp, huagangGrp, yudaiGrp, ...(pav ? [pav] : [])],
     landmarks,
     overview: { position: V(700, 2200, 3000), target: V(-600, 0, 1300) }, // 和标签栏“全景”同一个
     bounds: {
@@ -1663,7 +1705,7 @@ async function build() {
   });
 
   // 景点标签栏：用户定的 9 个，一排平铺，按游湖路线排（东 → 西 → 南）
-  const TAB_ORDER = ['全景', '断桥', '白堤', '锦带桥', '平湖秋月', '西泠桥', '曲院风荷', '苏堤', '三潭印月', '花港观鱼', '玉带桥', '雷峰塔', '净慈寺', '保俶塔', '柳浪闻莺', '杭州城'];
+  const TAB_ORDER = ['全景', '断桥', '白堤', '锦带桥', '平湖秋月', '西泠桥', '曲院风荷', '苏堤', '三潭印月', '花港观鱼', '玉带桥', '雷峰塔', '白云庵', '净慈寺', '保俶塔', '柳浪闻莺', '杭州城'];
   const overview = { position: V(700, 2200, 3000), target: V(-600, 0, 1300) };
   const goTo = (name: string) => {
     if (name === '全景') return nav.flyTo(overview.position, overview.target, '全景');
