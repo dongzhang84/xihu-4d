@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { hipGable } from './hall';
 import { tileTexture } from './pavilion';
 import { ageWalls } from './gardenWall';
-import { pavedPatch, squareTileTexture } from './paving';
+import { tiledSlab, squareTileTexture } from './paving';
 
 /**
  * 走马廊楼（中西合璧的两层别墅，2026-12-04 蒋庄 / 小万柳堂主楼起用）：
@@ -122,18 +122,19 @@ export function createVerandaVilla(p: VerandaVillaParams): THREE.Group {
   const box = (sx: number, sy: number, sz: number, x: number, y: number, z: number) => new THREE.BoxGeometry(sx, sy, sz).translate(x, y, z);
 
   // ---- 台基、正面台阶 ----
-  const base: THREE.BufferGeometry[] = [box(x1 - x0 + 0.6, PL + 1.5, z1 - z0 + 0.6, cx, PL - (PL + 1.5) / 2, cz)];
+  // 台基顶面比 PL 低 6 厘米，上面一层 6 厘米厚的方砖板（四边多出 5 厘米）——方砖面不贴在台基面上（踩坑 Z01：至少错开 5 厘米）
+  const base: THREE.BufferGeometry[] = [box(x1 - x0 + 0.6, PL - 0.06 + 1.5, z1 - z0 + 0.6, cx, PL - 0.06 - (PL - 0.06 + 1.5) / 2, cz)];
   const nStep = Math.max(1, Math.round(PL / 0.15));
-  for (let k = 0; k < nStep; k++) { const h = PL - k * (PL / nStep); base.push(box(3.2, h, 0.35, 0, h / 2, z1 + 0.3 + 0.35 * k + 0.175)); }
+  for (let k = 0; k < nStep; k++) { const h = PL - (k + 1) * (PL / (nStep + 1)); base.push(box(3.2, h, 0.35, 0, h / 2, z1 + 0.3 + 0.35 * k + 0.175)); }
   grp.add(new THREE.Mesh(mergeGeometries(base), stone));
   // 台基面、外廊地面：方砖墁地（12-04 用户："地有点假"；廊下方砖是江南通行做法 [推测]）
-  { const fl = pavedPatch([[x0 - 0.3, z0 - 0.3], [x1 + 0.3, z0 - 0.3], [x1 + 0.3, z1 + 0.3], [x0 - 0.3, z1 + 0.3]], PL + 0.006);
-    const m = new THREE.Mesh(fl, new THREE.MeshStandardMaterial({ map: squareTileTexture(), roughness: 0.92, side: THREE.DoubleSide })); m.receiveShadow = true; grp.add(m); }
+  { const fl = tiledSlab(x1 - x0 + 0.7, z1 - z0 + 0.7, 0.06).translate(cx, PL - 0.03, cz);
+    const m = new THREE.Mesh(fl, [new THREE.MeshStandardMaterial({ map: squareTileTexture(), roughness: 0.92 }), stone]); m.receiveShadow = true; grp.add(m); }
 
   // ---- 主体白墙（四面），墙顶伸进屋面下 ----
   const walls = new THREE.Mesh(mergeGeometries([
     box(p.width + 0.3, H + 0.3, 0.3, 0, PL + (H + 0.3) / 2, hd), box(p.width + 0.3, H + 0.3, 0.3, 0, PL + (H + 0.3) / 2, -hd),
-    box(0.3, H + 0.3, p.depth, hw, PL + (H + 0.3) / 2, 0), box(0.3, H + 0.3, p.depth, -hw, PL + (H + 0.3) / 2, 0),
+    box(0.3, H + 0.3, p.depth - 0.3, hw, PL + (H + 0.3) / 2, 0), box(0.3, H + 0.3, p.depth - 0.3, -hw, PL + (H + 0.3) / 2, 0), // 两山墙夹在前后墙之间（原来伸进前后墙，墙角两个外表面重合会闪，Z01）
   ]), white);
   if (p.aged) ageWalls(walls, p.aged, p.agedSeed ?? 5);
   grp.add(walls);
@@ -151,7 +152,7 @@ export function createVerandaVilla(p: VerandaVillaParams): THREE.Group {
       for (const [yc, hgt, isDoor] of [[PL + s1 * 0.47, Math.min(2.4, s1 - 1.0), f.front && p.frontDoor !== false && i === Math.floor(f.bays / 2)], [PL + s1 + s2 * 0.5, Math.min(2.0, s2 - 1.0), false]] as [number, number, boolean][]) {
         const h = isDoor ? s1 - 0.6 : hgt, w = Math.min(bw * 0.78, isDoor ? 2.4 : 2.1);
         const g = new THREE.PlaneGeometry(w, h).rotateY(ang);
-        const tx = f.n[0] * (f.off + 0.17) + (f.n[1] !== 0 ? f.n[1] * u : 0), tz = f.n[1] * (f.off + 0.17) + (f.n[0] !== 0 ? -f.n[0] * u : 0);
+        const tx = f.n[0] * (f.off + 0.21) + (f.n[1] !== 0 ? f.n[1] * u : 0), tz = f.n[1] * (f.off + 0.21) + (f.n[0] !== 0 ? -f.n[0] * u : 0); // 墙外皮 off + 0.15，窗离墙 6 厘米（Z01）
         g.translate(tx, isDoor ? PL + h / 2 + 0.02 : yc, tz);
         (isDoor ? doorG : winG).push(g);
       }
@@ -162,7 +163,9 @@ export function createVerandaVilla(p: VerandaVillaParams): THREE.Group {
 
   // ---- 外廊：楼板、廊柱、额枋、挂落、上层栏杆 ----
   const woods: THREE.BufferGeometry[] = [], slab: THREE.BufferGeometry[] = [], bals: THREE.BufferGeometry[] = [], frets: THREE.BufferGeometry[] = [];
-  slab.push(box(x1 - x0, 0.24, z1 - z0, cx, PL + s1 + 0.0, cz)); // 二层楼板（外廊处露边）
+  // 没外廊的一面，楼板、廊顶的边退到墙里（−0.08，不和山墙端面、墙面同平面，Z01）
+  const ix0 = sides.has('left') ? x0 : -hw + 0.08, ix1 = sides.has('right') ? x1 : hw - 0.08, iz0 = sides.has('back') ? z0 : -hd + 0.08, iz1 = sides.has('front') ? z1 : hd - 0.08;
+  slab.push(box(ix1 - ix0, 0.24, iz1 - iz0, (ix0 + ix1) / 2, PL + s1 + 0.0, (iz0 + iz1) / 2)); // 二层楼板（外廊处露边）
   // 外廊外沿四条边（只在有外廊的面）；柱子按开间距排
   const bwF = p.width / p.bays;
   const edges: { a: [number, number]; b: [number, number]; side: string }[] = [
@@ -179,7 +182,7 @@ export function createVerandaVilla(p: VerandaVillaParams): THREE.Group {
       woods.push(new THREE.CylinderGeometry(0.13, 0.15, H, 10).translate(x, PL + H / 2, z));
     }
     const mx = (e.a[0] + e.b[0]) / 2, mz = (e.a[1] + e.b[1]) / 2;
-    for (const yb of [PL + s1 - 0.18, PL + H - 0.18]) woods.push(box(0.22, 0.32, L, 0, 0, 0).rotateY(ang).translate(mx, yb, mz)); // 额枋
+    for (const yb of [PL + s1 - 0.18, PL + H - 0.18]) woods.push(box(0.22, 0.32, L + 0.24, 0, 0, 0).rotateY(ang).translate(mx, yb, mz)); // 额枋（两头各伸出转角 12 厘米：正好截在转角时端面和楼板侧面同平面，Z01）
     // 挂落：每层额枋下 0.45 米，每间一块（柱间留出柱宽）
     for (let i = 0; i < n; i++) {
       const t0 = i / n, t1 = (i + 1) / n, len = L / n - 0.3;
@@ -200,7 +203,7 @@ export function createVerandaVilla(p: VerandaVillaParams): THREE.Group {
   if (bals.length) grp.add(new THREE.Mesh(mergeGeometries(bals), balMat));
   if (frets.length) grp.add(new THREE.Mesh(mergeGeometries(frets), fretMat));
   // 廊顶：二层楼板底、屋檐底之间的天花（外廊上空，暗色）
-  const ceil = new THREE.Mesh(box(x1 - x0, 0.06, z1 - z0, cx, PL + H + 0.02, cz), new THREE.MeshStandardMaterial({ color: '#3a2a20', roughness: 1 }));
+  const ceil = new THREE.Mesh(box(ix1 - ix0, 0.06, iz1 - iz0, (ix0 + ix1) / 2, PL + H + 0.02, (iz0 + iz1) / 2), new THREE.MeshStandardMaterial({ color: '#3a2a20', roughness: 1 }));
   grp.add(ceil);
 
   // ---- 单檐歇山顶 ----

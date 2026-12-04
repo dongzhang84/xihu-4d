@@ -53,7 +53,7 @@ import padsGeo from '../data/geo/pads.json';
 import huagangData from '../data/features/huagang.json';
 import yudaiData from '../data/features/yudaiqiao.json';
 import { createHuagang, createYudai, type HuagangData, type YudaiData } from './landmarks/huagang';
-import { createJiangFoundations, type JiangData } from './landmarks/jiangzhuang';
+import { createJiangzhuang, jiangSplat, type JiangData } from './landmarks/jiangzhuang';
 import jiangData from '../data/features/jiangzhuang.json';
 import { createCity, type CityData } from './landmarks/city';
 import { createLiulang, regroundLiulang, type LiulangData } from './landmarks/liulang';
@@ -1266,7 +1266,7 @@ async function build() {
       if (m) { m.name = '定香桥到蒋庄石径'; huagangGrp.add(m); }
     }
   }
-  // 蒋庄（1915 年叫小万柳堂）：12-04 设计稿定稿（design/jiangzhuang.html），用户："在 3D 图上你先画个地基我看一下" → 先只画地基。
+  // 蒋庄（1915 年叫小万柳堂）：12-04 设计稿定稿（design/jiangzhuang.html）。先只画地基给用户看；用户："可以在上面加建筑了" → 放完整模型（地基由模型自己的台基代替）。
   // 院子里的地形整平到 1.7 米（原来 1.3–2.0，边上 6 米渐变；水边 0.6 米以下的格点不动），这片随机树清掉
   {
     const JD = jiangData as unknown as JiangData;
@@ -1292,9 +1292,13 @@ async function build() {
       for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, m4); v.setFromMatrixPosition(m4); if (v.x > -982 && v.x < -898 && v.z > 2994 && v.z < 3070) { o.setMatrixAt(i, zero); ch = true; hid++; } }
       if (ch) { o.instanceMatrix.needsUpdate = true; o.computeBoundingSphere(); }
     });
-    const fd = createJiangFoundations(JD, { stone: bridgeMats.deck, groundAt: meshY });
-    scene.add(fd);
-    console.log('[蒋庄] 只画地基：整平格点', n, '清树', hid);
+    // 地面草 / 泥（设计稿 jiangSplat）：地形格子 12.5 米，只表现得出后院夯土、竹林下这种大片的，路边踩秃的细处表现不出
+    { const sp = terrain.mesh.geometry.getAttribute('splat') as THREE.BufferAttribute | undefined, so = jiangSplat(JD);
+      if (sp) { for (let j = Math.floor((R.z0 - tm.z0) / tm.cell); j <= Math.ceil((R.z1 - tm.z0) / tm.cell); j++) for (let i = Math.floor((R.x0 - tm.x0) / tm.cell); i <= Math.ceil((R.x1 - tm.x0) / tm.cell); i++) { const k = j * tm.nx + i, w = wgt(tg.getX(k), tg.getZ(k)); if (w <= 0) continue; const s = so(tg.getX(k), tg.getZ(k)); for (let c = 0; c < 4; c++) sp.setComponent(k, c, sp.getComponent(k, c) * (1 - w) + s[c] * w); } sp.needsUpdate = true; } }
+    await prebuildTaihu(JD.rocks.map(([, , h, s]) => [h, s] as [number, number]));
+    const jz = createJiangzhuang(JD, { stone: bridgeMats.deck, groundAt: meshY });
+    scene.add(jz);
+    console.log('[蒋庄] 整平格点', n, '清树', hid);
   }
   // 玉带桥（金沙堤西头的三孔石梁桥，二我轩 1912；data/features/yudaiqiao.json、docs/research/玉带桥.md）和金沙堤东段（堤身构件铺在水上，不改地形）
   const yudaiGrp = createYudai(yudaiData as unknown as YudaiData, { wall: bridgeMats.wall, deck: bridgeMats.deck, vine: bridgeMats.vine });
@@ -1985,6 +1989,9 @@ async function build() {
     { name: '雷峰塔', x: leifeng.position.x, z: leifeng.position.z, radius: 60,
       // 从湖上往南看，和二我轩《雷峰夕照》那张差不多的方向
       view: { position: V(leifeng.position.x - 60, 12, leifeng.position.z - 420), target: V(leifeng.position.x, leifeng.position.y + 18, leifeng.position.z) } },
+    { name: '蒋庄', x: -945, z: 3035, radius: 90,
+      // 12-04 蒋庄（小万柳堂）进主场景：小南湖上从东南往西北看，主楼正面、寂照亭、南岸石栏
+      view: { position: V(-900, 14, 3105), target: V(-945, 5, 3035) } },
     { name: '湖心亭', x: HX.huxin.center[0], z: HX.huxin.center[1], radius: 120,
       // 12-04 用户："湖心亭的 tab 应该指向湖心亭 zoom in"：从东南湖上斜看全岛，南门牌坊、层楼在画面里（原来是两岛远景）
       view: { position: V(HX.huxin.center[0] + 48, 16, HX.huxin.center[1] + 62), target: V(HX.huxin.center[0] - 2, 3, HX.huxin.center[1] - 4) } },
@@ -2059,7 +2066,7 @@ async function build() {
   });
 
   // 景点标签栏：用户定的 9 个，一排平铺，按游湖路线排（东 → 西 → 南）
-  const TAB_ORDER = ['全景', '断桥', '白堤', '锦带桥', '平湖秋月', '西泠桥', '曲院风荷', '苏堤', '三潭印月', '湖心亭', '花港观鱼', '玉带桥', '雷峰塔', '白云庵', '净慈寺', '保俶塔', '柳浪闻莺', '钱王祠', '六和塔', '钱塘江', '杭州城'];
+  const TAB_ORDER = ['全景', '断桥', '白堤', '锦带桥', '平湖秋月', '西泠桥', '曲院风荷', '苏堤', '三潭印月', '湖心亭', '花港观鱼', '蒋庄', '玉带桥', '雷峰塔', '白云庵', '净慈寺', '保俶塔', '柳浪闻莺', '钱王祠', '六和塔', '钱塘江', '杭州城'];
   const overview = { position: V(700, 2200, 3000), target: V(-600, 0, 1300) };
   const goTo = (name: string) => {
     if (name === '全景') return nav.flyTo(overview.position, overview.target, '全景');
@@ -2372,11 +2379,11 @@ async function build() {
       /** 叠面（踩坑清单 Z01）：r 以内每栋房屋、亭，找"在同一平面上、又互相盖住一块"的两个三角形（来自不同的面）。
        *  做法：三角形按平面（法线、到原点距离，1 厘米、1° 量化）分桶；同桶里两两投到平面上，各往里收 1 厘米后还重叠就算。
        *  返回 [房子名, 重叠对数, 一处的位置]。2026-12-02 硬山房墀头和封檐板同平面，截图抖动查不出（格子窗也会抖），改查几何 */
-      coplanar(x: number, z: number, r: number) {
+      coplanar(x: number, z: number, r: number, kinds: string[] = ['房屋', '亭']) {
         const out: [string, number, number[]][] = [];
         const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), n = new THREE.Vector3(), bb = new THREE.Box3();
         for (const o of kindGroups()) {
-          if (o.userData.kind !== '房屋' && o.userData.kind !== '亭') continue;
+          if (!kinds.includes(o.userData.kind)) continue;
           let up = o.parent, nested = false; while (up) { if (up.userData.kind) nested = true; up = up.parent; } if (nested) continue;
           o.updateWorldMatrix(true, true);
           bb.setFromObject(o);
@@ -2422,7 +2429,7 @@ async function build() {
                 const pa = ta.map(([px, py]) => px * ax + py * ay), pb = tb.map(([px, py]) => px * ax + py * ay);
                 if (Math.max(...pa) <= Math.min(...pb) + 1e-6 || Math.max(...pb) <= Math.min(...pa) + 1e-6) sep = true;
               }
-              if (!sep) { pairs++; if (!where.length) where = [+A.p[0].x.toFixed(2), +A.p[0].y.toFixed(2), +A.p[0].z.toFixed(2)]; const k2 = `${A.m}×${B.m} n=${A.n.x.toFixed(1)},${A.n.y.toFixed(1)},${A.n.z.toFixed(1)} y≈${A.p[0].y.toFixed(1)}`; if (!detail.includes(k2) && detail.length < 12) detail.push(k2); }
+              if (!sep) { pairs++; if (!where.length) where = [+A.p[0].x.toFixed(2), +A.p[0].y.toFixed(2), +A.p[0].z.toFixed(2)]; const k2 = `${A.m}×${B.m} n=${A.n.x.toFixed(1)},${A.n.y.toFixed(1)},${A.n.z.toFixed(1)} y≈${A.p[0].y.toFixed(1)} @${A.p[0].x.toFixed(0)},${A.p[0].z.toFixed(0)}`; if (!detail.includes(k2) && detail.length < 24) detail.push(k2); }
             }
           }
           if (pairs) out.push([o.name || o.userData.kind, pairs, where, detail] as unknown as [string, number, number[]]);
