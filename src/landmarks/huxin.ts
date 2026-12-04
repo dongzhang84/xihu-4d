@@ -103,10 +103,20 @@ export function createHuxinting(d: HuxinData, c: HuxinCtx): THREE.Group {
     const dk = new THREE.Mesh(new THREE.BoxGeometry(6, Y + 1.5, 4), c.stone); const [wx, wz] = at(xS, zS + 1.6); dk.position.set(wx, (Y - 1.5) / 2, wz); dk.castShadow = true; dk.receiveShadow = true; dk.name = '码头'; grp.add(dk);
     for (let k = 1; k <= 2; k++) { const st = new THREE.Mesh(new THREE.BoxGeometry(4, Y - 0.25 * k + 1.5, 0.45), c.stone); const [sx, sz] = at(xS, zS + 3.6 + 0.45 * k - 0.2); st.position.set(sx, (Y - 0.25 * k - 1.5) / 2, sz); grp.add(st); } }
   // ---- 树：大冠阔叶树盖满全岛（照片），围墙内外 ----
-  // 第一稿 9 棵、1.1–1.5 倍太稀太小；照片：大冠树盖满全岛、比屋顶高 → 16 棵、1.6–2.1 倍，围墙内外都有
-  const spots: [number, number, number][] = [[-20, 14, 1.9], [18, 16, 1.8], [-24, -6, 2.0], [22, 6, 1.8], [-18, -26, 1.9], [20, -28, 1.7], [7, 16, 1.6], [-6, -22, 1.7], [6, -5, 1.6],
-    [-28, 4, 1.8], [27, -12, 1.9], [-10, 24, 1.7], [12, 26, 1.8], [-26, -18, 2.1], [25, 20, 1.7], [0, -30, 1.6]];
-  spots.forEach(([x, z, s], k) => { const t = makeTree('broad', 1200 + k * 13, s, bark); const [wx, wz] = at(x, z); t.position.set(wx, Y - 0.1, wz); grp.add(t); });
+  // 树（12-03 第二稿，用户："很多树你画到水里了，而且你确认湖心亭上树这么多吗？……亭子模型我看不清楚"）：
+  // 照片 1908–10 树盖满全岛，1930 树在两头、中间长条大屋顶露出来 → 10 棵，放东西两头和北边，正中层楼前后留空；
+  // 每棵都要在岸里 2 米以内（岛按 1937 面积缩小以后，第一稿排的有几棵落进水里）
+  const landIn = shrink(H.ring, C, 2);
+  const onLand = (x: number, z: number) => { let ins = false; for (let i = 0, j = landIn.length - 1; i < landIn.length; j = i++) if ((landIn[i][1] > z) !== (landIn[j][1] > z) && x < ((landIn[j][0] - landIn[i][0]) * (z - landIn[i][1])) / (landIn[j][1] - landIn[i][1]) + landIn[i][0]) ins = !ins; return ins; };
+  const spots: [number, number, number][] = [[-24, -4, 1.8], [-22, 10, 1.7], [-20, -21, 1.9], [23, -7, 1.8], [24, 8, 1.7], [21, -25, 1.75], [-8, -29, 1.65], [9, -30, 1.6], [-18, 22, 1.55], [19, 21, 1.55]];
+  let planted = 0;
+  spots.forEach(([x, z, s], k) => {
+    let px = C[0] + x, pz = C[1] + z;
+    for (let n = 0; n < 60 && !onLand(px, pz); n++) { px -= x * 0.02; pz -= z * 0.02; } // 落在水里就往岛心挪
+    if (!onLand(px, pz)) return;
+    const t = makeTree('broad', 1200 + k * 13, s, bark); t.position.set(px, Y - 0.1, pz); grp.add(t); planted++;
+  });
+  grp.userData.trees = planted;
   grp.userData.center = C;
   return grp;
 }
