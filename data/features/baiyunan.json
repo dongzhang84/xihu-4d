@@ -1,0 +1,270 @@
+{
+  "id": "baiyunan",
+  "name": "白云庵（漪园，1915）",
+  "type": "temple-lakeside",
+  "exists": {
+    "from": 1894,
+    "to": 1958
+  },
+  "notes": "设计稿（2026-12-03，待审，没放进主场景，预览页 design/baiyunan.html）。本地坐标：X 沿岸（门楼在 X=0；从湖上看长墙往右，在 −X 方向），Z 往岸里（水在 Z<0），y 相对岸上地面。依据：布里斯托 Ar01-026（二我轩 1908–1910）从湖上拍的一张；杭州网 2018-02-08。和尚住持（光绪二十年僧智亮、意周），不是尼姑庵；布里斯托英文著录译作 Nunnery。",
+  "waterEdge": {
+    "z": -1.5,
+    "x0": -58,
+    "x1": 14,
+    "landY": 1.0,
+    "basis": "[照片] 门楼、码头直接临水；岸高出水面约 1 米 [推测]"
+  },
+  "gate": {
+    "x": 0,
+    "z": 1.5,
+    "hall": {
+      "width": 6.4,
+      "depth": 3,
+      "bays": 1,
+      "storeys": 1,
+      "storey1": 5.4,
+      "roofOver": 0.9,
+      "roofHeight": 2.3,
+      "lift": 0.6,
+      "front": "window",
+      "back": "window",
+      "frontBays": [
+        "gate"
+      ],
+      "backBays": [
+        "gate"
+      ],
+      "plaque": "白雲庵",
+      "aged": 0.35
+    },
+    "basis": "[照片] 临水门楼：高出两边院墙，歇山顶、脊上吻兽，门洞上方嵌匾，拱形门洞。门扇照片里是格子门，这里先用实木门 [推测]"
+  },
+  "wingWalls": [
+    {
+      "path": [
+        [
+          12,
+          2.5
+        ],
+        [
+          3.6,
+          2.5
+        ]
+      ],
+      "height": 3.8,
+      "basis": "[照片] 门楼左边一段带瓦帽的院墙"
+    },
+    {
+      "path": [
+        [
+          -3.6,
+          2.5
+        ],
+        [
+          -8,
+          2.5
+        ]
+      ],
+      "height": 3.4,
+      "basis": "[照片] 门楼右边一小段，再接沿水长墙"
+    }
+  ],
+  "lakeWall": {
+    "path": [
+      [
+        -8,
+        2.5
+      ],
+      [
+        -56,
+        2.5
+      ]
+    ],
+    "height": 3.6,
+    "windows": 9,
+    "windowSize": 1.2,
+    "windowY": 2.0,
+    "basis": "[照片] 沿水一长段白墙，墙面上部一排方形镂空花窗，约八九个"
+  },
+  "enclosure": {
+    "path": [
+      [
+        -56,
+        2.5
+      ],
+      [
+        -56,
+        34
+      ],
+      [
+        12,
+        34
+      ],
+      [
+        12,
+        2.5
+      ]
+    ],
+    "height": 3.6,
+    "basis": "[推测] 院子三面围墙"
+  },
+  "pier": {
+    "x": 0,
+    "z": -1.5,
+    "width": 9,
+    "depth": 4,
+    "deckY": 0.35,
+    "basis": "[照片] 门楼正前方木桩撑的平台，贴着水面，旁边拴船"
+  },
+  "halls": [
+    {
+      "name": "大殿",
+      "x": -4,
+      "z": 20,
+      "rot": 180,
+      "hall": {
+        "width": 12,
+        "depth": 9,
+        "bays": 3,
+        "storeys": 1,
+        "storey1": 4.6,
+        "roofOver": 1.2,
+        "roofHeight": 3.4,
+        "lift": 0.8,
+        "front": "window",
+        "back": "wall",
+        "frontBays": [
+          "kanchuang",
+          "geshan",
+          "kanchuang"
+        ],
+        "backBays": [
+          "wall",
+          "wall",
+          "wall"
+        ],
+        "aged": 0.3
+      },
+      "basis": "[推测] 正对门楼的大殿；照片墙后露出的屋顶"
+    },
+    {
+      "name": "月下老人祠",
+      "x": 6,
+      "z": 11,
+      "rot": -90,
+      "house": {
+        "width": 10,
+        "depth": 6,
+        "wallHeight": 3.8,
+        "roofHeight": 2.2,
+        "front": "row",
+        "doors": 1,
+        "back": "wall",
+        "aged": 0.4
+      },
+      "basis": "[文献] 院左祀月下老人；位置、形制 [推测]"
+    },
+    {
+      "name": "寮房",
+      "x": -22,
+      "z": 12,
+      "rot": 0,
+      "house": {
+        "width": 16,
+        "depth": 7,
+        "wallHeight": 4.0,
+        "roofHeight": 2.4,
+        "front": "row",
+        "doors": 2,
+        "back": "wall",
+        "aged": 0.4
+      },
+      "basis": "[照片] 墙后一座白色山墙翘起的屋顶 [推测：寮房]"
+    },
+    {
+      "name": "楼",
+      "x": -44,
+      "z": 14,
+      "rot": 180,
+      "hall": {
+        "width": 10,
+        "depth": 8,
+        "bays": 3,
+        "storeys": 2,
+        "storey1": 4.0,
+        "storey2": 3.2,
+        "upperInset": 0.6,
+        "skirtOver": 1.0,
+        "roofOver": 1.0,
+        "roofHeight": 2.6,
+        "lift": 0.5,
+        "front": "window",
+        "back": "wall",
+        "frontBays": [
+          "kanchuang",
+          "geshan",
+          "kanchuang"
+        ],
+        "backBays": [
+          "wall",
+          "wall",
+          "wall"
+        ],
+        "aged": 0.35
+      },
+      "basis": "[照片] 最右边一栋高些的白色楼房"
+    }
+  ],
+  "trees": [
+    {
+      "x": 9,
+      "z": -0.2,
+      "shape": "big",
+      "h": 14
+    },
+    {
+      "x": -4.6,
+      "z": 0.2,
+      "shape": "big",
+      "h": 13
+    },
+    {
+      "x": -14,
+      "z": 0.8,
+      "shape": "mid",
+      "h": 11
+    },
+    {
+      "x": -28,
+      "z": 0.6,
+      "shape": "big",
+      "h": 16
+    },
+    {
+      "x": -41,
+      "z": 0.8,
+      "shape": "mid",
+      "h": 10
+    },
+    {
+      "x": -50,
+      "z": 0.4,
+      "shape": "big",
+      "h": 15
+    },
+    {
+      "x": -12,
+      "z": 26,
+      "shape": "big",
+      "h": 13
+    },
+    {
+      "x": -32,
+      "z": 28,
+      "shape": "mid",
+      "h": 10
+    }
+  ],
+  "treesBasis": "[照片] 墙前沿岸几棵大古树，门楼两边各一棵；院里的树 [推测]",
+  "todo": "园内引湖水的小池和慈云桥 [文献]，照片看不到，这一版没做"
+}

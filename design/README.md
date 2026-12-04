@@ -12,6 +12,7 @@
 |---|---|---|---|---|
 | 净慈寺（南屏晚钟） | [jingci.html](jingci.html) | 已入库（2026-12-03，v3） | [净慈寺_修改记录](../docs/research/净慈寺_修改记录.md) | [净慈寺](../docs/调研/净慈寺.md) |
 | 曲院风荷（1915） | [quyuan.html](quyuan.html) | 已入库（2026-12-03，v1） | [曲院风荷_修改记录](../docs/research/曲院风荷_修改记录.md) | [曲院风荷](../docs/调研/曲院风荷.md) |
+| 白云庵（漪园，1915） | [baiyunan.html](baiyunan.html) | 待审（2026-12-03） | — | [白云庵](../docs/调研/白云庵.md) |
 | 南屏晚钟碑亭（雷峰塔四周） | 直接做在主场景里，没有单独页面 | 已入库（雷峰塔 v9） | [雷峰塔_修改记录](../docs/research/雷峰塔_修改记录.md) | [雷峰塔](../docs/调研/雷峰塔.md) |
 
 另一个会话做的两个样板页面还放在项目根目录，没有挪：[杭州城院落样板 `showcase.html`](../showcase.html)、[石牌坊样板 `pailou.html`](../pailou.html)。
@@ -46,6 +47,16 @@
 | 入库 | 放进主地图：岸线用模型的岳湖北岸，整排往北平移；坡上地基 | [quyuan-main-1.jpg](曲院风荷/quyuan-main-1.jpg) |
 
 ![曲院风荷设计稿](曲院风荷/quyuan-design-1.jpg)
+
+## 白云庵（漪园，1915）
+
+页面：[baiyunan.html](baiyunan.html)（`?view=photo|bird|top|gate|yard`，`?labels=0`）。雷峰塔西侧下方临湖：门楼、木码头、沿水花窗白墙，院里大殿、月下老人祠、寮房、楼，古树。依据布里斯托 Ar01-026。和尚住持，不是尼姑庵。
+
+| 轮次 | 改了什么 | 审阅图 |
+|---|---|---|
+| 设计稿 1 | 按布里斯托 Ar01-026；第一次左右做反了（从湖上看门楼应在左），翻过来 | [baiyunan-design-1.jpg](白云庵/baiyunan-design-1.jpg) |
+
+![白云庵设计稿](白云庵/baiyunan-design-1.jpg)
 
 ## 南屏晚钟碑亭（雷峰塔四周）
 
