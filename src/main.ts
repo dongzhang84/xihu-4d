@@ -29,6 +29,9 @@ import { createBaiyunan, type BaiyunanData } from './landmarks/baiyunan';
 import { createQuyuan, type QuyuanData } from './landmarks/quyuan';
 import { placeGuozhuang } from './landmarks/guozhuangPlace';
 import { placeLingyin } from './landmarks/lingyinPlace';
+import { placeLiuzhuang } from './landmarks/liuzhuangPlace';
+import type { LiuData } from './landmarks/liuzhuang';
+import liuzhuangData from '../data/features/liuzhuang.json';
 import type { LingyinData } from './landmarks/lingyin';
 import lingyinData from '../data/features/lingyin.json';
 import { coplanarCheck } from './design/coplanarCheck';
@@ -180,6 +183,7 @@ const CITY_REFLECT = 4;
 const JC_REFLECT = 5;
 /** 冷泉溪倒影图层：溪水面在 49.6 米，单独一面镜子只画这个图层（2026-12-04 灵隐寺地基） */
 const LY_REFLECT = 6;
+const LZ_REFLECT = 7; /* 刘庄月华池（比湖面高 1.2 米）单独一面镜子的图层 */
 const LY_GRASS = 40000; /* 灵隐寺周边草丛株数（设计页同密度；?lygrass=N 调试对照） */
 /** 城里能站人的面（路面、河水面）有多高：相机限高用，杭州城建好以后换成 city.userData.surfaceAt */
 let citySurfaceAt: (x: number, z: number) => number = () => -Infinity;
@@ -1880,6 +1884,18 @@ async function build() {
     (window as unknown as { __lingyinCoplanar: () => unknown }).__lingyinCoplanar = () => { const hits = coplanarCheck(lingyin.getObjectByName('灵隐寺')!); return { total: hits.reduce((s2, h) => s2 + h.pairs, 0), hiddenDown: (hits as unknown as { hiddenDown: number }).hiddenDown, hits }; }; // 新算法（离原点远也不误报），踩坑 Z04；只查不同网格之间，要在不合并的版本上跑（?lymerge=0）
     tmark('灵隐寺');
   }
+  // 刘庄（水竹居）地基（2026-12-04 liuzhuang 分支，用户批准"先打地基，位置要对"；设计页 design/liuzhuang.html?mode=foundation 同一套、同一份 data/features/liuzhuang.json）：
+  // 园子四周铺约 1 米一格的局部地面接主地形，主地形压到下面，随机树清理和下移（liuzhuangPlace.ts）；园中大水面就是西湖本身；月华池单独一面镜子只画 LZ_REFLECT 图层。?noliu：调试对照
+  let liuzhuang = new THREE.Group();
+  (window as unknown as { __heightAt: unknown }).__heightAt = terrain.heightAt;
+  if (!query.has('noliu')) {
+    const lz = placeLiuzhuang(liuzhuangData as unknown as LiuData, terrain, vegGroup, { normals, sunDir: atmo.sunDir, color: WATER, layer: LZ_REFLECT, create: createCanalWater });
+    liuzhuang = lz.group; scene.add(liuzhuang, lz.waterMesh);
+    for (const o of [atmo.sky, terrain.mesh, liuzhuang, vegGroup]) o.traverse((c) => c.layers.enable(LZ_REFLECT));
+    water.hideInReflection.push(lz.waterMesh);
+    (window as unknown as { __liuCoplanar: () => unknown }).__liuCoplanar = () => { const hits = coplanarCheck(liuzhuang.getObjectByName('刘庄')!); return { total: hits.reduce((s2, h) => s2 + h.pairs, 0), hiddenDown: (hits as unknown as { hiddenDown: number }).hiddenDown, hits }; };
+    tmark('刘庄地基');
+  }
   // 岳王庙（约 1915；设计稿 design/yuewang.html）：2026-12-04 先打地基（用户审过："地基没有问题"），再放建筑、墓园、树。
   // 整平只在庙区外 14 米以内，岳湖对岸曲院风荷的房子脚下不动（yuewangPlace.ts）。?noyw 调试对照
   const yuewang = query.has('noyw') ? new THREE.Group() : placeYuewang(yuewangData as unknown as YueData, terrain, vegGroup, water.calmMaterial());
@@ -2044,6 +2060,9 @@ async function build() {
     { name: '郭庄', x: guozhuang.position.x, z: guozhuang.position.z, radius: 90,
       // 西里湖上往西看：景苏阁、月洞门、船埠，左边乘风邀月轩，右边假山和赏心悦目亭
       view: { position: V(guozhuang.position.x + 85, 9, guozhuang.position.z + 22), target: V(guozhuang.position.x + 8, 3, guozhuang.position.z + 4) } },
+    { name: '刘庄', x: -1470, z: 2330, radius: 150,
+      // 西里湖上东南往西北看：临水楼、主楼台基、驳岸、码头，后面丁家山
+      view: { position: V(-1330, 70, 2470), target: V(-1475, 0, 2340) } },
     { name: '灵隐寺', x: -4840, z: 2010, radius: 160,
       // 寺前路东南高处往西北看整个地基（台地、台阶、溪、寺前路）；俯视用 ?cam=-4835,420,2005,-4835,0,2004.9
       view: { position: V(-4700, 135, 2200), target: V(-4842, 60, 2000) } },
@@ -2109,7 +2128,7 @@ async function build() {
   });
 
   // 景点标签栏：用户定的 9 个，一排平铺，按游湖路线排（东 → 西 → 南）
-  const TAB_ORDER = ['全景', '断桥', '白堤', '锦带桥', '平湖秋月', '西泠桥', '岳王庙', '曲院风荷', '郭庄', '苏堤', '三潭印月', '湖心亭', '花港观鱼', '蒋庄', '玉带桥', '雷峰塔', '白云庵', '净慈寺', '保俶塔', '柳浪闻莺', '钱王祠', '六和塔', '钱塘江', '杭州城', '灵隐寺'];
+  const TAB_ORDER = ['全景', '断桥', '白堤', '锦带桥', '平湖秋月', '西泠桥', '岳王庙', '曲院风荷', '郭庄', '刘庄', '苏堤', '三潭印月', '湖心亭', '花港观鱼', '蒋庄', '玉带桥', '雷峰塔', '白云庵', '净慈寺', '保俶塔', '柳浪闻莺', '钱王祠', '六和塔', '钱塘江', '杭州城', '灵隐寺'];
   const overview = { position: V(700, 2200, 3000), target: V(-600, 0, 1300) };
   const goTo = (name: string) => {
     if (name === '全景') return nav.flyTo(overview.position, overview.target, '全景');
@@ -2531,6 +2550,7 @@ async function build() {
   if (demoMode === 'frames') return; // 逐帧模式不跑实时循环
 
   (lingyin.userData.restoreNormals as (() => void) | undefined)?.(); // 灵隐寺局部地面四周主地形的法线：净慈寺等后来重算过，再还原一次
+  (liuzhuang.userData.restoreNormals as (() => void) | undefined)?.();
   tmark('build 结束（开始画第一帧）');
   let firstFrame = true;
   renderer.setAnimationLoop(() => {
@@ -2554,7 +2574,7 @@ async function build() {
     // 不许钻到地下：相机至少在地面（或水面）以上 1.5 米，目标点不低于地面。
     // 否则往下一拖就进了山体，从背面看山是透明的，只剩树浮在空中（用户 2026-12-01）
     {
-      const lyAt = lingyin.userData.surfaceAt as ((x: number, z: number) => number) | undefined, hAt = (x: number, z: number) => { const v = lyAt?.(x, z); return v !== undefined && Number.isFinite(v) ? v : terrain.heightAt(x, z); }; // 灵隐寺一带按局部地面（后院削低了十来米）
+      const lyAt = lingyin.userData.surfaceAt as ((x: number, z: number) => number) | undefined, hAt = (x: number, z: number) => { const v = lyAt?.(x, z); if (v !== undefined && Number.isFinite(v)) return v; const v2 = (liuzhuang.userData.surfaceAt as ((x: number, z: number) => number) | undefined)?.(x, z); return v2 !== undefined && Number.isFinite(v2) ? v2 : terrain.heightAt(x, z); }; // 灵隐寺一带按局部地面（后院削低了十来米）
       const gC = Math.max(hAt(camera.position.x, camera.position.z), 0, citySurfaceAt(camera.position.x, camera.position.z)) + 1.5; // 城里按路面、河水面（12-03）
       if (camera.position.y < gC) camera.position.y = gC;
       const gT = Math.max(hAt(controls.target.x, controls.target.z), 0, citySurfaceAt(controls.target.x, controls.target.z));
@@ -2572,6 +2592,7 @@ async function build() {
     tmark('开始生成杭州城（西湖已能拖动）');
     await buildCityStage(nextFrame);
     (lingyin.userData.restoreNormals as (() => void) | undefined)?.();
+    (liuzhuang.userData.restoreNormals as (() => void) | undefined)?.();
     tmark('杭州城');
     setupShadows();
     setupEnvScale();
