@@ -41,7 +41,7 @@ const box = { x0: -1720, x1: -1340, z0: 2000, z1: 2620 };
 scene.add(await createTerrainPatch({ box, cell: 1, height: GR.terrain, splat })); // 1 米格子：岛岸 0.9 米内压到水下，2 米格子的斜面会从驳岸石条外露出来
 
 await prebuildTaihu([[0.9, 40], [1.2, 41], [1.5, 42]]);
-const site = createLiuzhuang(D, { stone, groundAt });
+const site = createLiuzhuang(D, { stone, groundAt, foundation: K.query.get('mode') === 'foundation' }); // ?mode=foundation：只看地基（主场景第一步那一套）
 scene.add(site);
 { // 草丛（第三轮"草地没有质感"）：园里草地、丁家山脚；铺地、房子、路、块石驳岸、水边、树下不长
   const paved = site.userData.paved as [number, number][][];
