@@ -6,7 +6,7 @@ import { createGardenWall, wallUV } from '../generators/gardenWall';
 import { pavedRibbon, pebbleTexture, branchJoin } from '../generators/paving';
 import { slabTexture } from '../generators/courtyard';
 import { pathTexture } from './jingciTemple';
-import { hallOnPlinth, stairsGeo, treeAt, offsetLine } from './siteKit';
+import { hallOnPlinth, stairsGeo, treeAt, offsetLine, rubbleTexture } from './siteKit';
 
 /**
  * 灵隐寺（云林禅寺）约 1915 年，设计稿，2026-12-04。资料 docs/research/灵隐寺.md。
@@ -79,19 +79,6 @@ export function lingyinWaterTris(d: LingyinData): number[] {
     for (const [x, z] of q) pos.push(x, d.waterY, z);
   }
   return pos;
-}
-
-/** 块石挡土墙贴图（台地四边）：不规则块石、深色灰缝，一张 3 米 */
-function rubbleTexture(): THREE.CanvasTexture {
-  const S = 512, c = document.createElement('canvas'); c.width = c.height = S;
-  const g = c.getContext('2d')!; g.fillStyle = '#3a3833'; g.fillRect(0, 0, S, S);
-  let sd = 11; const r = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
-  for (let row = 0, y = 0; y < S; row++) {
-    const h = 34 + r() * 30; let x = -r() * 40;
-    while (x < S) { const w = 40 + r() * 60, v = 105 + r() * 50; g.fillStyle = `rgb(${v},${v - 4},${v - 12})`; g.beginPath(); g.moveTo(x + 3 + r() * 5, y + 3); g.lineTo(x + w - 3, y + 2 + r() * 5); g.lineTo(x + w - 2 - r() * 6, y + h - 3); g.lineTo(x + 2, y + h - 2 - r() * 5); g.closePath(); g.fill(); x += w; }
-    y += h;
-  }
-  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 
 /** 八角（或六角）多层石塔：须弥座 + 每层塔身 + 檐，层层收；顶上塔刹。石塔一对（八角九层 11 米）、理公塔（六面七层 8 米）用 */
