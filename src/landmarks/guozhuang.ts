@@ -27,10 +27,10 @@ export interface GuoData {
   corridors: { name: string; path: [number, number][] }[];
   pavilions: { name: string; c: [number, number]; span: number; columnHeight: number; roofHeight: number; base: number }[];
   rockery: { rect: [number, number, number, number]; top: number };
-  moonWall: { u: number; v0: number; v1: number; h: number; gates: { v: number; text: string }[] };
+  moonWall: { u: number; v0: number; v1: number; h: number; r?: number; gates: { v: number; text: string }[] };
   zigzag: { path: [number, number][]; deckY: number; width: number };
   paths: { width: number; lines: [number, number][][] };
-  trees: { kind: Species | 'willow'; c: [number, number]; h: number }[];
+  trees: { kind: Species | 'willow' | 'shrub'; c: [number, number]; h: number }[];
 }
 const WALL = '#d8d3c7';
 
@@ -95,19 +95,34 @@ export function createGuozhuang(D: YueData & GuoData, M: YueMats, G: ReturnType<
 
   // ---- 景苏阁前矮墙、两个月洞门（枕湖、摩月），门上石刻小匾 ----
   {
-    const W = D.moonWall, y = G.ground(W.u - 1, (W.v0 + W.v1) / 2), L = W.v1 - W.v0, R = 1.05;
+    const W = D.moonWall, y = G.ground(W.u - 1, (W.v0 + W.v1) / 2), L = W.v1 - W.v0, R = W.r ?? 1.05;
     const sh = new THREE.Shape([new THREE.Vector2(-L / 2, 0), new THREE.Vector2(L / 2, 0), new THREE.Vector2(L / 2, W.h), new THREE.Vector2(-L / 2, W.h)]);
-    for (const gt of W.gates) { const c = gt.v - (W.v0 + W.v1) / 2, hole = new THREE.Path(); hole.absarc(c, R + 0.15, R, 0, Math.PI * 2, false); sh.holes.push(hole); }
+    for (const gt of W.gates) { const c = gt.v - (W.v0 + W.v1) / 2, hole = new THREE.Path(); hole.absarc(c, R + 0.05, R, 0, Math.PI * 2, false); sh.holes.push(hole); }
     const g = new THREE.ExtrudeGeometry(sh, { depth: 0.36, bevelEnabled: false, curveSegments: 24 }); g.translate(0, 0, -0.18);
     const uv = g.getAttribute('uv') as THREE.BufferAttribute; for (let k = 0; k < uv.count; k++) uv.setXY(k, uv.getX(k) / 6, uv.getY(k) / W.h);
     const plaster = new THREE.MeshStandardMaterial({ map: agedWallTexture(83, 0.6), color: WALL, roughness: 0.97 });
     const wall = new THREE.Group(); wall.add(new THREE.Mesh(g, plaster));
     const cap = new THREE.Mesh(new THREE.BoxGeometry(L + 0.4, 0.16, 0.8).translate(0, W.h + 0.08, 0), new THREE.MeshStandardMaterial({ color: '#1d1e1f', roughness: 0.9, userData: { envScale: 0.25 } })); wall.add(cap);
+    for (const gt of W.gates) { // 门洞一圈石门套（比墙面各凸出 4 厘米），落地的门洞底下一道石门槛
+      const c = gt.v - (W.v0 + W.v1) / 2, ring = new THREE.Shape(); ring.absarc(0, 0, R + 0.16, 0, Math.PI * 2, false);
+      const inner = new THREE.Path(); inner.absarc(0, 0, R, 0, Math.PI * 2, true); ring.holes.push(inner);
+      const rg = new THREE.ExtrudeGeometry(ring, { depth: 0.44, bevelEnabled: false, curveSegments: 32 }).translate(c, R + 0.05, -0.22);
+      wall.add(new THREE.Mesh(rg, M.stone), new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.08, 0.5).translate(c, 0.04, 0), M.stone));
+    }
     for (const gt of W.gates) { // 匾顶比墙顶低 0.25（矮墙，帽下）
       const c = gt.v - (W.v0 + W.v1) / 2, t = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.46), new THREE.MeshStandardMaterial({ map: stoneTablet(gt.text), roughness: 0.9 }));
-      t.position.set(c, Math.min(W.h - 0.25 - 0.23, 2 * R + 0.15 + 0.3), 0.18 + 0.06); wall.add(t);
+      t.position.set(c, Math.min(W.h - 0.25 - 0.23, 2 * R + 0.05 + 0.4), 0.18 + 0.06); wall.add(t);
     }
     wall.position.set(W.u, y, (W.v0 + W.v1) / 2); wall.rotation.y = Math.PI / 2; wall.name = '月洞门矮墙'; grp.add(wall); // 墙面朝 +u（湖）
+  }
+
+  // ---- 水门：临湖矮墙跨过通湖水道的地方，墙下架一道石梁，梁上照砌墙身、瓦帽 ----
+  for (const w of D.walls) for (const [[a, b], [, d]] of w.gates ?? []) {
+    if (!D.pools.some((p) => p.name.startsWith('引水道') && b > p.rect[1] - 1 && d < p.rect[3] + 1 && a >= p.rect[0] && a <= p.rect[2] + 0.1)) continue;
+    const y = G.terraceAt(a - 1, b - 1)?.y ?? 1.0, L = Math.abs(d - b) + 0.8, vc = (b + d) / 2, th = 0.35;
+    grp.add(Object.assign(new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.45, L).translate(a, y - 0.3, vc), M.stone), { name: '水门石梁' }));
+    grp.add(Object.assign(new THREE.Mesh(new THREE.BoxGeometry(th, w.h, L).translate(a, y - 0.075 + w.h / 2, vc), new THREE.MeshStandardMaterial({ map: agedWallTexture(91, 0.6), color: WALL, roughness: 0.97 })), { name: '水门墙身' }));
+    grp.add(Object.assign(new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.14, L + 0.1).translate(a, y - 0.075 + w.h + 0.07, vc), new THREE.MeshStandardMaterial({ color: '#1d1e1f', roughness: 0.9, userData: { envScale: 0.25 } })), { name: '水门瓦帽' }));
   }
 
   // ---- 卧波曲桥（外池东北角，石栏）----
@@ -129,6 +144,10 @@ export function createGuozhuang(D: YueData & GuoData, M: YueMats, G: ReturnType<
         if (!mats.has('willow')) mats.set('willow', createLeafMaterial(new THREE.Color().setHSL(0.21, 0.5, 0.82)));
         const k = t.h / SHAPES.willow.height, { trunk, leaves } = buildTree({ ...SHAPES.willow, height: t.h, crownRadius: SHAPES.willow.crownRadius * k, trunkRadius: SHAPES.willow.trunkRadius * k }, 900 + i * 11);
         if (trunk) tree.add(new THREE.Mesh(trunk, bark)); tree.add(new THREE.Mesh(leaves, mats.get('willow')!));
+      } else if (t.kind === 'shrub') { // 桂花、山茶一类的灌木：苦槠的小样，叶色深一点
+        if (!mats.has('shrub')) mats.set('shrub', createLeafMaterial(new THREE.Color('#c9d2b8'), speciesLeafTexture('kuzhu')));
+        const { trunk, leaves } = buildSpeciesTree('kuzhu', 8300 + i * 29, { height: t.h, detail: 'low' });
+        tree.add(new THREE.Mesh(trunk, bark), new THREE.Mesh(leaves, mats.get('shrub')!));
       } else {
         if (!mats.has(t.kind)) mats.set(t.kind, createLeafMaterial(SPECIES[t.kind].tint, speciesLeafTexture(t.kind)));
         const { trunk, leaves } = buildSpeciesTree(t.kind, 8100 + i * 41, { height: t.h, detail: 'high' });
@@ -136,7 +155,7 @@ export function createGuozhuang(D: YueData & GuoData, M: YueMats, G: ReturnType<
       }
       tree.position.set(u, y - 0.1, v); tree.rotation.y = i * 1.9; tree.name = `树·${t.kind}`; grp.add(tree);
       if (G.terraceAt(u, v)?.pave) { // 铺地上的树长在圆形土坑里：土面高出铺地 5 厘米，一圈乱石矮沿
-        const r = t.kind === 'bamboo' ? 2.4 : 1.5;
+        const r = t.kind === 'bamboo' ? 2.4 : t.kind === 'shrub' ? 1.0 : 1.5;
         beds.push(new THREE.CircleGeometry(r, 28).rotateX(-Math.PI / 2).translate(u, y + 0.1, v));
         rims.push(new THREE.CylinderGeometry(r + 0.12, r + 0.12, 0.24, 28, 1, true).translate(u, y + 0.1, v), new THREE.CylinderGeometry(r, r, 0.24, 28, 1, true).translate(u, y + 0.1, v), new THREE.RingGeometry(r, r + 0.12, 28).rotateX(-Math.PI / 2).translate(u, y + 0.22, v));
       }

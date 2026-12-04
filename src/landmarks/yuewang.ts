@@ -98,7 +98,7 @@ export function yueMaterials(): YueMats {
   return {
     stone: new THREE.MeshStandardMaterial({ color: '#77726a', roughness: 0.92, userData: { envScale: 0.25 } }),
     rubble: new THREE.MeshStandardMaterial({ color: '#625d53', roughness: 1, userData: { envScale: 0.25 } }),
-    paving: new THREE.MeshStandardMaterial({ map: tex, color: '#a6abad', roughness: 0.95, userData: { envScale: 0.12 } }), // 天光压低：阴影里不发蓝
+    paving: new THREE.MeshStandardMaterial({ map: tex, color: '#d8dad8', roughness: 0.95, userData: { envScale: 0.12 } }), // 天光压低：阴影里不发蓝
     plaster: new THREE.MeshStandardMaterial({ color: '#d8d3c7', roughness: 0.95, userData: { envScale: 0.4 } }),
   };
 }
