@@ -30,6 +30,8 @@ export interface VerandaVillaParams {
   lift: number;
   /** 台基高 */
   plinth?: number;
+  /** 背面也做台阶（12-04 蒋庄：月洞门那条路接主楼背面） */
+  backSteps?: boolean;
   /** 正面当中开门；false = 正面也全是窗 */
   frontDoor?: boolean;
   wallColor?: string;
@@ -125,7 +127,7 @@ export function createVerandaVilla(p: VerandaVillaParams): THREE.Group {
   // 台基顶面比 PL 低 6 厘米，上面一层 6 厘米厚的方砖板（四边多出 5 厘米）——方砖面不贴在台基面上（踩坑 Z01：至少错开 5 厘米）
   const base: THREE.BufferGeometry[] = [box(x1 - x0 + 0.6, PL - 0.06 + 1.5, z1 - z0 + 0.6, cx, PL - 0.06 - (PL - 0.06 + 1.5) / 2, cz)];
   const nStep = Math.max(1, Math.round(PL / 0.15));
-  for (let k = 0; k < nStep; k++) { const h = PL - (k + 1) * (PL / (nStep + 1)); base.push(box(3.2, h, 0.35, 0, h / 2, z1 + 0.3 + 0.35 * k + 0.175)); }
+  for (let k = 0; k < nStep; k++) { const h = PL - (k + 1) * (PL / (nStep + 1)); base.push(box(3.2, h, 0.35, 0, h / 2, z1 + 0.3 + 0.35 * k + 0.175)); if (p.backSteps) base.push(box(3.2, h, 0.35, 0, h / 2, z0 - 0.3 - 0.35 * k - 0.175)); }
   grp.add(new THREE.Mesh(mergeGeometries(base), stone));
   // 台基面、外廊地面：方砖墁地（12-04 用户："地有点假"；廊下方砖是江南通行做法 [推测]）
   { const fl = tiledSlab(x1 - x0 + 0.7, z1 - z0 + 0.7, 0.06).translate(cx, PL - 0.03, cz);

@@ -295,7 +295,7 @@ export function createGardenWall(p: GardenWallParams, groundAt: (x: number, z: n
       return g;
     };
     for (const sg of [-1, 1]) bodies.push(wallBody([[gx + dx * sg * (gw / 2 + 0.05), gz + dz * sg * (gw / 2 + 0.05)], [gx + dx * sg * (gw / 2 + 0.65), gz + dz * sg * (gw / 2 + 0.65)]], T / 2 + 0.12, [gy - 0.8, gy - 0.8], [GH + gy, GH + gy])); // 门垛
-    corbels.push(wallBody([[gx - dx * (gw / 2 + 0.05), gz - dz * (gw / 2 + 0.05)], [gx + dx * (gw / 2 + 0.05), gz + dz * (gw / 2 + 0.05)]], T / 2 + 0.06, [gy + GH - 0.55, gy + GH - 0.55], [gy + GH, gy + GH])); // 门楣（素色，不用墙面贴图：太短会把贴图压扁）
+    corbels.push(wallBody([[gx - dx * (gw / 2 + 0.15), gz - dz * (gw / 2 + 0.15)], [gx + dx * (gw / 2 + 0.15), gz + dz * (gw / 2 + 0.15)]], T / 2 + 0.06, [gy + GH - 0.55, gy + GH - 0.55], [gy + GH, gy + GH])); /* 两头伸进门垛 10 厘米（原来端面正好贴在门垛内侧面上、材质双面，会闪；2026-12-04 刘庄叠面检查查出） */ // 门楣（素色，不用墙面贴图：太短会把贴图压扁）
     for (const sg of [-1, 1]) {
       const leaf = new THREE.Mesh(box(gw / 2 - 0.04, GH - 0.6, 0.07, (sg * gw) / 4, gy + (GH - 0.6) / 2), doorMat);
       grp.add(leaf);
