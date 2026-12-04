@@ -134,7 +134,9 @@ export function createLiuzhuang(d: LiuData, c: LiuCtx): THREE.Group {
   const longBuilding = (b: LongB, seed: number, o: { photo?: boolean; big?: boolean } = {}) => {
     const n = b.bays, mid = Math.floor(n / 2), pat = (door: boolean) => Array.from({ length: n }, (_, i) => (i === mid && door ? 'door' : (i - mid) % 2 === 0 ? 'wall' : 'win')) as ('wall' | 'win' | 'door')[];
     const hp: HallParams = { width: b.width, depth: b.depth, bays: n, storeys: 2, storey1: b.storey1 ?? 3.6, storey2: b.storey2 ?? 3.0, upperInset: o.big ? 0.7 : 0.5, skirtOver: o.big ? 1.3 : 1.0, roofOver: o.big ? 1.4 : 1.1, roofHeight: o.big ? 3.4 : 2.4, lift: o.big ? 0.8 : 0.6, front: 'window', back: 'window',
-      plainFront: pat(true), plainBack: pat(true), upperPlain: true, aged: 0.35, agedSeed: seed };
+      plainFront: pat(true), plainBack: pat(true), upperPlain: true, aged: 0.35, agedSeed: seed,
+      // 二楼开窗看湖（12-04 用户）：临水一面每间一樘，背面隔一间一樘；照片那栋（Ar01-033）照旧整面白墙
+      ...(o.photo ? {} : { upperWin: b.water === 'front' ? { front: 'all' as const, back: 'alt' as const } : { front: 'alt' as const, back: 'all' as const } }) };
     const h = hallOnPlinth(hp, { plinth: 0.45, steps: 'none', stone: c.stone, floor: slabMat, name: b.name });
     h.position.set(b.x, GY, b.z); h.rotation.y = b.rot; add(h, b.name);
     const PD = b.depth + 0.6, PW = b.width + 0.6, landSide: 1 | -1 = b.water === 'front' ? -1 : 1;

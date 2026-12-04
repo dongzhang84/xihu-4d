@@ -59,6 +59,8 @@ export interface HallParams {
   plainBack?: ('wall' | 'win' | 'door')[];
   /** 两层时上层前后也是白墙（不是满开间的格子窗），2026-12-04 刘庄长白墙楼。不给照旧 */
   upperPlain?: boolean;
+  /** upperPlain 时上层白墙开窗（2026-12-04 刘庄，用户："二层也要多开窗户……在二楼也要看西湖美景"）：'all' 每间一樘，'alt' 隔一间一樘；不给 = 不开（照旧） */
+  upperWin?: { front?: 'all' | 'alt'; back?: 'all' | 'alt' };
   /** 开门的间（从左数，0 起）；不给就是正中一间 */
   doorBays?: number[];
   /** 背面开门的间；不给时：背面是 'lattice' 同正面，'window' 不开门 */
@@ -454,7 +456,22 @@ export function createHall(p: HallParams): THREE.Group {
     uw = hw - inset; ud = hd - inset; uy = skT - 0.05; uH = H2; // 上层墙脚落在腰檐内圈上
     walls.push(box(0.25, H2 - 0.06, ud * 2, -uw + 0.12, uy + (H2 - 0.06) / 2, 0), box(0.25, H2 - 0.06, ud * 2, uw - 0.12, uy + (H2 - 0.06) / 2, 0));
     for (const sz of [1, -1]) {
-      if (p.upperPlain) { walls.push(box(uw * 2 + 0.2, H2 - 0.06, 0.25, 0, uy + (H2 - 0.06) / 2, sz * (ud - 0.06))); continue; } // 上层白墙：外皮比两山墙端面凸 6.5 厘米、两头伸出山墙外皮 9.5 厘米（Z01）
+      if (p.upperPlain) {
+        walls.push(box(uw * 2 + 0.2, H2 - 0.06, 0.25, 0, uy + (H2 - 0.06) / 2, sz * (ud - 0.06)));
+        const mode = sz > 0 ? p.upperWin?.front : p.upperWin?.back;
+        if (mode) {
+          const n = bays, bwU = (uw * 2) / n, ww = Math.min(1.8, bwU * 0.62), wh = Math.min(2.0, H2 - 1.0), face = ud - 0.06 + 0.125; // 墙外皮
+          for (let i = 0; i < n; i++) {
+            if (mode === 'alt' && (i - Math.floor(n / 2)) % 2 !== 0) continue;
+            const x = -uw + bwU * (i + 0.5), yc = uy + 0.9 + wh / 2;
+            const pane = new THREE.Mesh(new THREE.PlaneGeometry(ww, wh), winMat);
+            pane.position.set(x, yc, sz * (face + 0.06)); if (sz < 0) pane.rotation.y = Math.PI; hall.add(pane); // 离墙外皮 6 厘米（Z01）
+            woods.push(box(ww + 0.24, 0.1, 0.16, x, uy + 0.9 - 0.06, sz * (face + 0.08))); // 窗台（前脸离窗面 10 厘米）
+            woods.push(box(ww + 0.24, 0.12, 0.12, x, uy + 0.9 + wh + 0.07, sz * (face + 0.07))); // 窗楣
+          }
+        }
+        continue;
+      } // 上层白墙：外皮比两山墙端面凸 6.5 厘米、两头伸出山墙外皮 9.5 厘米（Z01）
       const pane = new THREE.Mesh(new THREE.PlaneGeometry(uw * 2 - 0.5, H2 - 0.45), lattice); /* 顶比檐下填实块底低 5 厘米（原来高 0.3，和填实块正面同平面叠 10 厘米，Z01） */
       pane.position.set(0, uy + (H2 - 0.45) / 2 + 0.1, sz * (ud - 0.05));
       if (sz < 0) pane.rotation.y = Math.PI;
