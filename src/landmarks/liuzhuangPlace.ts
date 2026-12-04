@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { createLiuzhuang, liuGround, liuIsland, liuInGarden, liuWaterTris, type LiuData } from './liuzhuang';
 import { polyDist, mudPatches } from '../design/terrainPatch';
+import { mergeStatic } from './lingyinPlace';
 
 /**
  * 刘庄（水竹居）地基放进主地图（2026-12-04，liuzhuang 分支。用户批准："先打地基，位置要对"）。
@@ -14,7 +15,7 @@ import { polyDist, mudPatches } from '../design/terrainPatch';
  * - 园里、水里的随机树缩成 0，其余按新地面上下挪。
  */
 export function placeLiuzhuang(D: LiuData, terrain: { mesh: THREE.Mesh; meta: { nx: number; x0: number; z0: number; cell: number } }, vegGroup: THREE.Object3D,
-  water: { normals: THREE.Texture; sunDir: THREE.Vector3; color: THREE.Color; layer: number; create: typeof import('../scene/water').createCanalWater }): { group: THREE.Group; waterMesh: THREE.Mesh } {
+  water: { normals: THREE.Texture; sunDir: THREE.Vector3; color: THREE.Color; layer: number; create: typeof import('../scene/water').createCanalWater }, opt: { foundation?: boolean; merge?: boolean } = {}): { group: THREE.Group; waterMesh: THREE.Mesh } {
   const mt = terrain.meta, geo = terrain.mesh.geometry as THREE.BufferGeometry;
   const pa = geo.getAttribute('position') as THREE.BufferAttribute, col = geo.getAttribute('color') as THREE.BufferAttribute, spl = geo.getAttribute('splat') as THREE.BufferAttribute;
   const sample = (x: number, z: number, attr: THREE.BufferAttribute, c: number) => {
@@ -31,15 +32,34 @@ export function placeLiuzhuang(D: LiuData, terrain: { mesh: THREE.Mesh; meta: { 
   const sm = THREE.MathUtils.smoothstep;
   const edgeW = (x: number, z: number) => sm(Math.min(x - X0, X1 - x, z - Z0, Z1 - z), 2, 25);
   const isl = (x: number, z: number) => Math.min(polyDist(D.islands.A, x, z), polyDist(D.islands.B, x, z));
-  const design = (x: number, z: number) => { const n = natural(x, z), g = GR.terrain(x, z); if (g < 0 && n < 0 && !liuIsland(D, x, z) && isl(x, z) > 10) return n; return g; }; // 离岛 10 米外的湖底照旧
+  // 省时间（第二步，原来这一步 1.3 秒）：离两岛外接框 12 米以外、又不在丁家山脚那块（外接框）里的点，设计地面只可能是湖底，不必算岸线距离
+  const bb = (P: [number, number][], m: number) => { let a = 1e9, b = -1e9, c = 1e9, e = -1e9; for (const [x, z] of P) { a = Math.min(a, x); b = Math.max(b, x); c = Math.min(c, z); e = Math.max(e, z); } return [a - m, b + m, c - m, e + m]; };
+  const IB = bb([...D.islands.A, ...D.islands.B], 0), WB = bb(D.westShore, 0);
+  const inB = (B: number[], x: number, z: number) => x > B[0] && x < B[1] && z > B[2] && z < B[3];
+  const bDist = (x: number, z: number) => Math.hypot(Math.max(IB[0] - x, 0, x - IB[1]), Math.max(IB[2] - z, 0, z - IB[3]));
+  const design = (x: number, z: number) => {
+    const n = natural(x, z);
+    if (bDist(x, z) > 12 && !inB(WB, x, z)) return n < 0 ? n : -1.5; // 同 liuGround：岛外、西岸外是湖底（离岛 10 米外原来就在水下的照旧）
+    const g = GR.terrain(x, z); if (g < 0 && n < 0 && !liuIsland(D, x, z) && isl(x, z) > 10) return n; return g;
+  };
   const ground = (x: number, z: number) => { const n = natural(x, z), w = edgeW(x, z); return n + (design(x, z) - n) * w; };
 
+  const T: [string, number][] = [['start', performance.now()]], tm = (n: string) => T.push([n, Math.round(performance.now() - T[0][1])]);
   const grp = new THREE.Group(); grp.name = '刘庄（主地图）';
   let keep = new Uint8Array(0), mism: string[] = [];
   {
     const n = (NX + 1) * (NZ + 1), pos = new Float32Array(n * 3), cc = new Float32Array(n * 3), ss = new Float32Array(n * 4);
+    // 地面高：先算隔一个的格点；四角都和主地形一样的小方块，里面的点直接取主地形（结果和逐点算一样，省大半时间：原来 0.8 秒）
+    const Y = new Float32Array(n), same = new Uint8Array(n);
+    for (let j = 0; j <= NZ; j += 2) for (let i = 0; i <= NX; i += 2) { const k = j * (NX + 1) + i, x = X0 + i * CELL, z = Z0 + j * CELL, y = ground(x, z); Y[k] = y; same[k] = Math.abs(y - natural(x, z)) < 1e-6 ? 1 : 0; }
     for (let j = 0; j <= NZ; j++) for (let i = 0; i <= NX; i++) {
-      const k = j * (NX + 1) + i, x = X0 + i * CELL, z = Z0 + j * CELL, y = ground(x, z), n0 = natural(x, z);
+      if (i % 2 === 0 && j % 2 === 0) continue;
+      const k = j * (NX + 1) + i, x = X0 + i * CELL, z = Z0 + j * CELL, ia = i - (i % 2), ja = j - (j % 2), ib = Math.min(ia + 2, NX - (NX % 2)), jb = Math.min(ja + 2, NZ - (NZ % 2));
+      const ok = same[ja * (NX + 1) + ia] && same[ja * (NX + 1) + ib] && same[jb * (NX + 1) + ia] && same[jb * (NX + 1) + ib] && ib >= i && jb >= j;
+      Y[k] = ok ? natural(x, z) : ground(x, z);
+    }
+    for (let j = 0; j <= NZ; j++) for (let i = 0; i <= NX; i++) {
+      const k = j * (NX + 1) + i, x = X0 + i * CELL, z = Z0 + j * CELL, y = Y[k], n0 = natural(x, z);
       pos.set([x, y, z], 3 * k);
       for (let c = 0; c < 3; c++) cc[3 * k + c] = sample(x, z, col, c);
       const s0 = [0, 1, 2, 3].map((c) => sample(x, z, spl, c)), w = sm(Math.abs(n0 - y), 0.3, 1.5);
@@ -50,6 +70,7 @@ export function placeLiuzhuang(D: LiuData, terrain: { mesh: THREE.Mesh; meta: { 
       const ww = liuInGarden(D, x, z) ? 1 : w;
       for (let c = 0; c < 4; c++) ss[4 * k + c] = s0[c] * (1 - ww) + s1[c] * ww;
     }
+    tm('grid');
     { // 自查（压主地形以前）：主地形原来是陆地、设计成了水，或反过来，按 40 米一格数（每 4 个格点取一个）
       const bins = new Map<string, number>();
       for (let j = 0; j <= NZ; j += 4) for (let i = 0; i <= NX; i += 4) { const k = j * (NX + 1) + i, x = pos[3 * k], z = pos[3 * k + 2], nn = natural(x, z), y = pos[3 * k + 1]; const kind = nn > 0.2 && y < 0 ? '原陆地→水' : nn < 0 && y > 0.2 ? '原水→陆地' : ''; if (!kind) continue; const key = kind + ' ' + Math.round(x / 40) * 40 + ',' + Math.round(z / 40) * 40; bins.set(key, (bins.get(key) ?? 0) + 1); }
@@ -73,6 +94,7 @@ export function placeLiuzhuang(D: LiuData, terrain: { mesh: THREE.Mesh; meta: { 
         v.fromBufferAttribute(gn, k).lerp(m.normalize(), 1 - w).normalize(); gn.setXYZ(k, v.x, v.y, v.z);
       }
     }
+    tm('mesh');
     const land = new THREE.Mesh(g, terrain.mesh.material); land.name = '刘庄局部地面（1 米）'; land.receiveShadow = true; land.userData.noCastShadow = true; grp.add(land);
     // 主地形：四周四个格子都铺了局部地面的顶点压到这四格局部地面最低处下面 2 米
     for (let jj = j0 + 1; jj < j1; jj++) for (let ii = i0 + 1; ii < i1; ii++) {
@@ -82,12 +104,15 @@ export function placeLiuzhuang(D: LiuData, terrain: { mesh: THREE.Mesh; meta: { 
       const k = jj * mt.nx + ii; pa.setY(k, Math.min(pa.getY(k), lo - 2));
     }
   }
-  // 地基：设计页 foundation 那一套
+  tm('press');
+  // 第一步只放地基（设计页 ?mode=foundation）；第二步（同日，用户："刘庄地基okay了，开始在上面建模"）放设计页全套：楼、临水楼、长白墙楼和门亭、家祠、水榭、梦香阁、亭、桥、门楼、院墙、内院、树、竹、蕉石
   const stone = new THREE.MeshStandardMaterial({ color: '#6e6a62', roughness: 0.95 });
-  const found = createLiuzhuang(D, { stone, groundAt: GR.ground, foundation: true });
+  const found = createLiuzhuang(D, { stone, groundAt: GR.ground, foundation: !!opt.foundation });
   found.name = '刘庄'; grp.add(found);
+  if (opt.merge !== false) mergeStatic(found, false, true); // 同材质的静态网格按房子合并（照灵隐）；叠面检查用 ?lzmerge=0
+  tm('found');
   // 月华池水面
-  const waterMesh = water.create(liuWaterTris(D), { normals: water.normals, sunDir: water.sunDir, waterColor: water.color, layer: water.layer, near: (p) => p.y < 300 && Math.hypot(p.x + 1480, p.z - 2300) < 500 });
+  const waterMesh = water.create(liuWaterTris(D), { normals: water.normals, sunDir: water.sunDir, waterColor: water.color, layer: water.layer, near: (p) => p.y < 60 && Math.hypot(p.x - D.shrine.pond[0], p.z - D.shrine.pond[1]) < 120 }); // 池子只有 8 米，镜子多画一遍全场景（远处看不出倒影），只在 120 米内、60 米以下才更新
   waterMesh.name = '月华池水面';
   // 随机树：园里（两岛、丁家山脚院墙以内）、水里的缩成 0；其余按新地面上下挪（压地形以前的高度算）
   {
@@ -106,7 +131,9 @@ export function placeLiuzhuang(D: LiuData, terrain: { mesh: THREE.Mesh; meta: { 
     for (const [o, i, m] of todo) { o.setMatrixAt(i, m); o.instanceMatrix.needsUpdate = true; }
     vegGroup.traverse((o) => { if (o instanceof THREE.InstancedMesh) o.computeBoundingSphere(); });
   }
+  tm('veg');
   pa.needsUpdate = true; geo.computeVertexNormals();
+  tm('normals');
   const CI = i1 - i0, CJ = j1 - j0;
   const restoreNormals = () => {
     for (let jj = j0 - 1; jj <= j1 + 1; jj++) for (let ii = i0 - 1; ii <= i1 + 1; ii++) {
@@ -123,7 +150,7 @@ export function placeLiuzhuang(D: LiuData, terrain: { mesh: THREE.Mesh; meta: { 
       const i = Math.floor(fi), j = Math.floor(fj), a = fi - i, b = fj - j, k = j * (NX + 1) + i, y = (q: number) => lp.getY(q);
       return y(k) * (1 - a) * (1 - b) + y(k + 1) * a * (1 - b) + y(k + NX + 1) * (1 - a) * b + y(k + NX + 2) * a * b;
     }; }
-  const W = window as unknown as Record<string, unknown>;
+  const W = window as unknown as Record<string, unknown>; W.__liuT = T;
   W.__liuSeam = () => { // 自查：局部地面边上一圈和主地形差多少
     const lp = (grp.children[0] as THREE.Mesh).geometry.getAttribute('position') as THREE.BufferAttribute; let mx = 0, n = 0;
     for (let i = 0; i <= NX; i++) for (const j of [0, NZ]) { const k = j * (NX + 1) + i; mx = Math.max(mx, Math.abs(lp.getY(k) - sample(lp.getX(k), lp.getZ(k), pa, 1))); n++; }

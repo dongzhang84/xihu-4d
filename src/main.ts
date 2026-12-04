@@ -1889,12 +1889,12 @@ async function build() {
   let liuzhuang = new THREE.Group();
   (window as unknown as { __heightAt: unknown }).__heightAt = terrain.heightAt;
   if (!query.has('noliu')) {
-    const lz = placeLiuzhuang(liuzhuangData as unknown as LiuData, terrain, vegGroup, { normals, sunDir: atmo.sunDir, color: WATER, layer: LZ_REFLECT, create: createCanalWater });
+    const lz = placeLiuzhuang(liuzhuangData as unknown as LiuData, terrain, vegGroup, { normals, sunDir: atmo.sunDir, color: WATER, layer: LZ_REFLECT, create: createCanalWater }, { foundation: query.has('lzfound'), merge: query.get('lzmerge') !== '0' });
     liuzhuang = lz.group; scene.add(liuzhuang, lz.waterMesh);
     for (const o of [atmo.sky, terrain.mesh, liuzhuang, vegGroup]) o.traverse((c) => c.layers.enable(LZ_REFLECT));
     water.hideInReflection.push(lz.waterMesh);
-    (window as unknown as { __liuCoplanar: () => unknown }).__liuCoplanar = () => { const hits = coplanarCheck(liuzhuang.getObjectByName('刘庄')!); return { total: hits.reduce((s2, h) => s2 + h.pairs, 0), hiddenDown: (hits as unknown as { hiddenDown: number }).hiddenDown, hits }; };
-    tmark('刘庄地基');
+    (window as unknown as { __liuCoplanar: () => unknown }).__liuCoplanar = () => { const hits = coplanarCheck(liuzhuang.getObjectByName('刘庄')!); /* 只查不同网格之间：用 ?lzmerge=0 */ return { total: hits.reduce((s2, h) => s2 + h.pairs, 0), hiddenDown: (hits as unknown as { hiddenDown: number }).hiddenDown, hits }; };
+    tmark('刘庄');
   }
   // 岳王庙（约 1915；设计稿 design/yuewang.html）：2026-12-04 先打地基（用户审过："地基没有问题"），再放建筑、墓园、树。
   // 整平只在庙区外 14 米以内，岳湖对岸曲院风荷的房子脚下不动（yuewangPlace.ts）。?noyw 调试对照

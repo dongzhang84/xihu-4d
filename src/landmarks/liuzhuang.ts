@@ -90,9 +90,31 @@ function hardAnchors(d: LiuData): [number, number, number][] {
 const anchorCache = new WeakMap<LiuData, [number, number, number][]>();
 export const isHard = (d: LiuData, x: number, z: number) => { let A = anchorCache.get(d); if (!A) { A = hardAnchors(d); anchorCache.set(d, A); } return A.some(([ax, az, r]) => Math.hypot(x - ax, z - az) < r); };
 /** 离岛岸线多远、最近点是不是硬岸 */
+/** 岸线段按 8 米格子分桶（主场景局部地面 25 万个点都要问"离岸多远"，逐段算要 0.8 秒；2026-12-04 第二步）。结果和逐段算完全一样 */
+const segIndex = new WeakMap<LiuData, { x0: number; z0: number; nx: number; nz: number; cells: number[][]; segs: number[][] }>();
+const SC = 8;
+function shoreIndex(d: LiuData) {
+  let I = segIndex.get(d); if (I) return I;
+  const segs: number[][] = []; for (const ring of [d.islands.A, d.islands.B]) for (let i = 0; i < ring.length; i++) { const [ax, az] = ring[i], [cx, cz] = ring[(i + 1) % ring.length]; segs.push([ax, az, cx, cz]); }
+  let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const [ax, az, cx, cz] of segs) { x0 = Math.min(x0, ax, cx); x1 = Math.max(x1, ax, cx); z0 = Math.min(z0, az, cz); z1 = Math.max(z1, az, cz); }
+  const nx = Math.ceil((x1 - x0) / SC) + 1, nz = Math.ceil((z1 - z0) / SC) + 1, cells: number[][] = Array.from({ length: nx * nz }, () => []);
+  segs.forEach(([ax, az, cx, cz], k) => { const i0 = Math.floor((Math.min(ax, cx) - x0) / SC), i1 = Math.floor((Math.max(ax, cx) - x0) / SC), j0 = Math.floor((Math.min(az, cz) - z0) / SC), j1 = Math.floor((Math.max(az, cz) - z0) / SC); for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) cells[j * nx + i].push(k); });
+  I = { x0, z0, nx, nz, cells, segs }; segIndex.set(d, I); return I;
+}
 function shoreInfo(d: LiuData, x: number, z: number): { e: number; hard: boolean } {
+  const I = shoreIndex(d);
   let best = 1e9, bx = 0, bz = 0;
-  for (const ring of [d.islands.A, d.islands.B]) for (let i = 0; i < ring.length; i++) { const [ax, az] = ring[i], [cx, cz] = ring[(i + 1) % ring.length], dx = cx - ax, dz = cz - az, L2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L2)), px = ax + dx * t, pz = az + dz * t, dd = Math.hypot(x - px, z - pz); if (dd < best) { best = dd; bx = px; bz = pz; } }
+  const test = (k: number) => { const [ax, az, cx, cz] = I.segs[k], dx = cx - ax, dz = cz - az, L2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L2)), px = ax + dx * t, pz = az + dz * t, dd = Math.hypot(x - px, z - pz); if (dd < best) { best = dd; bx = px; bz = pz; } };
+  const ci = Math.floor((x - I.x0) / SC), cj = Math.floor((z - I.z0) / SC), seen = new Set<number>();
+  const maxR = Math.max(I.nx, I.nz) + Math.ceil(Math.max(Math.abs(ci), Math.abs(cj), Math.abs(ci - I.nx), Math.abs(cj - I.nz)));
+  for (let r = 0; r <= maxR; r++) { // 一圈圈往外找；找到的最近距离比下一圈格子的最近边还近就停
+    for (let j = cj - r; j <= cj + r; j++) for (let i = ci - r; i <= ci + r; i++) {
+      if (Math.max(Math.abs(i - ci), Math.abs(j - cj)) !== r || i < 0 || j < 0 || i >= I.nx || j >= I.nz) continue;
+      for (const k of I.cells[j * I.nx + i]) if (!seen.has(k)) { seen.add(k); test(k); }
+    }
+    const inner = Math.min(x - (I.x0 + (ci - r) * SC), I.x0 + (ci + r + 1) * SC - x, z - (I.z0 + (cj - r) * SC), I.z0 + (cj + r + 1) * SC - z); // 已查过的方块里，点到方块边的最近距离
+    if (best <= inner) break;
+  }
   return { e: best, hard: isHard(d, bx, bz) };
 }
 export const nearHardEdge = (d: LiuData, x: number, z: number, r: number) => { const s = shoreInfo(d, x, z); return s.hard && s.e < r; };

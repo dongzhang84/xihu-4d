@@ -170,14 +170,14 @@ function matKey(m: THREE.Material): string {
   return [q.type, q.color?.getHexString(), q.emissive?.getHexString(), q.roughness, q.metalness, q.side, q.vertexColors, q.flatShading, q.polygonOffset, q.polygonOffsetFactor, q.polygonOffsetUnits,
     q.depthWrite, q.opacity, tex(q.map), tex(q.normalMap), tex(q.roughnessMap), tex(q.bumpMap), tex(q.aoMap), tex(q.alphaMap), q.normalScale?.x, q.bumpScale, JSON.stringify(q.userData), q.onBeforeCompile !== THREE.Material.prototype.onBeforeCompile ? q.uuid : ''].join(',');
 }
-function mergeStatic(root: THREE.Object3D, inner = false): void {
+export function mergeStatic(root: THREE.Object3D, inner = false, leaves = false): void { /* 刘庄也用（2026-12-04）；leaves：alphaTest 的树叶也合（不透明裁剪，不涉及排序；刘庄几十棵树各自一网格，绘制次数多） */
   root.updateMatrixWorld(true);
-  if (!inner) { const ks: THREE.Object3D[] = []; root.traverse((o) => { if (o !== root && o.userData?.kind && !ks.some((k) => isAncestor(k, o))) ks.push(o); }); for (const k of ks) mergeStatic(k, true); }
+  if (!inner) { const ks: THREE.Object3D[] = []; root.traverse((o) => { if (o !== root && o.userData?.kind && !ks.some((k) => isAncestor(k, o))) ks.push(o); }); for (const k of ks) mergeStatic(k, true, leaves); }
   const inv = new THREE.Matrix4().copy(root.matrixWorld).invert(), bins = new Map<string, { mat: THREE.Material; cast: boolean; recv: boolean; geos: THREE.BufferGeometry[]; src: THREE.Mesh[] }>();
   root.traverse((o) => {
     if (!(o instanceof THREE.Mesh) || o instanceof THREE.InstancedMesh || Array.isArray(o.material) || !o.visible) return;
     const m = o.material as THREE.Material & { alphaTest?: number };
-    if (m.transparent || (m.alphaTest ?? 0) > 0) return;
+    if (m.transparent || (!leaves && (m.alphaTest ?? 0) > 0)) return;
     for (let q: THREE.Object3D | null = o; q && q !== root; q = q.parent) if (q.userData?.kind) return; // 在 kind 物体里面合过了
     const g0 = o.geometry as THREE.BufferGeometry; if (g0.morphAttributes.position) return;
     const g = (g0.index ? g0.toNonIndexed() : g0.clone()); g.clearGroups(); g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld));
