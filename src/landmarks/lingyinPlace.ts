@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { createLingyin, createFeilaiRocks, createLingyinGrass, lingyinSlopeMask, lingyinRevetment, lingyinFrame, lingyinGround, lingyinWaterTris, type LingyinData } from './lingyin';
+import { createLingyin, createFeilaiRocks, createLingyinGrass, lingyinSlopeMask, lingyinWallsOnSlope, lingyinFrame, lingyinGround, lingyinWaterTris, type LingyinData } from './lingyin';
 
 /**
  * 灵隐寺地基放进主地图（2026-12-04，lingyin 分支。用户："先在 3D 大图上画好灵隐寺的地基，正确找对位置和尺寸"）。
@@ -41,6 +41,8 @@ export function placeLingyin(D: LingyinData, terrain: { mesh: THREE.Mesh; meta: 
   const ground = (x: number, z: number) => { const [u, v] = F.toLocal(x, z), n = natural(x, z), w = edgeW(x, z); return n + (GR.terrain(u, v) - n) * w; };
 
   const grp = new THREE.Group(); grp.name = '灵隐寺（主地图）';
+  const slope = lingyinSlopeMask(D, GR.cut); // 台地边削出来的坡：地表全换成岩石（设计页同一套），草丛、随机树让开
+  (window as unknown as { __lyWallsOnSlope: unknown }).__lyWallsOnSlope = () => lingyinWallsOnSlope(D, slope);
   let keep = new Uint8Array(0);
   {
     const n = (NX + 1) * (NZ + 1), pos = new Float32Array(n * 3), cc = new Float32Array(n * 3), ss = new Float32Array(n * 4);
@@ -50,7 +52,8 @@ export function placeLingyin(D: LingyinData, terrain: { mesh: THREE.Mesh; meta: 
       for (let c = 0; c < 3; c++) cc[3 * k + c] = sample(x, z, col, c);
       // 地表：原样取主地形；削低、填高过的地方（差半米以上）改成草里露泥（台地挡土墙前、路边、溪边）
       const s0 = [0, 1, 2, 3].map((c) => sample(x, z, spl, c)), w = sm(Math.abs(n0 - y), 0.5, 2.5), s1 = [s0[0] + s0[1] * 0.6, s0[1] * 0.4, s0[2], s0[3] + 0.15]; // 削、填得多的地方：林地换成草、多一点泥（原来整片换成浅草泥，比周围亮一档）
-      for (let c = 0; c < 4; c++) ss[4 * k + c] = s0[c] * (1 - w) + s1[c] * w;
+      const rk = slope.rock(...F.toLocal(x, z)); // 削出来的坡：灰色岩石
+      for (let c = 0; c < 4; c++) ss[4 * k + c] = (s0[c] * (1 - w) + s1[c] * w) * (1 - rk) + (c === 2 ? rk : 0);
     }
     // 只在"改过高度"的主地形格子（12.5 米）里铺局部地面，外加一圈：没改过的地方照旧露主地形（框内一整块都换掉时，整片山坡的光照和框外不一样，框边一道线）
     const CI = i1 - i0, CJ = j1 - j0, edited = new Uint8Array(CI * CJ);
@@ -82,9 +85,6 @@ export function placeLingyin(D: LingyinData, terrain: { mesh: THREE.Mesh; meta: 
   // 飞来峰石、灌丛、草丛：地面高取主场景这块局部地面（框外就是主地形）
   const terrLocal = (lx: number, lz: number) => ground(...F.toWorld(lx, lz));
   const rocks = createFeilaiRocks(D, terrLocal); grp.add(rocks);
-  // 护坡：台地边削出来的坡贴块石、坡顶压条石（设计页同一套；贴面抄这块局部地面网格，挂进寺院组一起查叠面、一起合并）
-  const slope = lingyinSlopeMask(D, GR.cut);
-  found.updateMatrixWorld(true); found.attach(lingyinRevetment(D, slope, (grp.children[0] as THREE.Mesh).geometry as THREE.BufferGeometry, terrLocal));
   if ((opt.grass ?? 0) > 0) { const gt = createLingyinGrass(D, terrLocal, opt.grass!, slope.inBand); gt.name = '灵隐草丛'; grp.add(gt); }
   // 冷泉溪水面
   const waterMesh = water.create(lingyinWaterTris(D), { normals: water.normals, sunDir: water.sunDir, waterColor: water.color, layer: water.layer, near: (p) => p.y < 400 && Math.hypot(p.x - D.origin[0], p.z - D.origin[1]) < 600 });
