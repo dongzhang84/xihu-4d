@@ -47,7 +47,7 @@ export interface LiuData {
   paths: { spine: P2[]; branches: { name: string; host?: string; pts: P2[] }[] };
   magnolia: P2[]; smallTrees: P2[]; banana: P2[]; camphor: P2[]; bamboo: P2[];
 }
-export interface LiuCtx { stone: THREE.Material; groundAt: (x: number, z: number) => number; foundation?: boolean } /* foundation：先打地基（主场景第一步，2026-12-04）：只要台基、平台、驳岸、码头、路、院子铺地、墙基，不要房子、亭、桥、树 */
+export interface LiuCtx { stone: THREE.Material; groundAt: (x: number, z: number) => number; wallGround?: (x: number, z: number) => number; foundation?: boolean } /* foundation：先打地基（主场景第一步，2026-12-04）：只要台基、平台、驳岸、码头、路、院子铺地、墙基，不要房子、亭、桥、树 */
 
 /** 陆地：两个岛、西岸（丁家山脚） */
 export const liuIsland = (d: LiuData, x: number, z: number) => inPoly(d.islands.A, x, z) || inPoly(d.islands.B, x, z);
@@ -326,7 +326,7 @@ export function createLiuzhuang(d: LiuData, c: LiuCtx): THREE.Group {
     const cutAt = (_pts: P2[], s0: number, s1: number): P2[] => [pAt(s0), ...P.filter((_, k) => cum[k] > s0 + 0.05 && cum[k] < s1 - 0.05), pAt(s1)]; // 墙线上弧长 s0 到 s1 那一截
     let sg = 0; { let acc = 0; for (let i = 0; i < bi; i++) acc += Math.hypot(P[i + 1][0] - P[i][0], P[i + 1][1] - P[i][1]); sg = acc + ((Gt.x - ax) * ux + (Gt.z - az) * uz); }
     let total = 0; for (let i = 0; i + 1 < P.length; i++) total += Math.hypot(P[i + 1][0] - P[i][0], P[i + 1][1] - P[i][1]);
-    const GW = (x: number, z: number) => Math.max(G(x, z), 0.3);
+    const WG = c.wallGround ?? G, GW = (x: number, z: number) => Math.max(WG(x, z), 0.3); /* 主场景传实际看得见的地面（12-04，只改这一道墙） */
     for (const [s0, s1] of [[0, sg - Wl.gateHalf + 0.25], [sg + Wl.gateHalf - 0.25, total]]) /* 墙头插进门楼山墙 15 厘米（山墙厚 30）：端面藏在山墙里，不和山墙外皮同平面（Z01） */ { const pts = cutAt(P, s0, s1); if (pts.length > 1) { if (FD) wallBase(pts, GW, 0.42, '丁家山脚院墙墙基'); else add(createGardenWall({ path: pts, height: Wl.height, seed: 73 + Math.round(s0), aged: 0.75 }, GW), '丁家山脚院墙'); } } }
 
   // ---- 岛岸：楼前、平台、桥头、码头处砌块石驳岸（一段段：岸线往里 2 米到往外 0.4 米，砌到水下 1.6 米）；其余是土岸、草坡入水（地形做） ----

@@ -46,9 +46,9 @@ export function placeLiuzhuang(D: LiuData, terrain: { mesh: THREE.Mesh; meta: { 
 
   const T: [string, number][] = [['start', performance.now()]], tm = (n: string) => T.push([n, Math.round(performance.now() - T[0][1])]);
   const grp = new THREE.Group(); grp.name = '刘庄（主地图）';
-  let keep = new Uint8Array(0), mism: string[] = [];
+  let keep = new Uint8Array(0), mism: string[] = [], patchPos = new Float32Array(0);
   {
-    const n = (NX + 1) * (NZ + 1), pos = new Float32Array(n * 3), cc = new Float32Array(n * 3), ss = new Float32Array(n * 4);
+    const n = (NX + 1) * (NZ + 1), pos = new Float32Array(n * 3); patchPos = pos; const cc = new Float32Array(n * 3), ss = new Float32Array(n * 4);
     // 地面高：先算隔一个的格点；四角都和主地形一样的小方块，里面的点直接取主地形（结果和逐点算一样，省大半时间：原来 0.8 秒）
     const Y = new Float32Array(n), same = new Uint8Array(n);
     for (let j = 0; j <= NZ; j += 2) for (let i = 0; i <= NX; i += 2) { const k = j * (NX + 1) + i, x = X0 + i * CELL, z = Z0 + j * CELL, y = ground(x, z); Y[k] = y; same[k] = Math.abs(y - natural(x, z)) < 1e-6 ? 1 : 0; }
@@ -107,7 +107,15 @@ export function placeLiuzhuang(D: LiuData, terrain: { mesh: THREE.Mesh; meta: { 
   tm('press');
   // 第一步只放地基（设计页 ?mode=foundation）；第二步（同日，用户："刘庄地基okay了，开始在上面建模"）放设计页全套：楼、临水楼、长白墙楼和门亭、家祠、水榭、梦香阁、亭、桥、门楼、院墙、内院、树、竹、蕉石
   const stone = new THREE.MeshStandardMaterial({ color: '#6e6a62', roughness: 0.95 });
-  const found = createLiuzhuang(D, { stone, groundAt: GR.ground, foundation: !!opt.foundation });
+  // 丁家山脚院墙一道墙专用：大图里实际看得见的地面高（12-04 用户："外面的围墙……怎么在地底下转出来断断续续"——原来按设计地面砌，没铺局部地面的格子露的是主地形，比设计地面高，墙埋进坡里）
+  const NATY = (x: number, z: number) => sample(x, z, pa, 1); // 没铺局部地面的格子主地形没压，就是看得见的地面
+  const shown = (x: number, z: number) => {
+    if (x > X0 && x < X1 && z > Z0 && z < Z1) { const ci = Math.floor((x - X0) / mt.cell), cj = Math.floor((z - Z0) / mt.cell);
+      if (keep[cj * (i1 - i0) + ci]) { const fi = (x - X0) / CELL, fj = (z - Z0) / CELL, i = Math.floor(fi), j = Math.floor(fj), a = fi - i, b = fj - j, Y = (ii: number, jj: number) => patchPos[3 * (jj * (NX + 1) + ii) + 1]; return Y(i, j) * (1 - a) * (1 - b) + Y(i + 1, j) * a * (1 - b) + Y(i, j + 1) * (1 - a) * b + Y(i + 1, j + 1) * a * b; } }
+    return NATY(x, z);
+  };
+  const wallGround = (x: number, z: number) => Math.max(shown(x, z), shown(x + 0.4, z), shown(x - 0.4, z), shown(x, z + 0.4), shown(x, z - 0.4)); // 墙厚两边取高的，坡上那侧不埋
+  const found = createLiuzhuang(D, { stone, groundAt: GR.ground, wallGround, foundation: !!opt.foundation });
   found.name = '刘庄'; grp.add(found);
   if (opt.merge !== false) mergeStatic(found, false, true); // 同材质的静态网格按房子合并（照灵隐）；叠面检查用 ?lzmerge=0
   tm('found');
