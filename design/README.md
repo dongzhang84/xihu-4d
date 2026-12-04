@@ -156,6 +156,8 @@
 | 设计稿 2 | 门前改用柳浪闻莺现成的两口方池、石板道、功德坊当参照（不改它们）；原点挪到柳浪闻莺的祠门 | [qianwangci-design-2.jpg](钱王祠/qianwangci-design-2.jpg) |
 | 设计稿 1 | 按 1928 年图 | [qianwangci-design-1.jpg](钱王祠/qianwangci-design-1.jpg)、[和 1928 年图对照](钱王祠/qianwangci-1928-compare.jpg)、[1928 年图放大](钱王祠/qianwangci-1928-map.jpg) |
 
+![钱王祠设计稿 7](钱王祠/qianwangci-design-7.jpg)
+
 ## 六和塔（1915）
 
 页面：[liuhe.html](liuhe.html)（`?view=front|back|east|oblique|up|photo1926|beach|top|eave`，`?bells=0` 不挂铃）。八角十三檐楼阁式木檐塔，通高约 60 米。颜色按今天：白墙、酱红木构、灰瓦。檐角挂铃。构件 `src/generators/liuhePagoda.ts`，页面脚本 `src/design/liuhePreview.ts`。用户："你先建模，不要加到 3D 大图上"。
