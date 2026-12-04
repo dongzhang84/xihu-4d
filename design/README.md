@@ -144,6 +144,7 @@
 
 | 轮次 | 改了什么 | 审阅图 |
 |---|---|---|
+| 设计稿 7 | 门前两口方池改成一样大、以中轴对称、离石板道各 2.5 米（改的是柳浪闻莺的方池数据，比 OSM 挪动不到 1 米）；门外两棵树对称（用户） | [qianwangci-design-7.jpg](钱王祠/qianwangci-design-7.jpg) |
 | 设计稿 6 | 树参差不齐：高 5.5–18.5 米，大树、高树、矮阔、小树混着（用户：庭院中的树一样高） | [qianwangci-design-6.jpg](钱王祠/qianwangci-design-6.jpg) |
 | 设计稿 5 | 后殿挪到中轴、正殿正后方（用户：通常应该在中轴上；图上偏 6 米在读图误差内），再往后 2 米，月台离正殿后墙留 3 米多 | [qianwangci-design-5.jpg](钱王祠/qianwangci-design-5.jpg) |
 | 设计稿 4 | 院墙里整片石板铺地（用户：里面一般应该铺砖），院里的树种在方形树池里；院墙外仍是草地 | [qianwangci-design-4.jpg](钱王祠/qianwangci-design-4.jpg) |
