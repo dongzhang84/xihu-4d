@@ -19,7 +19,7 @@ import { createHall } from '../generators/hall';
  */
 export interface CityData {
   wall: { name: string; standing: boolean; pts: [number, number][] }[];
-  canals?: { name: string; width?: number; pts: [number, number][] }[];
+  canals?: { name: string; width?: number; pts: [number, number][]; /** 只从这一点开始画水面、驳岸、岸带（中线数据不动：院落、街巷按完整中线算，改中线会让全城随机院落重排，12-03） */ drawFrom?: [number, number] }[];
   gates: { name: string; kind: string; exists_1915: boolean | null; ruin?: boolean; x: number; z: number }[];
   streets?: { name: string; width?: number; pts: [number, number][] }[];
   qiying?: { polygon: [number, number][]; newmarket_roads: { name: string; width?: number; pts: [number, number][] }[] };
@@ -311,7 +311,10 @@ export async function createCity(d: CityData, c: {
   const canals = (d.canals ?? []).map((cn) => {
     const curve = new THREE.CatmullRomCurve3(cn.pts.map(([x, z]) => new THREE.Vector3(x, 0, z)), false, 'centripetal');
     const n = Math.max(8, Math.round(curve.getLength() / 2));
-    return { name: cn.name, w: cn.width ?? 8, pts: curve.getSpacedPoints(n).map((v) => [v.x, v.z] as [number, number]) };
+    const pts = curve.getSpacedPoints(n).map((v) => [v.x, v.z] as [number, number]);
+    // drawFrom：画的时候从离它最近的点开始（12-03 涌金引水河：原起点在今天湖边的地上，河穿过湖湾又跑上岸）
+    const i0 = cn.drawFrom ? pts.reduce((bi, q, i) => (Math.hypot(q[0] - cn.drawFrom![0], q[1] - cn.drawFrom![1]) < Math.hypot(pts[bi][0] - cn.drawFrom![0], pts[bi][1] - cn.drawFrom![1]) ? i : bi), 0) : 0;
+    return { name: cn.name, w: cn.width ?? 8, pts, i0, df: cn.drawFrom };
   });
   // 到最近一条河岸线的距离（< 0 = 在水里）。只用来和 ≤ 10 米的阈值比，所以离河 20 米以外一律返回 Infinity。
   // 河道小段按 40 米网格分桶（每段放进它外扩 20 米的包围盒碰到的格子），一次查询只看所在格子里的几段——
@@ -437,28 +440,33 @@ export async function createCity(d: CityData, c: {
       const wTarget = outer ? waterPosOut : waterPos;
       const at = (i: number, o: number) => { const [ax, az] = nrm(i); return [p[i][0] + ax * o, p[i][1] + az * o]; };
       for (let i = 0; i < n - 1; i++) {
+        // drawFrom 之前（12-03 涌金引水河截到湖岸）：不画水面、驳岸，河身也铺成岸带（下面 steps 从 −hw 起），看着和原来岸带一样是平地
+        const hidden = i < (cn.i0 ?? 0);
         // 水面（只在别的河岸带外的部分也画：汇流处两条河的水面同高附近，略错开 1 厘米免得叠面）
         const [lx0, lz0] = at(i, -hw - 0.3), [rx0, rz0] = at(i, hw + 0.3), [lx1, lz1] = at(i + 1, -hw - 0.3), [rx1, rz1] = at(i + 1, hw + 0.3);
         const y0 = wy[i] + ci * 0.03, y1 = wy[i + 1] + ci * 0.03; // 汇流处两条河水面错开 3 厘米，不叠面
-        wTarget.push(lx0, y0, lz0, rx1, y1, rz1, rx0, y0, rz0, lx0, y0, lz0, lx1, y1, lz1, rx1, y1, rz1);
+        if (!hidden) wTarget.push(lx0, y0, lz0, rx1, y1, rz1, rx0, y0, rz0, lx0, y0, lz0, lx1, y1, lz1, rx1, y1, rz1);
         for (const sg of [-1, 1]) {
           const [ax, az] = at(i, sg * hw), [bx, bz] = at(i + 1, sg * hw);
           const mx = (ax + bx) / 2, mz = (az + bz) / 2;
           if (canalDist(mx, mz, ci) < 0.5) continue; // 汇流口：这段岸是别的河的水面，不砌墙、不铺岸
           // 驳岸：竖直墙，水下 1.5 米到岸带面上 0.08
           const top0 = bankY(ax, az) + 0.26, top1 = bankY(bx, bz) + 0.26, b0 = wy[i] - 1.5, b1 = wy[i + 1] - 1.5;
-          wallPos.push(ax, b0, az, bx, b1, bz, bx, top1, bz, ax, b0, az, bx, top1, bz, ax, top0, az);
-          const u0 = i * 2 / 4, u1 = (i + 1) * 2 / 4; wallUv.push(u0, b0 / 4, u1, b1 / 4, u1, top1 / 4, u0, b0 / 4, u1, top1 / 4, u0, top0 / 4);
+          if (!hidden) {
+            wallPos.push(ax, b0, az, bx, b1, bz, bx, top1, bz, ax, b0, az, bx, top1, bz, ax, top0, az);
+            const u0 = i * 2 / 4, u1 = (i + 1) * 2 / 4; wallUv.push(u0, b0 / 4, u1, b1 / 4, u1, top1 / 4, u0, b0 / 4, u1, top1 / 4, u0, top0 / 4);
+          }
           // 岸带：墙外 0 → BANK 米，横向每 4 米一条
-          const steps = [0, 1, 2, 4, 8, 12, 16, 20, 24, 28, 32, BANK];
+          const steps = hidden ? [-hw, 0, 1, 2, 4, 8, 12, 16, 20, 24, 28, 32, BANK] : [0, 1, 2, 4, 8, 12, 16, 20, 24, 28, 32, BANK];
           for (let k = 0; k < steps.length - 1; k++) {
             const o0 = sg * (hw + steps[k]), o1 = sg * (hw + steps[k + 1]);
             const q = [at(i, o0), at(i + 1, o0), at(i + 1, o1), at(i, o1)];
             const cxq = (q[0][0] + q[2][0]) / 2, czq = (q[0][1] + q[2][1]) / 2;
-            if (canalDist(cxq, czq, ci) < 0.3 || canalDist(cxq, czq) < -0.1) continue; // 别的河的水面上不铺
+            if (canalDist(cxq, czq, ci) < 0.3 || (!hidden && canalDist(cxq, czq) < -0.1)) continue; // 别的河的水面上不铺
+            if (hidden && cn.df && Math.hypot(cxq - cn.df[0], czq - cn.df[1]) < 30 && c.heightAt(cxq, czq) < 0) continue; // 河口闸前 30 米内原来是水的地方不铺：湖水要碰到闸
 
             if (c.inLake?.(cxq, czq)) continue; // 西湖湖面上不铺（原来按"原地形是水"判断，护城河两岸今天也是水格子，被跳过、露出挖开的泥地）
-            const ys = q.map(([x, z]) => bankY(x, z) + (k === 0 ? 0.24 : 0.18) + ci * 0.03); // 每条河的岸带错开 3 厘米：汇流处两条河的岸带重叠，同高会叠面闪（Z01）；按"让编号靠前的铺"在河的尽头会漏一块 // 贴墙那一条是压顶石，略高
+            const ys = q.map(([x, z]) => bankY(x, z) + (k === 0 && !hidden ? 0.24 : 0.18) + ci * 0.03); // 每条河的岸带错开 3 厘米：汇流处两条河的岸带重叠，同高会叠面闪（Z01）；按"让编号靠前的铺"在河的尽头会漏一块 // 贴墙那一条是压顶石，略高
             const tri = [0, 2, 1, 0, 3, 2];
             const useIn = inRing(cxq, czq); // 按这块岸带自己在不在城墙圈里定（东河出艮山水门那一小段在城外）
             const tgt = useIn || !tSplat ? bankIn : bankOut;
