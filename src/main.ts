@@ -1333,8 +1333,10 @@ async function build() {
     const qt = createQiantang(qiantangData as unknown as QiantangData, { heightAt: terrain.heightAt, terrainMesh: terrain.mesh, meta: terrain.meta, vegGroup, bounds: { x1: 3990, z1: 7990 } });
     scene.add(qt.group);
     const box = qt.bbox;
-    const river = createCanalWater(qt.waterPos, { normals, sunDir: atmo.sunDir, waterColor: WATER, layer: 0, tex: 512, hide: [water.mesh], near: (p) => box.distanceToPoint(p) < 6000,
-      rough: { normalXZ: 2.2, size: 1.6, distortion: 3.5, speed: 1.0 } });
+    // 水色（12-03 用户："钱塘江的颜色你看过没有，江水有这么深蓝吗？"）：含沙的潮水江，浑黄偏灰；本色占 0.8（西湖 0.35；?mud=、?mudcol= 调试），天光倒影压下去
+    const RIVER_MUD = new THREE.Color(Number(query.get('mudcol') ? '0x' + query.get('mudcol') : 0x9a8858)); // 浑黄偏灰（12-03 试了 6b5a3e 太暗发紫、a89462 太淡）
+    const river = createCanalWater(qt.waterPos, { normals, sunDir: atmo.sunDir, waterColor: RIVER_MUD, layer: 0, tex: 512, hide: [water.mesh], near: (p) => box.distanceToPoint(p) < 6000,
+      rough: { normalXZ: 2.2, size: 1.6, distortion: 3.5, speed: 1.0, body: Number(query.get('mud') ?? 0.8) } });
     river.name = '钱塘江水面';
     scene.add(river);
     water.hideInReflection.push(river);

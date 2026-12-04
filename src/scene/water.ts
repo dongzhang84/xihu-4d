@@ -135,6 +135,8 @@ export interface RoughWater {
   normalXZ: number;
   /** 浪走的速度（西湖 0.5） */
   speed: number;
+  /** 水本色占多少（西湖 0.35；钱塘江浑水 12-03 用户："江水有这么深蓝吗？"） */
+  body?: number;
 }
 export function createCanalWater(pos: number[], o: { normals: THREE.Texture; sunDir: THREE.Vector3; waterColor: THREE.Color; layer: number; near: (cam: THREE.Vector3) => boolean; rough?: RoughWater; tex?: number; hide?: THREE.Object3D[] }): ThreeWater {
   const ys: number[] = []; for (let k = 1; k < pos.length; k += 9) ys.push(pos[k]);
@@ -156,7 +158,7 @@ export function createCanalWater(pos: number[], o: { normals: THREE.Texture; sun
   mat.side = THREE.DoubleSide;
   mat.fragmentShader = mat.fragmentShader
     .replace('noise.xzy * vec3( 1.5, 1.0, 1.5 )', `noise.xzy * vec3( ${(o.rough?.normalXZ ?? 0.045).toFixed(3)}, 1.0, ${(o.rough?.normalXZ ?? 0.045).toFixed(3)} )`)
-    .replace('vec3 outgoingLight = albedo;', 'vec3 outgoingLight = mix( albedo, waterColor * 1.6, 0.35 );');
+    .replace('vec3 outgoingLight = albedo;', `vec3 outgoingLight = mix( albedo, waterColor * 1.6, ${(o.rough?.body ?? 0.35).toFixed(2)} );`);
   mat.fragmentShader = addSunGlint(mat.fragmentShader);
   mat.uniforms.size.value = o.rough?.size ?? 10;
   if (o.rough) { const sp = o.rough.speed; mesh.userData.update = (t: number) => { mat.uniforms.time.value = t * sp; }; }
