@@ -1,10 +1,12 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createHall, type HallParams } from '../generators/hall';
 import { createGableHouse, type GableHouseParams } from '../generators/gableHouse';
 import { createGardenWall } from '../generators/gardenWall';
 import { createStonePath } from '../generators/stonePath';
 import { buildTree, SHAPES } from '../generators/tree';
 import { leafMaterial } from '../scene/vegetation';
+import { slabTexture } from '../generators/courtyard';
 
 /**
  * 钱王祠（表忠观），约 1915 年（2026-12-03 设计稿，按 1928 年 1:5000《杭州市近旁图·吴山》；考据 docs/research/钱王祠.md）。
@@ -82,6 +84,27 @@ export function createQianwangci(D: QianwangciData, o: { stone: THREE.Material; 
     }
     obj.rotation.y = r; obj.name = h.name; shadow(obj); grp.add(obj);
   }
+  // 院里铺地（12-03 用户："里面是草地吗，一般应该是铺砖吧？"）：院墙里整片小块石板错缝（同净慈寺庭院，courtyard.ts slabTexture，一张 4 米），
+  // 偏浅偏黄；中轴甬道是深色条石，和院子区分开。院墙外仍是草地。依据：江南祠庙院落一般石板、方砖铺地；1928 年图院墙里没有草地符号 [推测]
+  const xs = D.wall.path.map((q) => q[0]), zs = D.wall.path.map((q) => q[1]);
+  const bx0 = Math.min(...xs), bx1 = Math.max(...xs), bz0 = Math.min(...zs), bz1 = Math.max(...zs);
+  {
+    const w = bx1 - bx0, d = bz1 - bz0, g = new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2);
+    g.translate((bx0 + bx1) / 2, 0.02, (bz0 + bz1) / 2);
+    const uv = g.getAttribute('uv') as THREE.BufferAttribute, pos = g.getAttribute('position') as THREE.BufferAttribute;
+    for (let k = 0; k < uv.count; k++) uv.setXY(k, pos.getX(k) / 4, pos.getZ(k) / 4);
+    const floor = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: slabTexture(), color: '#c9c3b6', roughness: 0.95 }));
+    floor.receiveShadow = true; floor.name = '院里铺地'; grp.add(floor);
+  }
+  // 院里的树长在方形树池里：2.4 米见方的土面 + 一圈矮石沿
+  const soil = new THREE.MeshStandardMaterial({ color: '#4a3d2e', roughness: 1 }), curbs: THREE.BufferGeometry[] = [];
+  for (const t of D.trees) {
+    if (t.x < bx0 || t.x > bx1 || t.z < bz0 || t.z > bz1) continue;
+    const pit = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 2.4).rotateX(-Math.PI / 2), soil);
+    pit.position.set(t.x, 0.035, t.z); pit.receiveShadow = true; grp.add(pit);
+    for (const [dx, dz, w, d] of [[0, -1.25, 2.7, 0.2], [0, 1.25, 2.7, 0.2], [-1.25, 0, 0.2, 2.3], [1.25, 0, 0.2, 2.3]]) curbs.push(new THREE.BoxGeometry(w, 0.14, d).translate(t.x + dx, 0.07, t.z + dz));
+  }
+  if (curbs.length) { const m = new THREE.Mesh(mergeGeometries(curbs), o.stone); m.name = '树池'; shadow(m); grp.add(m); }
   // 中轴甬道（宽石板）、旁边小径
   const pave = o.paving ?? o.stone;
   { const m = createStonePath(D.paths.lines, D.paths.width, () => 0, pave); if (m) { m.name = '中轴甬道'; grp.add(m); } }

@@ -144,6 +144,7 @@
 
 | 轮次 | 改了什么 | 审阅图 |
 |---|---|---|
+| 设计稿 4 | 院墙里整片石板铺地（用户：里面一般应该铺砖），院里的树种在方形树池里；院墙外仍是草地 | [qianwangci-design-4.jpg](钱王祠/qianwangci-design-4.jpg) |
 | 设计稿 3 | 北院厢房往前挪 4.5 米，和北院正屋之间留 5 米多（用户：两座房子挨得太近）；通北院的门洞对上小路 | [qianwangci-design-3.jpg](钱王祠/qianwangci-design-3.jpg) |
 | 设计稿 2 | 门前改用柳浪闻莺现成的两口方池、石板道、功德坊当参照（不改它们）；原点挪到柳浪闻莺的祠门 | [qianwangci-design-2.jpg](钱王祠/qianwangci-design-2.jpg) |
 | 设计稿 1 | 按 1928 年图 | [qianwangci-design-1.jpg](钱王祠/qianwangci-design-1.jpg)、[和 1928 年图对照](钱王祠/qianwangci-1928-compare.jpg)、[1928 年图放大](钱王祠/qianwangci-1928-map.jpg) |
