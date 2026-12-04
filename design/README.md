@@ -178,10 +178,11 @@
 
 ## 山上的树（五种）
 
-页面：[trees.html](trees.html)（`?view=row|pine|oak|sweetgum|camphor|bamboo|hill|top`，`?labels=0`）。马尾松、麻栎、枫香、樟树、毛竹，各三棵高矮不同；最右是现在山上用的树和灌木作对照；远处一座小山五种混种，看远景。
+页面：[trees.html](trees.html)（`?view=row|pine|kuzhu|sweetgum|camphor|bamboo|hill|top`，`?labels=0`）。马尾松、苦槠、枫香、樟树、毛竹，各三棵高矮不同；最右是现在山上用的树和灌木作对照；远处一座小山五种混种，看远景。
 
 | 轮次 | 改了什么 | 审阅图 |
 |---|---|---|
+| 样板 2 | 麻栎换成苦槠（今天的优势种马尾松、苦槠；用户"可以。就这么换"） | [trees-2.jpg](山上的树/trees-2.jpg) |
 | 样板 1 | 五种树：树冠由挂在枝头的叶簇组成（不再是一个球），各自的分枝、叶片贴图、颜色；毛竹一丛十几根 | [trees-1.jpg](山上的树/trees-1.jpg) |
 
-![山上的树样板 1](山上的树/trees-1.jpg)
+![山上的树样板 2](山上的树/trees-2.jpg)

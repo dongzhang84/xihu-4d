@@ -4,17 +4,17 @@ import { limb, rng } from './tree';
 
 /**
  * 山上的五种树（2026-12-03 用户："所有山上的树，长得不像树啊，我要你建模五种树，replace 现在山上的树。不过你先建模树……给我 review"）。
- * 树种依据：民国初年西湖群山多荒山灌丛、乔木稀疏；1927–1937 山区造林以马尾松、麻栎为主，1950 年代几乎只种马尾松；
- * 寺边村边多樟树、枫香、毛竹（docs/research/山上的树.md）。
+ * 树种依据：民国初年西湖群山多荒山灌丛、乔木稀疏，以马尾松为主；今天的优势种是马尾松、苦槠（还有青冈、木荷）；
+ * 寺边村边、山坳多樟树、枫香、毛竹（docs/research/山上的树.md）。第一版的麻栎换成苦槠（12-03 用户："可以。就这么换"）
  *
  * 原来的树看着不像，是因为树冠是一个椭球里随机撒叶片，远看是个球。这里树冠由挂在枝头的几团叶簇组成，团与团之间留空，
  * 轮廓不规则；每种树自己的分枝法、叶片贴图、颜色。叶片卡片的法线从叶簇中心朝外（叶簇像一团受光），再往树冠中心外、往上偏一点。
  */
-export type Species = 'pine' | 'oak' | 'sweetgum' | 'camphor' | 'bamboo';
+export type Species = 'pine' | 'kuzhu' | 'sweetgum' | 'camphor' | 'bamboo';
 
 export const SPECIES: Record<Species, { name: string; height: number; tint: string; note: string }> = {
   pine: { name: '马尾松', height: 14, tint: '#ffffff', note: '主干高直，顶上一层层不规则的平顶松针团，下半截光秃' },
-  oak: { name: '麻栎', height: 12, tint: '#ffffff', note: '低处分几根粗枝，圆而宽的树冠，四月嫩绿' },
+  kuzhu: { name: '苦槠', height: 13, tint: '#ffffff', note: '常绿；四成高处分叉、枝条往上，圆而高的浓密树冠，深绿带光泽' },
   sweetgum: { name: '枫香', height: 16, tint: '#ffffff', note: '主干通直，窄长卵形树冠，掌状叶，春天黄绿' },
   camphor: { name: '樟树', height: 11, tint: '#ffffff', note: '树干短粗、分枝多，很宽很密的圆冠，深绿' },
   bamboo: { name: '毛竹', height: 12, tint: '#ffffff', note: '一丛十几根细高竹竿，上半截才有竹叶，竹梢下垂' },
@@ -47,12 +47,12 @@ export function speciesLeafTexture(kind: Species): THREE.CanvasTexture {
         }
       }
     });
-    case 'oak': return tex('oak2', (g, r, N) => { // 麻栎：长椭圆、边有锯齿的叶，嫩绿到中绿
-      const bl = makeBlobs(r, N);
-      for (let k = 0; k < 900; k++) {
-        const [x, y, e] = blobPt(r, N, bl);
-        g.fillStyle = `hsl(${80 + r() * 22}, ${35 + r() * 20}%, ${20 + e * 14 + r() * 14}%)`;
-        g.beginPath(); g.ellipse(x, y, 8 + r() * 5, 2.4 + r() * 1.6, r() * Math.PI, 0, Math.PI * 2); g.fill();
+    case 'kuzhu': return tex('kuzhu2', (g, r, N) => { // 苦槠：小而厚的椭圆叶，深绿有光泽，夹一些泛白的叶背
+      const bl = makeBlobs(r, N, 8);
+      for (let k = 0; k < 2200; k++) {
+        const [x, y, e] = blobPt(r, N, bl), back = r() < 0.08;
+        g.fillStyle = back ? `hsl(${80 + r() * 20}, ${10 + r() * 8}%, ${32 + r() * 10}%)` : `hsl(${105 + r() * 20}, ${26 + r() * 16}%, ${8 + e * 10 + r() * 8}%)`;
+        g.beginPath(); g.ellipse(x, y, 5 + r() * 2.5, 2.4 + r() * 1.2, r() * Math.PI, 0, Math.PI * 2); g.fill();
       }
     });
     case 'sweetgum': return tex('sweetgum2', (g, r, N) => { // 枫香：三裂掌状叶，春天黄绿
@@ -138,26 +138,26 @@ export function buildSpeciesTree(kind: Species, seed: number, o: { height?: numb
       clump(cards, tip.clone().add(V(0, 0.15 * k, 0)), (1.2 + r() * 0.8) * k, (0.42 + r() * 0.15) * k, (1.2 + r() * 0.8) * k, Math.round((22 + r() * 6) * cardK), 1.3 * k, r, crown);
     }
     clump(cards, top.clone(), 1.5 * k, 0.6 * k, 1.5 * k, Math.round(24 * cardK), 1.3 * k, r, crown);
-  } else if (kind === 'oak' || kind === 'camphor') {
+  } else if (kind === 'kuzhu' || kind === 'camphor') {
     const camph = kind === 'camphor';
-    const fork = V(0, H * (camph ? 0.28 : 0.38), 0).add(lean().multiplyScalar(0.4)), base = V(0, -0.3, 0), crown = V(fork.x, H * (camph ? 0.6 : 0.66), fork.z);
+    const fork = V(0, H * (camph ? 0.28 : 0.4), 0).add(lean().multiplyScalar(0.4)), base = V(0, -0.3, 0), crown = V(fork.x, H * (camph ? 0.6 : 0.7), fork.z);
     wood.push(limb(base, fork, (camph ? 0.04 : 0.03) * H, (camph ? 0.03 : 0.022) * H, r, { ...T, bend: 0.06, flare: 0.45 }));
-    const nl = camph ? 5 + Math.floor(r() * 2) : 4;
+    const nl = camph ? 5 + Math.floor(r() * 2) : 5;
     for (let i = 0; i < nl; i++) {
-      const az = (i / nl) * Math.PI * 2 + r() * 0.7, reach = H * (camph ? 0.3 + r() * 0.12 : 0.2 + r() * 0.1);
-      const end = V(fork.x + Math.cos(az) * reach, H * (camph ? 0.5 + r() * 0.15 : 0.58 + r() * 0.15), fork.z + Math.sin(az) * reach);
+      const az = (i / nl) * Math.PI * 2 + r() * 0.7, reach = H * (camph ? 0.3 + r() * 0.12 : 0.15 + r() * 0.07);
+      const end = V(fork.x + Math.cos(az) * reach, H * (camph ? 0.5 + r() * 0.15 : 0.62 + r() * 0.14), fork.z + Math.sin(az) * reach);
       wood.push(limb(fork, end, (camph ? 0.02 : 0.015) * H, 0.005 * H, r, { ...B, bend: 0.12 }));
       for (let j = 0; j < 2; j++) { // 每根粗枝梢头再分两叉，各挂一团
         const tip = end.clone().add(dirAt(az + (j ? 0.6 : -0.6), 0.5 + r() * 0.4, (1.2 + r() * 1.2) * k));
         wood.push(limb(end, tip, 0.005 * H, 0.002 * H, r, { ...B, bend: 0.15 }));
-        const rr = (camph ? 2.2 + r() * 0.8 : 1.7 + r() * 0.7) * k;
-        clump(cards, tip, rr, rr * (camph ? 0.62 : 0.75), rr, Math.round((camph ? 20 : 17) * cardK), (camph ? 1.5 : 1.45) * k, r, crown);
+        const rr = (camph ? 2.2 + r() * 0.8 : 2.1 + r() * 0.6) * k;
+        clump(cards, tip, rr, rr * (camph ? 0.62 : 0.9), rr, Math.round((camph ? 20 : 28) * cardK), (camph ? 1.5 : 1.85) * k, r, crown);
       }
     }
-    clump(cards, V(fork.x, H * (camph ? 0.72 : 0.82), fork.z), (camph ? 2.6 : 2.0) * k, (camph ? 1.3 : 1.4) * k, (camph ? 2.6 : 2.0) * k, Math.round(22 * cardK), 1.5 * k, r, crown);
+    clump(cards, V(fork.x, H * (camph ? 0.72 : 0.86), fork.z), (camph ? 2.6 : 2.4) * k, (camph ? 1.3 : 2.0) * k, (camph ? 2.6 : 2.4) * k, Math.round((camph ? 22 : 30) * cardK), (camph ? 1.5 : 1.85) * k, r, crown);
     for (let i = 0; i < 4; i++) { // 树冠里面补几团，各团连成一片，不是分开的绒球
-      const az = i * 1.57 + r(), d = H * (camph ? 0.2 : 0.13);
-      clump(cards, V(fork.x + Math.cos(az) * d, H * (camph ? 0.64 : 0.7), fork.z + Math.sin(az) * d), (camph ? 2.4 : 1.9) * k, (camph ? 1.2 : 1.3) * k, (camph ? 2.4 : 1.9) * k, Math.round(16 * cardK), 1.5 * k, r, crown);
+      const az = i * 1.57 + r(), d = H * (camph ? 0.2 : 0.11);
+      clump(cards, V(fork.x + Math.cos(az) * d, H * (camph ? 0.64 : 0.72), fork.z + Math.sin(az) * d), (camph ? 2.4 : 2.2) * k, (camph ? 1.2 : 1.8) * k, (camph ? 2.4 : 2.2) * k, Math.round((camph ? 16 : 24) * cardK), (camph ? 1.5 : 1.85) * k, r, crown);
     }
   } else if (kind === 'sweetgum') {
     const top = V(0, H * 0.97, 0).add(lean()), base = V(0, -0.3, 0), crown = V(top.x, H * 0.66, top.z);

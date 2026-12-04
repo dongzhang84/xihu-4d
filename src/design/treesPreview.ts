@@ -8,8 +8,8 @@ import { barkMaterial, createLeafMaterial, leafMaterial } from '../scene/vegetat
 
 /**
  * 山上五种树的样板页（design/trees.html，2026-12-03 用户："我要你建模五种树，replace 现在山上的树。不过你先建模树，在修改 3D 图之前给我 review"）。
- * 近看一排：马尾松、麻栎、枫香、樟树、毛竹各三棵（高矮不同），最后是现在山上用的树和灌木作对照；远看一片山坡：五种混种。
- * ?view=row | pine | oak | sweetgum | camphor | bamboo | hill | top；?labels=0
+ * 近看一排：马尾松、苦槠、枫香、樟树、毛竹各三棵（高矮不同），最后是现在山上用的树和灌木作对照；远看一片山坡：五种混种。
+ * ?view=row | pine | kuzhu | sweetgum | camphor | bamboo | hill | top；?labels=0
  */
 const query = new URLSearchParams(location.search);
 const renderer = new THREE.WebGLRenderer({ antialias: true, logarithmicDepthBuffer: true, preserveDrawingBuffer: true });
@@ -60,7 +60,7 @@ const label = (text: string, x: number, y: number, z: number, s = 2.6) => {
 };
 
 // ---- 近看一排：每种三棵（0.8、1.0、1.15 倍高）----
-const ORDER: Species[] = ['pine', 'oak', 'sweetgum', 'camphor', 'bamboo'];
+const ORDER: Species[] = ['pine', 'kuzhu', 'sweetgum', 'camphor', 'bamboo'];
 const COL = 30, X0 = -2 * COL;
 ORDER.forEach((kind, i) => {
   const H = SPECIES[kind].height, cx = X0 + i * COL;
@@ -92,7 +92,7 @@ ORDER.forEach((kind, i) => {
   const r = rng(2026);
   const variants = new Map<string, { trunk: THREE.BufferGeometry; leaves: THREE.BufferGeometry }>();
   const get = (kind: Species, v: number) => { const key = kind + v; if (!variants.has(key)) variants.set(key, buildSpeciesTree(kind, 500 + v * 31 + kind.length, { detail: 'low' })); return variants.get(key)!; };
-  const lists: Record<Species, THREE.Matrix4[]> = { pine: [], oak: [], sweetgum: [], camphor: [], bamboo: [] };
+  const lists: Record<Species, THREE.Matrix4[]> = { pine: [], kuzhu: [], sweetgum: [], camphor: [], bamboo: [] };
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3();
   for (let x = HX - R; x < HX + R; x += 9) for (let z = HZ - R; z < HZ + R; z += 9) {
     const px = x + r() * 9, pz = z + r() * 9, y = hAt(px, pz);
@@ -101,7 +101,7 @@ ORDER.forEach((kind, i) => {
     let kind: Species | null = null;
     if (grove) kind = u < 0.8 ? 'bamboo' : null;
     else if (u < 0.22) kind = 'pine';
-    else if (u < 0.3) kind = 'oak';
+    else if (u < 0.3) kind = 'kuzhu';
     else if (u < 0.34) kind = 'sweetgum';
     else if (low && u < 0.4) kind = 'camphor';
     if (!kind) continue;
@@ -140,7 +140,7 @@ const Vv = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 const colView = (i: number): [THREE.Vector3, THREE.Vector3] => { const cx = X0 + i * COL, H = SPECIES[ORDER[i]].height; return [Vv(cx + 6, H * 0.45, 26), Vv(cx, H * 0.5, 0)]; };
 const VIEWS: Record<string, [THREE.Vector3, THREE.Vector3]> = {
   row: [Vv(20, 14, 95), Vv(10, 7, 0)],
-  pine: colView(0), oak: colView(1), sweetgum: colView(2), camphor: colView(3), bamboo: colView(4),
+  pine: colView(0), kuzhu: colView(1), sweetgum: colView(2), camphor: colView(3), bamboo: colView(4),
   hill: [Vv(60, 40, -60), Vv(0, 30, -520)],
   top: [Vv(0, 600, -519.99), Vv(0, 0, -520)],
 };
