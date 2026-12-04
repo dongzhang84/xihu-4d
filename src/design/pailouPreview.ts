@@ -4,6 +4,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createAtmosphere, DEFAULT_ATMOSPHERE } from '../scene/atmosphere';
 import { DEFAULT_TIME, parseLocalTime, sunPosition } from '../scene/sun';
 import { createStonePailou } from '../generators/stonePailou';
+import liulang from '../../data/features/liulangwenying.json';
 
 const query = new URLSearchParams(location.search);
 const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
@@ -28,13 +29,17 @@ scene.add(ground);
 
 const tex = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}textures/stone/deck.jpg`);
 tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.colorSpace = THREE.SRGBColorSpace;
-const pl = createStonePailou({}); // 不贴图：条石贴图看着像大理石花纹，老照片是均匀的青灰石
+const pl = createStonePailou({}); // 程序画的石面（构件自带，12-03 第二版：暖灰、斑驳、雨水痕、倒角、凹处压暗）；条石贴图看着像大理石花纹，不用
 void tex;
 pl.position.y = 0.35; // 台基高出地面 0.35
 scene.add(pl);
 
 const sun = new THREE.DirectionalLight(0xfff1dc, 10.5);
-sun.position.copy(atmo.sunDir).multiplyScalar(200);
+// 太阳相对牌坊的方向和主场景一样（12-03）：主场景里功德坊正面朝西对湖（转 faceOut），样板页正面朝 +z，太阳跟着反转过来。
+// 主场景默认上午 10 点、太阳在东南，正面朝湖那一面是背光；?t=1915-04-15T16:00 看下午斜光；?sun=world 不转
+const faceOut = Math.atan2(liulang.axisOut[0], liulang.axisOut[1]);
+const sunRel = query.get('sun') === 'world' ? atmo.sunDir.clone() : atmo.sunDir.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), -faceOut);
+sun.position.copy(sunRel).multiplyScalar(200);
 sun.castShadow = true;
 sun.shadow.mapSize.set(4096, 4096);
 Object.assign(sun.shadow.camera, { left: -15, right: 15, top: 15, bottom: -15, near: 50, far: 400 });
