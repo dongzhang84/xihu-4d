@@ -1,9 +1,8 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createCanalWater, setReflectionSky } from '../scene/water';
-import { createLingyin, lingyinFrame, lingyinGround, lingyinWaterTris, type LingyinData } from '../landmarks/lingyin';
+import { createLingyin, createFeilaiRocks, createLingyinGrass, lingyinFrame, lingyinGround, lingyinWaterTris, type LingyinData } from '../landmarks/lingyin';
 import { setupPage } from './pageKit';
-import { createTerrainPatch, createGrassTufts, gridSampler, mudPatches, type HeightGrid } from './terrainPatch';
+import { createTerrainPatch, gridSampler, mudPatches, type HeightGrid } from './terrainPatch';
 import { installCoplanar } from './coplanarCheck';
 import ly from '../../data/features/lingyin.json';
 
@@ -40,44 +39,9 @@ scene.add(await createTerrainPatch({ box, cell: 2, height: (x, z) => GR.terrain(
 
 const site = createLingyin(D, { stone, ground: GR.ground, terraceY: GR.terraceY }, mode);
 scene.add(site);
-{ // 草丛（第三轮"草地质感"，和刘庄页同一套）：寺外草地、飞来峰脚；寺里铺石板的台地、路、溪、陡坡不长
-  const weight = (x: number, z: number) => {
-    const [lx, lz] = F.toLocal(x, z), h = GR.terrain(lx, lz);
-    if (h < D.waterY + 0.6) return 0;
-    if (D.terraces.some((t) => lx > t.x0 - 0.5 && lx < t.x1 + 0.5 && lz > t.z0 - 0.5 && lz < t.z1 + 0.5)) return 0;
-    if (Math.abs(lz + 40) < 3.2 || (Math.abs(lx) < 6 && lz > -40 && lz < -33)) return 0; // 寺前路、门前路
-    const sl = Math.abs(GR.terrain(lx + 1, lz) - GR.terrain(lx - 1, lz)) + Math.abs(GR.terrain(lx, lz + 1) - GR.terrain(lx, lz - 1));
-    return sl > 1.6 ? 0.15 : (1 - 0.8 * mudPatches(x, z)) * (lz < -60 ? 0.5 : 1);
-  };
-  scene.add(createGrassTufts({ box: { x0: -4990, x1: -4630, z0: 1900, z1: 2240 }, count: 40000, weight, height: (x, z) => GR.terrain(...F.toLocal(x, z)) }));
-}
+scene.add(createLingyinGrass(D, GR.terrain, 40000)); // 草丛（第三轮"草地质感"，和刘庄页同一套；代码挪到 lingyin.ts，主场景共用）
 
-// 飞来峰北坡的石灰岩露头（布景）[推测]：灰白石灰岩，表面多尺度起伏、竖向溶蚀纹，缝里压暗；石头上、石缝里长灌木、小树
-{ const g = new THREE.Group(); g.name = '飞来峰石';
-  const rockMat = new THREE.MeshStandardMaterial({ vertexColors: true, color: '#4e4c46', roughness: 0.97 }); // 顶点色只管缝里压暗；底色给灰白石灰岩（只靠顶点色时太阳下发白）
-  const bushMat = new THREE.MeshStandardMaterial({ color: '#2f4220', roughness: 1 });
-  let sd = 5; const r = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
-  const bushes: THREE.BufferGeometry[] = [];
-  for (let k = 0; k < 34; k++) {
-    const lx = -150 + r() * 300, lz = -68 - r() * 55, [x, z] = F.toWorld(lx, lz), geo = new THREE.IcosahedronGeometry(1, 4), p = geo.getAttribute('position'), col: number[] = [];
-    const sx = 2.5 + r() * 5, sy = 1.6 + r() * 3.5, sz = 2 + r() * 4, ph = r() * 10;
-    for (let i = 0; i < p.count; i++) {
-      const X = p.getX(i), Y = p.getY(i), Z = p.getZ(i);
-      const n = 1 + 0.22 * Math.sin(X * 3.1 + ph) * Math.cos(Z * 2.7 + ph) + 0.12 * Math.sin(X * 7.3 + Y * 5.1 + ph) + 0.06 * Math.sin(Y * 17 + X * 3) /* 竖向溶蚀纹 */;
-      p.setXYZ(i, X * sx * n, Math.max(Y, -0.3) * sy * n, Z * sz * n);
-      const cav = 0.5 + 0.5 * Math.sin(X * 7.3 + Y * 5.1 + ph), v = 0.55 + 0.3 * cav - (Y < 0 ? 0.2 : 0) + (Y > 0.6 ? 0.1 : 0); // 凸处亮、缝里暗、底部发暗
-      col.push(v * 1.0, v * 0.98, v * 0.92);
-    }
-    geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); geo.computeVertexNormals();
-    const m = new THREE.Mesh(geo, rockMat), gy = GR.terrain(lx, lz); m.position.set(x, gy - 0.4, z); m.rotation.y = r() * 6; m.castShadow = m.receiveShadow = true; g.add(m);
-    for (let b = 0; b < 3 + Math.floor(r() * 4); b++) { // 石头顶上、边上的灌丛
-      const a = r() * Math.PI * 2, rr = 0.4 + r() * 0.7, bx = x + Math.cos(a) * sx * rr, bz = z + Math.sin(a) * sz * rr, s2 = 0.6 + r() * 1.1;
-      bushes.push(new THREE.IcosahedronGeometry(s2, 1).scale(1, 0.75, 1).translate(bx, gy - 0.4 + sy * (1 - rr * 0.8) * 0.9 + s2 * 0.4, bz));
-    }
-  }
-  g.add(new THREE.Mesh(mergeGeometries(bushes.map((q) => { q.deleteAttribute('uv'); return q; })), bushMat));
-  g.traverse((o) => { if (o instanceof THREE.Mesh) { o.castShadow = true; o.receiveShadow = true; } });
-  scene.add(g); }
+scene.add(createFeilaiRocks(D, GR.terrain)); // 飞来峰北坡的石灰岩露头、灌丛（代码挪到 lingyin.ts，主场景共用）
 
 const normals = await new THREE.TextureLoader().loadAsync(`${import.meta.env.BASE_URL}textures/waternormals.jpg`);
 setReflectionSky(atmo.sky.material as THREE.ShaderMaterial);

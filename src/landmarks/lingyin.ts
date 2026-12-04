@@ -7,6 +7,7 @@ import { pavedRibbon, pebbleTexture, branchJoin } from '../generators/paving';
 import { slabTexture } from '../generators/courtyard';
 import { pathTexture } from './jingciTemple';
 import { hallOnPlinth, stairsGeo, treeAt, offsetLine, rubbleTexture } from './siteKit';
+import { createGrassTufts, mudPatches } from '../design/terrainPatch';
 
 /**
  * 灵隐寺（云林禅寺）约 1915 年，设计稿，2026-12-04。资料 docs/research/灵隐寺.md。
@@ -165,7 +166,7 @@ export function createLingyin(d: LingyinData, c: { stone: THREE.Material; ground
   // ---- 配房、檀越堂、方丈、禅堂：硬山白墙，台基 0.4（地基版只画台基） ----
   for (const [k, h] of d.houses.entries()) {
     const ty = G(h.x, h.z);
-    if (full) { const o = createGableHouse({ width: h.width, depth: h.depth, wallHeight: h.wallHeight, roofHeight: h.roofHeight, front: 'row', doors: Math.max(1, Math.round(h.width / 12)), back: 'wall', base: 0.4, aged: 0.45, agedSeed: 60 + k }, c.stone); o.position.set(h.x, ty, h.z); o.rotation.y = h.rot; add(o, h.name); }
+    if (full) { const o = createGableHouse({ width: h.width, depth: h.depth, wallHeight: h.wallHeight, roofHeight: h.roofHeight, front: 'row', doors: Math.max(1, Math.round(h.width / 12)), back: 'wall', base: 0.4, aged: 0.45, agedSeed: 60 + k }, c.stone); o.position.set(h.x, ty + 0.4, h.z); /* 原点在台基顶面：抬 0.4 台基才露出来（原来放在 ty，台基整个埋进石板，2026-12-04 主场景自查查出） */ o.rotation.y = h.rot; add(o, h.name); }
     else { const b = new THREE.Mesh(new THREE.BoxGeometry(h.width + 0.4, 0.4 + 0.8, h.depth + 0.4).translate(0, 0.4 - 0.6, 0), c.stone); b.position.set(h.x, ty, h.z); b.rotation.y = h.rot; add(b, `${h.name}（台基）`); }
   }
   // ---- 中轴甬道：深色条石横铺，宽 4 米，被殿、台阶断开；离台面 6 厘米 ----
@@ -260,4 +261,49 @@ export function createLingyin(d: LingyinData, c: { stone: THREE.Material; ground
     trees.forEach(([x, z, k], i) => grp.add(treeAt(k === 0 ? 'big' : k === 1 ? 'tall' : 'mid', 7100 + i * 13, 1.0 + (i % 3) * 0.12, x, z, G(x, z))));
   }
   return grp;
+}
+
+/**
+ * 飞来峰北坡的石灰岩露头（布景）[推测]：灰白石灰岩，表面多尺度起伏、竖向溶蚀纹，缝里压暗；石头上、石缝里长灌丛。
+ * terr(本地 x, 本地 z) 给地面高（设计页、主场景各传自己的）。设计页、主场景共用（2026-12-04 主场景建筑）。
+ */
+export function createFeilaiRocks(D: LingyinData, terr: (lx: number, lz: number) => number): THREE.Group {
+  const F = lingyinFrame(D), g = new THREE.Group(); g.name = '飞来峰石';
+  const rockMat = new THREE.MeshStandardMaterial({ vertexColors: true, color: '#4e4c46', roughness: 0.97 }); // 顶点色只管缝里压暗；底色压暗（设计页天光对竖面打得很亮，浅了发白）
+  const bushMat = new THREE.MeshStandardMaterial({ color: '#2f4220', roughness: 1 });
+  let sd = 5; const r = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+  const bushes: THREE.BufferGeometry[] = [], rocks: THREE.BufferGeometry[] = [];
+  for (let k = 0; k < 34; k++) {
+    const lx = -150 + r() * 300, lz = -68 - r() * 55, [x, z] = F.toWorld(lx, lz), geo = new THREE.IcosahedronGeometry(1, 4), p = geo.getAttribute('position'), col: number[] = [];
+    const sx = 2.5 + r() * 5, sy = 1.6 + r() * 3.5, sz = 2 + r() * 4, ph = r() * 10, rot = r() * 6;
+    for (let i = 0; i < p.count; i++) {
+      const X = p.getX(i), Y = p.getY(i), Z = p.getZ(i);
+      const n = 1 + 0.22 * Math.sin(X * 3.1 + ph) * Math.cos(Z * 2.7 + ph) + 0.12 * Math.sin(X * 7.3 + Y * 5.1 + ph) + 0.06 * Math.sin(Y * 17 + X * 3); // 竖向溶蚀纹
+      p.setXYZ(i, X * sx * n, Math.max(Y, -0.3) * sy * n, Z * sz * n);
+      const cav = 0.5 + 0.5 * Math.sin(X * 7.3 + Y * 5.1 + ph), v = 0.55 + 0.3 * cav - (Y < 0 ? 0.2 : 0) + (Y > 0.6 ? 0.1 : 0); // 凸处亮、缝里暗、底部发暗
+      col.push(v, v * 0.98, v * 0.92);
+    }
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); geo.deleteAttribute('uv');
+    const gy = terr(lx, lz); geo.rotateY(rot).translate(x, gy - 0.4, z); geo.computeVertexNormals(); rocks.push(geo); // 合成一个网格（主场景少几十次绘制）
+    for (let b = 0; b < 3 + Math.floor(r() * 4); b++) { // 石头顶上、边上的灌丛
+      const a = r() * Math.PI * 2, rr = 0.4 + r() * 0.7, bx = x + Math.cos(a) * sx * rr, bz = z + Math.sin(a) * sz * rr, s2 = 0.6 + r() * 1.1;
+      bushes.push(new THREE.IcosahedronGeometry(s2, 1).scale(1, 0.75, 1).translate(bx, gy - 0.4 + sy * (1 - rr * 0.8) * 0.9 + s2 * 0.4, bz));
+    }
+  }
+  g.add(new THREE.Mesh(mergeGeometries(rocks), rockMat), new THREE.Mesh(mergeGeometries(bushes.map((q) => { q.deleteAttribute('uv'); return q; })), bushMat));
+  g.traverse((o) => { if (o instanceof THREE.Mesh) { o.castShadow = true; o.receiveShadow = true; } });
+  return g;
+}
+/** 草丛：寺外草地、飞来峰脚；台地、寺前路、门前路、溪、陡坡不长（设计页、主场景共用；count 主场景按性能减） */
+export function createLingyinGrass(D: LingyinData, terr: (lx: number, lz: number) => number, count: number): THREE.InstancedMesh {
+  const F = lingyinFrame(D);
+  const weight = (x: number, z: number) => {
+    const [lx, lz] = F.toLocal(x, z), h = terr(lx, lz);
+    if (h < D.waterY + 0.6) return 0;
+    if (D.terraces.some((t) => lx > t.x0 - 0.5 && lx < t.x1 + 0.5 && lz > t.z0 - 0.5 && lz < t.z1 + 0.5)) return 0;
+    if (Math.abs(lz + 40) < 3.2 || (Math.abs(lx) < 6 && lz > -40 && lz < -33)) return 0; // 寺前路、门前路
+    const sl = Math.abs(terr(lx + 1, lz) - terr(lx - 1, lz)) + Math.abs(terr(lx, lz + 1) - terr(lx, lz - 1));
+    return sl > 1.6 ? 0.15 : (1 - 0.8 * mudPatches(x, z)) * (lz < -60 ? 0.5 : 1);
+  };
+  return createGrassTufts({ box: { x0: -4990, x1: -4630, z0: 1900, z1: 2240 }, count, weight, height: (x, z) => terr(...F.toLocal(x, z)) });
 }
