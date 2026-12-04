@@ -130,3 +130,20 @@ export function tiledSlab(w: number, d: number, t: number): THREE.BufferGeometry
   return g;
 }
 
+
+/**
+ * 岔路接主路（2026-12-04 刘庄起用，把蒋庄 `junction()` 的算法改成通用的）：岔路 branch 的起点落在主路 host 中线上。
+ * 返回岔路用的 `clip`（起头斜切齐主路路面边，收边内侧）和主路用的 `gap`（主路那一侧收边在岔口留缺口）。
+ * 用法：pavedRibbon(branch, bw, G, lift, edge, { clip })；pavedRibbon(host, hw, G, lift, edge, { gaps: [gap, ...] })。
+ */
+export function branchJoin(host: [number, number][], hostWidth: number, hostEdge: number, branch: [number, number][], branchWidth: number): { clip: { a: [number, number]; b: [number, number]; off: number }; gap: { side: -1 | 1; p0: [number, number]; p1: [number, number] } } {
+  const S = branch[0], B1 = branch[1];
+  let a = host[0], b = host[1], bd = 1e9;
+  for (let i = 0; i + 1 < host.length; i++) { const [ax, az] = host[i], [bx, bz] = host[i + 1], dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((S[0] - ax) * dx + (S[1] - az) * dz) / L2)), dd = Math.hypot(ax + dx * t - S[0], az + dz * t - S[1]); if (dd < bd) { bd = dd; a = host[i]; b = host[i + 1]; } }
+  const hl = Math.hypot(b[0] - a[0], b[1] - a[1]), hn: [number, number] = [-(b[1] - a[1]) / hl, (b[0] - a[0]) / hl];
+  const side: -1 | 1 = (B1[0] - S[0]) * hn[0] + (B1[1] - S[1]) * hn[1] > 0 ? 1 : -1;
+  const off = side * (hostWidth / 2 - hostEdge);
+  const dl = Math.hypot(B1[0] - S[0], B1[1] - S[1]), db: [number, number] = [(B1[0] - S[0]) / dl, (B1[1] - S[1]) / dl], nb: [number, number] = [-db[1], db[0]];
+  const hit = (o: number): [number, number] => { const x = S[0] + nb[0] * o, z = S[1] + nb[1] * o, sd = (x - a[0]) * hn[0] + (z - a[1]) * hn[1], k = db[0] * hn[0] + db[1] * hn[1], u = ((side * hostWidth) / 2 - sd) / k; return [x + db[0] * u, z + db[1] * u]; };
+  return { clip: { a, b, off }, gap: { side, p0: hit(-branchWidth / 2), p1: hit(branchWidth / 2) } };
+}

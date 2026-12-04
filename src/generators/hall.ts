@@ -30,6 +30,9 @@ export interface HallParams {
   /** 两层时：上层高、上层每边缩进、腰檐出挑 */
   storey2?: number;
   upperInset?: number;
+  /** 三重檐（storeys 为 2 时可选，2026-12-04 灵隐寺大殿）：第三层高、第三层每边再缩进（不给 = upperInset）。不给照旧 */
+  storey3?: number;
+  upperInset3?: number;
   skirtOver?: number;
   /** 外廊进深（一圈圆柱），0 = 没有外廊 */
   veranda?: number;
@@ -51,6 +54,11 @@ export interface HallParams {
    */
   frontBays?: BayStyle[];
   backBays?: BayStyle[];
+  /** 素白墙做法（2026-12-04 刘庄）：整面白墙不露柱枋，逐间 'wall' | 'win'（方形花窗、石框）| 'door'（双扇板门，关着）。给了就不用 front / frontBays。不给照旧 */
+  plainFront?: ('wall' | 'win' | 'door')[];
+  plainBack?: ('wall' | 'win' | 'door')[];
+  /** 两层时上层前后也是白墙（不是满开间的格子窗），2026-12-04 刘庄长白墙楼。不给照旧 */
+  upperPlain?: boolean;
   /** 开门的间（从左数，0 起）；不给就是正中一间 */
   doorBays?: number[];
   /** 背面开门的间；不给时：背面是 'lattice' 同正面，'window' 不开门 */
@@ -342,7 +350,31 @@ export function createHall(p: HallParams): THREE.Group {
       }
     }
   };
+  /** 素白墙做法（可选 plainFront / plainBack，2026-12-04 刘庄长白墙楼，照二我轩 Ar01-033）：整面白墙一块挖洞，不露柱和额枋；
+   *  'win' 方形花窗（石框比墙面凸 4 厘米，格子在墙厚正中）、'door' 双扇板门（关着）、'wall' 实墙。墙外皮比山墙端面凸 6 厘米（Z01） */
+  const plainFacade = (sz: 1 | -1, kinds: ('wall' | 'win' | 'door')[]) => {
+    const zc = sz * (hd - 0.09), sh = new THREE.Shape(), W2 = hw + 0.06;
+    // 外轮廓：门是从墙底开的缺口（不是洞：洞底和墙底重合会多出一个朝上的面，和台明面同高，Z01）；窗是洞
+    sh.moveTo(-W2, 0);
+    kinds.forEach((k, i) => { if (k !== 'door') return; const xc = -hw + (i + 0.5) * bw, hw2 = Math.min(0.85, bw * 0.32) + 0.12, yt = Math.min(2.7, S1 - 0.5) + 0.12; sh.lineTo(xc - hw2, 0); sh.lineTo(xc - hw2, yt); sh.lineTo(xc + hw2, yt); sh.lineTo(xc + hw2, 0); });
+    sh.lineTo(W2, 0); sh.lineTo(W2, S1); sh.lineTo(-W2, S1); sh.closePath();
+    const frames: THREE.BufferGeometry[] = [];
+    kinds.forEach((k, i) => {
+      if (k === 'wall') return;
+      const xc = -hw + (i + 0.5) * bw, hwid = k === 'win' ? Math.min(0.7, bw * 0.3) : Math.min(0.85, bw * 0.32), y0 = k === 'win' ? 1.0 : 0, y1 = k === 'win' ? Math.min(2.6, S1 - 0.6) : Math.min(2.7, S1 - 0.5);
+      const fw = 0.12, fd = 0.38, yb = k === 'win' ? y0 - fw : 0; // 石框：墙洞按框外沿开，框填在洞里、比墙面前后各凸 4 厘米（框的外侧面和洞壁背对背，不同向叠面，Z01）
+      if (k === 'win') { const hole = new THREE.Path(); hole.moveTo(xc - hwid - fw, yb); hole.lineTo(xc - hwid - fw, y1 + fw); hole.lineTo(xc + hwid + fw, y1 + fw); hole.lineTo(xc + hwid + fw, yb); hole.closePath(); sh.holes.push(hole); }
+      const pane = new THREE.Mesh(new THREE.PlaneGeometry(2 * hwid, y1 - y0), k === 'win' ? lattice : plankMat); pane.position.set(xc, (y0 + y1) / 2, zc); if (sz < 0) pane.rotation.y = Math.PI; hall.add(pane);
+      frames.push(box(2 * hwid + 2 * fw, fw, fd, xc, y1 + fw / 2, zc), box(fw, y1 - y0, fd, xc - hwid - fw / 2, (y0 + y1) / 2, zc), box(fw, y1 - y0, fd, xc + hwid + fw / 2, (y0 + y1) / 2, zc));
+      if (k === 'win') frames.push(box(2 * hwid + 2 * fw, fw, fd, xc, y0 - fw / 2, zc));
+      if (k === 'door') woods.push(box(0.05, y1 - y0, 0.1, xc, (y0 + y1) / 2, zc));
+    });
+    walls.push(new THREE.ExtrudeGeometry(sh, { depth: 0.3, bevelEnabled: false }).translate(0, 0, zc - 0.15).toNonIndexed());
+    if (frames.length) { const fm = new THREE.Mesh(mergeGeometries(frames), frameMat); hall.add(fm); }
+  };
   const facade = (sz: 1 | -1, style: 'lattice' | 'window' | 'wall' | 'open', doors: number[]) => {
+    const plain = sz > 0 ? p.plainFront : p.plainBack;
+    if (plain) { plainFacade(sz, plain); return; }
     const kinds = sz > 0 ? p.frontBays : p.backBays;
     if (kinds) { templeFacade(sz, kinds); return; }
     const zf = sz * (hd - 0.12);
@@ -377,7 +409,7 @@ export function createHall(p: HallParams): THREE.Group {
         pane.position.set((x0 + x1) / 2, sill + (ph - sill) / 2, zf + sz * 0.02);
         if (sz < 0) pane.rotation.y = Math.PI;
         hall.add(pane);
-        woods.push(box(x1 - x0 + 0.1, 0.12, 0.3, (x0 + x1) / 2, sill + 0.03, zf)); // 窗台
+        woods.push(box(x1 - x0 + 0.14, 0.12, 0.3, (x0 + x1) / 2, sill + 0.03, zf)); // 窗台（比槛墙两头各长 2 厘米：原来同宽，两头端面和槛墙端面同平面，藏在柱里，2026-12-04 叠面检查查出）
         continue;
       }
       const pane = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, ph), lattice);
@@ -424,6 +456,7 @@ export function createHall(p: HallParams): THREE.Group {
     uw = hw - inset; ud = hd - inset; uy = skT - 0.05; uH = H2; // 上层墙脚落在腰檐内圈上
     walls.push(box(0.25, H2 - 0.06, ud * 2, -uw + 0.12, uy + (H2 - 0.06) / 2, 0), box(0.25, H2 - 0.06, ud * 2, uw - 0.12, uy + (H2 - 0.06) / 2, 0));
     for (const sz of [1, -1]) {
+      if (p.upperPlain) { walls.push(box(uw * 2 + 0.2, H2 - 0.06, 0.25, 0, uy + (H2 - 0.06) / 2, sz * (ud - 0.06))); continue; } // 上层白墙：外皮比两山墙端面凸 6.5 厘米、两头伸出山墙外皮 9.5 厘米（Z01）
       const pane = new THREE.Mesh(new THREE.PlaneGeometry(uw * 2 - 0.5, H2 - 0.3), lattice);
       pane.position.set(0, uy + (H2 - 0.3) / 2 + 0.1, sz * (ud - 0.05));
       if (sz < 0) pane.rotation.y = Math.PI;
@@ -438,6 +471,29 @@ export function createHall(p: HallParams): THREE.Group {
       for (let t = -len / 2; t <= len / 2 + 1e-6; t += 0.35) woods.push(alongX ? box(0.05, 0.6, 0.05, sx + t, ry + 0.55, sz) : box(0.05, 0.6, 0.05, sx, ry + 0.55, sz + t));
     }
     woods.push(box(rw * 2 + 0.1, 0.1, rd * 2 + 0.1, 0, ry, 0)); // 平座地板
+    // 三重檐（可选 storey3，2026-12-04 灵隐寺 1910 年代大殿：底层、二层各一道腰檐，三层上歇山顶）：二层顶上再一道腰檐、再缩进一层。不给照旧
+    if (p.storey3) {
+      const H3 = p.storey3, in3 = p.upperInset3 ?? inset, sO = skirtOver * 0.6;
+      const e2 = uy + H2 - 0.35, t2 = uy + H2 + 0.75;
+      const sk2 = liftedBand(uw + sO, ud + sO, e2, uw - in3, ud - in3, t2, p.lift * 0.6, 0.25);
+      hall.add(new THREE.Mesh(sk2.top, tile), new THREE.Mesh(sk2.under, soffitMat), new THREE.Mesh(sk2.fascia, fasciaMat));
+      uw -= in3; ud -= in3; uy = t2 - 0.05; uH = H3;
+      walls.push(box(0.25, H3 - 0.06, ud * 2, -uw + 0.12, uy + (H3 - 0.06) / 2, 0), box(0.25, H3 - 0.06, ud * 2, uw - 0.12, uy + (H3 - 0.06) / 2, 0));
+      for (const sz of [1, -1]) {
+        const pane = new THREE.Mesh(new THREE.PlaneGeometry(uw * 2 - 0.5, H3 - 0.3), lattice);
+        pane.position.set(0, uy + (H3 - 0.3) / 2 + 0.1, sz * (ud - 0.05));
+        if (sz < 0) pane.rotation.y = Math.PI;
+        hall.add(pane);
+        for (let i = 0; i <= 4; i++) woods.push(box(0.22, H3 - 0.08, 0.22, -uw + 0.1 + (i * (uw * 2 - 0.2)) / 4, uy + (H3 - 0.08) / 2, sz * (ud - 0.02)));
+      }
+      const rw3 = uw + 0.45, rd3 = ud + 0.45, ry3 = uy + 0.05;
+      for (const [sx, sz, len, alongX] of [[0, rd3, rw3 * 2, true], [0, -rd3, rw3 * 2, true], [rw3, 0, rd3 * 2, false], [-rw3, 0, rd3 * 2, false]] as const) {
+        woods.push(alongX ? box(len, 0.1, 0.1, sx, ry3 + 0.85, sz) : box(0.1, 0.1, len, sx, ry3 + 0.85, sz));
+        woods.push(alongX ? box(len, 0.08, 0.08, sx, ry3 + 0.25, sz) : box(0.08, 0.08, len, sx, ry3 + 0.25, sz));
+        for (let t = -len / 2; t <= len / 2 + 1e-6; t += 0.35) woods.push(alongX ? box(0.05, 0.6, 0.05, sx + t, ry3 + 0.55, sz) : box(0.05, 0.6, 0.05, sx, ry3 + 0.55, sz + t));
+      }
+      woods.push(box(rw3 * 2 + 0.1, 0.1, rd3 * 2 + 0.1, 0, ry3, 0));
+    }
   }
   // 匾：顶层正面当中
   if (p.plaque) {
