@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { previewGroundMaterial, addGroundAttributes } from './previewGround';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createAtmosphere, DEFAULT_ATMOSPHERE } from '../scene/atmosphere';
 import { DEFAULT_TIME, parseLocalTime, sunPosition } from '../scene/sun';
@@ -50,7 +51,8 @@ const U0 = -90, U1 = 180, V0 = -140, V1 = 140, N = U1 - U0, M = V1 - V0; // 0.5 
   const pos = g.getAttribute('position') as THREE.BufferAttribute;
   for (let k = 0; k < pos.count; k++) { const u = pos.getX(k) + (U0 + U1) / 2, v = pos.getZ(k) + (V0 + V1) / 2; pos.setXYZ(k, u, G.ground(u, v), v); }
   g.computeVertexNormals();
-  const land = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: '#66703f', roughness: 1, userData: { envScale: 0.45 } }));
+  addGroundAttributes(g);
+  const land = new THREE.Mesh(g, await previewGroundMaterial()); // 同主地图的草地贴图（12-04 用户：草质感太假）
   land.receiveShadow = true; land.name = '地形（整平后）'; scene.add(land);
 }
 const mats = yueMaterials();
