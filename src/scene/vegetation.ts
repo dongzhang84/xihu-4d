@@ -23,6 +23,26 @@ const VARIANTS = 3;
 let leafMat: THREE.MeshStandardMaterial | null = null;
 let barkMat: THREE.MeshStandardMaterial | null = null;
 
+/** 远景树影贴片的材质（每种一份）：叶片材质 + 顶点着色器里按实例中心在视空间展开（横向 = 屏幕右、竖向 = 世界向上），始终正对镜头 */
+const bbMats = new Map<Species, THREE.MeshStandardMaterial>();
+export function billboardTreeMaterial(kind: Species): THREE.MeshStandardMaterial {
+  const hit = bbMats.get(kind); if (hit) return hit;
+  const mat = createLeafMaterial(0xffffff, speciesBillboardTexture(kind));
+  const prev = mat.onBeforeCompile;
+  mat.onBeforeCompile = (sh, rr) => {
+    prev.call(mat, sh, rr);
+    sh.vertexShader = sh.vertexShader.replace('#include <project_vertex>', `
+      vec4 bbC = modelViewMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+      float bbS = length(instanceMatrix[0].xyz);
+      vec3 bbUp = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
+      vec3 bbRight = normalize(vec3(1.0, 0.0, 0.0) - bbUp * bbUp.x);
+      vec4 mvPosition = vec4(bbC.xyz + bbRight * position.x * bbS + bbUp * position.y * bbS, 1.0);
+      gl_Position = projectionMatrix * mvPosition;`);
+  };
+  mat.customProgramCacheKey = () => 'billboard-tree';
+  bbMats.set(kind, mat); return mat;
+}
+
 /**
  * 树干、树枝的共用材质（2026-12-03 用户："树干都像电线杆，应该改成真实树干的质料"——所有树）：树皮贴图 + 同一张当凹凸，
  * 天光压低一半（竖着的树干原来被天光照成浅灰，像水泥杆）。全场的树都用这一份，别再各写一份平涂的
@@ -362,19 +382,7 @@ export function createVegetation(o: VegetationInput): THREE.Group {
     // 远景：贴片，正对镜头（顶点着色器里按实例中心在视空间展开：横向 = 屏幕右、竖向 = 世界向上）
     for (const kind of Object.keys(farL) as Species[]) {
       if (!farL[kind].length) continue;
-      const mat = createLeafMaterial(0xffffff, speciesBillboardTexture(kind));
-      const prev = mat.onBeforeCompile;
-      mat.onBeforeCompile = (sh, rr) => {
-        prev.call(mat, sh, rr);
-        sh.vertexShader = sh.vertexShader.replace('#include <project_vertex>', `
-          vec4 bbC = modelViewMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
-          float bbS = length(instanceMatrix[0].xyz);
-          vec3 bbUp = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
-          vec3 bbRight = normalize(vec3(1.0, 0.0, 0.0) - bbUp * bbUp.x);
-          vec4 mvPosition = vec4(bbC.xyz + bbRight * position.x * bbS + bbUp * position.y * bbS, 1.0);
-          gl_Position = projectionMatrix * mvPosition;`);
-      };
-      mat.customProgramCacheKey = () => 'billboard-tree';
+      const mat = billboardTreeMaterial(kind);
       const mesh = new THREE.InstancedMesh(speciesBillboardGeometry(kind), mat, farL[kind].length); mesh.name = `远景树贴片·${kind}`;
       fill(mesh, farL[kind], false, 1.45); // 贴片比中景的 3D 树暗（贴图下半压暗、法线朝上），调亮接上
       mesh.frustumCulled = false; // 贴片在着色器里展开，包围球按原几何算不准；整片远景两三万个三角形，不剔也便宜

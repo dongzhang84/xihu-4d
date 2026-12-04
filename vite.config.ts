@@ -18,6 +18,7 @@ export default defineConfig({
         baiyunan: fileURLToPath(new URL('./design/baiyunan.html', import.meta.url)), // 白云庵设计稿（2026-12-03，待审）
         qianwangci: fileURLToPath(new URL('./design/qianwangci.html', import.meta.url)), // 钱王祠设计稿（2026-12-03，待审，按 1928 年图）
         trees: fileURLToPath(new URL('./design/trees.html', import.meta.url)), // 山上五种树样板（2026-12-03，待审，还没换进主场景）
+        hills: fileURLToPath(new URL('./design/hills.html', import.meta.url)), // 山上种树效果图（2026-12-04，待审：均匀撒 / 成团种）
         huxin: fileURLToPath(new URL('./design/huxin.html', import.meta.url)), // 湖心亭、阮公墩设计稿（2026-12-03，待审）
         liuhe: fileURLToPath(new URL('./design/liuhe.html', import.meta.url)), // 六和塔样板（2026-12-03，待审，还没进主场景）
         pailou: fileURLToPath(new URL('./design/pailou.html', import.meta.url)), // 石牌坊样板（柳浪闻莺功德坊，2026-12-03 挪进 design/）
