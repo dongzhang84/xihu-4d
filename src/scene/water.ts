@@ -1,6 +1,31 @@
 import * as THREE from 'three';
 import { Water as ThreeWater } from 'three/addons/objects/Water.js';
 
+/**
+ * 倒影里不画天空的太阳圆盘（12-03 用户截图：湖面上一个硬边白圆盘）。天空 Sky 的太阳圆盘边缘只有万分之二的过渡，
+ * 静水镜面把它照成一个边缘生硬、带锯齿的白点；太阳的倒影改由水面自己的高光画（sunGlint：柔光 + 碎闪）。
+ * 所有水面（西湖、城里的河、池塘）画倒影那一下都先关掉圆盘、画完恢复。main.ts 里传天空材质进来
+ */
+let reflectionSky: THREE.ShaderMaterial | null = null;
+/** 水面自己画的太阳倒影：按平静水面算一圈柔光（没有硬边），靠近中心按放大三倍的细浪法线算碎闪（一粒粒亮点，随浪动）。加在原版高光后面 */
+function addSunGlint(fs: string, glow = 1): string {
+  return fs.replace('sunLight( surfaceNormal, eyeDirection, 100.0, 2.0, 0.5, diffuseLight, specularLight );', `sunLight( surfaceNormal, eyeDirection, 100.0, 2.0, 0.5, diffuseLight, specularLight );
+          {
+            float c0 = max( dot( eyeDirection, reflect( -sunDirection, vec3( 0.0, 1.0, 0.0 ) ) ), 0.0 );
+            specularLight += sunColor * ( pow( c0, 400.0 ) * 60.0 + pow( c0, 60.0 ) * 6.0 + pow( c0, 6.0 ) * 0.4 ) * ${glow.toFixed(2)};
+            vec3 nS = normalize( noise.xzy * vec3( 3.0, 1.0, 3.0 ) );
+            float cs = max( dot( eyeDirection, reflect( -sunDirection, nS ) ), 0.0 );
+            specularLight += sunColor * pow( cs, 900.0 ) * 250.0 * smoothstep( 0.975, 0.999, c0 ) * ${glow.toFixed(2)}; // 碎闪只在柔光中心附近（0.93 起撒满半个湖，像雪点）
+          }`);
+}
+export function setReflectionSky(m: THREE.ShaderMaterial) { reflectionSky = m; }
+function withoutSunDisc<T>(fn: () => T): T {
+  const u = reflectionSky?.uniforms.showSunDisc;
+  const v0 = u?.value;
+  if (u) u.value = 0;
+  try { return fn(); } finally { if (u) u.value = v0; }
+}
+
 export interface Water {
   mesh: ThreeWater;
   update(time: number): void;
@@ -44,6 +69,7 @@ export function createWater(opts: {
     'vec3 outgoingLight = albedo;',
     'vec3 outgoingLight = mix( albedo, waterColor * 1.6, 0.35 );',
   );
+  mat.fragmentShader = addSunGlint(mat.fragmentShader);
   const u = mat.uniforms;
   u.size.value = 6; // 浪纹尺度：越大越细
   // 城里的河要倒影：湖面网格平时被视锥裁掉时不更新倒影图，城里的河就没倒影了——一律更新（湖大部分时候本来就在画面里）
@@ -60,7 +86,7 @@ export function createWater(opts: {
     renderer.render = function (sc: THREE.Object3D, cam: THREE.Camera) { cam.layers.mask = camera.layers.mask; return r0.call(renderer, sc, cam); };
     if (calm) calm.visible = false;
     const hidden = hideInReflection.filter((o) => o.visible); hidden.forEach((o) => (o.visible = false));
-    try { origBefore.apply(this, args); } finally { renderer.render = r0; if (calm) calm.visible = true; hidden.forEach((o) => (o.visible = true)); }
+    try { withoutSunDisc(() => origBefore.apply(this, args)); } finally { renderer.render = r0; if (calm) calm.visible = true; hidden.forEach((o) => (o.visible = true)); }
   };
   return {
     mesh,
@@ -116,6 +142,7 @@ export function createCanalWater(pos: number[], o: { normals: THREE.Texture; sun
   mat.fragmentShader = mat.fragmentShader
     .replace('noise.xzy * vec3( 1.5, 1.0, 1.5 )', 'noise.xzy * vec3( 0.045, 1.0, 0.045 )')
     .replace('vec3 outgoingLight = albedo;', 'vec3 outgoingLight = mix( albedo, waterColor * 1.6, 0.35 );');
+  mat.fragmentShader = addSunGlint(mat.fragmentShader);
   mat.uniforms.size.value = 10;
   mesh.name = '城里的河水面';
   const origBefore = mesh.onBeforeRender;
@@ -124,7 +151,7 @@ export function createCanalWater(pos: number[], o: { normals: THREE.Texture; sun
     if (!o.near(camera.position)) return; // 镜头离城远：不更新倒影图（远看河面只有几个像素）
     const r0 = renderer.render;
     renderer.render = function (sc: THREE.Object3D, cam: THREE.Camera) { cam.layers.set(o.layer); return r0.call(renderer, sc, cam); };
-    try { origBefore.apply(this, args); } finally { renderer.render = r0; }
+    try { withoutSunDisc(() => origBefore.apply(this, args)); } finally { renderer.render = r0; }
   };
   return mesh;
 }

@@ -14,14 +14,29 @@
       #loading.gone { opacity: 0; pointer-events: none; }
       #loading-msg { position: fixed; left: 50%; bottom: 64px; transform: translateX(-50%); z-index: 51; padding: 6px 16px; border-radius: 4px; background: rgba(30,34,36,.55); color: #f2efe6; font: 15px/1.4 system-ui, sans-serif; letter-spacing: .1em; transition: opacity .6s; pointer-events: none; white-space: nowrap; }
       #loading-msg.gone { opacity: 0; }
-      #hud { position: fixed; left: 12px; bottom: 10px; font: 12px/1.4 system-ui, sans-serif; color: #2b3338; opacity: .75; pointer-events: none; }
+      /* 左下角提示（12-03 用户截图："西湖水倒映的太阳，为什么里面出现了各种文字"——原来深灰字没有底，压在亮处像水里有字）：
+         浅色字 + 半透明深色底；操作提示开场 12 秒后淡出，鼠标移到左下角再出来；数据版权一行常驻（署名要一直看得见） */
+      #hud { position: fixed; left: 10px; bottom: 8px; font: 12px/1.45 system-ui, sans-serif; color: #f2efe6; pointer-events: none; display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }
+      #hud > div { background: rgba(30,34,36,.55); border-radius: 4px; padding: 2px 8px; }
+      #hud-tip { transition: opacity .8s; }
+      #hud-tip.faded { opacity: 0; }
+      #hud-credit { font-size: 11px; opacity: .85; }
     </style>
   </head>
   <body>
     <div id="loading"><img src="/loading.webp" alt="" /></div>
     <div id="loading-msg">西湖 4D · 正在下载地形……</div>
     <div id="toast"></div>
-    <div id="hud">西湖 4D · <span id="hud-time">约 1915 年</span> · 点上方景点直接过去，点右上角指北针转到朝北 · 拖动旋转，滚轮缩放，右键平移 · 双击地点飞过去，双击天空回全景<br />地图数据 © OpenStreetMap contributors · 地形 Copernicus DEM（© DLR e.V., © Airbus，欧盟哥白尼计划）· 土地覆盖 © ESA WorldCover</div>
+    <div id="hud"><div id="hud-tip">西湖 4D · <span id="hud-time">约 1915 年</span> · 点上方景点直接过去，点右上角指北针转到朝北 · 拖动旋转，滚轮缩放，右键平移 · 双击地点飞过去，双击天空回全景</div><div id="hud-credit">地图数据 © OpenStreetMap contributors · 地形 Copernicus DEM（© DLR e.V., © Airbus，欧盟哥白尼计划）· 土地覆盖 © ESA WorldCover</div></div>
+    <script>
+      // 操作提示：开场 12 秒后淡出；鼠标移到左下角（底部 90 像素、左边六成）再出来，离开 3 秒后再淡出
+      (() => {
+        const tip = document.getElementById('hud-tip'); let t = 0;
+        const fadeLater = (ms) => { clearTimeout(t); t = setTimeout(() => tip.classList.add('faded'), ms); };
+        fadeLater(12000);
+        addEventListener('mousemove', (e) => { if (e.clientY > innerHeight - 90 && e.clientX < innerWidth * 0.6) { tip.classList.remove('faded'); fadeLater(3000); } });
+      })();
+    </script>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

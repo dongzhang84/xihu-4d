@@ -4,7 +4,7 @@ import { DEFAULT_TIME, parseLocalTime, sunPosition } from './scene/sun';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSM } from 'three/addons/csm/CSM.js';
 import { createAtmosphere, DEFAULT_ATMOSPHERE } from './scene/atmosphere';
-import { createCanalWater, createWater } from './scene/water';
+import { createCanalWater, createWater, setReflectionSky } from './scene/water';
 import { loadTerrain, createOuterGround, fetchTerrainData } from './scene/terrain';
 import { createCauseway, type CausewayHead } from './scene/causeway';
 import { createVegetation, createLeafMaterial } from './scene/vegetation';
@@ -248,6 +248,7 @@ async function build() {
   });
   water.mesh.position.set((minX + maxX) / 2, 0, (minZ + maxZ) / 2);
   scene.add(water.mesh);
+  setReflectionSky(atmo.sky.material as THREE.ShaderMaterial); // 倒影里不画太阳圆盘（12-03，水面硬边白点）
 
   tmark('贴图、地形、湖面下载完');
   loadingMsg('正在生成西湖和景点……');
