@@ -47,6 +47,8 @@ import huagangData from '../data/features/huagang.json';
 import yudaiData from '../data/features/yudaiqiao.json';
 import { createHuagang, createYudai, type HuagangData, type YudaiData } from './landmarks/huagang';
 import { createCity, type CityData } from './landmarks/city';
+import { createLiulang, type LiulangData } from './landmarks/liulang';
+import liulangData from '../data/features/liulangwenying.json';
 import { HOUSE_LAYER } from './landmarks/cityHouses';
 import cityData from '../data/geo/city-1915.json';
 
@@ -179,6 +181,7 @@ async function build() {
     }
   };
   rockWalk(huagangData);
+  rockWalk(liulangData); // 柳浪闻莺御碑亭边的湖石（12-03）
   const taihuReady = prebuildTaihu(taihuList);
   setMaxAnisotropy(renderer.capabilities.getMaxAnisotropy());
   // 后面要用的贴图、数据一开始就同时发出请求（12-03 加载优化：原来一批下完再下一批，石径贴图还在生成断桥以后才开始下），下面照原来的顺序 await
@@ -582,6 +585,21 @@ async function build() {
     sudi: { line: sudiLine, gaps: sudiS0.map((s) => [s - bp.length / 2, s + bp.length / 2] as [number, number]), big: sudiBig, height: sdp.causeway.height }, // 随机植被按原桥位（T03）
   });
   scene.add(vegGroup);
+  // 柳浪闻莺：钱王祠门前到湖岸、祠院里的随机树缩成 0（树按景点数据单独放，12-03）。
+  // 不能加进 clearings：clearings 是先从列表里删掉再按序号分变体、取颜色，删一棵会让全场后面的树全换形状和颜色（12-03 踩到，P04）
+  {
+    const zones = [{ x: 545, z: 1735, r: 95 }];
+    const m = new THREE.Matrix4(), p = new THREE.Vector3(), zero = new THREE.Matrix4().makeScale(0, 0, 0);
+    vegGroup.traverse((o) => {
+      if (!(o instanceof THREE.InstancedMesh)) return;
+      let hit = false;
+      for (let i = 0; i < o.count; i++) {
+        o.getMatrixAt(i, m); p.setFromMatrixPosition(m);
+        if (zones.some((zn) => Math.hypot(p.x - zn.x, p.z - zn.z) < zn.r)) { o.setMatrixAt(i, zero); hit = true; }
+      }
+      if (hit) { o.instanceMatrix.needsUpdate = true; o.computeBoundingSphere(); }
+    });
+  }
   {
     // 三潭印月：岛上房子、亭子、卍字亭周围的随机树缩成 0。不用 clearings：从列表里删树，后面所有树分到的变体都会错位，别处的树全换样子（踩坑清单 T03）
     const hideAt = [...santan.halls.list.map((h) => ({ x: h.x, z: h.z, r: Math.max(h.width, h.depth) / 2 + 8 })),
@@ -1298,6 +1316,21 @@ async function build() {
   }
 
   tmark('花港观鱼、玉带桥、金沙堤');
+  // 柳浪闻莺（12-03）：钱王祠门前临湖一带——功德坊、方池、石板道、御碑亭、柳树；钱王祠只做院墙和门屋（docs/research/柳浪闻莺.md）
+  {
+    const ll = createLiulang(liulangData as unknown as LiulangData, { heightAt: terrain.heightAt, stone: bridgeMats.deck });
+    scene.add(ll);
+    // 方池水面：西湖同一套水（反光 + 倒影），一面镜子只画 CITY_REFLECT 图层；坊、树、池岸、天空打开这个图层（构件库"总规矩"）
+    const pw = ll.userData.pondWaterPos as number[];
+    const [cx, cz] = ll.userData.center as [number, number];
+    ll.traverse((o) => o.layers.enable(CITY_REFLECT));
+    atmo.sky.layers.enable(CITY_REFLECT);
+    const pond = createCanalWater(pw, { normals, sunDir: atmo.sunDir, waterColor: WATER, layer: CITY_REFLECT, near: (p) => p.y < 200 && Math.hypot(p.x - cx, p.z - cz) < 300 });
+    pond.name = '柳浪闻莺方池水面';
+    scene.add(pond);
+    water.hideInReflection.push(pond);
+  }
+  tmark('柳浪闻莺');
   // 杭州城（1915 年前后，C 类背景）第 1 步：城墙、城门、城内地面（data/geo/city-1915.json；2026-12-02 用户：先勾勒范围和街道，不急着上房屋）
   // 分阶段出图（12-03 加载优化）：默认西湖、景点先出来、能拖动，杭州城在后面分段生成（每段之间让出主线程画一帧）；
   // 视频逐帧出片（?demo）和 ?nostage 一口气生成，顺序和原来一样
@@ -1538,6 +1571,9 @@ async function build() {
     // 花港观鱼：从小园西南角往东北看御碑亭，和二我轩 1911 那张差不多的方向（背后是西里湖）
     { name: '花港观鱼', x: -940, z: 2958, radius: 45,
       view: { position: V(-966, 12, 2988), target: V(-934, 5, 2954) } },
+    // 柳浪闻莺：从钱王祠门前隔方池往湖边看功德坊，和二我轩 1908–1911 那张同一个方向（背后是湖和西山）
+    { name: '柳浪闻莺', x: 510, z: 1725, radius: 60,
+      view: { position: V(519, 2.9, 1720), target: V(492, 3.9, 1709.5) } }, // 地面约 1.2，眼高 1.7
     // 玉带桥：从岳湖一侧（北边）水上往南看，和二我轩 1912 明信片差不多的方向
     { name: '玉带桥', x: yudaiData.x, z: yudaiData.z, radius: 30,
       view: { position: V(yudaiData.x + 8, 2.5, yudaiData.z - 32), target: V(yudaiData.x - 1, 3.5, yudaiData.z + 1.5) } }, // Y1-1 补：拉近到桥占画面六成左右（和 1912 明信片差不多）
@@ -1567,7 +1603,7 @@ async function build() {
   });
 
   // 景点标签栏：用户定的 9 个，一排平铺，按游湖路线排（东 → 西 → 南）
-  const TAB_ORDER = ['全景', '断桥', '白堤', '锦带桥', '平湖秋月', '西泠桥', '苏堤', '三潭印月', '花港观鱼', '玉带桥', '雷峰塔', '净慈寺', '保俶塔', '杭州城'];
+  const TAB_ORDER = ['全景', '断桥', '白堤', '锦带桥', '平湖秋月', '西泠桥', '苏堤', '三潭印月', '花港观鱼', '玉带桥', '雷峰塔', '净慈寺', '保俶塔', '柳浪闻莺', '杭州城'];
   const overview = { position: V(700, 2200, 3000), target: V(-600, 0, 1300) };
   const goTo = (name: string) => {
     if (name === '全景') return nav.flyTo(overview.position, overview.target, '全景');
