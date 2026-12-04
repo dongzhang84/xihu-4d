@@ -51,6 +51,7 @@ const V: Record<string, [number[], number[]]> = {
   beach: [[60, 1.7, 230], [0, 28, 0]],
   top: [[0.01, 140, 0], [0, 0, 0]],
   eave: [[16, 24, 14], [8, 20, 5]],
+  ground: [[0, 1.7, 55], [0, 30, 0]], // 同用户 12-03 给的今天照片：塔南面台阶下仰看
 };
 function setCam(p: number[], t: number[]) { camera.position.set(p[0], p[1], p[2]); controls.target.set(t[0], t[1], t[2]); controls.update(); }
 function setView(n: string) { const v = V[n] ?? V.oblique; setCam(v[0], v[1]); }

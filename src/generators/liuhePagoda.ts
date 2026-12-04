@@ -8,7 +8,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
  * - 通高 59.89 米（塔刹 3.55 米，生铁：圆刹座、两层覆莲、宝珠、葫芦）；八角条石塔基高 0.73 米、每边 13 米。
  * - 十三层，每层一圈白墙身 + 红褐柱子、额枋、窗框，墙上一排深色窗（明层大窗、暗层小窗交替）；
  *   每层一圈灰瓦檐，翼角上翘、檐角挂铁铃（13 × 8 = 104 只，用户 12-03 要挂）；顶上八角攒尖（坡比今天陡，1991 年改缓过）。
- * - 颜色按今天的六和塔（用户 12-03："颜色就按照今天的六和塔来做"）：红褐木构、白墙、灰瓦。
+ * - 颜色按今天的六和塔（用户 12-03："颜色就按照今天的六和塔来做"；第一稿白墙酱红柱，用户："不是白墙啊！偏红色，但是不是大红色"）：
+ *   墙身偏红的浅赭色，柱子窗框同色系深一些，檐底檐口浅灰白，深灰瓦。
  * - 层高、收分、出檐、起翘没有测绘数字，按照片比例和总高推 [推测]。
  *
  * 原点：塔基底面中心，y 向上；一个面朝 +z（南，对江）。
@@ -62,10 +63,10 @@ export function createLiuhePagoda(p: LiuhePagodaParams = {}): THREE.Group {
 
   // 材质（今天的六和塔：白墙、红褐木构、灰瓦、深色窗、铁刹铁铃）
   const M = {
-    wall: new THREE.MeshStandardMaterial({ color: '#e9e3d6', roughness: 0.92 }),
-    wood: new THREE.MeshStandardMaterial({ color: '#46201a', roughness: 0.8 }), // 酱红；第一稿 7a3424、第二稿 5a241a 在太阳下发粉发橘
-    soffit: new THREE.MeshStandardMaterial({ color: '#4a231a', roughness: 0.9, side: THREE.DoubleSide }),
-    tile: new THREE.MeshStandardMaterial({ color: '#9a9a96', map: typeof document !== 'undefined' ? tileTexture() : null, roughness: 0.85, side: THREE.DoubleSide }),
+    wall: new THREE.MeshStandardMaterial({ color: '#a86c5a', roughness: 0.92 }), // 偏红的浅赭色（c49a86 在太阳下发白只剩一点粉）（12-03 用户："不是白墙啊！偏红色，但是不是大红色"，按用户给的今天照片）
+    wood: new THREE.MeshStandardMaterial({ color: '#74402f', roughness: 0.85 }), // 柱子、额枋、窗框：和墙同一色系、深一些（不是醒目的酱红）
+    soffit: new THREE.MeshStandardMaterial({ color: '#aaa49b', roughness: 0.9, side: THREE.DoubleSide }), // 檐底（d6d0c6 太白太亮）、檐口：浅灰白（照片里一层层浅色横线）
+    tile: new THREE.MeshStandardMaterial({ color: '#6c6b68', map: typeof document !== 'undefined' ? tileTexture() : null, roughness: 0.85, side: THREE.DoubleSide }),
     window: new THREE.MeshStandardMaterial({ color: '#2a211c', roughness: 0.95 }),
     stone: new THREE.MeshStandardMaterial({ color: '#a49d90', roughness: 0.95 }),
     iron: new THREE.MeshStandardMaterial({ color: '#3a3631', roughness: 0.6, metalness: 0.5 }),
@@ -159,7 +160,7 @@ export function createLiuhePagoda(p: LiuhePagodaParams = {}): THREE.Group {
         bell.translate(tip[0], tip[1] - th - 0.45 - 0.32, tip[2]); push('iron', bell);
       }
     }
-    push('tile', tris(top, tuv)); push('soffit', tris(bot, buv)); push('wood', tris(fas, fuv));
+    push('tile', tris(top, tuv)); push('soffit', tris(bot, buv)); push('soffit', tris(fas, fuv));
     y = y1;
   }
 

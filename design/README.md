@@ -161,12 +161,13 @@
 
 ## 六和塔（1915）
 
-页面：[liuhe.html](liuhe.html)（`?view=front|back|east|oblique|up|photo1926|beach|top|eave`，`?bells=0` 不挂铃）。八角十三檐楼阁式木檐塔，通高约 60 米。颜色按今天：白墙、酱红木构、灰瓦。檐角挂铃。构件 `src/generators/liuhePagoda.ts`，页面脚本 `src/design/liuhePreview.ts`。用户："你先建模，不要加到 3D 大图上"。
+页面：[liuhe.html](liuhe.html)（`?view=front|back|east|oblique|up|photo1926|beach|top|eave`，`?bells=0` 不挂铃）。八角十三檐楼阁式木檐塔，通高约 60 米。颜色按今天：墙身偏红浅赭、檐底浅灰白、深灰瓦。檐角挂铃。构件 `src/generators/liuhePagoda.ts`，页面脚本 `src/design/liuhePreview.ts`。用户："你先建模，不要加到 3D 大图上"。
 
 | 轮次 | 改了什么 | 审阅图 |
 |---|---|---|
 | 资料 | 1891–1926 六张老照片；尺寸取王士伦 1981 | [六和塔-老照片.jpg](六和塔/六和塔-老照片.jpg) |
 | 样板 1 | 塔基、13 层墙身和窗、灰瓦檐（翼角起翘、挂铃）、攒尖顶、铁塔刹；按 1926 照片加宽、窗改小改多、木构色压暗 | [六和塔-样板-1.jpg](六和塔/六和塔-样板-1.jpg) |
+| 样板 2 | 颜色按用户给的今天照片：墙身偏红浅赭（不是白墙、不是大红）、柱子窗框同色系深一些、檐底浅灰白、深灰瓦；加 `?view=ground` | [六和塔-样板-2-颜色.jpg](六和塔/六和塔-样板-2-颜色.jpg) |
 
-![六和塔样板](六和塔/六和塔-样板-1.jpg)
+![六和塔样板](六和塔/六和塔-样板-2-颜色.jpg)
 
