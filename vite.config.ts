@@ -16,7 +16,7 @@ export default defineConfig({
         quyuan: fileURLToPath(new URL('./design/quyuan.html', import.meta.url)), // 曲院风荷设计稿（2026-12-03，待审）
         jingci: fileURLToPath(new URL('./design/jingci.html', import.meta.url)), // 净慈寺设计稿（2026-12-03，待审）
         baiyunan: fileURLToPath(new URL('./design/baiyunan.html', import.meta.url)), // 白云庵设计稿（2026-12-03，待审）
-        pailou: fileURLToPath(new URL('./pailou.html', import.meta.url)), // 石牌坊样板（2026-12-03）
+        pailou: fileURLToPath(new URL('./design/pailou.html', import.meta.url)), // 石牌坊样板（柳浪闻莺功德坊，2026-12-03 挪进 design/）
       },
     },
   },
