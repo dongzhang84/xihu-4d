@@ -333,6 +333,10 @@ export interface LeifengParams {
   crown: number;
   /** 台基：对边距、高 */
   platform: { acrossFlats: number; height: number };
+  /** 砖色（不给 = 雷峰塔的赤红 #7a6155）。2026-12-05 北高峰塔：灰砖 */
+  brickColor?: string;
+  /** 洞口、梁孔大小比例（不给 = 1）。小塔用 0.4–0.5 */
+  holeScale?: number;
 }
 
 /** 雷峰塔（1910 年代）：八角形砖砌塔芯残体 */
@@ -341,7 +345,7 @@ export function createLeifengRuin(p: LeifengParams): THREE.Group {
   const grp = new THREE.Group();
   // 赤红的砖（“通体赤红”），风化发暗；反照率约 0.2
   // 贴图底色加斑块后反照率只有约 0.11，背光面发黑；颜色按线性值乘约 1.7、底色偏灰褐，到约 0.19（背光面不发黑、受光面不发粉，2026-12-01）
-  const brick = new THREE.MeshStandardMaterial({ map: brickTexture('#7a6155', 4, 7), roughness: 0.95, metalness: 0, color: new THREE.Color().setRGB(1.0, 0.95, 0.95, THREE.LinearSRGBColorSpace) }); // 2026-12-01 晴天天光 0.22 → 0.9 后，乘 1.7 显得浅粉，压回 1.0（老照片深赭红）
+  const brick = new THREE.MeshStandardMaterial({ map: brickTexture(p.brickColor ?? '#7a6155', 4, 7), roughness: 0.95, metalness: 0, color: new THREE.Color().setRGB(1.0, 0.95, 0.95, THREE.LinearSRGBColorSpace) }); // 2026-12-01 晴天天光 0.22 → 0.9 后，乘 1.7 显得浅粉，压回 1.0（老照片深赭红）
   const dark = new THREE.MeshStandardMaterial({ color: '#140e0b', roughness: 1, metalness: 0, side: THREE.DoubleSide });
   const lime = new THREE.MeshStandardMaterial({ color: '#d8d4c8', roughness: 0.95, metalness: 0 });
   const R0 = p.baseRadius;
@@ -358,7 +362,7 @@ export function createLeifengRuin(p: LeifengParams): THREE.Group {
   p.storeys.forEach((h, i) => {
     const r = R0 * p.taper[i];
     const last = i === p.storeys.length - 1;
-    if (i === 0) {
+    if (i === 0 && p.undercut > 0) {
       // 塔脚被掏空：先是一圈缩进的芯，掏空以上恢复
       rings.push({ y, r: r * 0.8 }, { y: y + p.undercut, r: r * 0.8 }, { y: y + p.undercut, r });
     } else {
@@ -395,6 +399,7 @@ export function createLeifengRuin(p: LeifengParams): THREE.Group {
   grp.add(new THREE.Mesh(shellGeo, brick));
   const probe = wallProbe(shellGeo, R0 * 4);
 
+  if (p.undercut > 0) {
   // 塔脚：面中间的砖被掏空，各角剩下砖墩接着上面的塔角；墩脚最下一截抹白（照片里很显眼）
   const piers: THREE.BufferGeometry[] = [], feet: THREE.BufferGeometry[] = [];
   const limeH = Math.min(1.1, p.undercut * 0.45);
@@ -412,6 +417,7 @@ export function createLeifengRuin(p: LeifengParams): THREE.Group {
   }
   grp.add(new THREE.Mesh(mergeGeometries(piers), brick));
   grp.add(new THREE.Mesh(mergeGeometries(feet), lime));
+  }
 
   // 洞口：每层隔一面一个又高又窄的尖拱洞（底层是门），错层交替
   const holes: THREE.BufferGeometry[] = [];
@@ -422,24 +428,27 @@ export function createLeifengRuin(p: LeifengParams): THREE.Group {
       for (let j = 0; j < n; j++) {
         // 每层每面都开一个同样大小的高窄尖拱洞，各层上下对齐（用户：新开的窗要和原来的洞差不多大，2026-12-01）；
         // 底层一组面是门，另一组面是同样的高拱洞
+        if ((p.holeScale ?? 1) < 1 && j % 2 === 1) continue; // 小塔（北高峰塔）：洞口隔一面开一个，不是每面都开
         const door = i === 0 && j % 2 === 0;
-        const w = door ? 2.4 : 1.5 + 0.35 * ((j * 7 + i * 3) % 3) / 2;
-        const hh = door ? h * 0.5 : i === 0 ? h * 0.42 : h * 0.75;
-        const base = i === 0 ? p.undercut + 0.2 : 0.5;
+        const hs = p.holeScale ?? 1;
+        const w = (door ? 2.4 : 1.5 + 0.35 * ((j * 7 + i * 3) % 3) / 2) * hs;
+        const hh = (door ? h * 0.5 : i === 0 ? h * 0.42 : h * 0.75) * (hs < 1 ? 0.75 : 1);
+        const base = i === 0 ? p.undercut + 0.2 : 0.5 * hs + 0.2 * (1 - hs);
         // 离墙面放出 0.22 米：墙面有起伏、每层往上收，贴太近会被墙吃掉一半（2026-12-01）
         const g = niche(probe, archPath(w, hh), face(n, j, rot).t, 0, y + base, 0.7);
         if (g) holes.push(g);
       }
     }
     if (i === p.storeys.length - 1) {
-      // 残顶层：每面一个小拱龛（老照片顶上那几个）
+      // 残顶层：每面一个小拱龛（老照片顶上那几个）；小塔隔一面一个
       for (let j = 0; j < n; j++) {
-        const g = niche(probe, archPath(0.8, 1.7, false), face(n, j, rot).t, 0, y + 1.2, 0.4);
+        if ((p.holeScale ?? 1) < 1 && j % 2 === 0) continue;
+        const g = niche(probe, archPath(0.8 * (p.holeScale ?? 1), 1.7 * (p.holeScale ?? 1), false), face(n, j, rot).t, 0, y + 1.2 * (p.holeScale ?? 1), 0.4);
         if (g) holes.push(g);
       }
     }
-    if (i < p.storeys.length - 1) {
-      // 梁孔：叠涩下面一排方孔
+    if (i < p.storeys.length - 1 && (p.holeScale ?? 1) >= 1) {
+      // 梁孔：叠涩下面一排方孔（小塔不开：孔太小，只剩噪点）
       for (let j = 0; j < n; j++) {
         const fw = 2 * r * Math.sin(Math.PI / n);
         for (let u = -fw / 2 + 0.7; u < fw / 2 - 0.5; u += 1.1) {

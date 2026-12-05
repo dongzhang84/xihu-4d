@@ -35,6 +35,7 @@ export default defineConfig({
         xiling: fileURLToPath(new URL('./design/xiling.html', import.meta.url)), // 西泠印社早期四座设计稿（2026-12-04，v1 待审）
         yuqian: fileURLToPath(new URL('./design/yuqian.html', import.meta.url)), // 于谦墓设计稿（2026-12-04，照 1908–1910 老照片）
         taoguang: fileURLToPath(new URL('./design/taoguang.html', import.meta.url)), // 韬光寺设计稿（2026-12-04，照 1908–1910 老照片）
+        beigaofeng: fileURLToPath(new URL('./design/beigaofeng.html', import.meta.url)), // 北高峰顶华光庙、残塔设计稿（2026-12-05，待审）
         baochu: fileURLToPath(new URL('./design/baochu.html', import.meta.url)), // 保俶塔边的楼和亭设计稿（2026-12-04，v1 待审，不进主场景）
         yulou: fileURLToPath(new URL('./design/yulou.html', import.meta.url)), // 俞楼（今俞曲园纪念馆）设计稿（2026-12-04，v1，已进主地图）
         gushanpark: fileURLToPath(new URL('./design/gushanpark.html', import.meta.url)), // 孤山公园和日月光華牌坊设计稿（2026-12-04，v1，已进主地图）
