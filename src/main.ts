@@ -166,6 +166,7 @@ if (skyArg && skyArg.length === 3 && skyArg.every(Number.isFinite)) {
 if (query.get('clouds')) atmoOpts.clouds = Number(query.get('clouds'));
 if (query.get('skygain')) atmoOpts.skyGain = Number(query.get('skygain'));
 
+if (query.get('sky') !== 'old') atmoOpts.style = 'painted'; // 2026-12-05 sky-v2：画的蓝天白云；?sky=old 回到原来的物理天空对照
 const scene = new THREE.Scene();
 const atmo = createAtmosphere(renderer, scene, atmoOpts);
 // 调试：?linear&exp=0.1 换成线性色调映射，按线性值测亮度；?env=天光强度 ?sunI=直射光强度；?shadowtest 在 ?cam 目标处放红方块和白板看影子
