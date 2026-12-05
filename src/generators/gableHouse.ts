@@ -31,7 +31,7 @@ export interface GableHouseParams {
   /** front 为 'row' 时开几樘门（默认 3） */
   doors?: number;
   /** 背面同上 */
-  back?: 'door' | 'doorWindows' | 'row' | 'wall';
+  back?: 'door' | 'doorWindows' | 'row' | 'wall' | 'windows2';
   /** 台基高（往下伸 base + sink） */
   base?: number;
   sink?: number;
@@ -126,7 +126,7 @@ export function createGableHouse(p: GableHouseParams, baseMat?: THREE.Material):
   g.add(inner);
 
   // ---- 门窗（贴在墙外 6 厘米） ----
-  const face = (sz: 1 | -1, style: 'door' | 'doorWindows' | 'row' | 'wall') => {
+  const face = (sz: 1 | -1, style: 'door' | 'doorWindows' | 'row' | 'wall' | 'windows2') => {
     if (style === 'wall') return;
     const zf = sz * (hd + 0.06);
     const add = (w: number, h: number, x: number, y: number, mat: THREE.Material) => {
@@ -148,6 +148,7 @@ export function createGableHouse(p: GableHouseParams, baseMat?: THREE.Material):
       }
       return;
     }
+    if (style === 'windows2') { for (const sg of [-1, 1]) add(1.2, 1.0, sg * Math.min(hw / 2, hw - 1.2), 1.55, lattice); return; } // 2026-12-05 下天竺配房背面：两扇格子窗、不开门
     add(1.4, dh, 0, dh / 2, lattice);
     if (style === 'doorWindows') for (const s of [-1, 1]) add(1.2, 0.9, s * Math.min(2.4, hw - 1.1), 1.5, lattice);
   };

@@ -45,6 +45,8 @@ export interface TzSpec {
   terraceU?: number[];
   /** 院落地面（2026-12-05 下天竺，用户："路面要改一改，改成铺石头和泥土混合的院落"）：寺墙里铺泥土夹块石的地面，中轴窄青石板甬道（宽 = path.w），殿前一小片石板，甬道到配殿门口踏步石，墙根草 */
   yard?: boolean;
+  /** 整平成一个缓坡平面（2026-12-05 中天竺新方案）：s=0 处高 y0，沿中轴每米升 slope；u < westU 的西条再高 westUp（4 米缓坡过渡）；墙外 R 米平滑接回原地形 */
+  plane?: { y0: number; slope: number; westU?: number; westUp?: number; R: number };
   notes?: [string, number, number, number][]; // 名字牌：字、s、u、离地高
 }
 
@@ -69,7 +71,12 @@ export function tzGround(S: TzSpec, H: (x: number, z: number) => number) {
   const F = tzFrame(S);
   // ---- 整平台地（可选）----
   let grade: ((x: number, z: number) => number) | null = null; const stat = { cut: 0, fill: 0, levels: [] as number[] };
-  if (S.terraces?.length) {
+  if (S.plane) {
+    const P = S.plane, U = S.wall.u + 2, S0 = Math.min(S.path.s0, -8), S1 = S.wall.s1 + 2, sm = (t: number) => { const k = Math.max(0, Math.min(1, t)); return k * k * (3 - 2 * k); };
+    const target = (s: number, u: number) => P.y0 + P.slope * s + (P.westU !== undefined ? (P.westUp ?? 0) * (1 - sm((u - (P.westU - 2)) / 4)) : 0);
+    grade = (x: number, z: number) => { const n = H(x, z), [s, u] = F.toL(x, z), sc = Math.max(S0, Math.min(S1, s)), uc = Math.max(-U, Math.min(U, u)), d = Math.hypot(Math.max(0, Math.abs(u) - U), Math.max(0, S0 - s, s - S1)); if (d >= P.R) return n; return n + (target(sc, uc) - n) * (1 - sm(d / P.R)); };
+    for (let s = S0 - P.R; s <= S1 + P.R; s += 2) for (let u = -U - P.R; u <= U + P.R; u += 2) { const [x, z] = F.toW(s, u), dd = grade(x, z) - H(x, z); if (Math.abs(u) <= U && s >= S0 && s <= S1) { stat.cut = Math.max(stat.cut, -dd); stat.fill = Math.max(stat.fill, dd); } }
+  } else if (S.terraces?.length) {
     const T = S.terraces, U = S.wall.u + 2, R = 18, RAMP = 4, sm = (t: number) => { const k = Math.max(0, Math.min(1, t)); return k * k * (3 - 2 * k); };
     const S0 = T[0][0], S1 = T[T.length - 1][1];
     const UB = [-U, ...(S.terraceU ?? []), U], uBands = UB.slice(0, -1).map((v, j) => [v, UB[j + 1]] as [number, number]);
@@ -225,7 +232,7 @@ export function createTianzhu(S: TzSpec, H: (x: number, z: number) => number, la
     const [lo, hi] = lohi(cx, cz, th, o.w + 1, o.d + 1), floor = hi + 0.3;
     const g = new THREE.Group(); g.name = o.name; g.position.set(cx, 0, cz); g.rotation.y = th; root.add(g);
     rubbleWall(g, M, 0, 0, o.w + 1, o.d + 1, floor, lo - 0.4, `${o.name}台基`);
-    const hs = createGableHouse({ width: o.w, depth: o.d, wallHeight: o.wallH ?? 3.6, roofHeight: 1.9, front: o.front ?? 'row', doors: Math.max(1, Math.round(o.w / 10)), back: 'wall', base: 0, sink: 0, aged: 0.6, agedSeed: 30 + k, wallColor: '#d4ccb8' });
+    const hs = createGableHouse({ width: o.w, depth: o.d, wallHeight: o.wallH ?? 3.6, roofHeight: 1.9, front: o.front ?? 'row', doors: Math.max(1, Math.round(o.w / 10)), back: S.yard ? 'windows2' : 'wall', /* 12-05 用户：下天竺侧面白房子背后也开两扇窗 */ base: 0, sink: 0, aged: 0.6, agedSeed: 30 + k, wallColor: '#d4ccb8' });
     if (!FD) { hs.position.y = floor + 0.02; g.add(hs); }
     const toW = (u: number, v: number): P2 => [cx + u * Math.cos(th) + v * Math.sin(th), cz - u * Math.sin(th) + v * Math.cos(th)];
     const st = slopeSteps(1.8, floor - 0.05, 0, (u, v) => G(...toW(u, v)), 0.16, 0.32, { start: [0, (o.d + 1) / 2 - 0.02], dir: [0, 1], blocked: (u, v) => { const [x, z] = toW(u, v); return taken.some((r) => r.self !== o.name && inRect(r, x, z)); } });
@@ -379,7 +386,9 @@ export const TZ_ZHONG: TzSpec = {
   waters: [{ name: '金莲池', s0: 19, s1: 26, u0: -7.5, u1: 7.5, bridge: true }],
   wall: { s0: 0, s1: 100, u: 25, color: '#d6a449' },
   path: { s0: -46, s1: 98, w: 3 }, // 12-05：门前石板路往南接到天竺香道（寺门离香道约 28 米）
-  terraces: [[-8, 104]], terraceU: [-12], // 12-05 用户："只有西配房那一条左路，是高起来的，其它都在一个平面上……抬高地藏殿和东配房的高度，而把院子外面做一个缓缓的斜坡"——西条一块高台，中轴 + 东条一块平地
+  // 12-05 新方案（用户："中天竺为什么这么陡……我去过没有这么大的落差"→"西边可以抬高一点点，墙外用缓缓的坡，估计25米还是不够"）：DEM 在楼、树密的地方扣不干净、夸大了坡；
+  // 整座寺一个缓坡平面（山门 62.5、每米升 2.5%，后殿约 64.7），西条只高 0.8 米，墙外 45 米缓坡接回
+  plane: { y0: 62.5, slope: 0.025, westU: -12, westUp: 0.8, R: 45 },
   censers: [[33.5, 0]], plinthStones: [[34, 5.2], [34, -5.2]],
   trees: [[-8, 10, 'big', 1.4], [-9, -11, 'broad', 1.3], [40, 13, 'mid', 1.0], [40, -13, 'mid', 1.0], [104, 10, 'tall', 1.3], [108, -14, 'big', 1.3], [60, 32, 'tall', 1.2], [30, -33, 'broad', 1.2], [-14, 30, 'big', 1.2]],
 };
