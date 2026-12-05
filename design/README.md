@@ -33,7 +33,7 @@
 | 灵隐寺（约 1915） | [lingyin.html](lingyin.html) | 已进主场景（2026-12-04 合入 main，v1） | — | [景点卡](../docs/research/灵隐寺.md) |
 | 刘庄（水竹居，1915） | [liuzhuang.html](liuzhuang.html) | 已进主场景（2026-12-04 合入 main，v1） | — | [景点卡](../docs/research/刘庄.md) |
 | 保俶塔边的楼和亭（约 1915） | [baochu.html](baochu.html) | 已入库（2026-12-04，保俶塔 v6） | — | [保俶塔](../docs/research/保俶塔.md) |
-| 放鹤亭、林和靖墓（约 1915） | [fanghe.html](fanghe.html) | 设计稿 7 待审（2026-12-04） | — | [景点卡](../docs/research/放鹤亭.md) |
+| 放鹤亭、林和靖墓（约 1915） | [fanghe.html](fanghe.html) | 已进主场景（2026-12-04，v1） | — | [景点卡](../docs/research/放鹤亭.md) |
 
 杭州城房屋样板（原根目录 `showcase.html`）、石牌坊样板 2026-12-03 从根目录挪进这里。
 
@@ -276,7 +276,7 @@
 
 ## 放鹤亭、林和靖墓（孤山东北麓，约 1915）
 
-页面 [fanghe.html](fanghe.html)（`?view=bird|top|photo|lake|tomb|zig`），状态：**设计稿 7 待审**（2026-12-04，不进主场景）。景点卡 [docs/research/放鹤亭.md](../docs/research/放鹤亭.md)。
+页面 [fanghe.html](fanghe.html)（`?view=bird|top|photo|lake|tomb|zig`），状态：**已进主场景**（2026-12-04，设计稿 7 定稿）。景点卡 [docs/research/放鹤亭.md](../docs/research/放鹤亭.md)。
 
 v7（2026-12-04，最新）：用户："把折曲的桥改成木质桥，木板搭出来的。稍微有点矮的栏杆。"九曲桥桥面改成横铺木板（每块约 0.25 米），木桩墩，0.6 米矮木栏；随后用户："用浅色木色，现在太深了"，改成浅黄褐木色；拐角折角对接、两头石砌桥台照旧。左上：鸟瞰；右上：拐角；左下：湖上看；右下：东头桥头。
 
