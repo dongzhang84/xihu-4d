@@ -106,8 +106,7 @@ export function createJianpao(G: (x: number, z: number) => number): THREE.Group 
     const txt = '堅匏別墅'; for (let i = 0; i < 4; i++) g.fillText(txt[i], 512 - 64 - i * 120 - 8, 84); // 从右往左写
     const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
     const pq = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 0.8), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.8 })); pq.position.set(gx, y0 + DH + 1.15, zf + FT / 2 + 0.06); grp.add(pq); }
-  // 两侧围墙：接到门楼墙两边（插进门楼墙 10 厘米），一整圈闭合
-  grp.add(createGardenWall({ path: [[gx - FW / 2 + 0.3, zf], [J.x0, zf], [J.x0, J.z1], [J.x1, J.z1], [J.x1, zf], [gx + FW / 2 - 0.3, zf]], height: 3.4, seed: 41, aged: 0.6, footAtMin: true, eave: 0.1 }, G)); /* 墙帽出檐收到 0.1，墙头伸进门楼墙 0.3，墙帽端头不探出门楼墙面（12-04 用户：门楼两边的围墙屋檐稍微收一收） */
+  // 园墙一整圈去掉（12-04 用户："为了美观，请把坚匏别墅的围墙去掉，只留下大门和门后的一段白墙，台阶什么的都留着"）；只留门楼和门后夹道两侧的白墙
   // 门后夹道：两侧 4.5 米高白墙夹一条约 1.6 米宽的顺坡石阶，往北上 J.lane 米
   const laneEnd = zf - FT / 2 - J.lane;
   for (const sx of [-1, 1]) grp.add(createGardenWall({ path: [[gx + sx * (DW / 2 + 0.45), zf - FT / 2 + 0.1], [gx + sx * (DW / 2 + 0.45), laneEnd]], height: 4.5, thick: 0.3, seed: 47 + sx, aged: 0.7, footAtMin: true }, G));
