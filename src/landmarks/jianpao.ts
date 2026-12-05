@@ -3,7 +3,8 @@ import { createHall } from '../generators/hall';
 import { createGableHouse } from '../generators/gableHouse';
 import { createCorridor } from '../generators/corridor';
 import { createGardenWall, wallUV } from '../generators/gardenWall';
-import { rubbleTexture, stoneSlabTexture, stairsGeo, treeAt, meterUV } from './siteKit';
+import { rubbleTexture, stoneSlabTexture, treeAt, meterUV } from './siteKit';
+import { pavedRibbon } from '../generators/paving';
 
 /**
  * 坚匏别墅（小刘庄、小莲庄；宝石山南麓，今北山街 29–32 号），约 1915。2026-12-04 设计稿，单独页面 design/jianpao.html，不进主地图。
@@ -12,41 +13,29 @@ import { rubbleTexture, stoneSlabTexture, stairsGeo, treeAt, meterUV } from './s
  * 世界坐标（断桥原点，x 东 z 南，湖在南）。北山街 1915 年是一条沿湖窄石板路（docs/research/北山街.md）。
  */
 export const JP = {
-  x0: -242, x1: -168, // 园子东西
-  road: { z: -100, y: 2.0, w: 3.0 }, // 沿湖石板路（1915 年的窄路）
-  low: { z0: -104, z1: -158, y: 2.6 }, // 山下小莲庄：一块平地（门楼、池塘、桂花厅）
-  t1: { z0: -164, z1: -182, y: 8.5 }, // 山上第一级台地（回廊、亭）
-  t2: { z0: -188, z1: -214, y: 14.0 }, // 山上第二级台地（坚匏主楼）
-  pond: { x0: -232, x1: -200, z0: -118, z1: -146, water: 1.9 }, // 约 900 平方米（文献"二亩池塘"约 1300，缩一点放得下）[推测]
+  x0: -245, x1: -168, z0: -103, z1: -206, // 园界（南边贴北山街，北边到坚匏主楼后）
+  road: { z: -100, w: 3.0 }, // 1915 年的北山街：3 米石板路，贴地走
+  gate: { x: -191, z: -103 },
+  pond: { x0: -240, x1: -226, z0: -130, z1: -141 }, // 小池：坡最缓的地方，石驳岸砌起来，水面按池底最高处定（不往下挖）
+  gui: { x: -213, z: -147, w: 11, d: 7 }, // 桂花厅
+  ting: { x: -224, z: -160, s: 4 }, // 池北方亭
+  main: { x: -205, z: -195, w: 20, d: 10 }, // 坚匏主楼（坡顶较平处）
+  side: { x: -178, z: -186, w: 8, d: 7 }, // 东头小楼
+  stair: [[-191, -104], [-191, -160], [-200, -172], [-200, -189]] as [number, number][], // 门楼到主楼的石阶，顺坡
+  corridor: [[-236, -172], [-226, -176], [-216, -178], [-206, -180]] as [number, number][], // 回廊：一段段顺坡跌落
 };
 
-/** 设计地面：园内削成三级平地，园外自然地形；园界外 6 米顺坡接回。H 是自然地形 */
-export function jianpaoGround(H: (x: number, z: number) => number): (x: number, z: number) => number {
-  const sm = THREE.MathUtils.smoothstep;
-  return (x: number, z: number) => {
-    const h = H(x, z);
-    const dx = Math.max(0, JP.x0 - x, x - JP.x1);
-    const level = (() => {
-      if (z > JP.road.z - JP.road.w) return JP.road.y; // 路和路南湖岸
-      if (z > JP.low.z1) { const P = JP.pond; if (x > P.x0 && x < P.x1 && z < P.z0 && z > P.z1) return P.water - 1.0; return JP.low.y; }
-      if (z > JP.t1.z0) return null; // 小莲庄到第一级之间：挡土墙（地面取下面那级，墙体自己做）
-      if (z > JP.t1.z1) return JP.t1.y;
-      if (z > JP.t2.z0) return null;
-      if (z > JP.t2.z1) return JP.t2.y;
-      return undefined; // 园北：自然山坡
-    })();
-    let y: number;
-    if (level === undefined) y = h;
-    else if (level === null) { // 两级之间的陡坎：线性接（挡土墙盖住）
-      const [za, ya, zb, yb] = z > JP.t1.z0 ? [JP.low.z1, JP.low.y, JP.t1.z0, JP.t1.y] : [JP.t1.z1, JP.t1.y, JP.t2.z0, JP.t2.y];
-      y = ya + (yb - ya) * ((za - z) / (za - zb));
-    } else y = level;
-    // 园北边：第二级台地以北 8 米内接回自然坡
-    if (z < JP.t2.z1) { const t = sm(JP.t2.z1 - z, 0, 8); y = JP.t2.y + (Math.max(h, JP.t2.y) - JP.t2.y) * t; }
-    // 东西两边 6 米接回
-    const w = sm(dx, 0, 6);
-    return y + (h - y) * w;
-  };
+/**
+ * 不挖山（CLAUDE.md 第 16 条，12-04 用户："禁止挖山！！"）：地面就是自然地形，只在台基、池子脚下由构件自己砌高。
+ * 留这个函数是为了和其他景点同一个接口（主场景放的时候也用）。
+ */
+export function jianpaoGround(H: (x: number, z: number) => number): (x: number, z: number) => number { return H; }
+
+/** 一块矩形地面的最低、最高高度（每 1 米取样） */
+function span(G: (x: number, z: number) => number, cx: number, cz: number, w: number, d: number): [number, number] {
+  let lo = 1e9, hi = -1e9;
+  for (let x = cx - w / 2; x <= cx + w / 2 + 1e-6; x += 1) for (let z = cz - d / 2; z <= cz + d / 2 + 1e-6; z += 1) { const y = G(x, z); lo = Math.min(lo, y); hi = Math.max(hi, y); }
+  return [lo, hi];
 }
 
 const mats = () => {
@@ -61,66 +50,80 @@ const mats = () => {
 
 export function createJianpao(G: (x: number, z: number) => number): THREE.Group {
   const grp = new THREE.Group(); grp.name = '坚匏别墅'; const m = mats();
-  const X0 = JP.x0, X1 = JP.x1, MX = (X0 + X1) / 2;
-  // ---- 挡土墙：两级台地的前沿（乱石墙 + 条石压顶）----
-  const retain = (z: number, top: number, bottom: number) => {
-    const w = new THREE.Mesh(new THREE.BoxGeometry(X1 - X0, top - bottom + 1, 0.8), m.rubble); w.position.set(MX, (top + bottom - 1) / 2, z); wallUV(w.geometry, -1.6, 2.5); grp.add(w);
-    const cap = new THREE.Mesh(meterUV(new THREE.BoxGeometry(X1 - X0 + 0.1, 0.2, 1.0), 3), m.slab); cap.position.set(MX, top + 0.04, z); grp.add(cap); // 压顶高出墙顶 14 厘米
+  /** 顺坡台基：顶面 = 上坡一侧最高地面 + 0.3；乱石台基从最低地面下 0.5 砌上来；条石压面比台基每边出 5 厘米。返回台面高 */
+  const plinth = (cx: number, cz: number, w: number, d: number): number => {
+    const [lo, hi] = span(G, cx, cz, w, d), top = hi + 0.3;
+    const b = new THREE.Mesh(new THREE.BoxGeometry(w, top - lo + 0.5, d), m.rubble); b.position.set(cx, (top + lo - 0.5) / 2 - 0.1, cz); wallUV(b.geometry, -1.6, 2.5); grp.add(b);
+    const c = new THREE.Mesh(meterUV(new THREE.BoxGeometry(w + 0.1, 0.2, d + 0.1), 3), m.slab); c.position.set(cx, top - 0.1 + 0.06, cz); grp.add(c);
+    return top + 0.06;
   };
-  retain(JP.t1.z0 + 0.4, JP.t1.y, JP.low.y - 0.5);
-  retain(JP.t2.z0 + 0.4, JP.t2.y, JP.t1.y - 0.5);
-  // ---- 中轴石阶：小莲庄 → 第一级 → 第二级（石阶贴在挡土墙前，往南下）----
-  const stair = (zTop: number, hi: number, lo: number) => {
-    const st = stairsGeo(2.6, hi, lo, 0.3, 0.16, 0.5), s = new THREE.Mesh(st.geo, m.stone); s.position.set(MX + 14, 0, zTop + 0.85); grp.add(s);
+  /** 顺坡石阶：每段折线做成一整块挤出的阶梯（侧面是一整面，不会两级侧面同面），踏面每 0.6 米一级、按脚下地面取（量化到 0.15 米），底边在地下 0.4 米；相邻段高 2 厘米 */
+  const slopeSteps = (path: [number, number][], w = 2.0) => {
+    for (let i = 0; i + 1 < path.length; i++) {
+      const [ax, az] = path[i], [bx, bz] = path[i + 1], L = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.round(L / 0.6)), ang = Math.atan2(bx - ax, bz - az), ux = (bx - ax) / L, uz = (bz - az) / L;
+      const ys: number[] = [];
+      for (let k = 0; k < n; k++) { const t = (k + 0.5) / n, x = ax + (bx - ax) * t, z = az + (bz - az) * t; ys.push(Math.round((Math.max(G(x, z), G(x + uz * w / 2, z - ux * w / 2), G(x - uz * w / 2, z + ux * w / 2)) + 0.12) / 0.15) * 0.15 + (i % 2) * 0.02); }
+      const bot = Math.min(...ys) - 1.0, sh = new THREE.Shape(), step = L / n;
+      sh.moveTo(0, bot); for (let k = 0; k < n; k++) { sh.lineTo(k * step, ys[k]); sh.lineTo((k + 1) * step, ys[k]); } sh.lineTo(L, bot); sh.closePath();
+      const g = new THREE.ExtrudeGeometry(sh, { depth: w, bevelEnabled: false }); g.translate(0, 0, -w / 2); g.rotateY(-Math.PI / 2); // 形状 x → 往 +z，挤出 → x
+      const st = new THREE.Mesh(g, m.stone); st.position.set(ax, 0, az); st.rotation.y = ang; grp.add(st);
+    }
   };
-  stair(JP.t1.z0, JP.t1.y + 0.06, JP.low.y); stair(JP.t2.z0, JP.t2.y + 0.06, JP.t1.y);
-  // ---- 园墙：沿湖一面白粉墙、正中门楼；东西两面沿坡往上到第二级台地后沿 ----
-  const zf = JP.low.z0 + 0.3, gx = MX + 14; // 门楼对着中轴石阶
-  grp.add(createGardenWall({ path: [[X0, JP.t2.z1 - 1], [X0, zf], [gx - 2.6, zf]], height: 3.2, seed: 41, aged: 0.6, footAtMin: true }, G));
-  grp.add(createGardenWall({ path: [[gx + 2.6, zf], [X1, zf], [X1, JP.t2.z1 - 1]], height: 3.2, seed: 42, aged: 0.6, footAtMin: true }, G));
-  { // 大门楼（今存，"门楼保存较好"）：硬山门屋，正对北山街
+  const J = JP;
+  // ---- 园墙：沿坡走（墙脚取两侧最低地面），南面正中门楼 ----
+  const gx = J.gate.x, zf = J.z0;
+  grp.add(createGardenWall({ path: [[J.x0, J.z1], [J.x0, zf], [gx - 2.6, zf]], height: 3.2, seed: 41, aged: 0.6, footAtMin: true }, G));
+  grp.add(createGardenWall({ path: [[gx + 2.6, zf], [J.x1, zf], [J.x1, J.z1]], height: 3.2, seed: 42, aged: 0.6, footAtMin: true }, G));
+  { // 大门楼（今存）：硬山门屋，正对北山街；台基顺坡
+    const top = plinth(gx, zf, 6.2, 4.8);
     const gh = createGableHouse({ width: 5.6, depth: 4.2, wallHeight: 4.0, roofHeight: 2.2, front: 'door', back: 'door', aged: 0.5, agedSeed: 43, base: 0.35 }, m.stone);
-    gh.rotation.y = Math.PI / 2; gh.position.set(gx, JP.low.y, zf); grp.add(gh); /* 构件的门开在长边（+x），转 90° 朝南对湖 */
+    gh.rotation.y = Math.PI / 2; gh.position.set(gx, top, zf); grp.add(gh); /* 构件的门开在长边，转 90° 朝南对路 */
   }
-  // ---- 小莲庄：池塘（石驳岸）、桂花厅、池边小亭 ----
+  // ---- 门楼到主楼：顺坡石阶 ----
+  slopeSteps(J.stair);
+  // ---- 小池：石驳岸围起来，水面 = 池里最高地面 + 0.15（不往下挖，低的一侧驳岸砌高）----
+  const P = J.pond, [plo, phi] = span(G, (P.x0 + P.x1) / 2, (P.z0 + P.z1) / 2, P.x1 - P.x0, P.z0 - P.z1), water = phi + 0.15;
   {
-    const P = JP.pond, wy = P.water;
-    const edge = (cx: number, cz: number, w: number, d: number, dy = 0) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, JP.low.y - wy + 1.4, d), m.rubble); b.position.set(cx, (JP.low.y + 0.1 + wy - 1.4) / 2 + dy, cz); wallUV(b.geometry, -1.6, 2.5); grp.add(b); };
-    const t = 0.5;
-    edge((P.x0 + P.x1) / 2, P.z0 + t / 2, P.x1 - P.x0 + 2 * t, t); edge((P.x0 + P.x1) / 2, P.z1 - t / 2, P.x1 - P.x0 + 2 * t, t);
-    edge(P.x0 - t / 2, (P.z0 + P.z1) / 2, t, P.z0 - P.z1 - 0.02, -0.06); edge(P.x1 + t / 2, (P.z0 + P.z1) / 2, t, P.z0 - P.z1 - 0.02, -0.06);
-    // 桂花厅：池北，面阔三间，正面落地格子门朝池
-    const h = createHall({ width: 11, depth: 7, bays: 3, storeys: 1, storey1: 3.8, roofOver: 1.0, roofHeight: 2.4, lift: 0.8, front: 'lattice', back: 'window', plaque: '桂花廳', aged: 0.35, agedSeed: 44 });
-    h.position.set((P.x0 + P.x1) / 2, JP.low.y + 0.45, P.z1 - 7); grp.add(h);
-    const plinth = new THREE.Mesh(meterUV(new THREE.BoxGeometry(12.4, 0.5, 8.4), 3), m.slab); plinth.position.set((P.x0 + P.x1) / 2, JP.low.y + 0.2, P.z1 - 7); grp.add(plinth);
-    // 池东一座方亭（平台伸进池里一点）
-    const tH = createHall({ width: 3.6, depth: 3.6, bays: 1, storeys: 1, storey1: 3.0, roofOver: 0.9, roofHeight: 1.9, lift: 0.8, front: 'open', back: 'open', sides: 'open' });
-    tH.position.set(P.x1 + 4, JP.low.y + 0.4, (P.z0 + P.z1) / 2); grp.add(tH);
-    const tp = new THREE.Mesh(meterUV(new THREE.BoxGeometry(4.8, 0.45, 4.8), 3), m.slab); tp.position.set(P.x1 + 4, JP.low.y + 0.17, (P.z0 + P.z1) / 2); grp.add(tp);
+    const t = 0.5, cx = (P.x0 + P.x1) / 2, cz = (P.z0 + P.z1) / 2, W = P.x1 - P.x0, D = P.z0 - P.z1, top = water + 0.35;
+    const edge = (x: number, z: number, w: number, d: number, dy = 0) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, top - plo + 0.5, d), m.rubble); b.position.set(x, (top + plo - 0.5) / 2 + dy, z); wallUV(b.geometry, -1.6, 2.5); grp.add(b); };
+    edge(cx, P.z0 + t / 2, W + 2 * t, t); edge(cx, P.z1 - t / 2, W + 2 * t, t); edge(P.x0 - t / 2, cz, t, D - 0.02, -0.06); edge(P.x1 + t / 2, cz, t, D - 0.02, -0.06);
+    const bottom = new THREE.Mesh(new THREE.BoxGeometry(W, 0.3, D), m.rubble); bottom.position.set(cx, water - 0.9, cz); grp.add(bottom); // 池底（水下，盖住地形）
   }
-  // ---- 山上：第一级台地沿前沿一道回廊（"回廊环绕"），第二级台地坚匏主楼（两层，面湖）----
+  grp.userData.pond = { x0: P.x0, x1: P.x1, z0: P.z0, z1: P.z1, water }; // 设计页 / 主场景放水面用
+  // ---- 桂花厅、方亭、主楼、小楼：都坐在顺坡台基上 ----
   {
-    const cy = JP.t1.y, cz = JP.t1.z1 + 3;
-    const cor = createCorridor({ path: [[X0 + 4, cz], [MX + 10, cz]], width: 2.2, height: 2.8, roofHeight: 1.2, bay: 3 }); cor.position.y = cy; grp.add(cor);
-    const cor2 = createCorridor({ path: [[MX + 18, cz], [X1 - 4, cz]], width: 2.2, height: 2.8, roofHeight: 1.2, bay: 3 }); cor2.position.y = cy; grp.add(cor2);
-    const main = createHall({ width: 20, depth: 10, bays: 5, storeys: 2, storey1: 4.0, storey2: 3.4, upperInset: 0.8, roofOver: 1.1, roofHeight: 2.8, lift: 0.9, front: 'lattice', back: 'wall', plaque: '堅匏別墅', aged: 0.35, agedSeed: 45 });
-    main.position.set(MX, JP.t2.y + 0.5, (JP.t2.z0 + JP.t2.z1) / 2 + 1); grp.add(main);
-    const pl = new THREE.Mesh(meterUV(new THREE.BoxGeometry(21.6, 0.6, 11.6), 3), m.slab); pl.position.set(MX, JP.t2.y + 0.24, (JP.t2.z0 + JP.t2.z1) / 2 + 1); grp.add(pl);
-    // 第二级东头一座两层小楼（客房）
-    const side = createHall({ width: 8, depth: 7, bays: 3, storeys: 2, storey1: 3.6, storey2: 3.0, upperInset: 0.6, roofOver: 0.9, roofHeight: 2.2, lift: 0.8, front: 'window', back: 'wall', aged: 0.35, agedSeed: 46 });
-    side.position.set(X1 - 7, JP.t2.y + 0.5, (JP.t2.z0 + JP.t2.z1) / 2 + 2); grp.add(side);
-    const pl2 = new THREE.Mesh(meterUV(new THREE.BoxGeometry(9.4, 0.6, 8.4), 3), m.slab); pl2.position.set(X1 - 7, JP.t2.y + 0.24, (JP.t2.z0 + JP.t2.z1) / 2 + 2); grp.add(pl2);
+    const g = J.gui, top = plinth(g.x, g.z, g.w + 1.4, g.d + 1.4);
+    const h = createHall({ width: g.w, depth: g.d, bays: 3, storeys: 1, storey1: 3.8, roofOver: 1.0, roofHeight: 2.4, lift: 0.8, front: 'lattice', back: 'window', plaque: '桂花廳', aged: 0.35, agedSeed: 44 });
+    h.position.set(g.x, top, g.z); grp.add(h);
   }
-  // ---- 沿湖石板路（1915 年北山的窄路）----
   {
-    const road = new THREE.Mesh(meterUV(new THREE.BoxGeometry(X1 - X0 + 60, 0.2, JP.road.w), 3), m.slab); road.position.set(MX, JP.road.y + 0.06, JP.road.z); grp.add(road);
+    const tg = J.ting, top = plinth(tg.x, tg.z, tg.s + 1.2, tg.s + 1.2);
+    const tH = createHall({ width: tg.s - 0.4, depth: tg.s - 0.4, bays: 1, storeys: 1, storey1: 3.0, roofOver: 0.9, roofHeight: 1.9, lift: 0.8, front: 'open', back: 'open', sides: 'open' });
+    tH.position.set(tg.x, top, tg.z); grp.add(tH);
   }
-  // ---- 花木：桂花（小莲庄、台地）、樟、松 ----
+  {
+    const M0 = J.main, top = plinth(M0.x, M0.z, M0.w + 1.6, M0.d + 1.6);
+    const main = createHall({ width: M0.w, depth: M0.d, bays: 5, storeys: 2, storey1: 4.0, storey2: 3.4, upperInset: 0.8, roofOver: 1.1, roofHeight: 2.8, lift: 0.9, front: 'lattice', back: 'wall', plaque: '堅匏別墅', aged: 0.35, agedSeed: 45 });
+    main.position.set(M0.x, top, M0.z); grp.add(main);
+    const S = J.side, top2 = plinth(S.x, S.z, S.w + 1.4, S.d + 1.4);
+    const side = createHall({ width: S.w, depth: S.d, bays: 3, storeys: 2, storey1: 3.6, storey2: 3.0, upperInset: 0.6, roofOver: 0.9, roofHeight: 2.2, lift: 0.8, front: 'window', back: 'wall', aged: 0.35, agedSeed: 46 });
+    side.position.set(S.x, top2, S.z); grp.add(side);
+  }
+  // ---- 回廊：一段段顺坡跌落，每段坐在自己的台基上 ----
+  for (let i = 0; i + 1 < J.corridor.length; i++) {
+    const [ax, az] = J.corridor[i], [bx, bz] = J.corridor[i + 1], cx = (ax + bx) / 2, cz = (az + bz) / 2, L = Math.hypot(bx - ax, bz - az) - 0.3;
+    const top = plinth(cx, cz, Math.max(L, 2.6) + 0.02 * i, 2.8); /* 相邻段台基长度差 2 厘米 */
+    const c = createCorridor({ path: [[-L / 2, 0], [L / 2, 0]], width: 2.2, height: 2.8, roofHeight: 1.2, bay: 3 });
+    c.position.set(cx, top, cz); c.rotation.y = -Math.atan2(bz - az, bx - ax); grp.add(c);
+  }
+  // ---- 门前 1915 年的北山街：3 米石板路，每段贴地 ----
+  { const pts: [number, number][] = []; for (let x = J.x0 - 30; x <= J.x1 + 30; x += 1) pts.push([x, J.road.z]); const rb = pavedRibbon(pts, J.road.w, G, 0.06, 0); grp.add(new THREE.Mesh(rb.surface, m.slab)); } // 一条连续路带贴地走
+  // ---- 花木：桂花、樟、松（都种在自然地面上）----
   {
     let s = 11; const r = () => { s = (s * 9301 + 49297) % 233280; return s / 233280; };
-    const P = JP.pond;
-    for (let i = 0; i < 14; i++) { const x = X0 + 4 + r() * (X1 - X0 - 8), z = JP.low.z0 - 3 - r() * 46; if (x > P.x0 - 2 && x < P.x1 + 8 && z < P.z0 + 2 && z > P.z1 - 12) continue; if (Math.abs(x - (MX + 14)) < 3) continue; grp.add(treeAt('shrub', 300 + i, 1.4 + r() * 0.5, x, z, G(x, z), '#4f6b3a')); } // 桂花（深绿小乔木，用 shrub 放大代）
-    for (const [x, z, k] of [[X0 + 6, -170, 'big'], [X1 - 5, -168, 'broad'], [X0 + 8, -224, 'tall'], [MX + 4, -222, 'big'], [X1 - 6, -226, 'tall'], [P.x0 - 4, -110, 'broad']] as const) grp.add(treeAt(k, x * 3 + z, 1, x, z, G(x, z)));
+    const clear = (x: number, z: number) => [[J.gui.x, J.gui.z, 8], [J.ting.x, J.ting.z, 4], [J.main.x, J.main.z, 13], [J.side.x, J.side.z, 7], [(P.x0 + P.x1) / 2, (P.z0 + P.z1) / 2, 9], [gx, zf, 5]].every(([a, b, rr]) => Math.hypot(x - a, z - b) > rr) && Math.abs(x - gx) > 2.5;
+    for (let i = 0; i < 30; i++) { const x = J.x0 + 3 + r() * (J.x1 - J.x0 - 6), z = J.z0 - 4 - r() * (J.z0 - J.z1 - 8); if (!clear(x, z)) continue; grp.add(treeAt(i % 3 ? 'shrub' : 'young', 300 + i, i % 3 ? 1.5 : 1, x, z, G(x, z), i % 3 ? '#4f6b3a' : undefined)); }
+    for (const [x, z, k] of [[J.x0 + 6, -170, 'big'], [J.x1 - 5, -160, 'broad'], [J.x0 + 8, -205, 'tall'], [J.x1 - 6, -206, 'tall']] as const) grp.add(treeAt(k, x * 3 + z, 1, x, z, G(x, z)));
   }
   grp.traverse((o) => { if (o instanceof THREE.Mesh) { o.castShadow = true; o.receiveShadow = true; } });
   return grp;

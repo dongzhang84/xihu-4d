@@ -57,7 +57,7 @@ installCoplanar(jp); // 叠面检查 window.__coplanar()
 const normals = await new THREE.TextureLoader().loadAsync(`${import.meta.env.BASE_URL}textures/waternormals.jpg`);
 const water = createWater({ width: 1200, depth: 1000, normals, sunDir: atmo.sunDir, waterColor: new THREE.Color('#3b4a42') });
 water.mesh.position.set((X0 + X1) / 2, 0, (Z0 + Z1) / 2 + 400); scene.add(water.mesh); /* 湖在南 */
-const PD = JP.pond, pondW = createWater({ width: PD.x1 - PD.x0, depth: PD.z0 - PD.z1, normals, sunDir: atmo.sunDir, waterColor: new THREE.Color('#3b4a42') });
+const PD = jp.userData.pond as { x0: number; x1: number; z0: number; z1: number; water: number }, pondW = createWater({ width: PD.x1 - PD.x0, depth: PD.z0 - PD.z1, normals, sunDir: atmo.sunDir, waterColor: new THREE.Color('#3b4a42') });
 pondW.mesh.position.set((PD.x0 + PD.x1) / 2, PD.water, (PD.z0 + PD.z1) / 2); scene.add(pondW.mesh);
 
 const labels = new THREE.Group(); scene.add(labels);
@@ -73,11 +73,11 @@ const label = (text: string, x: number, y: number, z: number) => {
   s.scale.set((c.width / 64) * 2.4, 2.4, 1); s.position.set(x, y, z); s.renderOrder = 10; labels.add(s);
 };
 const MX = (JP.x0 + JP.x1) / 2;
-label('大门楼', MX + 14, JP.low.y + 9, JP.low.z0); label('池塘', (PD.x0 + PD.x1) / 2, PD.water + 3, (PD.z0 + PD.z1) / 2); label('桂花厅', (PD.x0 + PD.x1) / 2, JP.low.y + 9, PD.z1 - 7);
-label('回廊', MX, JP.t1.y + 6, JP.t1.z1 + 3); label('坚匏主楼', MX, JP.t2.y + 14, (JP.t2.z0 + JP.t2.z1) / 2); label('北山街（窄石板路）', MX, JP.road.y + 3, JP.road.z); label('宝石山', MX, 50, -250);
+label('大门楼', JP.gate.x, ground(JP.gate.x, JP.gate.z) + 9, JP.gate.z); label('小池', (PD.x0 + PD.x1) / 2, PD.water + 3, (PD.z0 + PD.z1) / 2); label('桂花厅', JP.gui.x, ground(JP.gui.x, JP.gui.z) + 9, JP.gui.z);
+label('回廊', JP.corridor[1][0], ground(JP.corridor[1][0], JP.corridor[1][1]) + 6, JP.corridor[1][1]); label('坚匏主楼', JP.main.x, ground(JP.main.x, JP.main.z) + 15, JP.main.z); label('北山街（窄石板路）', MX, ground(MX, JP.road.z) + 3, JP.road.z); label('宝石山', MX, 60, -250);
 labels.visible = query.get('labels') === '1' || (query.get('labels') !== '0' && ['bird', 'top', null].includes(query.get('view')) && !query.get('cam'));
 
-const center = new THREE.Vector3(MX, 8, -160);
+const center = new THREE.Vector3(MX, 25, -155);
 const sun = new THREE.DirectionalLight(0xfff1dc, 10.5);
 sun.position.copy(center).addScaledVector(atmo.sunDir, 800); sun.target.position.copy(center);
 sun.castShadow = true; sun.shadow.mapSize.set(8192, 8192);
@@ -92,13 +92,14 @@ scene.traverse((o) => {
 });
 
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+const gy = (x: number, z: number) => ground(x, z);
 const VIEWS: Record<string, [THREE.Vector3, THREE.Vector3]> = {
-  bird: [V(MX + 70, 60, -40), V(MX, 6, -160)],
-  top: [V(MX, 160, -159.99), V(MX, 0, -160)],
-  gate: [V(MX + 22, JP.road.y + 1.7, JP.road.z + 1), V(MX + 14, JP.low.y + 3, JP.low.z0)],
-  pond: [V(JP.pond.x1 + 6, JP.low.y + 4, JP.pond.z0 + 4), V((JP.pond.x0 + JP.pond.x1) / 2, JP.low.y + 2, JP.pond.z1 - 6)],
-  main: [V(MX + 8, JP.t1.y + 2, JP.t1.z0 - 2), V(MX, JP.t2.y + 5, (JP.t2.z0 + JP.t2.z1) / 2)],
-  lake: [V(MX + 20, 4, 60), V(MX, 10, -150)],
+  bird: [V(MX + 80, 75, -40), V(MX, 20, -160)],
+  top: [V(MX, 200, -154.99), V(MX, 0, -155)],
+  gate: [V(JP.gate.x + 9, gy(JP.gate.x + 9, JP.road.z) + 1.7, JP.road.z + 1), V(JP.gate.x, gy(JP.gate.x, JP.gate.z) + 3, JP.gate.z)],
+  pond: [V(JP.pond.x1 + 9, gy(JP.pond.x1 + 9, JP.pond.z0 + 5) + 4, JP.pond.z0 + 5), V(JP.gui.x - 6, gy(JP.gui.x, JP.gui.z) + 2, JP.gui.z)],
+  main: [V(JP.main.x + 12, gy(JP.main.x + 12, -165) + 3, -165), V(JP.main.x, gy(JP.main.x, JP.main.z) + 5, JP.main.z)],
+  lake: [V(MX + 20, 4, 60), V(MX, 20, -150)],
 };
 const setCam = (p: THREE.Vector3, t: THREE.Vector3) => { camera.position.copy(p); controls.target.copy(t); camera.lookAt(t); controls.update(); };
 const camArg = query.get('cam')?.split(',').map(Number);
