@@ -12,10 +12,11 @@ import { SHAPES } from '../generators/tree';
  * 坐标是主地图世界坐标（断桥原点，x 东 z 南）；groundAt 给自然地形高。
  */
 export const FANGHE = {
-  pav: { x: -800, z: 565, w: 9.6, d: 6.4, plinth: 1.1 }, // 亭心、面阔（东西）、进深（南北）、台高（湖那面）。1937 图推出约 z 552，主地图那里还是水（岸线约 z 557），往南挪到岸上 [推测]
+  pav: { x: -800, z: 568, w: 9.6, d: 6.4, plinth: 1.8 }, // 亭心、面阔（东西）、进深（南北）、台高（湖那面）。1937 图推出约 z 552，主地图那里还是水（岸线约 z 557），往南挪到岸上 [推测]
   tomb: { x: -805, z: 580, r: 2.1 },
   crane: { x: -793, z: 576 }, // 鹤冢：墓东边 [推测]
   bay: { x: -700, z: 548 }, // 亭东边那个湖湾（今天曲桥的位置，约）
+  pond: { x0: -811, x1: -789, z0: 551.5, z1: 557.5, top: 0.7 }, // 亭前（北）一道石岸的水，上架石板桥（西湖博物馆藏照片前景；12-04 用户："九曲桥……就是放鹤亭前的小桥"）[推测：形状、大小]
 };
 
 /**
@@ -35,6 +36,9 @@ export function fangheGround(H: (x: number, z: number) => number): { ground: (x:
     let h = H(x, z);
     h = cut(h, x, z, P.x, P.z, (P.w + 3.2) / 2, (P.d + 3.0) / 2, top - 0.1);
     h = cut(h, x, z, T.x, T.z - 0.6, 3.2, 4.2, padY - 0.05);
+    const Q = FANGHE.pond; // 池里挖到水下，池岸外 2 米内地面不高过岸顶
+    if (x > Q.x0 && x < Q.x1 && z > Q.z0 && z < Q.z1) return Math.min(h, -0.8);
+    h = cut(h, x, z, (Q.x0 + Q.x1) / 2, (Q.z0 + Q.z1) / 2, (Q.x1 - Q.x0) / 2 + 0.6, (Q.z1 - Q.z0) / 2 + 0.6, Q.top - 0.06);
     return h;
   };
   return { ground, top, padY };
@@ -42,13 +46,25 @@ export function fangheGround(H: (x: number, z: number) => number): { ground: (x:
 
 export interface FangheCtx { groundAt: (x: number, z: number) => number; top: number; padY: number; bridge?: boolean }
 
+/** 轻度做旧（12-04 用户："稍微做旧一点点，色彩不变"）：白底上淡淡的斑驳和竖向雨痕，当贴图乘在原色上，最暗只压到 0.82，色相不变 */
+function grimeTexture(seed = 3): THREE.CanvasTexture {
+  const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d')!;
+  g.fillStyle = '#ffffff'; g.fillRect(0, 0, 256, 256);
+  let s = seed; const r = () => { s = (s * 9301 + 49297) % 233280; return s / 233280; };
+  for (let i = 0; i < 90; i++) { const x = r() * 256, y = r() * 256, rad = 6 + r() * 26, a = 0.04 + r() * 0.07; const gr = g.createRadialGradient(x, y, 0, x, y, rad); gr.addColorStop(0, `rgba(70,62,50,${a})`); gr.addColorStop(1, 'rgba(70,62,50,0)'); g.fillStyle = gr; g.fillRect(x - rad, y - rad, rad * 2, rad * 2); }
+  for (let i = 0; i < 40; i++) { const x = r() * 256, y = r() * 120, h = 40 + r() * 140, w = 1 + r() * 3; g.fillStyle = `rgba(60,55,45,${0.04 + r() * 0.06})`; g.fillRect(x, y, w, h); } // 雨痕
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
+}
+
 const M = () => {
+  const grime = grimeTexture();
   const rub = rubbleTexture(); rub.wrapS = rub.wrapT = THREE.RepeatWrapping;
   const slab = stoneSlabTexture(11); slab.wrapS = slab.wrapT = THREE.RepeatWrapping;
   return {
+    grime,
     rubble: new THREE.MeshStandardMaterial({ map: rub, color: '#8a857b', roughness: 1, userData: { envScale: 0.25 } }),
     slab: new THREE.MeshStandardMaterial({ map: slab, color: '#b9b5ac', roughness: 0.95, userData: { envScale: 0.15 } }),
-    stone: new THREE.MeshStandardMaterial({ color: '#8f8a80', roughness: 0.9, userData: { envScale: 0.25 } }),
+    stone: new THREE.MeshStandardMaterial({ map: grime, color: '#8f8a80', roughness: 0.9, userData: { envScale: 0.25 } }),
     blue: new THREE.MeshStandardMaterial({ color: '#6f746f', roughness: 0.85, userData: { envScale: 0.25 } }), // 青石
     mound: new THREE.MeshStandardMaterial({ color: '#6f7a4a', roughness: 1, userData: { envScale: 0.2 } }),
     stele: new THREE.MeshStandardMaterial({ color: '#4a4a47', roughness: 0.7, userData: { envScale: 0.3 } }),
@@ -89,14 +105,31 @@ export function createFanghe(c: FangheCtx): THREE.Group {
   const fz = P.z - PD / 2 + 0.25, x0 = P.x - PW / 2 + 0.25, x1 = P.x + PW / 2 - 0.25, gap = 1.3; // 前沿在北（−z）
   grp.add(railing([x0, fz], [P.x - gap, fz], floor, m.stone), railing([P.x + gap, fz], [x1, fz], floor, m.stone));
   grp.add(railing([x0, fz], [x0, P.z + PD / 2 - 0.6], floor, m.stone, false), railing([x1, fz], [x1, P.z + PD / 2 - 0.6], floor, m.stone, false));
-  { // 台阶：北面正中下到湖边路（stairsGeo 往 +z 走下去，转 180° 朝北）
-    const lo = G(P.x, P.z - PD / 2 - 3), st = stairsGeo(2.4, floor, lo, 0.32, 0.16, 0.5);
-    const s = new THREE.Mesh(st.geo, m.stone); s.rotation.y = Math.PI; s.position.set(P.x, 0, P.z - PD / 2 - 0.1); grp.add(s);
+  // ---- 亭前石岸的水 + 石板桥：台阶下到桥头，过桥到湖边路 ----
+  const Q = FANGHE.pond, bridgeY = Q.top + 0.32;
+  {
+    const wall = (cx: number, cz: number, w: number, d: number, dy = 0) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, Q.top + 1.4, d), m.rubble); b.position.set(cx, (Q.top - 1.4) / 2, cz); wallUV(b.geometry, -1.6, 2.5); grp.add(b);
+      const cp = new THREE.Mesh(meterUV(new THREE.BoxGeometry(w + 0.1, 0.18, d + 0.1), 3), m.slab); cp.position.set(cx, Q.top + 0.07 + dy, cz); grp.add(cp); }; // 压顶条石比墙每边出 5 厘米、高出墙顶 16 厘米
+    const t = 0.6, mx = (Q.x0 + Q.x1) / 2, w = Q.x1 - Q.x0;
+    wall(mx, Q.z0 - t / 2, w + 2 * t, t); wall(mx, Q.z1 + t / 2, w + 2 * t, t); // 北岸（兼湖边堤）、南岸
+    wall(Q.x0 - t / 2, (Q.z0 + Q.z1) / 2, t, Q.z1 - Q.z0 - 0.02, -0.06); wall(Q.x1 + t / 2, (Q.z0 + Q.z1) / 2, t, Q.z1 - Q.z0 - 0.02, -0.06); /* 两头压顶低 6 厘米，转角不和南北岸压顶同面 */ // 东西两头，夹在南北岸之间（不和南北岸叠面：短 2 厘米）
+    const L = Q.z1 - Q.z0 + 2 * t + 0.6;
+    const deck = new THREE.Mesh(meterUV(new THREE.BoxGeometry(2.0, 0.24, L), 3), m.slab); deck.position.set(P.x, bridgeY - 0.12, (Q.z0 + Q.z1) / 2); grp.add(deck);
+    const pier = new THREE.Mesh(new THREE.BoxGeometry(1.6, bridgeY + 1.2, 0.5), m.stone); pier.position.set(P.x, (bridgeY - 0.24 - 1.2) / 2 - 0.02, (Q.z0 + Q.z1) / 2); grp.add(pier);
+    for (const sx of [-1, 1]) { const r = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.4, L - 0.3), m.stone); r.position.set(P.x + sx * 0.88, bridgeY + 0.2, (Q.z0 + Q.z1) / 2); grp.add(r); } // 桥边矮栏
+  }
+  { // 台阶：亭台北沿正中下到桥头（stairsGeo 往 +z 走下去，转 180° 朝北）
+    const zA = P.z - PD / 2, zB = Q.z1 + 0.9, n = Math.max(2, Math.ceil((floor - bridgeY) / 0.16)), st = stairsGeo(2.4, floor, bridgeY, Math.min(0.34, (zA - zB) / (n - 1)), (floor - bridgeY) / n, 0.5);
+    const s = new THREE.Mesh(st.geo, m.stone); s.rotation.y = Math.PI; s.position.set(P.x, 0, zA - 0.1); grp.add(s);
   }
   // ---- 亭：重檐歇山长方形敞亭（下檐一圈外柱 = 外廊，上檐压内圈柱）----
   {
-    const h = createHall({ width: P.w - 2.4, depth: P.d - 2.4, bays: 3, storeys: 1, storey1: 3.9, veranda: 1.2, skirtOver: 1.1, roofOver: 1.0, roofHeight: 2.0, lift: 0.9,
+    // 12-04 用户："我记得放鹤亭有点高"（西湖博物馆藏照片）：上檐架在一段高的上层上，总高约为下层柱高的三倍 → 两层重檐（底层敞开，上层格子 + 平座栏杆）
+    const h = createHall({ width: P.w, depth: P.d, bays: 3, storeys: 2, storey1: 3.4, storey2: 2.2, upperInset: 1.3, skirtOver: 1.2, roofOver: 1.0, roofHeight: 2.3, lift: 1.0,
       front: 'open', back: 'open', sides: 'open', plaque: '放鶴', woodColor: '#5a2a20' });
+    h.traverse((o) => { /* 做旧：木作（柱、枋、栏杆、格子以外的平涂材质）乘一层斑驳，颜色不变 */
+      if (o instanceof THREE.Mesh && o.material instanceof THREE.MeshStandardMaterial && !o.material.map) { o.material = o.material.clone(); o.material.map = m.grime; o.material.needsUpdate = true; }
+    });
     h.position.set(P.x, floor, P.z); h.rotation.y = Math.PI; /* createHall 正面朝 +z（南），转 180° 匾朝北对湖 */
     grp.add(h);
     // 《舞鹤赋》碑：亭里正中，碑座 + 碑身

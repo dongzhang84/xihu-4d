@@ -94,7 +94,7 @@ const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 const VIEWS: Record<string, [THREE.Vector3, THREE.Vector3]> = {
   bird: [V(P.x + 45, 40, P.z - 55), V(P.x - 2, 4, P.z + 12)],
   top: [V(P.x, 120, P.z + 10.01), V(P.x, 0, P.z + 10)],
-  photo: [V(P.x - 4, ground(P.x, P.z - 18) + 1.6, P.z - 18), V(P.x, ground(P.x, P.z) + 4, P.z)], // 1931 照片：亭正面略偏西
+  photo: [V(P.x - 16, 3.2, P.z - 30), V(P.x, FG.top + 4, P.z)], // 西湖博物馆藏照片：西北湖边隔着池子看亭
   lake: [V(P.x + 20, 3, P.z - 70), V(P.x, 6, P.z + 10)],
   tomb: [V(T.x + 9, padY + 4.5, T.z - 13), V(T.x, padY + 1, T.z)],
 };
