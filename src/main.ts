@@ -1978,7 +1978,7 @@ async function build() {
     wrap: fxqGround,
     extras: (g) => {
       const tomb = createFengxiaoqing(g); tomb.name = '冯小青墓';
-      const Q = FXQ.pond, pond = new THREE.Mesh(new THREE.PlaneGeometry(Q.rx * 2 + 1, Q.rz * 2 + 1).rotateX(-Math.PI / 2), water.calmMaterial());
+      const Q = FXQ.pond, pond = new THREE.Mesh(new THREE.CircleGeometry(1, 48).rotateX(-Math.PI / 2).scale(Q.rx * 1.1, 1, Q.rz * 1.1), water.calmMaterial()); // 椭圆水面，边藏在池边下（长方形的四角会从草地里露出黑尖角，12-04 用户）
       pond.position.set(Q.x, Q.water, Q.z); pond.name = '冯小青墓·池';
       return [tomb, pond];
     },

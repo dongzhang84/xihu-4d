@@ -57,7 +57,8 @@ const normals = await new THREE.TextureLoader().loadAsync(`${import.meta.env.BAS
 const water = createWater({ width: 400, depth: 300, normals, sunDir: atmo.sunDir, waterColor: new THREE.Color('#3b4a42') });
 water.mesh.position.set(P.x, 0, P.z); scene.add(water.mesh);
 const Q = FXQ.pond;
-const pond = createWater({ width: Q.rx * 2 + 1, depth: Q.rz * 2 + 1, normals, sunDir: atmo.sunDir, waterColor: new THREE.Color('#34402f') });
+const pond = createWater({ width: Q.rx * 2.2, depth: Q.rz * 2.2, normals, sunDir: atmo.sunDir, waterColor: new THREE.Color('#34402f') });
+pond.mesh.geometry = new THREE.CircleGeometry(1, 48).scale(Q.rx * 1.1, Q.rz * 1.1, 1); // 椭圆水面（Water 网格本来是竖着的平面，外面转平），长方形四角会露出来
 pond.mesh.position.set(Q.x, Q.water, Q.z); scene.add(pond.mesh);
 
 const labels = new THREE.Group(); scene.add(labels);
