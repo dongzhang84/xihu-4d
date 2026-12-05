@@ -34,7 +34,7 @@
 | 灵隐寺（约 1915） | [lingyin.html](lingyin.html) | 已进主场景（2026-12-04 合入 main，v1） | — | [景点卡](../docs/research/灵隐寺.md) |
 | 刘庄（水竹居，1915） | [liuzhuang.html](liuzhuang.html) | 已进主场景（2026-12-04 合入 main，v1） | — | [景点卡](../docs/research/刘庄.md) |
 | 保俶塔边的楼和亭（约 1915） | [baochu.html](baochu.html) | 已入库（2026-12-04，保俶塔 v6） | — | [保俶塔](../docs/research/保俶塔.md) |
-| 西泠印社早期四座（约 1915） | [xiling.html](xiling.html) | 设计稿 7 待审（2026-12-04） | — | [西泠印社](../docs/research/西泠印社.md) |
+| 西泠印社早期四座（约 1915） | [xiling.html](xiling.html) | 设计稿 7 已审，已进主地图（2026-12-04） | — | [西泠印社](../docs/research/西泠印社.md) |
 | 坚匏别墅（小刘庄、小莲庄，约 1915） | [jianpao.html](jianpao.html) | 设计稿 3 待审（2026-12-04） | — | [景点卡](../docs/research/坚匏别墅.md) |
 | 放鹤亭、林和靖墓（约 1915） | [fanghe.html](fanghe.html) | 已进主场景（2026-12-04，v1） | — | [景点卡](../docs/research/放鹤亭.md) |
 
@@ -500,3 +500,7 @@ v1（最新）：孤山南麓正中、清行宫遗址。湖边御码头上四柱
 ![孤山公园 湖上正对牌坊](孤山公园/设计稿-1-lake.jpg)
 
 ![孤山公园 进门看垂花门](孤山公园/设计稿-1-court.jpg)
+
+并入主地图（2026-12-04）。用户："可以了。并入3D图并merge main。"`src/landmarks/xilingPlace.ts` 照保俶塔周边的做法：一带铺 0.5 米局部地面（原地形，只有山腰台地是台面），主地形压到下面，房子一带随机树清掉。顶上加"西泠印社"按钮。
+
+![主地图：西泠印社按钮机位](西泠印社/主地图-西泠印社tab.jpg)

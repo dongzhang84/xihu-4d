@@ -44,6 +44,7 @@ import { placeGushanPark } from './landmarks/gushanParkPlace';
 import gushanParkData from '../data/features/gushanpark.json';
 import type { GushanParkData } from './landmarks/gushanPark';
 import { placeBaochuSurround, type BaochuSite } from './landmarks/baochuPlace';
+import { placeXiling } from './landmarks/xilingPlace';
 import baochuSurround from '../data/features/baochu-surround.json';
 import yulouData from '../data/features/yulou.json';
 import { yulouRocks, type YulouData } from './landmarks/yulou';
@@ -1941,6 +1942,10 @@ async function build() {
   const yulou = query.has('noyl') ? new THREE.Group() : placeYulou(yulouData as unknown as YueData & YulouData, terrain, vegGroup, water.calmMaterial());
   scene.add(yulou);
   tmark('俞楼');
+  // 西泠印社早期四座（约 1915；2026-12-04 用户审过设计稿 design/xiling.html 设计稿 7："可以了。并入3D图并merge main"）：
+  // 山顶四照阁（1914，今华严经塔址一带）、题襟馆（1914），山腰台地上仰贤亭（1905）、宝印山房（1912）。地形不挖，山腰台地只垫，毛石石磡（landmarks/xilingPlace.ts）。?noxl 调试对照
+  if (!query.has('noxl')) scene.add(placeXiling(terrain, [vegGroup, hillDetGroup].filter((g): g is THREE.Object3D => !!g)));
+  tmark('西泠印社');
   // 孤山公园和湖边“日月光華”牌坊（清行宫遗址，约 1915；2026-12-04 用户审过设计稿 design/gushanpark.html）：孤山南麓正中，牌坊立在湖边御码头上。
   // 门前孤山路和院子整平（gushanParkPlace.ts）。?nogp 调试对照
   const gushanPark = query.has('nogp') ? new THREE.Group() : placeGushanPark(gushanParkData as unknown as YueData & GushanParkData, terrain, vegGroup, water.calmMaterial());
@@ -2121,6 +2126,9 @@ async function build() {
     { name: '灵隐寺', x: -4840, z: 2010, radius: 160,
       // 寺前路东南高处往西北看整个地基（台地、台阶、溪、寺前路）；俯视用 ?cam=-4835,420,2005,-4835,0,2004.9
       view: { position: V(-4700, 135, 2200), target: V(-4842, 60, 2000) } },
+    { name: '西泠印社', x: -1115, z: 868, radius: 45,
+      // 12-04 并入：从东南坡上往西北看，前景山腰台地毛石石磡和长石阶，后面山顶四照阁、题襟馆
+      view: { position: V(-1092, 30, 918), target: V(-1116, 21, 868) } },
     { name: '俞楼', x: -1196.5, z: 896, radius: 45,
       // 孤山路上（楼西南）往东北看院门、中轴路和楼，背后孤山（同设计稿 front 机位）
       view: { position: V(-1196.5 - 3 * 0.894 - 46 * 0.448, 4.6, 896 - 3 * 0.448 + 46 * 0.894), target: V(-1196.5, 6.5, 896) } }, // 本地 (−3, 46) 换到世界（转 26.6°）
