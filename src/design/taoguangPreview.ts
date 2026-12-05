@@ -29,6 +29,7 @@ const X0 = -5440, X1 = -5090, Z0 = 1680, Z1 = 2000, CX = (X0 + X1) / 2, CZ = (Z0
 }
 const site = createTaoguang(H, G, (t, x, y, z) => label(t, x, y, z, 2.2)); scene.add(site);
 installCoplanar(site);
+(window as unknown as { __tg: unknown }).__tg = { site, G }; // 调试：查石阶悬空
 labels.visible = query.get('labels') === '1' || (query.get('labels') !== '0' && ['bird', 'top', null].includes(query.get('view')) && !query.get('cam'));
 const L = tgLevels(H);
 const W = (s: number, t: number, y: number) => { const [x, z] = tgWorld(s, t); return V(x, y, z); };

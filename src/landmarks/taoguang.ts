@@ -57,8 +57,17 @@ export const TG_PATH: [number, number][] = [
 function stepGround(G: HFn, L: number[]): HFn {
   return (x, z) => {
     let y = G(x, z);
-    TG_PADS.forEach((p, i) => { const r = padRect(p), dx = Math.max(r.x0 - x, 0, x - r.x1), dz = Math.max(r.z0 - z, 0, z - r.z1); y = Math.max(y, L[i] + 0.15 - 0.62 * Math.hypot(dx, dz)); });
-    return y;
+    let inside = -Infinity;
+    TG_PADS.forEach((p, i) => {
+      const r = padRect(p), dx = Math.max(r.x0 - x, 0, x - r.x1), dz = Math.max(r.z0 - z, 0, z - r.z1);
+      if (dx === 0 && dz === 0) inside = Math.max(inside, L[i] - 0.04); // 台面里：起步一级埋在铺地下 3 厘米，下一级（+0.19）正好跨过压顶（台面 + 0.15）
+      else {
+        const d = Math.hypot(dx, dz);
+        y = Math.max(y, L[i] + 0.04 - 0.62 * d);
+        if (d < 1.2) y = Math.max(y, L[i] + 0.22); // 台帮顶上（压顶面 = 台面 + 0.2）：踏面要跨过压顶，高出 5 厘米
+      }
+    });
+    return inside > -Infinity ? inside : y;
   };
 }
 
@@ -66,7 +75,7 @@ function stepGround(G: HFn, L: number[]): HFn {
  * 顺路的条石石阶（一条带子，按路的走向弯）：踏面水平，每级高 ≤ 0.19、深 ≥ 0.29；平处一级拉长；踏面比地面高 3–8 厘米、
  * 两侧和前面的踢面往下埋到这一级底下最低的地面下 0.3。相邻两级共边（不叠面）。返回几何（UV 按米）。
  */
-function stepRibbon(pts: [number, number][], w: number, Y: HFn): THREE.BufferGeometry {
+function stepRibbon(pts: [number, number][], w: number, Y: HFn, Gr: HFn): { top: THREE.BufferGeometry; side: THREE.BufferGeometry } {
   // 路线按 0.1 米重采样（拐角用短圆弧抹圆）
   const P: [number, number][] = [];
   for (let i = 0; i < pts.length - 1; i++) {
@@ -77,18 +86,22 @@ function stepRibbon(pts: [number, number][], w: number, Y: HFn): THREE.BufferGeo
   for (let it = 0; it < 30; it++) for (let i = 1; i < P.length - 1; i++) P[i] = [(P[i - 1][0] + 2 * P[i][0] + P[i + 1][0]) / 4, (P[i - 1][1] + 2 * P[i][1] + P[i + 1][1]) / 4];
   const nrm = (i: number) => { const a = P[Math.max(0, i - 1)], b = P[Math.min(P.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]); return [-(b[1] - a[1]) / l, (b[0] - a[0]) / l]; };
   const gw = (i: number) => { const [nx, nz] = nrm(i), [x, z] = P[i]; return Math.max(Y(x, z), Y(x + nx * w / 2, z + nz * w / 2), Y(x - nx * w / 2, z - nz * w / 2)); };
-  const gl = (i: number) => { const [nx, nz] = nrm(i), [x, z] = P[i]; return Math.min(Y(x, z), Y(x + nx * w / 2, z + nz * w / 2), Y(x - nx * w / 2, z - nz * w / 2)); };
+  // 往下埋到真地面（不是踏面那条斜坡）：台帮前这一段就是实砌的踏道，两侧毛石一直砌到地
+  const gl = (i: number) => { const [nx, nz] = nrm(i), [x, z] = P[i]; return Math.min(Gr(x, z), Gr(x + nx * w / 2, z + nz * w / 2), Gr(x - nx * w / 2, z - nz * w / 2)); };
   // 分级：从下往上
   const treads: { a: number; b: number; y: number; lo: number }[] = [];
-  let a = 0, y = gw(0) + 0.05, lo = gl(0);
+  // 踏面别和台帮墙顶（台面 + 0.05）、压顶（+0.15）、铺地（+0.04）同高：差 2.5 厘米以内就抬到它上面 3 厘米
+  const adj = (v: number) => { for (const f of STEP_AVOID) if (Math.abs(v - f) < 0.025) return f + 0.03; return v; };
+  let a = 0, y = adj(gw(0) + 0.05), lo = gl(0);
   for (let i = 1; i < P.length; i++) {
     const len = (i - a) * 0.1, need = gw(i) + 0.03;
     lo = Math.min(lo, gl(i));
-    if (need > y && len >= 0.29) { treads.push({ a, b: i, y, lo }); y = Math.min(need + 0.04, y + 0.19); a = i; lo = gl(i); }
+    if (need > y && len >= 0.29) { treads.push({ a, b: i, y, lo }); y = adj(Math.min(need + 0.04, y + 0.17)); a = i; lo = gl(i); }
   }
   treads.push({ a, b: P.length - 1, y, lo });
-  const pos: number[] = [], uv: number[] = [];
+  const pos: number[] = [], uv: number[] = [], spos: number[] = [], suv: number[] = [];
   const quad = (p: number[][], u: number[][]) => { for (const k of [0, 1, 2, 0, 2, 3]) { pos.push(...p[k]); uv.push(...u[k]); } };
+  const squad = (p: number[][], u: number[][]) => { for (const k of [0, 1, 2, 0, 2, 3]) { spos.push(...p[k]); suv.push(...u[k]); } };
   const side = (i: number, sg: number, yy: number) => { const [nx, nz] = nrm(i); return [P[i][0] + sg * nx * w / 2, yy, P[i][1] + sg * nz * w / 2]; };
   let dist = 0; const dAt: number[] = [0]; for (let i = 1; i < P.length; i++) { dist += Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]); dAt.push(dist); }
   treads.forEach((t, k) => {
@@ -102,12 +115,12 @@ function stepRibbon(pts: [number, number][], w: number, Y: HFn): THREE.BufferGeo
     // 两侧：从埋深到踏面
     for (let i = t.a; i < t.b; i++) for (const sg of [-1, 1]) {
       const p = [side(i, sg, bot), side(i + 1, sg, bot), side(i + 1, sg, t.y), side(i, sg, t.y)];
-      quad(sg > 0 ? p : [p[1], p[0], p[3], p[2]], sg > 0 ? [[dAt[i], bot], [dAt[i + 1], bot], [dAt[i + 1], t.y], [dAt[i], t.y]] : [[dAt[i + 1], bot], [dAt[i], bot], [dAt[i], t.y], [dAt[i + 1], t.y]]);
+      squad(sg > 0 ? p : [p[1], p[0], p[3], p[2]], sg > 0 ? [[dAt[i], bot], [dAt[i + 1], bot], [dAt[i + 1], t.y], [dAt[i], t.y]] : [[dAt[i + 1], bot], [dAt[i], bot], [dAt[i], t.y], [dAt[i + 1], t.y]]);
     }
     void da; void db;
   });
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv.map((v) => v / 2), 2)); g.computeVertexNormals();
-  return g;
+  const mk = (P3: number[], U: number[], k: number) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P3, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U.map((v) => v * k), 2)); g.computeVertexNormals(); return g; };
+  return { top: mk(pos, uv, 0.5), side: mk(spos, suv, 0.4) };
 }
 
 function plaqueTex(text: string, bg = '#2c2a27', fg = '#d9c48a'): THREE.CanvasTexture {
@@ -215,7 +228,7 @@ function cliffWithCave(G: HFn, s: number, t: number): THREE.Group {
 
 export function createTaoguang(H: HFn, G: HFn, label?: Label): THREE.Group {
   const root = new THREE.Group(); root.name = '韬光寺（约 1915）';
-  const M = xilingStone(), L = tgLevels(H), Y = stepGround(G, L);
+  const M = xilingStone(), L = tgLevels(H), Y = stepGround(G, L); STEP_GROUND_REAL = H; STEP_AVOID = L.flatMap((l) => [l + 0.04, l + 0.05, l + 0.15]);
   const pad = (name: string) => { const i = TG_PADS.findIndex((p) => p.name === name); return { p: TG_PADS[i], L: L[i] }; };
   const slab = new THREE.MeshStandardMaterial({ map: stoneSlabTexture(13), color: '#c9c6bf', roughness: 0.94, userData: { envScale: 0.3 } });
 
@@ -299,8 +312,12 @@ export function createTaoguang(H: HFn, G: HFn, label?: Label): THREE.Group {
   return root;
 }
 
-function stepsTo(root: THREE.Group, _M: XilingStone, Y: HFn, pts: [number, number][], w: number, mat: THREE.Material, name = '石阶') {
-  const m = new THREE.Mesh(stepRibbon(pts, w, Y), mat); m.castShadow = m.receiveShadow = true; m.name = name; root.add(m);
+let STEP_AVOID: number[] = [];
+let STEP_GROUND_REAL: HFn | null = null; // 石阶两侧往下砌到的真地面（原地形）
+function stepsTo(root: THREE.Group, M: XilingStone, Y: HFn, pts: [number, number][], w: number, mat: THREE.Material, name = '石阶') {
+  const g = stepRibbon(pts, w, Y, STEP_GROUND_REAL!);
+  const m = new THREE.Mesh(g.top, mat); m.castShadow = m.receiveShadow = true; m.name = name; root.add(m);
+  const sd = new THREE.Mesh(g.side, M.rubble); sd.castShadow = sd.receiveShadow = true; sd.name = name + '（两侧毛石）'; root.add(sd);
 }
 
 /** 不种竹子的地方：寺院一片（寺门以里到丹崖）、石阶两边 1.4 米 */
