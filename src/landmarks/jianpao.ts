@@ -78,7 +78,9 @@ export function createJianpao(G: (x: number, z: number) => number): THREE.Group 
   const padW = FW + 0.6, padD = 3.2, [glo, ghi] = span(G, gx, zf + 0.6, padW, padD), padTop = ghi + 0.1; // 门台：门楼脚下一块条石台（不挖山，低的一侧乱石砌高）
   { const b = new THREE.Mesh(new THREE.BoxGeometry(padW, padTop - glo + 0.5, padD), m.rubble); b.position.set(gx, (padTop + glo - 0.5) / 2 - 0.1, zf + 0.6); wallUV(b.geometry, -1.6, 2.5); grp.add(b);
     const c = new THREE.Mesh(meterUV(new THREE.BoxGeometry(padW + 0.1, 0.2, padD + 0.1), 3), m.slab); c.position.set(gx, padTop - 0.04, zf + 0.6); grp.add(c);
-    const lo = Math.min(...[-1.0, 0, 1.0].map((dx) => G(gx + dx, zf + 0.6 + padD / 2 + 1.2))); if (padTop - lo > 0.2) { const st = stairsGeo(2.0, padTop + 0.06, lo, 0.32, 0.15, 1.0); const sm = new THREE.Mesh(meterUV(st.geo, 2), m.step); sm.position.set(gx, 0, zf + 0.6 + padD / 2 + 0.05); grp.add(sm); } }
+    /* 台阶一直往下走到踏面贴地为止（12-04 用户："第一级台阶还是太高，再往下几个台阶"）：每级跨 0.32、落 0.15，算到这一级踏面不高过脚下地面 0.1 */
+    const z0s = zf + 0.6 + padD / 2; let lo = padTop; for (let k = 1; k < 60; k++) { const gk = Math.min(...[-1.0, 0, 1.0].map((dx) => G(gx + dx, z0s + k * 0.32))); const yk = padTop + 0.06 - k * 0.15; if (yk <= gk + 0.1) { lo = Math.min(gk, yk); break; } lo = yk; }
+    if (padTop - lo > 0.2) { const st = stairsGeo(2.0, padTop + 0.06, lo, 0.32, 0.15, 1.0); const sm = new THREE.Mesh(meterUV(st.geo, 2), m.step); sm.position.set(gx, 0, zf + 0.6 + padD / 2 + 0.05); grp.add(sm); } }
   const y0 = padTop + 0.06;
   const white = new THREE.MeshStandardMaterial({ color: '#e4e1d8', roughness: 0.95, userData: { envScale: 0.3 } });
   const dark = new THREE.MeshStandardMaterial({ color: '#3b3a36', roughness: 0.9, userData: { envScale: 0.2 } });
