@@ -36,7 +36,7 @@ export function placeGushanPark(D: YueData & GushanParkData, terrain: { mesh: TH
   };
 
   // 院子范围（院墙、六一泉院、凉亭台）：随机树在这里面和外面 2 米以内的清掉
-  const polys: [number, number][][] = [...D.terraces.map(terrPoly), [[-13.7, -88], [24.5, -88], [24.5, -12], [-13.7, -12]]]; // 台地 + 院墙一圈
+  const polys: [number, number][][] = [...D.terraces.map(terrPoly), [[-13.7, -88], [13.7, -88], [13.7, -12], [-13.7, -12]]]; // 台地 + 院墙一圈
   const inP = (P: [number, number][], u: number, v: number) => {
     let c = false;
     for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [ui, vi] = P[i], [uj, vj] = P[j]; if ((vi > v) !== (vj > v) && u < ((uj - ui) * (v - vi)) / (vj - vi) + ui) c = !c; }
