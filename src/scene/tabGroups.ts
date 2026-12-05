@@ -10,22 +10,22 @@ export interface TabGroup { name: string; items: TabItem[]; noFly?: boolean } //
 
 export const TAB_GROUPS: TabGroup[] = [
   { name: '全景', items: [] },
-  { name: '西湖十景', noFly: true, items: [
+  { name: '西湖十景', noFly: true, items: [ // 顺序用户定（12-04）
     { label: '苏堤春晓', go: '苏堤' },
-    { label: '曲院风荷' },
     { label: '平湖秋月' },
     { label: '断桥残雪', go: '断桥' },
     { label: '柳浪闻莺' },
+    { label: '三潭印月', go: '小瀛洲' }, // 十景的三潭印月看整座小瀛洲；湖中组的三潭印月看三座石塔
     { label: '花港观鱼' },
     { label: '雷峰夕照', go: '雷峰塔' },
+    { label: '曲院风荷' },
+    { label: '南屏晚钟', go: '净慈寺' },
     // 双峰插云：没有单独的模型（洪春桥御碑亭没做），湖东边上空往西看北高峰（约 −5250, 1450）、南高峰（约 −2800, 4100）
     { label: '双峰插云', view: { position: [500, 55, 1300], target: [-4000, 190, 2700] } },
-    { label: '南屏晚钟', go: '净慈寺' },
-    { label: '三潭印月' },
   ] },
   { name: '北山·孤山', items: ['断桥', '白堤', '锦带桥', '平湖秋月', '西泠桥', '保俶塔', '岳王庙', '曲院风荷'].map((label) => ({ label })) },
   { name: '西岸', items: ['郭庄', '刘庄', '苏堤', '玉带桥', '花港观鱼', '蒋庄'].map((label) => ({ label })) },
-  { name: '湖中', items: ['小瀛洲', '湖心亭'].map((label) => ({ label })) },
+  { name: '湖中', items: ['小瀛洲', '三潭印月', '湖心亭'].map((label) => ({ label })) },
   { name: '南山', items: ['雷峰塔', '白云庵', '净慈寺'].map((label) => ({ label })) },
   { name: '名园', noFly: true, items: [
     { label: '刘庄（水竹居）', go: '刘庄' },
