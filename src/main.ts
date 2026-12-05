@@ -39,6 +39,8 @@ import lingyinData from '../data/features/lingyin.json';
 import { coplanarCheck } from './design/coplanarCheck';
 import { placeYuewang } from './landmarks/yuewangPlace';
 import { placeYulou } from './landmarks/yulouPlace';
+import { placeBaochuSurround, type BaochuSite } from './landmarks/baochuPlace';
+import baochuSurround from '../data/features/baochu-surround.json';
 import yulouData from '../data/features/yulou.json';
 import { yulouRocks, type YulouData } from './landmarks/yulou';
 import yuewangData from '../data/features/yuewang.json';
@@ -637,6 +639,7 @@ async function build() {
   });
   scene.add(vegGroup);
   tmark('随机植被');
+  let hillDetGroup: THREE.Object3D | null = null; // 保俶塔周边要让开里面的立体树、岩石
   // 宝石山"着色为主"（2026-12-04 用户审过 design/baoshi.html："可以，就这么画"）：灌丛、草坡、裸岩画在地面颜色图上叠到地形；
   // 立体的只留山脚成团的树、山脊孤松、保俶塔边一丛树、山脊大岩石。原来这一片的随机树、灌木缩成 0（只缩不删，T03）
   {
@@ -645,7 +648,7 @@ async function build() {
     const t0 = performance.now();
     setTerrainOverlay(terrain.mesh, hillColorMap(hd), [hd.box.x0, hd.box.z0, hd.box.x1, hd.box.z1]);
     const t1 = performance.now();
-    const det = createHillDetail(hd); scene.add(det.group);
+    const det = createHillDetail(hd); scene.add(det.group); hillDetGroup = det.group;
     const t2 = performance.now();
     const m4 = new THREE.Matrix4(), zero = new THREE.Matrix4().makeScale(0, 0, 0), v = new THREE.Vector3();
     let hidden = 0;
@@ -1767,6 +1770,10 @@ async function build() {
   pagoda.position.set(geo.baochuta.x, terrain.heightAt(geo.baochuta.x, geo.baochuta.z), geo.baochuta.z);
   scene.add(pagoda);
   tmark('保俶塔');
+  // 保俶塔边的楼和亭（约 1915；2026-12-04 用户审过设计稿 design/baochu.html："可以了……建模并入 3D 大图"）：塔西山脊拱廊洋楼、塔脚白楼、塔东白屋、
+  // 山顶方亭、山脊路和下山路。楼一带铺 0.5 米局部地面压成台地，山上的立体树、岩石让开（landmarks/baochuPlace.ts）。?nobc 调试对照
+  if (!query.has('nobc')) scene.add(placeBaochuSurround(baochuSurround as unknown as BaochuSite, terrain, [hillDetGroup, vegGroup].filter((g): g is THREE.Object3D => !!g)));
+  tmark('保俶塔周边');
 
   // 雷峰塔残塔芯（1924 年倒塌前；data/features/leifengta.json）。地形在原址削平成台（data/geo/pads.json）
   const leifeng = createLeifengRuin(leifengta.states[0].params as LeifengParams);
