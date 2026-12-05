@@ -18,7 +18,7 @@ import type { YueData, YueMats, yueGround } from './yuewang';
  */
 type Named = { name: string; c: [number, number]; hall: HallParams };
 export interface WenlanData {
-  gate: Named; chuihua: Named; yuzuo: Named; hall: Named;
+  gate: Named; chuihua: Named; yuzuo: Named; hall: Named & { plaque: { text: string; w: number; h: number } };
   side: { name: string; c: [number, number]; kind: 'pav' | 'hall'; hall?: HallParams }[];
   corridor: { name: string; path: [number, number][] };
   rockery: { rocks: [number, number, number][]; cave: { u: number; v: number; w: number; h: number }; ting: { c: [number, number]; h: number } };
@@ -26,7 +26,8 @@ export interface WenlanData {
   trees: { kind: Species; c: [number, number]; h: number }[];
 }
 const WALL = '#d6d1c4';
-const MOLV = '#18211c'; // 墨绿：光绪重建时柱子、门窗是墨绿生漆，刷上发黑、氧化后转绿（2013 年按记载恢复；浙江在线 2006、杭州网 2013）
+const MOLV = '#18211c';
+const MOLVmat = () => new THREE.MeshStandardMaterial({ color: MOLV, roughness: 0.8 }); // 墨绿：光绪重建时柱子、门窗是墨绿生漆，刷上发黑、氧化后转绿（2013 年按记载恢复；浙江在线 2006、杭州网 2013）
 /** 建筑上色改成墨绿：木作直接换色；格子门窗、格子窗贴图里的栗红格条换墨绿，格子后面的深底换浅色窗纸（Ar01-014：深色格条衬浅色窗纸） */
 function moGreen(o: THREE.Object3D): void {
   const done = new Map<THREE.Texture, THREE.Texture>();
@@ -87,7 +88,22 @@ export function createWenlange(D: YueData & WenlanData, M: YueMats, G: ReturnTyp
   place(green(createHall({ ...D.chuihua.hall, woodColor: MOLV, wallColor: WALL })), D.chuihua);
   place(green(createHall({ ...D.yuzuo.hall, woodColor: MOLV, wallColor: WALL })), D.yuzuo);
   // 文澜阁：柱子、门窗墨绿，黑瓦（光绪重建做法）
-  place(green(createHall({ ...D.hall.hall, woodColor: MOLV, wallColor: WALL })), D.hall);
+  {
+    const H = D.hall.hall, hall = green(createHall({ ...H, woodColor: MOLV, wallColor: WALL }));
+    // 竖匾：上层檐下正中，字从上往下（Ar01-014：檐下一块竖匾，往前微倾）
+    const Pq = D.hall.plaque, c = document.createElement('canvas'); c.width = 160; c.height = Math.round(160 * Pq.h / Pq.w);
+    const g = c.getContext('2d')!;
+    g.fillStyle = '#1d2a24'; g.fillRect(0, 0, c.width, c.height);
+    g.strokeStyle = '#a88a4a'; g.lineWidth = 10; g.strokeRect(8, 8, c.width - 16, c.height - 16);
+    g.fillStyle = '#d4b36a'; g.font = `bold ${Math.round(c.width * 0.62)}px "Kaiti SC", "STKaiti", "KaiTi", serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+    const chs = [...Pq.text], step = (c.height - 40) / chs.length;
+    chs.forEach((ch, i) => g.fillText(ch, c.width / 2, 20 + step * (i + 0.5)));
+    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+    const board = new THREE.Mesh(new THREE.BoxGeometry(Pq.w, Pq.h, 0.06), [MOLVmat(), MOLVmat(), MOLVmat(), MOLVmat(), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.7 }), MOLVmat()]);
+    board.position.set(0, H.storey1 + 0.8 + (H.storey2 ?? 3) * 0.5, H.depth / 2 - (H.upperInset ?? 1) + 0.16); board.rotation.x = -0.12; board.name = '竖匾';
+    hall.add(board);
+    place(hall, D.hall);
+  }
 
   // 东侧碑亭、太乙分青室
   const wallTex = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}textures/stone/wall.jpg`); wallTex.wrapS = wallTex.wrapT = THREE.RepeatWrapping; wallTex.colorSpace = THREE.SRGBColorSpace;
