@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { recomputeTerrainNormals } from '../scene/terrainNormals';
 import { createLiuzhuang, liuGround, liuIsland, liuInGarden, liuWaterTris, type LiuData } from './liuzhuang';
 import { polyDist, mudPatches } from '../design/terrainPatch';
 import { mergeStatic } from './lingyinPlace';
@@ -140,7 +141,7 @@ export function placeLiuzhuang(D: LiuData, terrain: { mesh: THREE.Mesh; meta: { 
     vegGroup.traverse((o) => { if (o instanceof THREE.InstancedMesh) o.computeBoundingSphere(); });
   }
   tm('veg');
-  pa.needsUpdate = true; geo.computeVertexNormals();
+  pa.needsUpdate = true; recomputeTerrainNormals(geo);
   tm('normals');
   const CI = i1 - i0, CJ = j1 - j0;
   const restoreNormals = () => {

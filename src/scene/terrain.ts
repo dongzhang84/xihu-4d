@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { trackTerrainNormals } from './terrainNormals';
 
 export interface TerrainMeta {
   nx: number;
@@ -82,6 +83,7 @@ export async function loadTerrain(base: string, tex: GroundTextures, pre?: Promi
   geo.setAttribute('splat', new THREE.BufferAttribute(splat, 4));
   geo.setIndex(new THREE.BufferAttribute(index, 1));
   geo.computeVertexNormals();
+  trackTerrainNormals(geo, nx, nz); // 以后改地形只重算改动处（terrainNormals.ts，加载第二轮）
   const mesh = new THREE.Mesh(geo, createSplatMaterial(tex));
 
   function heightAt(x: number, z: number): number {

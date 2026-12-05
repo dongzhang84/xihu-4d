@@ -37,6 +37,21 @@ export interface GardenWallParams {
  * desat：去掉多少颜色（0 = 原样；杭州城的院落用 0.7：青苔斑远看发绿，用户要的是发灰发黄的旧，2026-12-03）。
  */
 export function agedWallTexture(seed: number, strength = 1, buried = 0.25, desat = 0): THREE.CanvasTexture {
+  // 同样参数只画一次（2026-12-04 加载第二轮：开局调 149 次、只有 92 种参数，每次现画 768×384 画布约 8 毫秒）。
+  // 每次返回一张新画布（从缓存的画布整张拷过来，不重画）、新贴图：调用方改 repeat、offset 互不影响。
+  // 不用 texture.clone() 共用同一张画布：试过，显卡上共用一张贴图时孤山机位远处有 2 个像素差 1 级（36 机位逐像素比对查出来的），拷一张画布和改前一致
+  const key = `${seed}|${strength}|${buried}|${desat}`;
+  const src = agedCache.get(key);
+  let c: HTMLCanvasElement;
+  if (!src) { c = drawAgedWall(seed, strength, buried, desat); agedCache.set(key, c); } // 第一次：画好的画布自己用，同时留作底本（不多占内存）
+  else { c = document.createElement('canvas'); c.width = src.width; c.height = src.height; c.getContext('2d')!.drawImage(src, 0, 0); }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = THREE.RepeatWrapping;
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+const agedCache = new Map<string, HTMLCanvasElement>();
+function drawAgedWall(seed: number, strength: number, buried: number, desat: number): HTMLCanvasElement {
   const W = 768, H = 384;
   const c = document.createElement('canvas');
   c.width = W; c.height = H;
@@ -106,10 +121,7 @@ export function agedWallTexture(seed: number, strength = 1, buried = 0.25, desat
   // 轻度做旧：整张再罩一层原色，罩得越厚越新
   if (strength < 1) { g.globalAlpha = 1 - strength; g.fillStyle = '#bcb5a5'; g.fillRect(0, 0, W, H); g.globalAlpha = 1; }
   if (desat > 0) { g.globalCompositeOperation = 'saturation'; g.globalAlpha = desat; g.fillStyle = '#808080'; g.fillRect(0, 0, W, H); g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; }
-  const t = new THREE.CanvasTexture(c);
-  t.wrapS = THREE.RepeatWrapping;
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
+  return c;
 }
 
 /**

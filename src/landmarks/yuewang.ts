@@ -49,7 +49,14 @@ const inPoly = (P: [number, number][], u: number, v: number) => {
   for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [ui, vi] = P[i], [uj, vj] = P[j]; if ((vi > v) !== (vj > v) && u < ((uj - ui) * (v - vi)) / (vj - vi) + ui) c = !c; }
   return c;
 };
-const inTerr = (t: Terr, u: number, v: number) => (t.poly ? inPoly(t.poly, u, v) || polyDist(t.poly, u, v) < 1e-6 : inRect(t.rect, u, v));
+/** 点到多边形外接框的距离：到多边形边的距离一定不小于它（2026-12-04 加载第二轮：先用它粗筛，远处的点不必逐边算，结果不变） */
+const boxOf = new WeakMap<object, [number, number, number, number]>();
+const polyBox = (P: [number, number][]) => { let b = boxOf.get(P); if (!b) { b = [Infinity, Infinity, -Infinity, -Infinity]; for (const [u, v] of P) { b[0] = Math.min(b[0], u); b[1] = Math.min(b[1], v); b[2] = Math.max(b[2], u); b[3] = Math.max(b[3], v); } boxOf.set(P, b); } return b; };
+const boxDist = (b: [number, number, number, number], u: number, v: number) => Math.hypot(Math.max(b[0] - u, 0, u - b[2]), Math.max(b[1] - v, 0, v - b[3]));
+/** 台地外接框（rect 台地就是 rect 本身；poly 台地按 poly） */
+const terrBox = (t: Terr) => (t.poly ? polyBox(t.poly) : (boxOf.get(t) ?? (boxOf.set(t, [Math.min(t.rect[0], t.rect[2]), Math.min(t.rect[1], t.rect[3]), Math.max(t.rect[0], t.rect[2]), Math.max(t.rect[1], t.rect[3])]), boxOf.get(t)!)));
+/* 外接框外 1e-3 米以上：点不在多边形里，到边的距离也 > 1e-6（判断和原来一样，只是不算） */
+const inTerr = (t: Terr, u: number, v: number) => (t.poly ? boxDist(polyBox(t.poly), u, v) <= 1e-3 && (inPoly(t.poly, u, v) || polyDist(t.poly, u, v) < 1e-6) : inRect(t.rect, u, v));
 const polyDist = (P: [number, number][], u: number, v: number) => {
   let d = Infinity;
   for (let i = 0; i < P.length; i++) {
@@ -103,10 +110,12 @@ export function yueGround(D: YueData, dem: (u: number, v: number) => number) {
       if (r.d < R.w / 2 + R.blend) { const w = smooth((r.d - R.w / 2) / R.blend); return r.h * (1 - w) + b * w; }
     }
     // 挖方一侧：台地边外 0.35 米以内还算台地，陡坎落在挡土墙里（墙从边里 0.2 到边外 0.9，地形网格 0.5 米）
-    for (const q of D.terraces) if (b > q.y && terrDist(q, u, v) < 0.35) return q.y;
+    /* 外接框距离已经 ≥ 门槛（多留 1 毫米）的台地，到台地的距离也 ≥ 门槛，判断结果不变，跳过不算（加载第二轮） */
+    for (const q of D.terraces) if (b > q.y && boxDist(terrBox(q), u, v) < 0.351 && terrDist(q, u, v) < 0.35) return q.y;
     let best = b, bw = 0;
     for (const q of D.terraces) {
       if (b >= q.y || q.bank) continue;
+      if (boxDist(terrBox(q), u, v) >= B + 1e-3) continue; /* 离台地 ≥ 6 米：w = 0，不会更新 best */
       const w = smooth(1 - terrDist(q, u, v) / B);
       if (w > bw) { bw = w; best = q.y * w + b * (1 - w); }
     }

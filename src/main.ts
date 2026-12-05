@@ -40,11 +40,11 @@ import { coplanarCheck } from './design/coplanarCheck';
 import { placeYuewang } from './landmarks/yuewangPlace';
 import { placeYulou } from './landmarks/yulouPlace';
 import yulouData from '../data/features/yulou.json';
-import type { YulouData } from './landmarks/yulou';
+import { yulouRocks, type YulouData } from './landmarks/yulou';
 import yuewangData from '../data/features/yuewang.json';
 import guozhuangData from '../data/features/guozhuang.json';
 import type { YueData } from './landmarks/yuewang';
-import type { GuoData } from './landmarks/guozhuang';
+import { guozhuangRocks, type GuoData } from './landmarks/guozhuang';
 import { createJingciTemple, carveTerrainForTemple, nearTemple, pathTexture as jcPathTexture, shareMaterials, type JingciDesign } from './landmarks/jingciTemple';
 import { createJingciSurround, distToPolyline, type JingciSurround } from './landmarks/jingciSurround';
 import { slabTexture } from './generators/courtyard';
@@ -63,6 +63,7 @@ import vegTerrainBefore from '../data/geo/veg-terrain-before.json';
 import { createStonePagoda } from './generators/stonePagoda';
 import { createFlatBridge, attachToSeat, attachToRect, seatRotation, inSeat, type PavilionSeat, type BridgeEndInfo } from './generators/flatBridge';
 import { createTaihuStone, prebuildTaihu } from './generators/taihuStone';
+import { recomputeTerrainNormals } from './scene/terrainNormals';
 import { createCorridor } from './generators/corridor';
 import { createStonePath } from './generators/stonePath';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -209,8 +210,11 @@ function loadingDone() {
 }
 async function build() {
   (window as unknown as { __xihuReady: boolean }).__xihuReady = false; // 全部生成完（含后加载的杭州城）才置 true；自查、截图脚本等它
-  // 太湖石交给后台线程先算（12-03 加载优化：主线程现场算 6 块要 2 秒），和下面的下载、生成同时进行；三潭印月之前等它
-  const taihuList: [number, number][] = [[santan.rock.height, 11]];
+  // 太湖石交给后台线程先算（12-03 加载优化：主线程现场算 6 块要 2 秒），和下面的下载、生成同时进行。
+  // 12-04 加载第二轮：清单按生成顺序排，每个景点生成前只等自己的那几块（await prebuildTaihu(自己的清单)），后台边算、主线程边生成别的。
+  // 新景点用到 createTaihuStone 的（高度、种子）必须加进这里，开发模式没算好直接报错（踩坑 P05）
+  const santanRocks: [number, number][] = [[santan.rock.height, 11]];
+  let taihuList: [number, number][] = [];
   const rockWalk = (o: unknown): void => {
     if (Array.isArray(o)) { o.forEach(rockWalk); return; }
     if (!o || typeof o !== 'object') return;
@@ -221,9 +225,12 @@ async function build() {
       rockWalk(v);
     }
   };
-  rockWalk(huagangData);
-  rockWalk(liulangData); // 柳浪闻莺御碑亭边的湖石（12-03）
-  const taihuReady = prebuildTaihu(taihuList);
+  rockWalk(huagangData); const huagangRocks = taihuList; taihuList = [];
+  rockWalk(liulangData); const liulangRocks = taihuList; // 柳浪闻莺御碑亭边的湖石（12-03）
+  const jiangRocks = (jiangData as unknown as JiangData).rocks.map(([, , h, s]) => [h, s] as [number, number]);
+  const guoRocks = guozhuangRocks(guozhuangData as unknown as GuoData & { pools: { name: string; rect: number[] }[] }).map((r) => [r.h, r.seed] as [number, number]);
+  const yuRocks = yulouRocks(yulouData);
+  prebuildTaihu([...santanRocks, ...huagangRocks, ...jiangRocks, ...liulangRocks, ...guoRocks, ...yuRocks]);
   setMaxAnisotropy(renderer.capabilities.getMaxAnisotropy());
   // 后面要用的贴图、数据一开始就同时发出请求（12-03 加载优化：原来一批下完再下一批，石径贴图还在生成断桥以后才开始下），下面照原来的顺序 await
   const preStone = Promise.all([
@@ -629,6 +636,7 @@ async function build() {
     sudi: { line: sudiLine, gaps: sudiS0.map((s) => [s - bp.length / 2, s + bp.length / 2] as [number, number]), big: sudiBig, height: sdp.causeway.height }, // 随机植被按原桥位（T03）
   });
   scene.add(vegGroup);
+  tmark('随机植被');
   // 宝石山"着色为主"（2026-12-04 用户审过 design/baoshi.html："可以，就这么画"）：灌丛、草坡、裸岩画在地面颜色图上叠到地形；
   // 立体的只留山脚成团的树、山脊孤松、保俶塔边一丛树、山脊大岩石。原来这一片的随机树、灌木缩成 0（只缩不删，T03）
   {
@@ -653,6 +661,7 @@ async function build() {
     });
     console.log('[宝石山] 着色为主', JSON.stringify(det.counts), '清掉原来的随机植被', hidden, '颜色图', Math.round(t1 - t0), 'ms，立体', Math.round(t2 - t1), 'ms，清树', Math.round(performance.now() - t2), 'ms');
   }
+  tmark('北山着色');
   // 柳浪闻莺：钱王祠门前到湖岸、祠院里的随机树缩成 0（树按景点数据单独放，12-03）。
   // 不能加进 clearings：clearings 是先从列表里删掉再按序号分变体、取颜色，删一棵会让全场后面的树全换形状和颜色（12-03 踩到，P04）
   {
@@ -731,7 +740,7 @@ async function build() {
     }
   }
 
-  tmark('随机植被');
+  tmark('随机植被清理、白堤大树');
   // 平湖秋月（1915 年前后；data/features/pinghuqiuyue.json、docs/research/平湖秋月.md）
   {
     const pq = pinghu.placement, rotY = (pq.headingDeg * Math.PI) / 180;
@@ -782,7 +791,7 @@ async function build() {
   }
 
   tmark('平湖秋月');
-  await taihuReady;
+  await prebuildTaihu(santanRocks);
   tmark('等后台太湖石');
   // 三潭印月（小瀛洲）：三座石塔、曲桥平桥、亭、厅堂、九狮石、岛上的树（data/features/santanyinyue.json、docs/research/三潭印月.md）
   // 自查用：每座桥两头接没接上（[桥名, 哪头, 离接点 / 陆地的距离（米）]），check.mjs 读，> 0.1 米报错（踩坑清单 B01）
@@ -1243,6 +1252,8 @@ async function build() {
 
   tmark('三潭印月');
   // 花港观鱼（约 1915 年：康熙御碑亭一带的半荒小园；data/features/huagang.json、docs/research/花港观鱼.md）
+  await prebuildTaihu(huagangRocks);
+  tmark('等后台太湖石（花港）');
   const huagangGrp = createHuagang(huagangData as unknown as HuagangData, { heightAt: terrain.heightAt, stone: bridgeMats.deck, wallStone: bridgeMats.wall, grass,
     // 定香桥落岸（R2-2）：苏堤堤面上返回堤面高，岸上返回地形高，水里 null
     landAt: (x, z) => {
@@ -1301,7 +1312,7 @@ async function build() {
       if (w <= 0 || y0 < 0.6) continue;
       const y1 = y0 + (flatY - y0) * w; if (Math.abs(y1 - y0) > 0.01) { tg.setY(k, y1); n++; }
     }
-    if (n) { tg.needsUpdate = true; terrain.mesh.geometry.computeVertexNormals(); }
+    if (n) { tg.needsUpdate = true; recomputeTerrainNormals(terrain.mesh.geometry); }
     const meshY = (x: number, z: number) => { // 按地形网格三角形插值（heightAt 不知道运行时改过的地形）
       const fx = (x - tm.x0) / tm.cell, fz = (z - tm.z0) / tm.cell, i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j;
       const a = j * tm.nx + i, b = a + 1, d = a + tm.nx, e = d + 1, ya = tg.getY(a), yb = tg.getY(b), yd = tg.getY(d), ye = tg.getY(e);
@@ -1317,7 +1328,7 @@ async function build() {
     // 地面草 / 泥（设计稿 jiangSplat）：地形格子 12.5 米，只表现得出后院夯土、竹林下这种大片的，路边踩秃的细处表现不出
     { const sp = terrain.mesh.geometry.getAttribute('splat') as THREE.BufferAttribute | undefined, so = jiangSplat(JD);
       if (sp) { for (let j = Math.floor((R.z0 - tm.z0) / tm.cell); j <= Math.ceil((R.z1 - tm.z0) / tm.cell); j++) for (let i = Math.floor((R.x0 - tm.x0) / tm.cell); i <= Math.ceil((R.x1 - tm.x0) / tm.cell); i++) { const k = j * tm.nx + i, w = wgt(tg.getX(k), tg.getZ(k)); if (w <= 0) continue; const s = so(tg.getX(k), tg.getZ(k)); for (let c = 0; c < 4; c++) sp.setComponent(k, c, sp.getComponent(k, c) * (1 - w) + s[c] * w); } sp.needsUpdate = true; } }
-    await prebuildTaihu(JD.rocks.map(([, , h, s]) => [h, s] as [number, number]));
+    await prebuildTaihu(jiangRocks);
     const jz = createJiangzhuang(JD, { stone: bridgeMats.deck, groundAt: meshY });
     scene.add(jz);
     console.log('[蒋庄] 整平格点', n, '清树', hid);
@@ -1431,7 +1442,7 @@ async function build() {
       const k = j * tMeta.nx + i;
       if (Math.hypot(tPos.getX(k) - c[0], tPos.getZ(k) - c[1]) <= R && tPos.getY(k) > -1.5) { tPos.setY(k, -1.5); n++; }
     }
-    if (n) { tPos.needsUpdate = true; terrain.mesh.geometry.computeVertexNormals(); }
+    if (n) { tPos.needsUpdate = true; recomputeTerrainNormals(terrain.mesh.geometry); }
     const m4 = new THREE.Matrix4(), zero = new THREE.Matrix4().makeScale(0, 0, 0), v = new THREE.Vector3(); let hid = 0;
     vegGroup.traverse((o) => {
       if (!(o instanceof THREE.InstancedMesh)) return;
@@ -1458,7 +1469,7 @@ async function build() {
       const k = j * tMeta.nx + i, y0 = tPos.getY(k), y1 = lh(tPos.getX(k), tPos.getZ(k), y0);
       if (Math.abs(y1 - y0) > 0.01) { tPos.setY(k, y1); n++; }
     }
-    if (n) { tPos.needsUpdate = true; terrain.mesh.geometry.computeVertexNormals(); }
+    if (n) { tPos.needsUpdate = true; recomputeTerrainNormals(terrain.mesh.geometry); }
     const m4 = new THREE.Matrix4(), zero = new THREE.Matrix4().makeScale(0, 0, 0), v = new THREE.Vector3(); let hid = 0, moved = 0;
     vegGroup.traverse((o) => {
       if (!(o instanceof THREE.InstancedMesh)) return;
@@ -1578,7 +1589,7 @@ async function build() {
       const lim = d < 1 ? QW_FLOOR - 0.4 : QW_FLOOR - 0.1 + 0.3 * Math.max(0, d - 12.5); // 院里压到铺地下 0.43、墙外一圈低于铺地 0.13（12-03 用户：地砖闪烁；Z01 至少错开 5 厘米）
       if (tPos.getY(k) > lim) { qwBefore.set(k, tPos.getY(k)); tPos.setY(k, lim); n++; }
     }
-    if (n) { tPos.needsUpdate = true; terrain.mesh.geometry.computeVertexNormals(); }
+    if (n) { tPos.needsUpdate = true; recomputeTerrainNormals(terrain.mesh.geometry); }
     // 随机树：院子里和院墙外 3 米缩成 0（只缩不删，T03）；压低的坡上的树跟着往下挪
     const m4 = new THREE.Matrix4(), zero = new THREE.Matrix4().makeScale(0, 0, 0), v = new THREE.Vector3();
     vegGroup.traverse((o) => {
@@ -1600,6 +1611,7 @@ async function build() {
   scene.add(qianwangci);
   let liulangGrp: THREE.Group | null = null;
   // 柳浪闻莺（12-03）：钱王祠门前临湖一带——功德坊、方池、石板道、御碑亭、柳树（docs/research/柳浪闻莺.md）；钱王祠本身见上面
+  await prebuildTaihu(liulangRocks);
   {
     const ll = createLiulang(liulangData as unknown as LiulangData, { heightAt: (x, z) => meshHeight(x, z), stone: bridgeMats.deck, skipQianwangci: true, treeSkip: (x, z) => qwDist(x, z) < 4, deferTrees: true });
     liulangGrp = ll;
@@ -1754,6 +1766,7 @@ async function build() {
   const pagoda = createBaochuPagoda(baochuta.states[0].params as BaochuParams);
   pagoda.position.set(geo.baochuta.x, terrain.heightAt(geo.baochuta.x, geo.baochuta.z), geo.baochuta.z);
   scene.add(pagoda);
+  tmark('保俶塔');
 
   // 雷峰塔残塔芯（1924 年倒塌前；data/features/leifengta.json）。地形在原址削平成台（data/geo/pads.json）
   const leifeng = createLeifengRuin(leifengta.states[0].params as LeifengParams);
@@ -1775,6 +1788,7 @@ async function build() {
     lfGrp.add(createScreenWall({ x: np.x + lx * sw.left - fx * sw.back, z: np.z + lz * sw.left - fz * sw.back, facing: [fx, fz], length: sw.length, height: sw.height, tablets: sw.tablets }, (x, z) => terrain.heightAt(x, z)));
   }
   scene.add(lfGrp);
+  tmark('雷峰塔、南屏碑亭');
   // 白云庵（漪园，1915；2026-12-03 用户审过设计稿 design/baiyunan.html 后放进主地图；data/features/baiyunan.json）：雷峰塔西脚临湖，
   // 门楼朝西、长墙往南。雷峰塔西脚这一段湖岸改回 1937 年的水边（运行时压地形，不改高度图）
   const byD = baiyunanData as unknown as BaiyunanData & { placement: { x0: number; z0: number; shore1937: [number, number][] } };
@@ -1825,7 +1839,7 @@ async function build() {
       }
       if (lim !== null && pa.getY(k) > lim) { byBefore.set(k, pa.getY(k)); pa.setY(k, lim); n++; }
     }
-    if (n) { pa.needsUpdate = true; g.computeVertexNormals(); }
+    if (n) { pa.needsUpdate = true; recomputeTerrainNormals(g); }
   }
   const baiyunan = createBaiyunan(byD, { stone: bridgeMats.deck, grass: new THREE.MeshStandardMaterial({ map: grass, roughness: 1, color: new THREE.Color().setRGB(0.95, 1.3, 0.8, THREE.LinearSRGBColorSpace) }) }); // 平台草地：同三潭印月岛面的草
   baiyunan.position.set(byP.x0, 0, byP.z0);
@@ -1853,6 +1867,7 @@ async function build() {
       if (ch) { o.instanceMatrix.needsUpdate = true; o.computeBoundingSphere(); }
     });
   }
+  tmark('白云庵');
   // 曲院风荷（1915；2026-12-03 用户审过设计稿 design/quyuan.html 后放进主地图；data/features/quyuan.json）：跨虹桥西头岸边的御碑亭，
   // 岳湖北岸一排白墙房子、临水白色矮栏、两层格窗楼、翘角小亭。岸线用模型里的岳湖北岸
   const qyD = quyuanData as unknown as QuyuanData;
@@ -1872,9 +1887,12 @@ async function build() {
       if (ch) o.instanceMatrix.needsUpdate = true;
     });
   }
+  tmark('曲院风荷');
   // 郭庄（1915 年叫宋庄、端友别墅；2026-12-04 用户审过设计稿 design/guozhuang.html 后放进主地图；data/features/guozhuang.json）：
   // 西里湖西岸、卧龙桥北头。园子四周铺一块 0.5 米一格的局部地面（同设计稿的整平、削低），主地形压到它下面（guozhuangPlace.ts）
   // ?nogz：调试对照（不放郭庄、不动地形）
+  await prebuildTaihu(guoRocks);
+  tmark('等后台太湖石（郭庄）');
   const guozhuang = query.has('nogz') ? new THREE.Group() : placeGuozhuang(guozhuangData as unknown as YueData & GuoData, terrain, vegGroup);
   scene.add(guozhuang);
   // 灵隐寺地基（2026-12-04 lingyin 分支，用户："先在 3D 大图上画好灵隐寺的地基，正确找对位置和尺寸"；设计页 design/lingyin.html?mode=foundation 同一套、同一份 data/features/lingyin.json）：
@@ -1905,10 +1923,13 @@ async function build() {
   // 整平只在庙区外 14 米以内，岳湖对岸曲院风荷的房子脚下不动（yuewangPlace.ts）。?noyw 调试对照
   const yuewang = query.has('noyw') ? new THREE.Group() : placeYuewang(yuewangData as unknown as YueData, terrain, vegGroup, water.calmMaterial());
   scene.add(yuewang);
+  tmark('岳王庙');
   // 俞楼（今俞曲园纪念馆，约 1915；2026-12-04 用户审过设计稿 design/yulou.html v2："直接把俞园楼画到main 3D图上"）：孤山西头、六一泉西、孤山路北。
   // 院子连门前孤山路削到 2.5 米平地（孤山地形数据含树冠），泥地院子中轴青石板路（yulouPlace.ts）。?noyl 调试对照
+  await prebuildTaihu(yuRocks);
   const yulou = query.has('noyl') ? new THREE.Group() : placeYulou(yulouData as unknown as YueData & YulouData, terrain, vegGroup, water.calmMaterial());
   scene.add(yulou);
+  tmark('俞楼');
   // 净慈寺（2026-12-03 用户审过设计稿 design/jingci.html 后入库；data/features/jingcisi.json 的 design）：本地原点 = 北墙正中，
   // 路面高度取门前广场北边的地形；寺院范围里的地形压到各级台面以下（carveTerrainForTemple）
   const jcD = (jingcisi as unknown as { design: JingciDesign & { origin: [number, number] } }).design;
@@ -1921,6 +1942,7 @@ async function build() {
   jingci.position.set(jcD.origin[0], jcBase, jcD.origin[1]);
   scene.add(jingci);
   carveTerrainForTemple(jcD, terrain.mesh, terrain.meta, jcD.origin, jcBase);
+  tmark('净慈寺');
   // 寺外：湖边土路、万工池、碑亭前石板路、上塔石阶路、东院石板路、寺后树林（data/features/jingcisi.json 的 surround）
   const jcS = (jingcisi as unknown as { surround: JingciSurround }).surround;
   {
@@ -1979,7 +2001,7 @@ async function build() {
     scene.add(box, plate);
   }
 
-  tmark('两座塔');
+  tmark('净慈寺外、清树');
   // 所有 PBR 材质接上级联阴影；桥、塔、亭、堤都投影和受影
   const done = new Set<THREE.Material>();
   const setupShadows = () => scene.traverse((o) => { // 杭州城后加进来时再调一次（同一个 done 集合，材质不会接两次）

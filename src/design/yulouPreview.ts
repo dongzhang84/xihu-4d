@@ -6,7 +6,8 @@ import { DEFAULT_TIME, parseLocalTime, sunPosition } from '../scene/sun';
 import { createWater } from '../scene/water';
 import { fetchTerrainData } from '../scene/terrain';
 import { createYueFoundation, yueFrame, yueGround, yueMaterials, type YueData } from '../landmarks/yuewang';
-import { createYulou, stoneRetainingWalls, type YulouData } from '../landmarks/yulou';
+import { createYulou, stoneRetainingWalls, yulouRocks, type YulouData } from '../landmarks/yulou';
+import { prebuildTaihu } from '../generators/taihuStone';
 import data from '../../data/features/yulou.json';
 
 /**
@@ -35,6 +36,8 @@ controls.maxPolarAngle = Math.PI / 2 - 0.02;
 const D = data as unknown as YueData;
 const F = yueFrame(D);
 const [meta, buf] = await fetchTerrainData(import.meta.env.BASE_URL);
+const rocksReady = prebuildTaihu(yulouRocks(D as unknown as YulouData)); // 叠石后台先算（加载第二轮，踩坑 P05）
+
 const raw = new Int16Array(buf);
 const H = (x: number, z: number) => {
   const fi = (x - meta.x0) / meta.cell, fj = (z - meta.z0) / meta.cell, i = Math.floor(fi), j = Math.floor(fj), u = fi - i, w = fj - j;
@@ -56,6 +59,7 @@ const U0 = -70, U1 = 70, V0 = -60, V1 = 60, N = U1 - U0, M = V1 - V0; // 0.5 米
 }
 const mats = yueMaterials();
 { const found = createYueFoundation(D, mats, G); stoneRetainingWalls(found); scene.add(found); }
+await rocksReady;
 if (query.get('step') !== '1') scene.add(createYulou(D as YueData & YulouData, mats, G)); // ?step=1 只看地基
 
 // 水：西湖（湖面 y = 0，孤山路南边）、院里小池和六一泉池（各自水位）

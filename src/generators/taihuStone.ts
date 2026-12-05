@@ -13,28 +13,58 @@ import { rng } from './tree';
  * 用 Marching Cubes 一次抽出封闭表面（整块连在一起，不会裂）。原点在湖面（或地面）。
  */
 /** 后台线程预先算好的太湖石（2026-12-03 加载优化：主线程现场算 6 块要 2 秒）。
- * 开页面时 prebuildTaihu() 把每块交给一个 Web Worker（taihuStone.worker.ts），和主线程的下载、生成同时进行；
- * 用到之前 await 它，createTaihuStone 直接取结果。Worker 跑的是同一个 taihuStoneArrays，同一个 V8，结果逐位相同。
- * 查不到（没登记或 Worker 不可用）就现场算，画面一样，只是慢。键 = `高度|种子`。 */
+ * 开页面时 prebuildTaihu() 把清单交给后台线程（taihuStone.worker.ts）按清单顺序算，和主线程的下载、生成同时进行；
+ * 每个景点生成前只等它自己用的那几块（再调一次 prebuildTaihu(自己的清单)，已经在算的不重复算），createTaihuStone 直接取结果。
+ * Worker 跑的是同一个 taihuStoneArrays，同一个 V8，结果逐位相同。键 = `高度|种子`。
+ * 2026-12-04 加载第二轮：原来一块一个后台线程、全部算完一起 resolve。郭庄假山 30 多块不在清单里，主线程现算 5.8 秒（踩坑 P05）；
+ * 直接塞进清单的话三潭印月前要等全部算完，卡死只是挪个地方。改成几个后台线程排队算、每块各自一个 Promise，按需等待。
+ * 查不到（没登记）：开发模式直接报错，线上版打警告后现场算（画面一样，只是慢）。 */
 export type TaihuArrays = { pos: Float32Array; nrm: Float32Array; col: Float32Array };
 const baked = new Map<string, TaihuArrays>();
+const pending = new Map<string, Promise<void>>();
 export const taihuKey = (height: number, seed: number) => `${height}|${seed}`;
+type Job = { h: number; s: number; done: () => void };
+/* 几个后台线程，开局就把整张清单按顺序轮流分下去（每个线程自己按收到的顺序算）：不等主线程空下来再派下一块，主线程忙着生成景点时后台也不停 */
+type Wk = { w: Worker; jobs: Job[] };
+const pool: Wk[] = [];
+let noWorker = false;
+const POOL = Math.max(1, Math.min(8, ((typeof navigator !== 'undefined' && navigator.hardwareConcurrency) || 4) - 2));
+function dispatch(job: Job) {
+  if (!noWorker && pool.length < POOL) {
+    try {
+      const wk: Wk = { w: new Worker(new URL('./taihuStone.worker.ts', import.meta.url), { type: 'module' }), jobs: [] };
+      wk.w.onmessage = (e: MessageEvent<TaihuArrays>) => {
+        const j = wk.jobs.shift()!; baked.set(taihuKey(j.h, j.s), e.data); j.done();
+        if (!wk.jobs.length) { wk.w.terminate(); pool.splice(pool.indexOf(wk), 1); } // 这个线程的活干完了，不留着
+      };
+      wk.w.onerror = () => { wk.w.terminate(); pool.splice(pool.indexOf(wk), 1); noWorker = true; for (const j of wk.jobs.splice(0)) j.done(); }; // 失败就留给主线程现场算
+      pool.push(wk);
+    } catch { noWorker = true; }
+  }
+  if (!pool.length) { job.done(); return; } // 没有后台线程：留给主线程现场算
+  const wk = pool.reduce((a, b) => (b.jobs.length < a.jobs.length ? b : a));
+  wk.jobs.push(job); wk.w.postMessage([job.h, job.s]);
+}
+/** 把这些石头交给后台线程（已经算好、已经在算的不重复），返回"这几块都算完了"。开局调一次排全部，每个景点生成前再调一次只等自己的 */
 export function prebuildTaihu(list: [number, number][]): Promise<void> {
-  const jobs = list.filter(([h, s], k) => list.findIndex(([h2, s2]) => h2 === h && s2 === s) === k).map(([h, s]) => new Promise<void>((res) => {
-    let w: Worker;
-    try { w = new Worker(new URL('./taihuStone.worker.ts', import.meta.url), { type: 'module' }); } catch { res(); return; }
-    w.onmessage = (e: MessageEvent<TaihuArrays>) => { baked.set(taihuKey(h, s), e.data); w.terminate(); res(); };
-    w.onerror = () => { w.terminate(); res(); }; // 失败就留给主线程现场算
-    w.postMessage([h, s]);
-  }));
-  return Promise.all(jobs).then(() => undefined);
+  const waits: Promise<void>[] = [];
+  for (const [h, s] of list) {
+    const k = taihuKey(h, s);
+    if (baked.has(k)) continue;
+    let p = pending.get(k);
+    if (!p) { p = new Promise<void>((res) => dispatch({ h, s, done: res })); pending.set(k, p); }
+    waits.push(p);
+  }
+  return Promise.all(waits).then(() => undefined);
 }
 
 export function createTaihuStone(height = 3.6, seed = 7): THREE.Group {
   const grp = new THREE.Group();
   let arr = baked.get(taihuKey(height, seed));
-  if (!arr) { // 没预先算（新加了石头或改了尺寸却没重跑 tools/bake-taihu.mjs）：现场算，画面一样，只是慢
-    if (baked.size) console.warn(`太湖石 ${taihuKey(height, seed)} 没有在后台预先算，现场生成（main.ts 的 prebuildTaihu 清单漏了它）`);
+  if (!arr) { // 没预先算（新加了石头没进清单，或生成前没等它）
+    const msg = `太湖石 ${taihuKey(height, seed)} 没有在后台预先算好：用到它的景点要把（高度、种子）加进 main.ts 的 prebuildTaihu 清单，生成前 await prebuildTaihu(自己的清单)（踩坑 P05）`;
+    if (import.meta.env.DEV && !noWorker) throw new Error(msg);
+    console.warn(msg + '。现场生成，画面一样，只是慢');
     arr = taihuStoneArrays(height, seed);
   }
   const { pos, nrm, col } = arr;

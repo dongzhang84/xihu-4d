@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { recomputeTerrainNormals } from '../scene/terrainNormals';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createLingyin, createFeilaiRocks, createLingyinGrass, lingyinSlopeMask, lingyinWallsOnSlope, lingyinFrame, lingyinGround, lingyinWaterTris, type LingyinData } from './lingyin';
 
@@ -115,7 +116,7 @@ export function placeLingyin(D: LingyinData, terrain: { mesh: THREE.Mesh; meta: 
     const CI = i1 - i0, CJ = j1 - j0, kp = (ci: number, cj: number) => ci >= 0 && ci < CI && cj >= 0 && cj < CJ && keep[cj * CI + ci] === 1;
     for (let j = j0 + 1; j < j1; j++) for (let i = i0 + 1; i < i1; i++) { const ci = i - i0, cj = j - j0; if (kp(ci - 1, cj - 1) && kp(ci, cj - 1) && kp(ci - 1, cj) && kp(ci, cj)) { const k = j * mt.nx + i; pa.setY(k, Math.min(pa.getY(k), 30)); } }
   }
-  pa.needsUpdate = true; geo.computeVertexNormals();
+  pa.needsUpdate = true; recomputeTerrainNormals(geo);
   // 没压的主地形顶点（框外一圈、框里没铺局部地面的地方）法线还原成压之前的：主地形后面别的景点（净慈寺、杭州城）还会重算法线，所以挂成函数，全部建完再调一次
   const restoreNormals = () => {
     for (let j = j0 - 1; j <= j1 + 1; j++) for (let i = i0 - 1; i <= i1 + 1; i++) { const k = j * mt.nx + i; if (pa.getY(k) <= 30.0001 && i > i0 && i < i1 && j > j0 && j < j1) continue; const q = 3 * k; na.setXYZ(k, nrm0[q], nrm0[q + 1], nrm0[q + 2]); } // 没压的顶点（框外一圈、框里没铺局部地面的地方）法线还原

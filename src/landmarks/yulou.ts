@@ -47,6 +47,10 @@ function coupletTexture(text: string): THREE.CanvasTexture {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
 }
 
+/** 第 i 块叠石的（高度、种子）。主场景开局按这张单子交给后台线程先算（prebuildTaihu，2026-12-04 加载第二轮） */
+export const yulouRock = (i: number): [number, number] => [1.4 + ((i * 7) % 5) * 0.35, 40 + (i % 6)];
+export const yulouRocks = (D: { rocks: unknown[] }): [number, number][] => D.rocks.map((_, i) => yulouRock(i));
+
 export function createYulou(D: YueData & YulouData, M: YueMats, G: ReturnType<typeof yueGround>): THREE.Group {
   const grp = new THREE.Group(); grp.name = '俞楼';
   const baseTop = (name: string, c: [number, number]) => { const b = D.bases.find((q) => q.name === name); return G.ground(c[0], c[1]) + (b ? b.h : 0); };
@@ -111,7 +115,7 @@ export function createYulou(D: YueData & YulouData, M: YueMats, G: ReturnType<ty
   { const m = createStonePath(D.sidePaths.lines, D.sidePaths.width, (u, v) => G.ground(u, v) + 0.07, M.paving); if (m) { m.name = '条石小径'; grp.add(m); } }
 
   // ---- 叠石：小池边一圈、东边一小堆 ----
-  D.rocks.forEach(([u, v], i) => { const st = createTaihuStone(1.4 + ((i * 7) % 5) * 0.35, 40 + (i % 6)); st.position.set(u, G.ground(u, v) - 0.15, v); st.rotation.y = i * 1.37; st.name = '叠石'; grp.add(st); });
+  D.rocks.forEach(([u, v], i) => { const [h, seed] = yulouRock(i); const st = createTaihuStone(h, seed); st.position.set(u, G.ground(u, v) - 0.15, v); st.rotation.y = i * 1.37; st.name = '叠石'; grp.add(st); });
 
   // ---- 树（铺地上的长在圆形土坑里，同郭庄） ----
   {

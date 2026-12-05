@@ -4,6 +4,7 @@
  * 涌金闸：涌金引水河截到碰到湖岸处（原来穿过湖湾又跑上岸），河口两座条石闸墩 + 木闸板 + 墩顶石板。
  */
 import * as THREE from 'three';
+import { recomputeTerrainNormals } from '../scene/terrainNormals';
 import { buildTree, SHAPES } from '../generators/tree';
 import { leafMaterial, barkMaterial } from '../scene/vegetation';
 
@@ -191,7 +192,7 @@ export function createNanshanRoad(line: P2[], d: NanshanData, c: NanshanCtx): { 
       }
       if (y !== null && Math.abs(y - pa.getY(k)) > 0.005) { pa.setY(k, y); changed++; }
     }
-    if (changed) { pa.needsUpdate = true; g.computeVertexNormals(); g.computeBoundingSphere(); }
+    if (changed) { pa.needsUpdate = true; recomputeTerrainNormals(g); g.computeBoundingSphere(); }
     grp.userData.terrainChanged = changed;
   }
   /** 改过以后的地面高（树、别的东西放在这上面） */

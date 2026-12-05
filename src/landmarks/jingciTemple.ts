@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { recomputeTerrainNormals } from '../scene/terrainNormals';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createHall, type HallParams } from '../generators/hall';
 import { createGableHouse, type GableHouseParams } from '../generators/gableHouse';
@@ -285,7 +286,7 @@ export function carveTerrainForTemple(D: JingciDesign, mesh: THREE.Mesh, meta: {
       if (pa.getY(k) > lim) { pa.setY(k, lim); n++; }
     }
   }
-  if (n) { pa.needsUpdate = true; g.computeVertexNormals(); }
+  if (n) { pa.needsUpdate = true; recomputeTerrainNormals(g); }
   return n;
 }
 

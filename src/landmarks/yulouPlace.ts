@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { recomputeTerrainNormals } from '../scene/terrainNormals';
 import { createYueFoundation, terrPoly, yueFrame, yueGround, yueMaterials, type YueData } from './yuewang';
 import { createYulou, stoneRetainingWalls, type YulouData } from './yulou';
 
@@ -113,6 +114,6 @@ export function placeYulou(D: YueData & YulouData, terrain: { mesh: THREE.Mesh; 
     for (let b = Math.max(0, cj - R); b <= Math.min(NZ, cj + R); b++) for (let a = Math.max(0, ci - R); a <= Math.min(NX, ci + R); a++) lo = Math.min(lo, patchPos[3 * (b * (NX + 1) + a) + 1]);
     const k = j * mt.nx + i; pa.setY(k, Math.min(pa.getY(k), lo - 0.3));
   }
-  pa.needsUpdate = true; geo.computeVertexNormals();
+  pa.needsUpdate = true; recomputeTerrainNormals(geo);
   return root;
 }
