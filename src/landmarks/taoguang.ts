@@ -260,8 +260,10 @@ function cliffWithCave(G: HFn, s: number, t: number): THREE.Group {
   return g;
 }
 
-export function createTaoguang(H: HFn, G: HFn, label?: Label): THREE.Group {
-  const root = new THREE.Group(); root.name = '韬光寺（约 1915）';
+/** opts.foundation：只打地基（台地、台帮、石板地、房子台基、石阶、栏杆），不放房子、池子、院墙、岩洞、树——主地图第一步用 */
+export function createTaoguang(H: HFn, G: HFn, label?: Label, opts: { foundation?: boolean } = {}): THREE.Group {
+  const F = !!opts.foundation;
+  const root = new THREE.Group(); root.name = F ? '韬光寺地基' : '韬光寺（约 1915）';
   const M = xilingStone(), L = tgLevels(H), Y = stepGround(G, L); STEP_GROUND_REAL = H; STEP_G = G; STAIR_LINES.length = 0; TG_STAIR_STATS.length = 0; STEP_L = L; STEP_AVOID = L.flatMap((l) => [l + 0.04, l + 0.05, l + 0.15]);
   const pad = (name: string) => { const i = TG_PADS.findIndex((p) => p.name === name); return { p: TG_PADS[i], L: L[i] }; };
   const slab = new THREE.MeshStandardMaterial({ map: stoneSlabTexture(13), color: '#c9c6bf', roughness: 0.94, userData: { envScale: 0.3 } });
@@ -285,10 +287,10 @@ export function createTaoguang(H: HFn, G: HFn, label?: Label): THREE.Group {
   });
 
   // ---- 房子 ----
-  const place = (o: THREE.Object3D, s: number, t: number, y: number, name: string, rot = Math.PI / 2) => { const [x, z] = tgWorld(s, t); o.position.set(x, y, z); o.rotation.y = rot; // createHall 正面朝 +z，转到朝东（+x）
+  const place = (o: THREE.Object3D, s: number, t: number, y: number, name: string, rot = Math.PI / 2) => { if (F) return; const [x, z] = tgWorld(s, t); o.position.set(x, y, z); o.rotation.y = rot; // createHall 正面朝 +z，转到朝东（+x）
     o.name = name; root.add(o); };
   const plinth = (s: number, t: number, ds: number, dt: number, top: number, bot: number, name: string) => { const [x, z] = tgWorld(s, t); rubbleWall(root, M, x, z, ds, dt, top, bot, name); };
-  { const P = pad('寺门台'); place(templeGate(), 1.6, 0, P.L + 0.08, '寺门', 0); } // templeGate 本身就朝 +x
+  if (!F) { const P = pad('寺门台'); place(templeGate(), 1.6, 0, P.L + 0.08, '寺门', 0); } // templeGate 本身就朝 +x
   { // 大殿（供韬光禅师；白居易题其堂"法安" [文献]，1915 年叫什么殿没查到）
     const P = pad('大殿台'), f = P.L + 0.55; plinth(18, 0, 8.6, 11.8, f, P.L - 0.4, '大殿台基');
     place(createHall({ width: 10.6, depth: 7.4, bays: 3, storeys: 1, storey1: 4.0, roofOver: 1.1, roofHeight: 2.6, lift: 0.45, front: 'window', back: 'wall', frontBays: ['kanchuang', 'geshan', 'kanchuang'], plaque: '法安堂', aged: 0.35, agedSeed: 71 }), 18, 0, f, '大殿（法安堂）');
@@ -297,13 +299,13 @@ export function createTaoguang(H: HFn, G: HFn, label?: Label): THREE.Group {
   { // 观海楼：两层，底层吕纯阳殿，楼上望钱塘江
     const P = pad('观海楼台'), f = P.L + 0.55; plinth(38, 0, 8.4, 12.4, f, P.L - 0.4, '观海楼台基');
     place(createHall({ width: 11.2, depth: 7.2, bays: 3, storeys: 2, storey1: 3.8, storey2: 3.2, upperInset: 0.5, skirtOver: 0.9, roofOver: 1.1, roofHeight: 2.6, lift: 0.55, front: 'window', back: 'wall', frontBays: ['kanchuang', 'geshan', 'kanchuang'], plaque: '觀海樓', aged: 0.35, agedSeed: 72 }), 38, 0, f, '观海楼（吕纯阳殿）');
-    { const m = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 0.5), new THREE.MeshStandardMaterial({ map: plaqueTex('純陽殿'), roughness: 0.85 })); const [x, z] = tgWorld(38 - 3.6 - 0.09, 0); m.rotation.y = Math.PI / 2; m.position.set(x, f + 3.35, z); root.add(m); }
+    if (!F) { const m = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 0.5), new THREE.MeshStandardMaterial({ map: plaqueTex('純陽殿'), roughness: 0.85 })); const [x, z] = tgWorld(38 - 3.6 - 0.09, 0); m.rotation.y = Math.PI / 2; m.position.set(x, f + 3.35, z); root.add(m); }
   }
   { // 僧房：南边一排平房，白墙小窗
     const P = pad('僧房台'), f = P.L + 0.4; plinth(17.5, 14.6, 6.4, 9.4, f, P.L - 0.4, '僧房台基');
     place(createHall({ width: 8.6, depth: 5.6, bays: 3, storeys: 1, storey1: 3.2, roofOver: 0.9, roofHeight: 1.9, lift: 0.25, front: 'window', back: 'wall', plainFront: ['win', 'door', 'win'], plainBack: ['wall', 'wall', 'wall'], aged: 0.5, agedSeed: 73 }), 17.5, 14.6, f, '僧房');
   }
-  { // 金莲池小院：石栏方池（韬光"引水种金莲"），旁边一口小井（烹茗井 [推测]）
+  if (!F) { // 金莲池小院：石栏方池（韬光"引水种金莲"），旁边一口小井（烹茗井 [推测]）
     const P = pad('金莲池院'), [x, z] = tgWorld(17.5, -16.5);
     root.add(Object.assign(stonePool(M, x, z, 4.2, 3.0, P.L - 0.2, P.L + 0.55, true), { name: '金莲池' }));
     const [wx, wz] = tgWorld(20.5, -19.6), well = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.6, 0.6, 16, 1, true), M.slab); well.position.set(wx, P.L + 0.36, wz); well.name = '烹茗井'; root.add(well);
@@ -316,15 +318,15 @@ export function createTaoguang(H: HFn, G: HFn, label?: Label): THREE.Group {
       const m = new THREE.Mesh(wallUV(new THREE.BoxGeometry(xa === xb ? 0.3 : len, h, xa === xb ? len : 0.3).toNonIndexed(), 0, h), wm); m.position.set((xa + xb) / 2, P.L + 0.06 + h / 2, (za + zb) / 2); m.castShadow = true; m.name = '金莲池院墙'; root.add(m);
     }
   }
-  { // 炼丹台上的观海亭（四角亭，清康熙间建 [文献]）
+  if (!F) { // 炼丹台上的观海亭（四角亭，清康熙间建 [文献]）
     const P = pad('炼丹台');
     place(createHall({ width: 3.8, depth: 3.8, bays: 1, storeys: 1, storey1: 3.0, roofOver: 0.9, roofHeight: 1.9, lift: 0.55, front: 'open', back: 'open', sides: 'open', aged: 0.4, agedSeed: 74 }), 58, 0, P.L + 0.06, '观海亭');
   }
-  { // 潜龙池（Fitch："small pond of the Concealed Dragon"）：炼丹台后面一口石砌小池
+  if (!F) { // 潜龙池（Fitch："small pond of the Concealed Dragon"）：炼丹台后面一口石砌小池
     const [x, z] = tgWorld(66, 3.5), gy = Math.max(H(x - 1.6, z - 1.2), H(x + 1.6, z + 1.2), H(x - 1.6, z + 1.2), H(x + 1.6, z - 1.2));
     root.add(Object.assign(stonePool(M, x, z, 2.6, 1.8, gy - 2.6, gy + 0.3, false), { name: '潜龙池' }));
   }
-  root.add(cliffWithCave(H, 72, 0));
+  if (!F) root.add(cliffWithCave(H, 72, 0));
 
   // ---- 石阶 ----
   stepsTo(root, M, Y, TG_PATH, 1.7, slab, '韬光径（条石石阶）');
@@ -338,9 +340,9 @@ export function createTaoguang(H: HFn, G: HFn, label?: Label): THREE.Group {
   padRailings(root, M, H, L);
 
   // ---- 竹子、树 ----
-  vegetation(root, H, G);
+  if (!F) vegetation(root, H, G);
 
-  if (label) {
+  if (label && !F) {
     const lb = (t: string, s: number, tt: number, dy: number) => { const [x, z] = tgWorld(s, tt); label(t, x, G(x, z) + dy, z); };
     lb('寺门', 1.6, 0, 8); lb('大殿（法安堂）', 18, 0, 9); lb('金莲池', 17.5, -16.5, 4); lb('僧房', 17.5, 14.6, 7); lb('观海楼（吕纯阳殿）', 38, 0, 13);
     lb('炼丹台、观海亭', 58, 0, 7); lb('潜龙池', 66, 3.5, 3); lb('丹崖宝洞', 72, 0, 8); lb('韬光径', -60, 0, 4);
