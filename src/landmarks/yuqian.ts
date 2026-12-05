@@ -14,7 +14,7 @@ import { statueGeo } from './yuewangTomb';
  * 从东往西：窄条石小路 → 翁仲、石马（照片外，1922 年记述）[推测] → 草里两行蹲坐的石兽 → 一对方石柱 →
  * 白粉墙正中三拱门墓门（中间高、两层屋顶、匾）→ 墙里左右两座碑亭、中间石阶上墓台 → 墓台上七座坟（于谦居中）、碑、供桌、香炉，后面马蹄形墓圈。
  * 本地坐标：s 沿墓道朝前（往东略偏北，OSM 墓前小路的方向），t 横向（朝南略偏东）；原点 = OSM 于谦墓 node 13763705593。
- * 地形不挖：墓台只往上垫（台面 = 范围里最高的地面），低的几边毛石石磡、条石压顶。尺寸都按照片比例 [推测]。
+ * 地面：墓园整成平地、四周缓坡接回原地形（设计稿 2，用户要求）；墓台比平地高 0.9，毛石台帮、条石压顶。尺寸都按照片比例 [推测]。
  */
 type HFn = (x: number, z: number) => number;
 export const YQ_O = { x: -1975, z: 3203 };
@@ -25,17 +25,26 @@ export const yqLocal = (x: number, z: number): [number, number] => { const dx = 
 
 /** 墓台范围（本地）：七座坟一排、前面碑和供桌、后面墓圈 */
 export const YQ_TERRACE = { s0: -13, s1: 4, t0: -10, t1: 10 };
-const inTerrace = (s: number, t: number) => s >= YQ_TERRACE.s0 && s <= YQ_TERRACE.s1 && t >= YQ_TERRACE.t0 && t <= YQ_TERRACE.t1;
-/** 台面 = 范围里最高的地面（只垫不挖） */
-export function yqTerraceLevel(H: HFn): number {
-  let L = -Infinity; const T = YQ_TERRACE;
-  for (let s = T.s0; s <= T.s1; s += 0.5) for (let t = T.t0; t <= T.t1; t += 0.5) L = Math.max(L, H(...yqWorld(s, t)));
-  return Math.round((L + 0.05) * 100) / 100;
-}
-/** 地面：墓台里是台面，别处原地形 */
+/**
+ * 墓园平地（设计稿 2，用户："我不记得于谦墓在斜坡上？你能不能把地面整的平台一点，当然要smooth链接到外面的地势，而不是一个垂直突兀的挖山"）。
+ * 墓园一块（围墙以内再外放 3 米）整成水平地面，高 = 墓点原地面 − 0.9（墓台再高出 0.9，台顶就是原来墓点的地面）。
+ * 平地以外用缓坡接回原地形：往山上（后面）、两侧过渡 18 米，往墓道（前面、下坡）过渡 30 米，权重 smoothstep，没有陡坎。
+ */
+export const YQ_GATE_S = 14; // 墓门位置（本地 s）
+const PLAT = { s0: -20, s1: YQ_GATE_S + 1.5, t: 23 };
+export function yqPlatformLevel(H: HFn): number { return Math.round((H(...yqWorld(0, 0)) - 0.9) * 100) / 100; }
+/** 墓台台面 = 平地 + 0.9 */
+export function yqTerraceLevel(H: HFn): number { return yqPlatformLevel(H) + 0.9; }
+/** 地面：墓园平地 + 四周缓坡（墓台本身是砌的，不算地面） */
 export function yuqianGround(H: HFn): HFn {
-  const L = yqTerraceLevel(H);
-  return (x, z) => { const [s, t] = yqLocal(x, z); return inTerrace(s, t) ? L : H(x, z); };
+  const Lp = yqPlatformLevel(H);
+  return (x, z) => {
+    const [s, t] = yqLocal(x, z), h = H(x, z);
+    const ds = s > PLAT.s1 ? (s - PLAT.s1) / 30 : s < PLAT.s0 ? (PLAT.s0 - s) / 18 : 0, dt = Math.max(0, Math.abs(t) - PLAT.t) / 18;
+    const d = Math.hypot(ds, dt); if (d >= 1) return h;
+    const w = 1 - d * d * (3 - 2 * d);
+    return h + w * (Lp - h);
+  };
 }
 
 /** 碑文：一列竖写，灰黑石面、浅色阴刻 */
@@ -95,7 +104,7 @@ function moundGeo(r: number, h: number): THREE.BufferGeometry {
 export function createYuqian(H: HFn, G: HFn, label?: (t: string, x: number, y: number, z: number) => void): THREE.Group {
   const root = new THREE.Group(); root.name = '于谦墓（约 1915）';
   const grp = new THREE.Group(); grp.position.set(YQ_O.x, 0, YQ_O.z); grp.rotation.y = YQ_ROT; root.add(grp);
-  const g = (s: number, t: number) => G(...yqWorld(s, t)), h = (s: number, t: number) => H(...yqWorld(s, t));
+  const g = (s: number, t: number) => G(...yqWorld(s, t)), h = g; // 设计稿 2：都按整过的地面
   const M = xilingStone(), T = YQ_TERRACE, L = yqTerraceLevel(H);
   const weather = stoneSlabTexture(33); weather.repeat.set(0.35, 0.35);
   const stoneMat = new THREE.MeshStandardMaterial({ map: weather, color: '#8e897e', roughness: 1, userData: { envScale: 0.25 } }); // 石像、石柱：灰、做旧（照片里发灰发暗）
@@ -107,7 +116,7 @@ export function createYuqian(H: HFn, G: HFn, label?: (t: string, x: number, y: n
     for (let k = 0; k <= n; k++) lo = Math.min(lo, h(sa + ((sb - sa) * k) / n + os, ta + ((tb - ta) * k) / n + ot));
     if (L - lo < 0.05) return;
     const len = Math.hypot(sb - sa, tb - ta) + 2 * ext;
-    rubbleWall(grp, M, (sa + sb) / 2 + os / 2, (ta + tb) / 2 + ot / 2, sa === sb ? 1.1 : len, sa === sb ? len : 1.1, top, lo - 0.3, '墓台石磡');
+    rubbleWall(grp, M, (sa + sb) / 2 + os / 2, (ta + tb) / 2 + ot / 2, sa === sb ? 1.1 : len, sa === sb ? len : 1.1, top, lo - 0.3, '墓台台帮');
   };
   edge(T.s1, T.t0, T.s1, T.t1, 1, 0, L + 0.15, 1.2); // 前（东）
   edge(T.s0, T.t0, T.s0, T.t1, -1, 0, L + 0.15, 1.2); // 后
@@ -149,7 +158,7 @@ export function createYuqian(H: HFn, G: HFn, label?: (t: string, x: number, y: n
     const w = 2.4, z0 = T.s1 + 1.1 - 0.02; let lo = h(z0 + 6, 0), st = stairsGeo(w, L + 0.15, lo, 0.32, 0.16, 0.6);
     for (let k = 0; k < 6; k++) { lo = Math.min(h(z0 + st.run + 0.4, -w / 2), h(z0 + st.run + 0.4, 0), h(z0 + st.run + 0.4, w / 2)); st = stairsGeo(w, L + 0.15, lo, 0.32, 0.16, 0.6); }
     const m = new THREE.Mesh(meterUV(st.geo.rotateY(Math.PI / 2), 2), M.slab); m.position.set(z0, 0, 0); m.castShadow = m.receiveShadow = true; m.name = '墓台石阶'; grp.add(m);
-    gateS = z0 + st.run + 1.2;
+    gateS = YQ_GATE_S; // 设计稿 2：平地上，台阶脚到墓门之间是一块院子
   }
   // ---- 墓门、白粉墙（围一圈，墙脚顺着地面）----
   let gateY = -Infinity; for (let t = -3.8; t <= 3.8; t += 0.5) for (const ds of [-0.45, 0.45]) gateY = Math.max(gateY, g(gateS + ds, t));
