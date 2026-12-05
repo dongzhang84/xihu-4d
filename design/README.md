@@ -32,12 +32,8 @@
 | 南屏晚钟碑亭（雷峰塔四周） | 直接做在主场景里，没有单独页面 | 已入库（雷峰塔 v9） | [雷峰塔_修改记录](../docs/research/雷峰塔_修改记录.md) | [雷峰塔](../docs/调研/雷峰塔.md) |
 | 灵隐寺（约 1915） | [lingyin.html](lingyin.html) | 已进主场景（2026-12-04 合入 main，v1） | — | [景点卡](../docs/research/灵隐寺.md) |
 | 刘庄（水竹居，1915） | [liuzhuang.html](liuzhuang.html) | 已进主场景（2026-12-04 合入 main，v1） | — | [景点卡](../docs/research/刘庄.md) |
-<<<<<<< Updated upstream
 | 保俶塔边的楼和亭（约 1915） | [baochu.html](baochu.html) | 已入库（2026-12-04，保俶塔 v6） | — | [保俶塔](../docs/research/保俶塔.md) |
-| 放鹤亭、林和靖墓（约 1915） | [fanghe.html](fanghe.html) | 设计稿 4 待审（2026-12-04） | — | [景点卡](../docs/research/放鹤亭.md) |
-=======
 | 放鹤亭、林和靖墓（约 1915） | [fanghe.html](fanghe.html) | 设计稿 5 待审（2026-12-04） | — | [景点卡](../docs/research/放鹤亭.md) |
->>>>>>> Stashed changes
 
 杭州城房屋样板（原根目录 `showcase.html`）、石牌坊样板 2026-12-03 从根目录挪进这里。
 
