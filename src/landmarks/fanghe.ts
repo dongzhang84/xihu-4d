@@ -8,21 +8,37 @@ import { SHAPES } from '../generators/tree';
 /**
  * 放鹤亭、林和靖墓、鹤冢（孤山东北麓，约 1915）。2026-12-04 设计稿，单独页面 design/fanghe.html，不进主地图。
  * 依据 docs/research/放鹤亭.md：1922 常盘大定、1931《亚细亚大观》两张照片——重檐歇山长方形敞亭、乱石台基、前沿石栏；
- * 林墓按 OSM node 13325617620（今天的位置），圆墓青石圈座 + 封土，碑朝北。九曲桥：1937 图上没有，默认不做（?bridge=1 看今天那座）。
+ * 林墓按 OSM node 13325617620（今天的位置），圆墓青石圈座 + 封土，碑朝北。九曲桥：照用户给的今天地图，沿孤山后山路（OSM way 62124956）在亭东北的湖边水面上折几折，1937 图上没有，年代待考。
  * 坐标是主地图世界坐标（断桥原点，x 东 z 南）；groundAt 给自然地形高。
  */
 export const FANGHE = {
-  pav: { x: -800, z: 568, w: 9.6, d: 6.4, plinth: 1.8 }, // 亭心、面阔（东西）、进深（南北）、台高（湖那面）。1937 图推出约 z 552，主地图那里还是水（岸线约 z 557），往南挪到岸上 [推测]
+  pav: { x: -800, z: 566, w: 9.6, d: 6.4, plinth: 1.8 }, // 亭心、面阔（东西）、进深（南北）、台高（湖那面）。1937 图推出约 z 552，主地图那里还是水（岸线约 z 557），往南挪到岸上 [推测]
   tomb: { x: -805, z: 580, r: 2.1 },
   crane: { x: -793, z: 576 }, // 鹤冢：墓东边 [推测]
   bay: { x: -700, z: 548 }, // 亭东边那个湖湾（今天曲桥的位置，约）
-  pond: { x0: -811, x1: -789, z0: 551.5, z1: 557.5, top: 0.7 }, // 亭前（北）一道石岸的水，上架石板桥（西湖博物馆藏照片前景；12-04 用户："九曲桥……就是放鹤亭前的小桥"）[推测：形状、大小]
+  // 九曲桥：今天孤山后山路在亭东北贴着岸走的那一段（OSM way 62124956：(−812.8, 561.8) → (−707.6, 555.8)），往湖里推 4 米，折成 9 段（12-04 用户给的地图）
+  zig: { a: [-812, 558] as [number, number], b: [-706, 551] as [number, number], segs: 9, amp: 3.2, off: 7, deck: 0.55 },
 };
 
 /**
  * 设计地面：亭台一块削到台面下（台只在湖那面露出 1.1 米，照 1931 照片），墓台削平一块；四周 3 米顺坡接回。
  * H 是自然地形。主地图放的时候也用这个。
  */
+/** 九曲桥的折线（世界坐标）：A、B 之间按 segs 段左右交替偏 amp，整体往湖里（北，−z）推 off */
+export function zigPoints(): [number, number][] {
+  const Z = FANGHE.zig, [ax, az] = Z.a, [bx, bz] = Z.b, L = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / L, uz = (bz - az) / L;
+  const pts: [number, number][] = [];
+  for (let i = 0; i <= Z.segs; i++) { const t = i / Z.segs, side = i === 0 || i === Z.segs ? 0 : (i % 2 ? 1 : -1) * Z.amp, off = i === 0 || i === Z.segs ? 0 : Z.off;
+    pts.push([ax + (bx - ax) * t + uz * (side + off), az + (bz - az) * t - ux * (side + off)]); } // (uz, −ux) 是 A→B 的左手法向，A 在西、B 在东时朝北（湖）
+  return pts;
+}
+function zigDist(x: number, z: number): { d: number; t: number } {
+  const P = zigPoints(); let best = { d: 1e9, t: 0 }, acc = 0; const lens = P.slice(1).map((p, i) => Math.hypot(p[0] - P[i][0], p[1] - P[i][1])), tot = lens.reduce((a, b) => a + b, 0);
+  for (let i = 0; i + 1 < P.length; i++) { const [ax, az] = P[i], [bx, bz] = P[i + 1], dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz, u = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L2)), dd = Math.hypot(ax + dx * u - x, az + dz * u - z);
+    if (dd < best.d) best = { d: dd, t: (acc + u * lens[i]) / tot }; acc += lens[i]; }
+  return best;
+}
+
 export function fangheGround(H: (x: number, z: number) => number): { ground: (x: number, z: number) => number; top: number; padY: number } {
   const P = FANGHE.pav, T = FANGHE.tomb;
   const top = H(P.x, P.z - P.d / 2 - 3) + P.plinth; // 台面：前面（北）地面 + 1.1
@@ -36,15 +52,15 @@ export function fangheGround(H: (x: number, z: number) => number): { ground: (x:
     let h = H(x, z);
     h = cut(h, x, z, P.x, P.z, (P.w + 3.2) / 2, (P.d + 3.0) / 2, top - 0.1);
     h = cut(h, x, z, T.x, T.z - 0.6, 3.2, 4.2, padY - 0.05);
-    const Q = FANGHE.pond; // 池里挖到水下，池岸外 2 米内地面不高过岸顶
-    if (x > Q.x0 && x < Q.x1 && z > Q.z0 && z < Q.z1) return Math.min(h, -0.8);
-    h = cut(h, x, z, (Q.x0 + Q.x1) / 2, (Q.z0 + Q.z1) / 2, (Q.x1 - Q.x0) / 2 + 0.6, (Q.z1 - Q.z0) / 2 + 0.6, Q.top - 0.06);
+    // 九曲桥底下是水：桥线（两头 8 米除外）两边 3.5 米内挖到水下，再往外 4 米顺坡接回
+    const d = zigDist(x, z);
+    if (d.t > 0.08 && d.t < 0.92) { const t = THREE.MathUtils.smoothstep(d.d, 4.5, 9); h = Math.min(h, -0.8 + (h + 0.8) * t); }
     return h;
   };
   return { ground, top, padY };
 }
 
-export interface FangheCtx { groundAt: (x: number, z: number) => number; top: number; padY: number; bridge?: boolean }
+export interface FangheCtx { groundAt: (x: number, z: number) => number; top: number; padY: number }
 
 /** 轻度做旧（12-04 用户："稍微做旧一点点，色彩不变"）：白底上淡淡的斑驳和竖向雨痕，当贴图乘在原色上，最暗只压到 0.82，色相不变 */
 function grimeTexture(seed = 3): THREE.CanvasTexture {
@@ -105,27 +121,14 @@ export function createFanghe(c: FangheCtx): THREE.Group {
   const fz = P.z - PD / 2 + 0.25, x0 = P.x - PW / 2 + 0.25, x1 = P.x + PW / 2 - 0.25, gap = 1.3; // 前沿在北（−z）
   grp.add(railing([x0, fz], [P.x - gap, fz], floor, m.stone), railing([P.x + gap, fz], [x1, fz], floor, m.stone));
   grp.add(railing([x0, fz], [x0, P.z + PD / 2 - 0.6], floor, m.stone, false), railing([x1, fz], [x1, P.z + PD / 2 - 0.6], floor, m.stone, false));
-  // ---- 亭前石岸的水 + 石板桥：台阶下到桥头，过桥到湖边路 ----
-  const Q = FANGHE.pond, bridgeY = Q.top + 0.32;
-  {
-    const wall = (cx: number, cz: number, w: number, d: number, dy = 0) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, Q.top + 1.4, d), m.rubble); b.position.set(cx, (Q.top - 1.4) / 2, cz); wallUV(b.geometry, -1.6, 2.5); grp.add(b);
-      const cp = new THREE.Mesh(meterUV(new THREE.BoxGeometry(w + 0.1, 0.18, d + 0.1), 3), m.slab); cp.position.set(cx, Q.top + 0.07 + dy, cz); grp.add(cp); }; // 压顶条石比墙每边出 5 厘米、高出墙顶 16 厘米
-    const t = 0.6, mx = (Q.x0 + Q.x1) / 2, w = Q.x1 - Q.x0;
-    wall(mx, Q.z0 - t / 2, w + 2 * t, t); wall(mx, Q.z1 + t / 2, w + 2 * t, t); // 北岸（兼湖边堤）、南岸
-    wall(Q.x0 - t / 2, (Q.z0 + Q.z1) / 2, t, Q.z1 - Q.z0 - 0.02, -0.06); wall(Q.x1 + t / 2, (Q.z0 + Q.z1) / 2, t, Q.z1 - Q.z0 - 0.02, -0.06); /* 两头压顶低 6 厘米，转角不和南北岸压顶同面 */ // 东西两头，夹在南北岸之间（不和南北岸叠面：短 2 厘米）
-    const L = Q.z1 - Q.z0 + 2 * t + 0.6;
-    const deck = new THREE.Mesh(meterUV(new THREE.BoxGeometry(2.0, 0.24, L), 3), m.slab); deck.position.set(P.x, bridgeY - 0.12, (Q.z0 + Q.z1) / 2); grp.add(deck);
-    const pier = new THREE.Mesh(new THREE.BoxGeometry(1.6, bridgeY + 1.2, 0.5), m.stone); pier.position.set(P.x, (bridgeY - 0.24 - 1.2) / 2 - 0.02, (Q.z0 + Q.z1) / 2); grp.add(pier);
-    for (const sx of [-1, 1]) { const r = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.4, L - 0.3), m.stone); r.position.set(P.x + sx * 0.88, bridgeY + 0.2, (Q.z0 + Q.z1) / 2); grp.add(r); } // 桥边矮栏
-  }
-  { // 台阶：亭台北沿正中下到桥头（stairsGeo 往 +z 走下去，转 180° 朝北）
-    const zA = P.z - PD / 2, zB = Q.z1 + 0.9, n = Math.max(2, Math.ceil((floor - bridgeY) / 0.16)), st = stairsGeo(2.4, floor, bridgeY, Math.min(0.34, (zA - zB) / (n - 1)), (floor - bridgeY) / n, 0.5);
-    const s = new THREE.Mesh(st.geo, m.stone); s.rotation.y = Math.PI; s.position.set(P.x, 0, zA - 0.1); grp.add(s);
+  { // 台阶：北面正中下到湖边路（stairsGeo 往 +z 走下去，转 180° 朝北）
+    const lo = G(P.x, P.z - PD / 2 - 3), st = stairsGeo(2.4, floor, lo, 0.32, 0.16, 0.5);
+    const s = new THREE.Mesh(st.geo, m.stone); s.rotation.y = Math.PI; s.position.set(P.x, 0, P.z - PD / 2 - 0.1); grp.add(s);
   }
   // ---- 亭：重檐歇山长方形敞亭（下檐一圈外柱 = 外廊，上檐压内圈柱）----
   {
-    // 12-04 用户："我记得放鹤亭有点高"（西湖博物馆藏照片）：上檐架在一段高的上层上，总高约为下层柱高的三倍 → 两层重檐（底层敞开，上层格子 + 平座栏杆）
-    const h = createHall({ width: P.w, depth: P.d, bays: 3, storeys: 2, storey1: 3.4, storey2: 2.2, upperInset: 1.3, skirtOver: 1.2, roofOver: 1.0, roofHeight: 2.3, lift: 1.0,
+    // v1 造型（单层 + 一圈外廊柱 = 重檐，柱子数目用户认可）；12-04 用户："抬高放鹤亭是对的……没有第二层" → 台 1.8 米、柱 4.4 米
+    const h = createHall({ width: P.w - 2.4, depth: P.d - 2.4, bays: 3, storeys: 1, storey1: 4.4, veranda: 1.2, skirtOver: 1.1, roofOver: 1.0, roofHeight: 2.1, lift: 0.9,
       front: 'open', back: 'open', sides: 'open', plaque: '放鶴', woodColor: '#5a2a20' });
     h.traverse((o) => { /* 做旧：木作（柱、枋、栏杆、格子以外的平涂材质）乘一层斑驳，颜色不变 */
       if (o instanceof THREE.Mesh && o.material instanceof THREE.MeshStandardMaterial && !o.material.map) { o.material = o.material.clone(); o.material.map = m.grime; o.material.needsUpdate = true; }
@@ -160,16 +163,16 @@ export function createFanghe(c: FangheCtx): THREE.Group {
       const s2 = new THREE.Mesh(st2.geo, m.stone); s2.rotation.y = Math.PI; s2.position.set(T.x, 0, zB); grp.add(s2);
     }
   }
-  // ---- 九曲桥（今天的，1915 年很可能没有；?bridge=1 才放）----
-  if (c.bridge) {
-    const B = FANGHE.bay, segs = 9, len = 4.2, g2 = new THREE.Group();
-    let x = B.x - 18, z = B.z, dir = 1;
-    for (let i = 0; i < segs; i++) {
-      const nx = x + 4, nz = z + dir * 1.6;
-      const deck = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.25, len), m.stone);
-      deck.position.set((x + nx) / 2, 0.9, (z + nz) / 2); deck.rotation.y = Math.atan2(nx - x, nz - z); g2.add(deck);
-      const pier = new THREE.Mesh(new THREE.BoxGeometry(1.4, 2.4, 0.5), m.stone); pier.position.set(nx, -0.45, nz); g2.add(pier);
-      x = nx; z = nz; dir = -dir;
+  // ---- 九曲桥：低平石板曲桥，每段一块桥面、拐角一个方墩、两边矮石栏；两头落到岸上 ----
+  {
+    const Z = FANGHE.zig, pts = zigPoints(), y = Z.deck, g2 = new THREE.Group(); g2.name = '九曲桥';
+    for (let i = 0; i + 1 < pts.length; i++) {
+      const [ax, az] = pts[i], [bx, bz] = pts[i + 1], L = Math.hypot(bx - ax, bz - az), ang = Math.atan2(bx - ax, bz - az), mx = (ax + bx) / 2, mz = (az + bz) / 2;
+      const ya = i === 0 ? Math.max(y, G(ax, az) + 0.1) : y, yb = i + 1 === pts.length - 1 ? Math.max(y, G(bx, bz) + 0.1) : y; // 两头接岸
+      const deck = new THREE.Mesh(meterUV(new THREE.BoxGeometry(1.8, 0.22, L + 0.02 * (i % 2)), 3), m.slab); /* 相邻两段长度差 2 厘米，拐角重叠处端面不同面（Z01） */
+      deck.position.set(mx, (ya + yb) / 2 - 0.11 + (i % 2) * 0.02, mz); deck.rotation.set(Math.atan2(ya - yb, L) * 0, ang, 0); deck.rotateX(-Math.atan2(yb - ya, L)); g2.add(deck);
+      for (const sx of [-1, 1]) { const r = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.42, Math.max(0.5, L - 0.5)), m.stone); r.position.set(mx + Math.cos(ang) * sx * 0.82, (ya + yb) / 2 + 0.21 + (i % 2) * 0.05, mz - Math.sin(ang) * sx * 0.82); /* 相邻段栏顶差 5 厘米，拐角处不同面 */ r.rotation.y = ang; g2.add(r); }
+      if (i > 0) { const pr = new THREE.Mesh(new THREE.BoxGeometry(1.5, y + 1.6, 1.5), m.stone); pr.position.set(ax, (y - 0.25 - 1.6) / 2, az); g2.add(pr); } // 拐角墩，顶在桥面下 3 厘米
     }
     grp.add(g2);
   }
