@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { hipGable } from '../generators/hall';
 import { tileTexture } from '../generators/pavilion';
-import { stoneSlabTexture, treeAt, meterUV } from './siteKit';
+import { stoneSlabTexture, stairsGeo, treeAt, meterUV } from './siteKit';
 
 /**
  * 抱青别墅（今北山街 38–40 号，杭州国画院美术馆），1907 年南浔邢赓星建。2026-12-04 设计稿，单独页面 design/baoqing.html，不进主地图。
@@ -10,6 +10,28 @@ import { stoneSlabTexture, treeAt, meterUV } from './siteKit';
  * 位置、朝向按 OSM 历史建筑轮廓 way 782582530（约 18.4 × 20.8 米，含北面"7"字形附楼和下沉院；主楼取南半 12 米）。
  * 不挖山（CLAUDE.md 第 16 条）：台基按上坡一侧地面定高，下坡一侧石砌。世界坐标（断桥原点，x 东 z 南）。
  */
+/**
+ * 设计地面（12-04 用户："这个别墅在平地上，没有这么高的台子"）：主地图这里的地形数据含今天的房子和树冠，北山路边被抬成了坡。
+ * 修正：楼和门前院子、楼后下沉院子整平到门前路面高（楼正面外 8 米处的地面），四周 5 米渐变回原地形；
+ * 楼后下沉院子北边一道石砌挡土墙接回坡（资料：北面方形下沉院子，台阶上到葛岭路）。
+ */
+export function baoqingGround(H: (x: number, z: number) => number): { ground: (x: number, z: number) => number; level: number; backV: number } {
+  const P = BQ, cos = Math.cos(P.ang), sin = Math.sin(P.ang);
+  const toW = (u: number, v: number): [number, number] => [P.cx + u * cos + v * sin, P.cz - u * sin + v * cos];
+  const toL = (x: number, z: number): [number, number] => { const dx = x - P.cx, dz = z - P.cz; return [dx * cos - dz * sin, dx * sin + dz * cos]; };
+  const level = H(...toW(0, P.D / 2 + 8));
+  const backV = -P.D / 2 - 6; // 下沉院子北沿（挡土墙内皮）
+  const u0 = P.W / 2 + 3, v1 = P.D / 2 + 8, sm = THREE.MathUtils.smoothstep;
+  const ground = (x: number, z: number) => {
+    const h = H(x, z), [u, v] = toL(x, z);
+    if (v < backV - 0.6 && Math.abs(u) < u0 + 5) return Math.max(h, level); // 挡土墙北面：原坡（不低于院子）
+    const d = Math.hypot(Math.max(0, Math.abs(u) - u0), Math.max(0, v - v1, backV - v));
+    if (d >= 5) return h;
+    return level + (h - level) * sm(d, 0, 5);
+  };
+  return { ground, level, backV };
+}
+
 export const BQ = {
   cx: -557.6, cz: 112.0, // 主楼中心（OSM 轮廓南边中点往里 6 米）
   ang: 0.613, // 正面朝向（法向 (0.575, 0.818)，偏东南对湖）
@@ -50,14 +72,14 @@ function arcadeWall(W: number, H: number, n: number, pier: number, spring: numbe
   return g;
 }
 
-export function createBaoqing(G: (x: number, z: number) => number): THREE.Group {
+export function createBaoqing(G: (x: number, z: number) => number, site?: { level: number; backV: number }): THREE.Group {
   const root = new THREE.Group(); root.name = '抱青别墅';
   const P = BQ, cos = Math.cos(P.ang), sin = Math.sin(P.ang);
   const toW = (u: number, v: number): [number, number] => [P.cx + u * cos + v * sin, P.cz - u * sin + v * cos]; // 本地 u 沿面阔、v 朝湖
   // ---- 台基：按台基范围里最高地面 + 0.4 定（不挖山），石板贴面往下砌到最低地面下 0.5 ----
   let lo = 1e9, hi = -1e9;
   for (let u = -P.W / 2 - 1; u <= P.W / 2 + 1; u += 1) for (let v = -P.D / 2 - 1; v <= P.D / 2 + 1; v += 1) { const y = G(...toW(u, v)); lo = Math.min(lo, y); hi = Math.max(hi, y); }
-  const floor = hi + 0.4;
+  const floor = site ? site.level + 0.5 : hi + 0.4; // 平地上：台基只高出门前地面 0.5 米
   const grp = new THREE.Group(); grp.position.set(P.cx, floor, P.cz); grp.rotation.y = P.ang; root.add(grp);
   const brick = new THREE.MeshStandardMaterial({ map: brickTexture(), roughness: 0.92, userData: { envScale: 0.25 } });
   const yellow = new THREE.MeshStandardMaterial({ color: '#d8bf7a', roughness: 0.95, userData: { envScale: 0.3 } }); // 东西墙刷黄
@@ -69,7 +91,7 @@ export function createBaoqing(G: (x: number, z: number) => number): THREE.Group 
   const add = (g: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); grp.add(o); return o; };
   const W = P.W, D = P.D, V = P.veranda, H1 = P.H1, H2 = P.H2, HT = H1 + H2;
   // 台基（本地坐标；比墙每边出 0.4）
-  add(meterUV(new THREE.BoxGeometry(W + 0.8, floor - lo + 0.5, D + 0.8), 2), stone, 0, -(floor - lo + 0.5) / 2, 0);
+  const pb = site ? 1.0 : floor - lo + 0.5; add(meterUV(new THREE.BoxGeometry(W + 0.8, pb, D + 0.8), 2), stone, 0, -pb / 2, 0);
   for (let i = 0; i < 6; i++) { const cc = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.04, 16).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#59544b', roughness: 1 })); cc.position.set(-W / 2 + 1.6 + i * (W - 3.2) / 5, -0.22, D / 2 + 0.42); grp.add(cc); } // 铜钱形通风孔
   // ---- 墙体：后墙、两山（黄）、廊后正面墙（红砖），一二层通高 ----
   const fz = D / 2 - V; // 廊后正面墙中线
@@ -117,6 +139,18 @@ export function createBaoqing(G: (x: number, z: number) => number): THREE.Group 
   // ---- 门前：台基正中一道石阶下到坡上（踏面贴坡，几级）----
   {
     for (let k = 0; k < 12; k++) { const [x, z] = toW(0, D / 2 + 0.4 + 0.16 + k * 0.32); const y = floor - (k + 1) * 0.16; if (y < G(x, z) - 0.05) break; const st = new THREE.Mesh(meterUV(new THREE.BoxGeometry(3.0 - 0.12 * (k % 2), 0.6, 0.34 + 0.02 * (k % 2)), 2), stone); st.position.set(x, y - 0.3, z); st.rotation.y = P.ang; root.add(st); }
+  }
+  // ---- 楼后下沉院子北沿：石砌挡土墙（墙顶 = 墙外原坡最高处 + 0.2），东头一道石阶上去 ----
+  if (site) {
+    const bv = site.backV - 0.3; let top = site.level;
+    for (let u = -P.W / 2 - 3; u <= P.W / 2 + 3; u += 1) top = Math.max(top, G(...toW(u, bv - 1.2)));
+    top += 0.2;
+    if (top > site.level + 0.3) {
+      const L = P.W + 6, wh = top - site.level + 0.5, wall = new THREE.Mesh(meterUV(new THREE.BoxGeometry(L, wh, 0.6), 2), stone);
+      const [wx, wz] = toW(0, bv); wall.position.set(wx, site.level - 0.5 + wh / 2, wz); wall.rotation.y = P.ang; root.add(wall);
+      const st = stairsGeo(1.6, top + 0.02, site.level, 0.3, 0.16, 0.4), sm = new THREE.Mesh(meterUV(st.geo, 2), stone); // 东头贴墙一道石阶（往南下到院子）
+      const [sx, sz] = toW(P.W / 2 + 1.6, bv + 0.31); sm.position.set(sx, 0, sz); sm.rotation.y = P.ang; root.add(sm);
+    }
   }
   // ---- 树：屋后樟树、门前两棵 ----
   for (const [u, v, kind] of [[-12, -9, 'big'], [11, -10, 'tall'], [-13, 8, 'broad'], [13, 9, 'mid']] as const) { const [x, z] = toW(u, v); root.add(treeAt(kind, Math.round(u * 7 + v), 1, x, z, G(x, z))); }

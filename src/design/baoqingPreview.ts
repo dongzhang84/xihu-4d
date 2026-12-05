@@ -5,7 +5,7 @@ import { createAtmosphere, DEFAULT_ATMOSPHERE } from '../scene/atmosphere';
 import { DEFAULT_TIME, parseLocalTime, sunPosition } from '../scene/sun';
 import { createWater } from '../scene/water';
 import { fetchTerrainData } from '../scene/terrain';
-import { createBaoqing, BQ } from '../landmarks/baoqing';
+import { createBaoqing, baoqingGround, BQ } from '../landmarks/baoqing';
 import { installCoplanar } from './coplanarCheck';
 
 /**
@@ -37,7 +37,7 @@ const H = (x: number, z: number) => {
   const at = (ii: number, jj: number) => raw[jj * meta.nx + ii] * meta.unit;
   return at(i, j) * (1 - u) * (1 - w) + at(i + 1, j) * u * (1 - w) + at(i, j + 1) * (1 - u) * w + at(i + 1, j + 1) * u * w;
 };
-const ground = H; // 不挖山
+const site = baoqingGround(H), ground = site.ground; // 修正地形数据：楼一带整平到门前路面高（今天的房子、树冠被算成了坡）
 
 const X0 = -650, X1 = -460, Z0 = 20, Z1 = 210;
 {
@@ -49,7 +49,7 @@ const X0 = -650, X1 = -460, Z0 = 20, Z1 = 210;
   const land = new THREE.Mesh(g, await previewGroundMaterial());
   land.receiveShadow = true; land.name = '地形'; scene.add(land);
 }
-const jp = createBaoqing(ground);
+const jp = createBaoqing(ground, site);
 scene.add(jp);
 installCoplanar(jp); // 叠面检查 window.__coplanar()
 
