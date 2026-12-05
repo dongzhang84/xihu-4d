@@ -267,4 +267,25 @@ export const TZ_XIA: TzSpec = {
   trees: [[31, 9.5, 'big', 1.7], [-20, 14, 'broad', 1.2], [-21, -18, 'big', 1.3], [10, 9, 'mid', 0.9], [10, -9, 'mid', 0.9], [92, 8, 'tall', 1.2], [95, -12, 'big', 1.3], [50, 28, 'tall', 1.1], [20, -30, 'broad', 1.1], [70, -28, 'tall', 1.2]],
   notes: [['三生石（寺后莲花峰坡上，约 180 米）', 120, -60, 26]],
 };
-// 中天竺、上天竺：只调研、没建模（2026-12-05 用户额度紧，只做下天竺）。
+// 中天竺：2026-12-05 用户（"我们还有usage，你再建模一下中天竺"）；上天竺只调研、没建模（数据草稿在 git 历史外的临时目录，见景点卡）。
+const plank = '#5b4636'; // 前殿正面竖拼木板壁（照 1911，深褐）[推测色]
+/** 中天竺法净寺：光绪十八年（1892）重修。前殿（木板壁、拱门，照 1911）→ 金莲池 → 大殿（重檐、前廊敞开、殿前铜香炉和两座方石座，照 1920）→ 后殿 */
+export const TZ_ZHONG: TzSpec = {
+  name: '中天竺法净寺', origin: [-4777, 2790], dir: norm(0.196, -0.981),
+  halls: [
+    { name: '前殿', label: '前殿（天王殿）', s: 0, stepW: 4, hall: { width: 17, depth: 9, bays: 5, storeys: 1, storey1: 4.8, roofOver: 1.1, roofHeight: 2.6, lift: 0.6, front: 'lattice', back: 'lattice', frontBays: ['wall', 'kanchuang', 'gate', 'kanchuang', 'wall'], backBays: ['wall', 'wall', 'gate', 'wall', 'wall'], wallColor: plank, plaque: '法淨寺', aged: 0.35, agedSeed: 71 } },
+    { name: '大殿', s: 52, stepW: 5, hall: { width: 17, depth: 13, bays: 5, storeys: 2, storey1: 5.2, storey2: 2.6, upperInset: 1.6, skirtOver: 1.5, veranda: 2.4, roofOver: 1.5, roofHeight: 3.8, lift: 1.0, front: 'lattice', back: 'wall', frontBays: ['kanchuang', 'geshan', 'geshan', 'geshan', 'kanchuang'], backBays: ['wall', 'wall', 'geshan', 'wall', 'wall'], wallColor: yellow, woodColor: '#6b5f52', aged: 0.4, agedSeed: 73 } },
+    { name: '后殿', s: 88, stepW: 4, hall: { width: 16, depth: 10, bays: 5, storeys: 1, storey1: 4.6, roofOver: 1.1, roofHeight: 3.2, lift: 0.85, front: 'lattice', back: 'wall', frontBays: ['kanchuang', 'geshan', 'geshan', 'geshan', 'kanchuang'], backBays: ['wall', 'wall', 'wall', 'wall', 'wall'], wallColor: yellow, aged: 0.45, agedSeed: 75 } },
+  ],
+  houses: [
+    { name: '地藏殿', s: 25, u: 18, w: 14, d: 7, front: 'doorWindows' }, { name: '摩利支天殿', s: 25, u: -18, w: 14, d: 7, front: 'doorWindows' },
+    { name: '东配房', s: 70, u: 18, w: 13, d: 7 }, { name: '西配房', s: 70, u: -18, w: 13, d: 7 },
+  ],
+  waters: [{ name: '金莲池', s0: 19, s1: 26, u0: -7.5, u1: 7.5, bridge: true }],
+  wall: { s0: 0, s1: 100, u: 25, color: '#d6a449' },
+  path: { s0: -16, s1: 98, w: 3 },
+  censers: [[33.5, 0]], plinthStones: [[34, 5.2], [34, -5.2]],
+  trees: [[-8, 10, 'big', 1.4], [-9, -11, 'broad', 1.3], [40, 13, 'mid', 1.0], [40, -13, 'mid', 1.0], [104, 10, 'tall', 1.3], [108, -14, 'big', 1.3], [60, 32, 'tall', 1.2], [30, -33, 'broad', 1.2], [-14, 30, 'big', 1.2]],
+};
+
+
