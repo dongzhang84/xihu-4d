@@ -19,8 +19,8 @@ export const FANGHE = {
   // 九曲桥：今天孤山后山路在亭东北贴着岸走的那一段（OSM way 62124956：(−812.8, 561.8) → (−707.6, 555.8)），往湖里推 4 米，折成 9 段（12-04 用户给的地图）
   // 12-04 用户："是陆地上一个长的桥，曲折四次，然后一个直长的桥回到岸边，要 smooth 进入陆地"（照今天的地图）：
   // 岸上 A 起，往东折四次（五段短桥），到湖里 C，再一段直长桥往东北回到岸上 E；两头桥面顺坡落地
-  zig: { a: [-786, 557] as [number, number], c: [-757, 545] as [number, number], e: [-724, 549] as [number, number], folds: 4, amp: 3.0, deck: 0.55 }, /* 起点在亭前平地东头，不压台阶 */
-  path: { z0: 556.5, z1: 561.5, y: 0.6 }, // 亭前台阶脚到湖岸之间留一条平地（以后环孤山石径甬道）
+  zig: { a: [-786, 557] as [number, number], c: [-757, 545] as [number, number], e: [-724, 549] as [number, number], folds: 4, amp: 3.0, deck: 1.15 }, /* 桥面和亭前平地同高，桥头平着上岸 */ /* 起点在亭前平地东头，不压台阶 */
+  path: { z0: 556.5, z1: 561.5, y: 1.2 }, // 亭前台阶脚到湖岸之间留一条平地（以后环孤山石径甬道）。12-04 用户：灰色长方形太假 → 抬到 1.2（贴图 1.1 以下算水边泥地），顺岸线、边缘渐变
 };
 
 /**
@@ -59,9 +59,11 @@ export function fangheGround(H: (x: number, z: number) => number): { ground: (x:
     const d = zigDist(x, z);
     const w = Math.min(THREE.MathUtils.smoothstep(d.t, 0.05, 0.14), 1 - THREE.MathUtils.smoothstep(d.t, 0.9, 0.97)); // 两头不挖（桥头落在岸上）
     if (w > 0 && z < FANGHE.path.z0 - 0.5) { const t = THREE.MathUtils.smoothstep(d.d, 3.0, 7); h = Math.min(h, h + (-0.8 - h) * w * (1 - t)); } // 只挖石径平地以北（湖那边），不挖到台阶脚
-    const S = FANGHE.path; // 亭前一条平地（石径位置）：x 在亭两边各 14 米内，压平到 0.6（低处垫起、高处削平，顺坡接回）
-    const ex = Math.max(0, Math.abs(x - P.x) - 14), ez = Math.max(0, S.z0 - z, z - S.z1), dd = Math.hypot(ex, ez);
-    if (dd < 3 && h > -0.3) h = h + (S.y - h) * (1 - THREE.MathUtils.smoothstep(dd, 0, 3));
+    const Z0 = FANGHE.zig;
+    const S = FANGHE.path; // 亭前一条平地（石径位置）：亭两边各 16 米内（再 4 米渐变）、亭台前沿以北的岸上都垫平到 S.y，水边按原地形高低渐变（顺岸线，不是长方形）
+    const wx = 1 - THREE.MathUtils.smoothstep(Math.abs(x - P.x), 16, 20), wz = 1 - THREE.MathUtils.smoothstep(z, P.z - P.d / 2 - 1.5, P.z - P.d / 2 + 1), wh = THREE.MathUtils.smoothstep(h, -0.5, 0.4);
+    if (wx * wz * wh > 0) h = h + (S.y - h) * wx * wz * wh;
+    for (const [hx, hz] of [Z0.a, Z0.e]) { const dd = Math.hypot(x - hx, z - hz); if (dd < 5) h = h + (Z0.deck - 0.04 - h) * (1 - THREE.MathUtils.smoothstep(dd, 1.6, 5)); } // 桥头平台四周垫平到平台底，再顺坡接回
     return h;
   };
   return { ground, top, padY };
@@ -171,17 +173,34 @@ export function createFanghe(c: FangheCtx): THREE.Group {
       const s2 = new THREE.Mesh(st2.geo, m.stone); s2.rotation.y = Math.PI; s2.position.set(T.x, 0, zB); grp.add(s2);
     }
   }
-  // ---- 九曲桥：低平石板曲桥，每段一块桥面、拐角一个方墩、两边矮石栏；两头落到岸上 ----
+  // ---- 九曲桥：低平石板曲桥。12-04 用户："桥本身进入泥土了……弯曲的地方也应该是连贯的"：
+  //      桥面全平（和亭前平地同高）；两头岸上各一块石板桥头平台；每个拐角一块八角转角石板压在墩上，两段桥面都伸进转角石板下；石栏到转角、桥头收口立望柱 ----
   {
     const Z = FANGHE.zig, pts = zigPoints(), y = Z.deck, g2 = new THREE.Group(); g2.name = '九曲桥';
+    const W = 1.8, RC = 1.25, HEAD = 1.4; // 桥宽、转角石板外接圆半径、桥头平台半边长
+    const post = (x: number, z: number, yb: number) => { const p = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.62, 0.22), m.stone); p.position.set(x, yb + 0.31, z); g2.add(p); };
     for (let i = 0; i + 1 < pts.length; i++) {
-      const [ax, az] = pts[i], [bx, bz] = pts[i + 1], L = Math.hypot(bx - ax, bz - az), ang = Math.atan2(bx - ax, bz - az), mx = (ax + bx) / 2, mz = (az + bz) / 2;
-      const ya = i === 0 ? Math.max(y, G(ax, az) + 0.1) : y, yb = i + 1 === pts.length - 1 ? Math.max(y, G(bx, bz) + 0.1) : y; // 两头接岸
-      const deck = new THREE.Mesh(meterUV(new THREE.BoxGeometry(1.8, 0.22, L + 0.02 * (i % 2)), 3), m.slab); /* 相邻两段长度差 2 厘米，拐角重叠处端面不同面（Z01） */
-      deck.position.set(mx, (ya + yb) / 2 - 0.11 + (i % 2) * 0.02, mz); deck.rotation.set(Math.atan2(ya - yb, L) * 0, ang, 0); deck.rotateX(-Math.atan2(yb - ya, L)); g2.add(deck);
-      for (const sx of [-1, 1]) { const r = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.42, Math.max(0.5, L - 0.5)), m.stone); r.position.set(mx + Math.cos(ang) * sx * 0.78, (ya + yb) / 2 + 0.21 + (i % 2) * 0.05, mz - Math.sin(ang) * sx * 0.78); /* 相邻段栏顶差 5 厘米，拐角处不同面 */ r.rotation.y = ang; g2.add(r); }
-      if (i > 0) { const pr = new THREE.Mesh(new THREE.BoxGeometry(1.5, y + 1.6, 1.5), m.stone); pr.position.set(ax, (y - 0.25 - 1.6) / 2, az); g2.add(pr); } // 拐角墩，顶在桥面下 3 厘米
-      if (L > 12) for (let k = 1; k < Math.floor(L / 6); k++) { const t = k / Math.floor(L / 6); if (G(ax + (bx - ax) * t, az + (bz - az) * t) > y - 0.3) continue; const pr = new THREE.Mesh(new THREE.BoxGeometry(1.4, y + 1.6, 0.5), m.stone); pr.position.set(ax + (bx - ax) * t, (y - 0.25 - 1.6) / 2, az + (bz - az) * t); pr.rotation.y = ang; g2.add(pr); } // 长直桥中间每 6 米一个墩（岸上不放）
+      const [ax, az] = pts[i], [bx, bz] = pts[i + 1], L = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / L, uz = (bz - az) / L, ang = Math.atan2(ux, uz);
+      const s0 = i === 0 ? HEAD - 0.3 : RC * 0.92 - 0.06, s1 = i + 1 === pts.length - 1 ? HEAD - 0.3 : RC * 0.92 - 0.06; // 桥面两头伸进平台 / 转角石板下面
+      const len = L - s0 - s1, cx = ax + ux * (s0 + len / 2), cz = az + uz * (s0 + len / 2);
+      const deck = new THREE.Mesh(meterUV(new THREE.BoxGeometry(W, 0.22, len), 3), m.slab); deck.position.set(cx, y - 0.11, cz); deck.rotation.y = ang; g2.add(deck);
+      // 石栏：从转角石板 / 平台边到下一个，两头立望柱
+      const r0 = i === 0 ? HEAD : RC * 0.92, r1 = i + 1 === pts.length - 1 ? HEAD : RC * 0.92, rl = L - r0 - r1;
+      for (const sx of [-1, 1]) {
+        const ox = uz * sx * 0.78, oz = -ux * sx * 0.78, rx = ax + ux * (r0 + rl / 2) + ox, rz = az + uz * (r0 + rl / 2) + oz;
+        const r = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.42, Math.max(0.3, rl - 0.24)), m.stone); r.position.set(rx, y + 0.21, rz); r.rotation.y = ang; g2.add(r);
+        post(ax + ux * r0 + ox, az + uz * r0 + oz, y); post(ax + ux * (L - r1) + ox, az + uz * (L - r1) + oz, y);
+      }
+      if (L > 12) for (let k = 1; k < Math.floor(L / 6); k++) { const t = k / Math.floor(L / 6), px = ax + (bx - ax) * t, pz = az + (bz - az) * t; if (G(px, pz) > y - 0.5) continue; const pr = new THREE.Mesh(new THREE.BoxGeometry(1.4, y + 1.6, 0.5), m.stone); pr.position.set(px, (y - 0.24 - 1.6) / 2, pz); pr.rotation.y = ang; g2.add(pr); } // 长直桥中间每 6 米一个墩（岸上不放），顶在桥面下 2 厘米
+    }
+    for (let i = 1; i + 1 < pts.length; i++) { // 转角：八角石板（比桥面高 2 厘米）+ 八角墩
+      const [x, z] = pts[i];
+      const slab = new THREE.Mesh(new THREE.CylinderGeometry(RC, RC, 0.22, 8), m.slab); slab.position.set(x, y - 0.11 + 0.02, z); slab.rotation.y = Math.PI / 8; g2.add(slab);
+      const pier = new THREE.Mesh(new THREE.CylinderGeometry(RC * 0.8, RC * 0.85, y + 1.6, 8), m.stone); pier.position.set(x, (y - 0.24 - 1.6) / 2 - 0.01, z); pier.rotation.y = Math.PI / 8; g2.add(pier);
+    }
+    for (const [x, z] of [pts[0], pts[pts.length - 1]]) { // 桥头平台：方石板，比桥面高 2 厘米，下面一块条石基座埋进地里
+      const pad = new THREE.Mesh(meterUV(new THREE.BoxGeometry(HEAD * 2, 0.24, HEAD * 2), 3), m.slab); pad.position.set(x, y - 0.12 + 0.02, z); g2.add(pad);
+      const base = new THREE.Mesh(new THREE.BoxGeometry(HEAD * 2 - 0.2, 1.0, HEAD * 2 - 0.2), m.stone); base.position.set(x, y - 0.24 - 0.5, z); g2.add(base);
     }
     grp.add(g2);
   }
