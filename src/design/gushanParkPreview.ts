@@ -57,6 +57,16 @@ const U0 = -80, U1 = 80, V0 = -140, V1 = 50, N = U1 - U0, M = V1 - V0; // 0.5 �
   land.receiveShadow = true; land.name = '地形（整平后）'; scene.add(land);
 }
 const mats = yueMaterials();
+{ // 铺石用灰色（12-04 用户：铺石用灰色）：原来的石板贴图去掉暖色，石块纹理不变
+  const pm = mats.paving as THREE.MeshStandardMaterial, src = pm.map!.image as HTMLCanvasElement;
+  const c = document.createElement('canvas'); c.width = src.width; c.height = src.height;
+  const g = c.getContext('2d')!; g.drawImage(src, 0, 0);
+  const im = g.getImageData(0, 0, c.width, c.height), p = im.data;
+  for (let i = 0; i < p.length; i += 4) { const l = 0.3 * p[i] + 0.59 * p[i + 1] + 0.11 * p[i + 2]; p[i] = l * 0.97; p[i + 1] = l * 0.99; p[i + 2] = l; }
+  g.putImageData(im, 0, 0);
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = pm.map!.colorSpace;
+  pm.map = t; pm.color.set('#c6c8c8'); pm.needsUpdate = true;
+}
 { const found = createYueFoundation(D, mats, G); stoneRetainingWalls(found); scene.add(found); }
 if (query.get('step') !== '1') scene.add(createGushanPark(D as YueData & GushanParkData, mats, G)); // ?step=1 只看地基
 

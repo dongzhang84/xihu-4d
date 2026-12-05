@@ -29,7 +29,7 @@ export interface GushanParkData {
   /** 垂花门两侧的抄手廊 */
   corridors: { name: string; path: [number, number][] }[];
   /** 五进：上孤山台阶尽头的石壁，刻“孤山”两大字（朱红正楷） */
-  stoneWall: { c: [number, number]; w: number; h: number; t: number; text: string };
+  stoneWall: { c: [number, number]; w: number; h: number; t: number; text: string; size?: number };
   trees: { kind: Species | 'willow'; c: [number, number]; h: number }[];
 }
 const WALL = '#d8d3c7';
@@ -196,10 +196,10 @@ export function createGushanPark(D: YueData & GushanParkData, M: YueMats, G: Ret
     for (let i = 0; i < 2600; i++) { g.fillStyle = `rgba(${Math.random() < 0.5 ? '60,58,52' : '190,186,174'},${0.05 + Math.random() * 0.12})`; g.fillRect(Math.random() * cv.width, Math.random() * cv.height, 2 + Math.random() * 10, 2 + Math.random() * 6); }
     g.strokeStyle = 'rgba(40,38,34,0.35)'; g.lineWidth = 3; // 石块缝
     for (let r = 1; r < 4; r++) { const yy = (r * cv.height) / 4; g.beginPath(); g.moveTo(0, yy); g.lineTo(cv.width, yy); g.stroke(); }
-    const px = cv.width / S.w, fs = 1.5 * px; // 字 1.5 米见方
+    const px = cv.width / S.w, fs = (S.size ?? 1.5) * px; // 字几米见方
     g.fillStyle = '#9e2218'; g.font = `bold ${fs}px "Kaiti SC", "STKaiti", "KaiTi", serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
     const chars = [...S.text].reverse();
-    chars.forEach((ch, i) => g.fillText(ch, cv.width / 2 + (i - (chars.length - 1) / 2) * fs * 1.25, cv.height * 0.45));
+    chars.forEach((ch, i) => g.fillText(ch, cv.width / 2 + (i - (chars.length - 1) / 2) * fs * 1.25, cv.height * 0.5));
     const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
     const side = new THREE.MeshStandardMaterial({ color: '#5f5b53', roughness: 0.95, userData: { envScale: 0.25 } });
     const face = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.92, userData: { envScale: 0.25 } });
