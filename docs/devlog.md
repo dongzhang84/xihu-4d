@@ -15,6 +15,9 @@
 - `createTaoguang(..., { foundation: true })` 只打地基：台地（台帮、石板地）、房子台基、殿前踏步、石阶和栏杆；不放寺门、房子、池、井、院墙、观海亭、岩洞、竹子和树。
 - `taoguangPlace.ts` 照 `yuqianPlace.ts`：寺址到丹崖宝洞、整条韬光径一个框（x −5388…−5112、z 1766…1962）铺 0.5 米局部地面，高度 taoguangGround（台地里台面，别处主地形双线性）；框里主地形压到局部地面下 0.3；寺院一片、韬光径两边 3 米的随机树缩成 0。`main.ts` 在于谦墓后面挂上，`?notg` 关掉对照。
 - 先在 taoguang 分支合进 origin/main（devlog 冲突，两边条目都留），再推 main。
+## 2026-12-05 抱朴道院设计稿 1
+
+baopu.ts + design/baopu.html：1915–1919 大修后的样子，地形不动。山门、OSM 步道石板路、六亭、牌坊假山皂荚树、黄院墙、院内五座房（OSM 轮廓）、初阳台平台石亭、玉清宫。叠面 0 对（山门翼墙檐口和柱面同面、石匾字面离匾 5 毫米、道舍 createGableHouse 大进深自带叠面换 createHall）。
 
 ---
 
