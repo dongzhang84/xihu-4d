@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>孤山路设计稿 · 西湖 4D</title>
+    <style>
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #c9d3d8; }
+      canvas { display: block; }
+      #hud { position: fixed; left: 12px; bottom: 10px; font: 12px/1.5 system-ui, sans-serif; color: #2b3338; opacity: .8; pointer-events: none; }
+      #views { position: fixed; left: 12px; top: 10px; font: 13px system-ui, sans-serif; }
+      #views a { display: inline-block; margin-right: 6px; padding: 3px 8px; border-radius: 3px; background: rgba(30,34,36,.55); color: #f2efe6; text-decoration: none; }
+    </style>
+  </head>
+  <body>
+    <div id="views"></div>
+    <div id="hud">孤山路（约 1915）设计稿 v1：环孤山一圈的石板游步道，南段 2.5 米沿湖经俞楼、孤山公园，北段 1.5 米小径沿北岸经放鹤亭（九曲桥那段走桥）· 待审，不进主场景 · ?view=bird|top|xiling|yulou|park|north|east · ?labels=0|1</div>
+    <script type="module" src="/src/design/gushanRoadPreview.ts"></script>
+  </body>
+</html>
