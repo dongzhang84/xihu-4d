@@ -44,7 +44,7 @@ import { placeJianpao } from './landmarks/jianpaoPlace';
 import { placeBaoqing } from './landmarks/baoqingPlace';
 import { placeGuyun } from './landmarks/guyunPlace';
 import { placeBaopu } from './landmarks/baopuPlace';
-import { placeTianzhu } from './landmarks/tianzhuPlace';
+import { placeTianzhu, placeTianzhuRoad } from './landmarks/tianzhuPlace';
 import { TZ_XIA } from './landmarks/tianzhu';
 import { BAOPU_ROCKS } from './landmarks/baopu';
 import { placeGushanPark, type ParkNeighbor } from './landmarks/gushanParkPlace';
@@ -2016,13 +2016,16 @@ async function build() {
   const baopu = query.has('nobp') ? new THREE.Group() : placeBaopu(terrain, [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])], query.has('bpbase'));
   scene.add(baopu);
   tmark('抱朴道院');
-  // 下天竺法镜寺（约 1915；2026-12-05 第一步只打地基，用户："下天竺还不错，你先去大图上把下天竺的地基打一下"）：地形不挖，台基顺坡砌；门前葛洪川铺 0.5 米局部地面压出溪床、反光水（tianzhuPlace.ts）。?noxtz 调试对照
-  if (!query.has('noxtz')) {
-    const xt = placeTianzhu(TZ_XIA, terrain, [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])], { normals, sunDir: atmo.sunDir, color: WATER, layer: TZ_REFLECT, create: createCanalWater }, { foundation: true });
-    scene.add(xt.group, ...xt.waterMeshes);
-    for (const o of [atmo.sky, terrain.mesh, xt.group, vegGroup]) o.traverse((c) => c.layers.enable(TZ_REFLECT));
-    water.hideInReflection.push(...xt.waterMeshes);
-    tmark('下天竺');
+  // 三天竺（下天竺法镜寺、中天竺法净寺、上天竺法喜寺，约 1915）+ 天竺香道（2026-12-05：下天竺先打地基、用户"可以"；香道定位后"开始做，做完了直接加入3D merge to main"）：
+  // 地形不挖，台基顺坡砌；下天竺门前葛洪川、中天竺金莲池铺 0.5 米局部地面压出水床、反光水（tianzhuPlace.ts）；香道贴地、陡处踏步（tianzhuRoad.ts）。?notz 调试对照
+  if (!query.has('notz')) {
+    const vg = [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])], wopt = { normals, sunDir: atmo.sunDir, color: WATER, layer: TZ_REFLECT, create: createCanalWater };
+    const tzs = [TZ_XIA].map((S) => placeTianzhu(S, terrain, vg, wopt, { foundation: true })); // 12-05 用户："我这让你画路没让你把中天竺和上天竺都加上去。去掉这两个，保留下天竺的地基！"——主地图只放下天竺地基 + 香道
+    const road = placeTianzhuRoad(terrain, vg);
+    scene.add(road, ...tzs.flatMap((t) => [t.group, ...t.waterMeshes]));
+    for (const o of [atmo.sky, terrain.mesh, vegGroup, ...tzs.map((t) => t.group)]) o.traverse((c) => c.layers.enable(TZ_REFLECT));
+    water.hideInReflection.push(...tzs.flatMap((t) => t.waterMeshes));
+    tmark('三天竺');
   }
   // 孤山路（环孤山一圈的石板游步道，约 1915；2026-12-04 用户审过设计稿 design/gushanroad.html v4："画在3D大图上，并入main"）：
   // 西泠桥东南头 → 南岸经俞楼、孤山公园 → 东岸接白堤；北岸小径经放鹤亭、九曲桥 → 接白堤（gushanRoadPlace.ts）。?nogr 调试对照
@@ -2212,6 +2215,8 @@ async function build() {
     // 抱青别墅：北里湖上东南往西北看南立面、山墙（2026-12-04）
     // 抱朴道院：葛岭南坡上空东南往西北看山门、石板路、道院、初阳台（2026-12-05 打地基）
     // 下天竺：寺前东南高处往西北看（2026-12-05 打地基）
+    { name: '天竺香道', x: -4800, z: 2800, radius: 400,
+      view: { position: V(-4300, 420, 3300), target: V(-4850, 60, 2700) } },
     { name: '下天竺', x: -4470, z: 2380, radius: 70,
       view: { position: V(-4420, 110, 2490), target: V(-4475, 62, 2400) } },
     { name: '抱朴道院', x: -840, z: -140, radius: 80,
