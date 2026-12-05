@@ -58,18 +58,32 @@ function bandBrick(diamond: boolean): THREE.CanvasTexture {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
 }
 
-/** 山花浮雕：红底，白色卷草（随机藤蔓卷曲）、白边 */
+/**
+ * 山花堆塑（12-04 用户："太浮夸了……颜色根本不对和下面不符合"）：资料"粉底白色的西式缠枝花纹堆塑"，照片里底色和下面砖墙同一种砖红。
+ * 底色取红砖带的平均色；白色缠枝卷草左右对称，从中轴往两边铺开（只画左半，再镜像）。宽 1024 对应山花宽、高 512 对应山花高
+ */
 function gableTexture(): THREE.CanvasTexture {
   const c = document.createElement('canvas'); c.width = 1024; c.height = 512; const g = c.getContext('2d')!;
-  g.fillStyle = '#93432f'; g.fillRect(0, 0, 1024, 512);
-  let s = 17; const r = () => { s = (s * 9301 + 49297) % 233280; return s / 233280; };
-  g.strokeStyle = '#efe9dc'; g.lineCap = 'round';
-  for (let i = 0; i < 70; i++) { // 卷草：一段弧线 + 末端小卷 + 叶片
-    const x = r() * 1024, y = 60 + r() * 440, rr = 18 + r() * 40, a0 = r() * Math.PI * 2;
-    g.lineWidth = 5 + r() * 6; g.beginPath(); g.arc(x, y, rr, a0, a0 + Math.PI * (1 + r())); g.stroke();
-    g.lineWidth = 4; g.beginPath(); g.arc(x + Math.cos(a0) * rr * 0.6, y + Math.sin(a0) * rr * 0.6, rr * 0.35, 0, Math.PI * 1.6); g.stroke();
-    g.fillStyle = '#efe9dc'; g.beginPath(); g.ellipse(x + rr, y, 9, 5, a0, 0, Math.PI * 2); g.fill();
+  g.fillStyle = '#7a3a2b'; g.fillRect(0, 0, 1024, 512); /* 灯光下会提亮，底色取得比砖带深一档，看上去和下面砖墙一致 */
+  const half = document.createElement('canvas'); half.width = 512; half.height = 512; const h = half.getContext('2d')!;
+  h.strokeStyle = '#eee8dc'; h.fillStyle = '#eee8dc'; h.lineCap = 'round';
+  // 主藤两道：一道沿底边往外，一道在中部往外上方，每个波峰挂一个卷和两片叶（铺满半边）
+  for (const [y00, dy, n] of [[460, 14, 9], [300, 22, 7]] as const) {
+    const pts: [number, number][] = [];
+    for (let i = 0; i <= n; i++) pts.push([512 - i * (470 / n), y00 - i * dy + (i % 2 ? -34 : 26)]);
+    h.lineWidth = 12; h.beginPath(); h.moveTo(pts[0][0], pts[0][1]);
+    for (let i = 1; i < pts.length; i++) h.quadraticCurveTo((pts[i - 1][0] + pts[i][0]) / 2, pts[i - 1][1] + (i % 2 ? -46 : 46), pts[i][0], pts[i][1]);
+    h.stroke();
+    pts.slice(1).forEach(([x, y], i) => {
+      const up = i % 2 === 0, rr = 34 - i * 1.5;
+      h.lineWidth = 9; h.beginPath(); h.arc(x, y + (up ? -rr : rr), rr, up ? 0.5 : -2.6, up ? 4.6 : 1.5); h.stroke();
+      h.lineWidth = 6; h.beginPath(); h.arc(x + 9, y + (up ? -rr : rr), rr * 0.45, 0, Math.PI * 1.7); h.stroke();
+      for (const sg of [-1, 1]) { h.beginPath(); h.ellipse(x - 22, y + sg * 24, 22, 10, sg * 0.6, 0, Math.PI * 2); h.fill(); }
+    });
   }
+  // 中轴底部一朵团花
+  h.beginPath(); h.arc(512, 470, 26, 0, Math.PI * 2); h.fill();
+  g.drawImage(half, 0, 0); g.save(); g.translate(1024, 0); g.scale(-1, 1); g.drawImage(half, 0, 0); g.restore();
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 
@@ -171,24 +185,32 @@ export function createBaoqing(G: (x: number, z: number) => number, site?: { leve
   const roof = new THREE.Group(); roof.position.set(0, HT + 0.52, 0); grp.add(roof);
   for (const [g, m] of [[hg.roof, tile], [hg.under, soffit], [hg.fascia, soffit]] as const) roof.add(new THREE.Mesh(g, m));
   roof.add(new THREE.Mesh(hg.gables, new THREE.MeshStandardMaterial({ color: '#2a1d16', roughness: 0.95, side: THREE.DoubleSide })));
-  // ---- 巴洛克曲线山花：和拱券墙同一平面，从檐口直接升起；宽约立面三分之一，中间尖起；红底白卷草，正中木框方窗 ----
+  // ---- 阁楼山墙（山花）：照片量得约 7 米宽、3 米高（12-04 用户："太浮夸了，你能量一下这个的尺寸吗"）；和拱券墙同一平面，坐在檐口上。
+  //      轮廓：两肩先凹后凸的缓 S 形，中间收成一个矮尖，顶上一颗小圆珠；砖红底白缠枝堆塑，沿边白线脚；正中木框方窗、白窗套，窗上小拱龛（资料：拱顶内一人物图案）----
   {
-    const gw = W * 0.36, gh = 4.4, y0 = HT + 0.5, t = 0.35, gz = az + 0.25 + 0.4; // 前面比拱券墙外皮再出 0.4（压在檐口线脚外沿上）
+    const gw = 7.0, gh = 3.0, y0 = HT + 0.5, t = 0.35, gz = az + 0.25 + 0.4;
     const sh = new THREE.Shape();
-    sh.moveTo(-gw / 2, 0); sh.bezierCurveTo(-gw / 2, gh * 0.25, -gw * 0.42, gh * 0.42, -gw * 0.3, gh * 0.48);
-    sh.bezierCurveTo(-gw * 0.2, gh * 0.55, -gw * 0.16, gh * 0.78, -gw * 0.06, gh * 0.9); sh.quadraticCurveTo(-gw * 0.02, gh * 0.97, 0, gh);
-    sh.quadraticCurveTo(gw * 0.02, gh * 0.97, gw * 0.06, gh * 0.9); sh.bezierCurveTo(gw * 0.16, gh * 0.78, gw * 0.2, gh * 0.55, gw * 0.3, gh * 0.48);
-    sh.bezierCurveTo(gw * 0.42, gh * 0.42, gw / 2, gh * 0.25, gw / 2, 0); sh.closePath();
+    sh.moveTo(-gw / 2, 0);
+    sh.bezierCurveTo(-gw * 0.46, gh * 0.22, -gw * 0.4, gh * 0.3, -gw * 0.33, gh * 0.36); // 凹
+    sh.bezierCurveTo(-gw * 0.24, gh * 0.44, -gw * 0.2, gh * 0.7, -gw * 0.1, gh * 0.82); // 凸肩
+    sh.quadraticCurveTo(-gw * 0.04, gh * 0.9, 0, gh); sh.quadraticCurveTo(gw * 0.04, gh * 0.9, gw * 0.1, gh * 0.82); // 矮尖
+    sh.bezierCurveTo(gw * 0.2, gh * 0.7, gw * 0.24, gh * 0.44, gw * 0.33, gh * 0.36);
+    sh.bezierCurveTo(gw * 0.4, gh * 0.3, gw * 0.46, gh * 0.22, gw / 2, 0); sh.closePath();
     const geo = new THREE.ExtrudeGeometry(sh, { depth: t, bevelEnabled: false, curveSegments: 16 });
     const uv = geo.getAttribute('uv') as THREE.BufferAttribute, pos = geo.getAttribute('position') as THREE.BufferAttribute;
     for (let k = 0; k < uv.count; k++) uv.setXY(k, (pos.getX(k) + gw / 2) / gw, pos.getY(k) / gh);
-    const face = new THREE.Mesh(geo, [new THREE.MeshStandardMaterial({ map: gableTexture(), roughness: 0.9, userData: { envScale: 0.3 } }), new THREE.MeshStandardMaterial({ color: '#efe9dc', roughness: 0.9 })]);
+    const face = new THREE.Mesh(geo, [new THREE.MeshStandardMaterial({ map: gableTexture(), roughness: 0.9, userData: { envScale: 0.25 } }), new THREE.MeshStandardMaterial({ color: '#eee8dc', roughness: 0.9 })]);
     face.position.set(0, y0, gz - t); grp.add(face);
-    const edge = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: 0.08, bevelEnabled: false, curveSegments: 16 }), new THREE.MeshStandardMaterial({ color: '#efe9dc', roughness: 0.9 }));
-    edge.scale.set(1.05, 1.04, 1); edge.position.set(0, y0 - 0.05, gz - t - 0.08); grp.add(edge); // 背后大一圈的白边，从正面看是一道白线脚
-    add(new THREE.BoxGeometry(1.1, 1.4, 0.04), glass, 0, y0 + gh * 0.42, gz + 0.04);
-    for (const fx of [-0.6, 0, 0.6]) add(new THREE.BoxGeometry(0.1, 1.5, 0.06), wood, fx, y0 + gh * 0.42, gz + 0.12);
-    for (const fy of [-0.75, 0.75]) add(new THREE.BoxGeometry(1.1, 0.1, 0.06), wood, 0, y0 + gh * 0.42 + fy, gz + 0.22);
+    const edge = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: 0.08, bevelEnabled: false, curveSegments: 16 }), new THREE.MeshStandardMaterial({ color: '#eee8dc', roughness: 0.9 }));
+    edge.scale.set(1.035, 1.05, 1); edge.position.set(0, y0 - 0.04, gz - t - 0.08); grp.add(edge); // 背后大一圈的白边 = 正面一道白线脚
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.14, 12, 8), new THREE.MeshStandardMaterial({ color: '#eee8dc', roughness: 0.9 })); ball.position.set(0, y0 + gh * 1.05 + 0.12, gz - t / 2); grp.add(ball); // 顶上小圆珠
+    const wy = y0 + 1.05, ww = 0.8, wh = 1.1;
+    add(new THREE.BoxGeometry(ww + 0.36, wh + 0.36, 0.05), new THREE.MeshStandardMaterial({ color: '#eee8dc', roughness: 0.9 }), 0, wy, gz + 0.03); // 白窗套
+    add(new THREE.BoxGeometry(ww, wh, 0.04), glass, 0, wy, gz + 0.09);
+    for (const fx of [-ww / 2, 0, ww / 2]) add(new THREE.BoxGeometry(0.07, wh, 0.05), wood, fx, wy, gz + 0.16);
+    add(new THREE.BoxGeometry(ww, 0.07, 0.05), wood, 0, wy, gz + 0.23);
+    const nich = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.05, 16, 1, false, 0, Math.PI).rotateX(Math.PI / 2).rotateZ(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#f3efe6', roughness: 0.9 })); // 窗上拱龛（人物浮雕处）
+    nich.position.set(0, wy + wh / 2 + 0.2, gz + 0.3); grp.add(nich);
   }
   // ---- 门前：台基正中一两级石阶 ----
   { const st = stairsGeo(3.4, floor + 0.02, floor - 0.32, 0.36, 0.15, 0.4), sm = new THREE.Mesh(meterUV(st.geo, 2), stone); const [sx, sz] = toW(0, D / 2 + 0.32); sm.position.set(sx, 0, sz); sm.rotation.y = P.ang; root.add(sm); }
