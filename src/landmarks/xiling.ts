@@ -15,7 +15,7 @@ export interface XilingBuilding { name: string; year: number; x: number; z: numb
 
 export const XILING: XilingBuilding[] = [
   { // 封闭小屋，粉墙黛瓦，里面嵌印人画像石刻；一间、正面开门
-    name: '仰贤亭', year: 1905, x: -1121, z: 899,
+    name: '仰贤亭', year: 1905, x: -1119, z: 892,
     hall: { width: 4.4, depth: 4.4, bays: 1, storeys: 1, storey1: 3.2, roofOver: 0.8, roofHeight: 1.9, lift: 0.35, front: 'window', back: 'wall', plainFront: ['door'], plainBack: ['wall'] },
   },
   { // OSM 轮廓 12 × 7；三开间平房，正面落地长窗

@@ -19,7 +19,8 @@ const H = (x: number, z: number) => {
   const at = (ii: number, jj: number) => raw[jj * meta.nx + ii] * meta.unit;
   return at(i, j) * (1 - u) * (1 - w) + at(i + 1, j) * u * (1 - w) + at(i, j + 1) * (1 - u) * w + at(i + 1, j + 1) * u * w;
 };
-const G = xilingGround(H);
+const HS = H; // 地形照 DEM，不改（设计稿 3 试过补山顶平台，用户：突兀，撤掉）
+const G = xilingGround(HS);
 const CX = -1118, CZ = 870;
 const X0 = CX - 160, X1 = CX + 160, Z0 = CZ - 140, Z1 = CZ + 140;
 {
@@ -33,8 +34,8 @@ const normals = await new THREE.TextureLoader().loadAsync(`${import.meta.env.BAS
 const water = createWater({ width: 1500, depth: 1500, normals, sunDir: atmo.sunDir, waterColor: new THREE.Color('#3b4a42') });
 water.mesh.position.set(CX, 0, CZ); scene.add(water.mesh);
 
-const site = createXiling(H, G, (t, x, y, z) => label(t, x, y, z, 2.2)); scene.add(site);
-label('孤山路', -1120, 8, 948, 2.2); label('（1924 年后这里建华严经塔）', XILING[2].x, padOf(H, XILING[2]) + 14, XILING[2].z, 1.6);
+const site = createXiling(HS, G, (t, x, y, z) => label(t, x, y, z, 2.2)); scene.add(site);
+label('孤山路', -1120, 8, 948, 2.2); label('（1924 年后这里建华严经塔）', XILING[2].x, padOf(HS, XILING[2]) + 14, XILING[2].z, 1.6);
 installCoplanar(site);
 labels.visible = query.get('labels') === '1' || (query.get('labels') !== '0' && ['bird', 'top', null].includes(query.get('view')) && !query.get('cam'));
 light(new THREE.Vector3(CX, 18, CZ), 120);
