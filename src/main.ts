@@ -38,6 +38,9 @@ import type { LingyinData } from './landmarks/lingyin';
 import lingyinData from '../data/features/lingyin.json';
 import { coplanarCheck } from './design/coplanarCheck';
 import { placeYuewang } from './landmarks/yuewangPlace';
+import { placeYulou } from './landmarks/yulouPlace';
+import yulouData from '../data/features/yulou.json';
+import type { YulouData } from './landmarks/yulou';
 import yuewangData from '../data/features/yuewang.json';
 import guozhuangData from '../data/features/guozhuang.json';
 import type { YueData } from './landmarks/yuewang';
@@ -1902,6 +1905,10 @@ async function build() {
   // 整平只在庙区外 14 米以内，岳湖对岸曲院风荷的房子脚下不动（yuewangPlace.ts）。?noyw 调试对照
   const yuewang = query.has('noyw') ? new THREE.Group() : placeYuewang(yuewangData as unknown as YueData, terrain, vegGroup, water.calmMaterial());
   scene.add(yuewang);
+  // 俞楼（今俞曲园纪念馆，约 1915；2026-12-04 用户审过设计稿 design/yulou.html v2："直接把俞园楼画到main 3D图上"）：孤山西头、六一泉西、孤山路北。
+  // 院子连门前孤山路削到 2.5 米平地（孤山地形数据含树冠），泥地院子中轴青石板路（yulouPlace.ts）。?noyl 调试对照
+  const yulou = query.has('noyl') ? new THREE.Group() : placeYulou(yulouData as unknown as YueData & YulouData, terrain, vegGroup, water.calmMaterial());
+  scene.add(yulou);
   // 净慈寺（2026-12-03 用户审过设计稿 design/jingci.html 后入库；data/features/jingcisi.json 的 design）：本地原点 = 北墙正中，
   // 路面高度取门前广场北边的地形；寺院范围里的地形压到各级台面以下（carveTerrainForTemple）
   const jcD = (jingcisi as unknown as { design: JingciDesign & { origin: [number, number] } }).design;
@@ -2068,6 +2075,9 @@ async function build() {
     { name: '灵隐寺', x: -4840, z: 2010, radius: 160,
       // 寺前路东南高处往西北看整个地基（台地、台阶、溪、寺前路）；俯视用 ?cam=-4835,420,2005,-4835,0,2004.9
       view: { position: V(-4700, 135, 2200), target: V(-4842, 60, 2000) } },
+    { name: '俞楼', x: -1196.5, z: 896, radius: 45,
+      // 孤山路上（楼西南）往东北看院门、中轴路和楼，背后孤山（同设计稿 front 机位）
+      view: { position: V(-1196.5 - 3 * 0.894 - 46 * 0.448, 4.6, 896 - 3 * 0.448 + 46 * 0.894), target: V(-1196.5, 6.5, 896) } }, // 本地 (−3, 46) 换到世界（转 26.6°）
     { name: '岳王庙', x: -1640, z: 700, radius: 110,
       // 从南边庙前广场上空往北看：头门、正殿、墓园、启忠祠
       view: { position: V(-1590, 75, 860), target: V(-1660, 10, 700) } },
@@ -2115,7 +2125,7 @@ async function build() {
   const nav = new Navigator({
     camera, controls, dom: renderer.domElement,
     heightAt: terrain.heightAt,
-    pickables: [bridge, jdb, xlb, tomb, pagoda, leifeng, jingci, quyuan, yuewang, guozhuang, baiyunan, qianwangci, sudiBridges, hall, santanGrp, huagangGrp, yudaiGrp, ...(pav ? [pav] : [])],
+    pickables: [bridge, jdb, xlb, tomb, pagoda, leifeng, jingci, quyuan, yuewang, yulou, guozhuang, baiyunan, qianwangci, sudiBridges, hall, santanGrp, huagangGrp, yudaiGrp, ...(pav ? [pav] : [])],
     landmarks,
     overview: { position: V(700, 2200, 3000), target: V(-600, 0, 1300) }, // 和标签栏“全景”同一个
     bounds: {
