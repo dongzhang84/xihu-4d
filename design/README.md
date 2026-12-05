@@ -19,7 +19,7 @@
 | 岳王庙和岳飞墓（约 1915） | [yuewang.html](yuewang.html) | 已入库（2026-12-04，v2） | [岳王庙_修改记录](../docs/research/岳王庙_修改记录.md) | [岳王庙](../docs/research/岳王庙.md) |
 | 郭庄（1915 年叫宋庄、端友别墅） | [guozhuang.html](guozhuang.html) | 已入库（2026-12-04，v2） | [郭庄_修改记录](../docs/research/郭庄_修改记录.md) | [郭庄](../docs/research/郭庄.md) |
 | 俞楼（今俞曲园纪念馆，约 1915） | [yulou.html](yulou.html) | 已入库（2026-12-04，v2） | [俞楼_修改记录](../docs/research/俞楼_修改记录.md) | [俞楼](../docs/research/俞楼.md) |
-| 孤山公园和“日月光華”牌坊（约 1915） | [gushanpark.html](gushanpark.html) | v1 待审（2026-12-04），不进主场景 | — | [孤山公园](../docs/research/孤山公园.md) |
+| 孤山公园和“日月光華”牌坊（约 1915） | [gushanpark.html](gushanpark.html) | v1 已审（2026-12-04），不进主场景 | — | [孤山公园](../docs/research/孤山公园.md) |
 | 山上的树（五种） | [trees.html](trees.html) | 审过（2026-12-03，样板 2），还没换进主场景 | — | [山上的树](../docs/research/山上的树.md) |
 | 山上种树效果图（现在 / 照老照片） | [hills.html](hills.html) | 效果图 2 待审（2026-12-04），不进主场景 | — | [山上的树](../docs/research/山上的树.md) |
 | 宝石山上的树 | [baoshi.html](baoshi.html) | 已入库（2026-12-04，着色为主 C） | — | [山上的树](../docs/research/山上的树.md) |
