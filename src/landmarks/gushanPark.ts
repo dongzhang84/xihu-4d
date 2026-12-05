@@ -124,7 +124,7 @@ export function createGushanPark(D: YueData & GushanParkData, M: YueMats, G: Ret
 
   // ---- 院墙（白墙）；前墙墙面一格格方框（用户照片）----
   D.walls.forEach((w, i) => {
-    const wall = createGardenWall({ path: w.path, height: w.h, thick: 0.42, seed: 300 + i, color: WALL, aged: 0.5, gates: w.gates?.map(([a, b]) => ({ a, b })) }, (u, v) => G.ground(u, v));
+    const wall = createGardenWall({ path: w.path, height: w.h, thick: 0.42, seed: 300 + i, color: WALL, aged: 0.5, gates: w.gates?.map(([a, b]) => ({ a, b, open: (w as { openGates?: 1 | -1 }).openGates })) }, (u, v) => G.ground(u, v));
     wall.name = w.name; grp.add(wall);
   });
   {
