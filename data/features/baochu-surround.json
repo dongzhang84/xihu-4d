@@ -1,0 +1,31 @@
+{
+  "id": "baochu-surround",
+  "name": "保俶塔边的楼和亭（约 1915）",
+  "notes": "坐标相对保俶塔（世界 −351.5, −271.75），x 向东、z 向南，米。pad = 台地标高（相对湖面）。依据见 docs/research/保俶塔.md“塔周边的建筑”。位置按 1937 年地图（塔西 57–87 米）和照片（约 40 米）折中，洋楼放在今天地形的山脊线上（塔西 55 米、偏南 20 米，比地图偏南约 30 米，在配准误差 40 米以内），正面朝南对湖[推测]。",
+  "origin": [-351.5, -271.75],
+  "buildings": [
+    { "name": "拱廊洋楼", "note": "广济医院疗养院或肺病院 [推测]；甘博 1919、1918、1929 照片", "type": "arcade", "c": [-55, 20], "rot": 0, "pad": 65.0,
+      "params": { "width": 17, "depth": 11, "storey1": 4.4, "storey2": 4.0, "arches": 5, "loggia": 2.6, "roofOver": 0.8, "roofHeight": 3.4, "plinth": 0.6, "sideWindows": 2, "aged": 0.35, "agedSeed": 11 } },
+    { "name": "塔脚白楼", "note": "亜東印画輯 1920s 塔右边那栋 [推测]", "type": "arcade", "c": [-24, 14], "rot": 0, "pad": 65.0,
+      "params": { "width": 12, "depth": 9, "storey1": 3.8, "storey2": 3.6, "arches": 0, "roofOver": 0.7, "roofHeight": 2.8, "plinth": 0.45, "sideWindows": 2, "oculus": false, "aged": 0.4, "agedSeed": 23 } },
+    { "name": "塔东白屋", "note": "甘博 1919 塔右后方带山墙的小楼 [推测]", "type": "gable", "c": [22, 8], "rot": 0, "pad": 65.2,
+      "params": { "width": 10, "depth": 6.5, "wallHeight": 6.0, "roofHeight": 2.4, "eave": 0.6, "front": "doorWindows", "back": "row", "doors": 1, "base": 0.4, "sink": 1.2, "aged": 0.4, "agedSeed": 31 } }
+  ],
+  "pavilion": { "name": "山顶方亭", "note": "二我轩 1910、甘博 1918、亜東 1938–40 [推测] 同一座", "c": [-128, 52], "pad": 69.0, "span": 4.0, "columnHeight": 3.0, "roofHeight": 2.2 },
+  "paths": [
+    { "name": "山脊路", "w": 1.4, "line": [[-124, 48], [-110, 40], [-90, 30], [-72, 31], [-55, 31], [-40, 27], [-24, 21.5], [-10, 15], [0, 8.5], [10, 9.5], [22, 13]] },
+    { "name": "下山路", "w": 1.3, "line": [[-10, 16], [-6, 34], [4, 58], [2, 88]] }
+  ],
+  "fence": [[-68, 33.5], [-56, 33.5], [-44, 30]],
+  "trees": [
+    { "kind": "camphor", "c": [-63, 7], "h": 12 },
+    { "kind": "kuzhu", "c": [-44, 7], "h": 8 },
+    { "kind": "camphor", "c": [-35, 8], "h": 7 },
+    { "kind": "pine", "c": [-12, -8], "h": 11 },
+    { "kind": "kuzhu", "c": [9, -7], "h": 6 },
+    { "kind": "sweetgum", "c": [34, -3], "h": 13 },
+    { "kind": "kuzhu", "c": [-74, 22], "h": 5 },
+    { "kind": "pine", "c": [-118, 60], "h": 8 },
+    { "kind": "pine", "c": [-139, 44], "h": 5 }
+  ]
+}
