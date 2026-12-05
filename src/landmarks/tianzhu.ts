@@ -115,7 +115,9 @@ export function rampSteps(a: P2, b: P2, w: number, G: (x: number, z: number) => 
   return mergeGeometries(parts);
 }
 
-export function createTianzhu(S: TzSpec, H: (x: number, z: number) => number, label?: (t: string, x: number, y: number, z: number) => void): THREE.Group {
+/** opt.foundation：只打地基（主地图第一步，2026-12-05 用户："下天竺还不错，你先去大图上把下天竺的地基打一下"）——块石台基、石阶、溪岸压沿、石板桥、甬道踏步；不放殿、房、墙、经幢、树 */
+export function createTianzhu(S: TzSpec, H: (x: number, z: number) => number, label?: (t: string, x: number, y: number, z: number) => void, opt: { foundation?: boolean } = {}): THREE.Group {
+  const FD = !!opt.foundation;
   const F = tzFrame(S), { ground: G, waters } = tzGround(S, H);
   const root = new THREE.Group(); root.name = S.name;
   const M = xilingStone();
@@ -140,7 +142,7 @@ export function createTianzhu(S: TzSpec, H: (x: number, z: number) => number, la
     const [lo, hi] = lohi(cx, cz, th, PW, PD), floor = hi + 0.3;
     const g = new THREE.Group(); g.name = h.name; g.position.set(cx, 0, cz); g.rotation.y = th; root.add(g);
     rubbleWall(g, M, 0, 0, PW, PD, floor, lo - 0.5, `${h.name}台基`);
-    const hall = createHall(h.hall); hall.position.y = floor + 0.02; g.add(hall);
+    if (!FD) { const hall = createHall(h.hall); hall.position.y = floor + 0.02; g.add(hall); }
     const toW = (u: number, v: number): P2 => [cx + u * Math.cos(th) + v * Math.sin(th), cz - u * Math.sin(th) + v * Math.cos(th)];
     const Gl = (u: number, v: number) => G(...toW(u, v)), blocked = (u: number, v: number) => { const [x, z] = toW(u, v); return taken.some((r) => r.self !== h.name && inRect(r, x, z)); };
     const w = h.stepW ?? Math.min(6, h.hall.width * 0.4);
@@ -169,7 +171,7 @@ export function createTianzhu(S: TzSpec, H: (x: number, z: number) => number, la
     const g = new THREE.Group(); g.name = o.name; g.position.set(cx, 0, cz); g.rotation.y = th; root.add(g);
     rubbleWall(g, M, 0, 0, o.w + 1, o.d + 1, floor, lo - 0.4, `${o.name}台基`);
     const hs = createGableHouse({ width: o.w, depth: o.d, wallHeight: o.wallH ?? 3.6, roofHeight: 1.9, front: o.front ?? 'row', doors: Math.max(1, Math.round(o.w / 10)), back: 'wall', base: 0, sink: 0, aged: 0.6, agedSeed: 30 + k, wallColor: '#d4ccb8' });
-    hs.position.y = floor + 0.02; g.add(hs);
+    if (!FD) { hs.position.y = floor + 0.02; g.add(hs); }
     const toW = (u: number, v: number): P2 => [cx + u * Math.cos(th) + v * Math.sin(th), cz - u * Math.sin(th) + v * Math.cos(th)];
     const st = slopeSteps(1.8, floor - 0.05, 0, (u, v) => G(...toW(u, v)), 0.16, 0.32, { start: [0, (o.d + 1) / 2 - 0.02], dir: [0, 1], blocked: (u, v) => { const [x, z] = toW(u, v); return taken.some((r) => r.self !== o.name && inRect(r, x, z)); } });
     if (st) { const m = new THREE.Mesh(st, M.slab); m.name = `${o.name}石阶`; g.add(m); }
@@ -223,7 +225,7 @@ export function createTianzhu(S: TzSpec, H: (x: number, z: number) => number, la
     if (ramps.length) root.add(Object.assign(new THREE.Mesh(mergeGeometries(ramps), M.slab), { name: '中轴顺坡踏步' })); }
 
   // ---- 杏黄寺墙：前墙骑在山门上（墙头插进山门两山 1 米（门洞端头的小件会和山墙内外皮碰成同面，插深一点藏进殿里）） ----
-  { const W = S.wall, gate = halls.find((h) => Math.abs(h.s - W.s0) < 0.5);
+  if (!FD) { const W = S.wall, gate = halls.find((h) => Math.abs(h.s - W.s0) < 0.5);
     const ring: P2[] = [F.toW(W.s0, -W.u), F.toW(W.s1, -W.u), F.toW(W.s1, W.u), F.toW(W.s0, W.u), F.toW(W.s0, -W.u)];
     const half = gate ? gate.hall.width / 2 + (gate.hall.veranda ?? 0) - (W.inset ?? 1.0) : 2; /* 墙头插进山门多深：各寺山门不同，插的地方要避开山门里面的墙（上天竺 1.3） */
     const WG = (x: number, z: number) => Math.min(G(x, z), G(x + 2, z), G(x - 2, z), G(x, z + 2), G(x, z - 2));
@@ -232,11 +234,11 @@ export function createTianzhu(S: TzSpec, H: (x: number, z: number) => number, la
 
   // ---- 经幢、香炉、石座、树 ----
   const pst = new THREE.MeshStandardMaterial({ color: '#6a665d', roughness: 0.95, userData: { envScale: 0.3 } });
-  for (const [s, u] of S.pillars ?? []) { const [x, z] = F.toW(s, u), t = dharani(5.2, pst); t.scale.setScalar(0.62); t.position.set(x, G(x, z) - 0.05, z); t.name = '经幢'; root.add(t); }
-  for (const [s, u] of S.censers ?? []) { const [x, z] = F.toW(s, u), c = censer(); c.position.set(x, G(x, z) - 0.05, z); c.name = '铜香炉'; root.add(c); }
-  for (const [s, u] of S.plinthStones ?? []) { const [x, z] = F.toW(s, u), b = new THREE.Mesh(meterUV(new THREE.BoxGeometry(1.4, 1.9, 1.4), 2), M.slab); b.position.set(x, G(x, z) + 0.7, z); b.rotation.y = F.faceGate; b.name = '方石座'; root.add(b);
+  if (!FD) for (const [s, u] of S.pillars ?? []) { const [x, z] = F.toW(s, u), t = dharani(5.2, pst); t.scale.setScalar(0.62); t.position.set(x, G(x, z) - 0.05, z); t.name = '经幢'; root.add(t); }
+  if (!FD) for (const [s, u] of S.censers ?? []) { const [x, z] = F.toW(s, u), c = censer(); c.position.set(x, G(x, z) - 0.05, z); c.name = '铜香炉'; root.add(c); }
+  if (!FD) for (const [s, u] of S.plinthStones ?? []) { const [x, z] = F.toW(s, u), b = new THREE.Mesh(meterUV(new THREE.BoxGeometry(1.4, 1.9, 1.4), 2), M.slab); b.position.set(x, G(x, z) + 0.7, z); b.rotation.y = F.faceGate; b.name = '方石座'; root.add(b);
     const cap = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.22, 1.7), pst); cap.position.set(x, G(x, z) + 1.76, z); cap.rotation.y = F.faceGate; cap.name = '方石座顶'; root.add(cap); }
-  S.trees.forEach(([s, u, k, sc], i) => { const [x, z] = F.toW(s, u); root.add(treeAt(k, 400 + i * 7, sc, x, z, G(x, z))); });
+  if (!FD) S.trees.forEach(([s, u, k, sc], i) => { const [x, z] = F.toW(s, u); root.add(treeAt(k, 400 + i * 7, sc, x, z, G(x, z))); });
   for (const [t, s, u, up] of S.notes ?? []) { const [x, z] = F.toW(s, u); label?.(t, x, G(x, z) + up, z); }
 
   root.traverse((o) => { if (o instanceof THREE.Mesh) { o.castShadow = true; o.receiveShadow = true; } });

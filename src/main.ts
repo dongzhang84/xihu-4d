@@ -44,6 +44,8 @@ import { placeJianpao } from './landmarks/jianpaoPlace';
 import { placeBaoqing } from './landmarks/baoqingPlace';
 import { placeGuyun } from './landmarks/guyunPlace';
 import { placeBaopu } from './landmarks/baopuPlace';
+import { placeTianzhu } from './landmarks/tianzhuPlace';
+import { TZ_XIA } from './landmarks/tianzhu';
 import { BAOPU_ROCKS } from './landmarks/baopu';
 import { placeGushanPark, type ParkNeighbor } from './landmarks/gushanParkPlace';
 import { createWenlange, wenlangeRocks, type WenlanData } from './landmarks/wenlange';
@@ -210,6 +212,7 @@ const JC_REFLECT = 5;
 /** 冷泉溪倒影图层：溪水面在 49.6 米，单独一面镜子只画这个图层（2026-12-04 灵隐寺地基） */
 const LY_REFLECT = 6;
 const LZ_REFLECT = 7; /* 刘庄月华池（比湖面高 1.2 米）单独一面镜子的图层 */
+const TZ_REFLECT = 8; /* 三天竺门前溪、池单独一面镜子的图层（2026-12-05） */
 const LY_GRASS = 40000; /* 灵隐寺周边草丛株数（设计页同密度；?lygrass=N 调试对照） */
 /** 城里能站人的面（路面、河水面）有多高：相机限高用，杭州城建好以后换成 city.userData.surfaceAt */
 let citySurfaceAt: (x: number, z: number) => number = () => -Infinity;
@@ -2005,6 +2008,14 @@ async function build() {
   const baopu = query.has('nobp') ? new THREE.Group() : placeBaopu(terrain, [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])], query.has('bpbase'));
   scene.add(baopu);
   tmark('抱朴道院');
+  // 下天竺法镜寺（约 1915；2026-12-05 第一步只打地基，用户："下天竺还不错，你先去大图上把下天竺的地基打一下"）：地形不挖，台基顺坡砌；门前葛洪川铺 0.5 米局部地面压出溪床、反光水（tianzhuPlace.ts）。?noxtz 调试对照
+  if (!query.has('noxtz')) {
+    const xt = placeTianzhu(TZ_XIA, terrain, [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])], { normals, sunDir: atmo.sunDir, color: WATER, layer: TZ_REFLECT, create: createCanalWater }, { foundation: true });
+    scene.add(xt.group, ...xt.waterMeshes);
+    for (const o of [atmo.sky, terrain.mesh, xt.group, vegGroup]) o.traverse((c) => c.layers.enable(TZ_REFLECT));
+    water.hideInReflection.push(...xt.waterMeshes);
+    tmark('下天竺');
+  }
   // 孤山路（环孤山一圈的石板游步道，约 1915；2026-12-04 用户审过设计稿 design/gushanroad.html v4："画在3D大图上，并入main"）：
   // 西泠桥东南头 → 南岸经俞楼、孤山公园 → 东岸接白堤；北岸小径经放鹤亭、九曲桥 → 接白堤（gushanRoadPlace.ts）。?nogr 调试对照
   // 冯小青墓（孤山北麓，约 1915；2026-12-04 用户审过设计稿 design/fengxiaoqing.html："加到3D里"）：离北岸小径十几米，和孤山路共用一块局部地面（先路、再挖池削亭基）。?nofxq 调试对照
@@ -2192,6 +2203,9 @@ async function build() {
       view: { position: V(-170, 45, -40), target: V(-216, 22, -160) } },
     // 抱青别墅：北里湖上东南往西北看南立面、山墙（2026-12-04）
     // 抱朴道院：葛岭南坡上空东南往西北看山门、石板路、道院、初阳台（2026-12-05 打地基）
+    // 下天竺：寺前东南高处往西北看（2026-12-05 打地基）
+    { name: '下天竺', x: -4470, z: 2380, radius: 70,
+      view: { position: V(-4420, 110, 2490), target: V(-4475, 62, 2400) } },
     { name: '抱朴道院', x: -840, z: -140, radius: 80,
       view: { position: V(-700, 170, 60), target: V(-820, 80, -100) } },
     // 孤云草舍：北山街路边东南往西北看南立面、塔亭（2026-12-05）
