@@ -96,7 +96,8 @@ const gy = (x: number, z: number) => ground(x, z);
 const VIEWS: Record<string, [THREE.Vector3, THREE.Vector3]> = {
   bird: [V(MX + 80, 75, -40), V(MX, 20, -160)],
   top: [V(MX, 200, -154.99), V(MX, 0, -155)],
-  gate: [V(JP.gate.x + 6, gy(JP.gate.x + 6, JP.gate.z + 9) + 1.7, JP.gate.z + 9), V(JP.gate.x, gy(JP.gate.x, JP.gate.z) + 2, JP.gate.z)],
+  gate: [V(JP.gate.x + 0.6, gy(JP.gate.x, JP.gate.z + 7) + 1.4, JP.gate.z + 7), V(JP.gate.x, gy(JP.gate.x, JP.gate.z) + 4.5, JP.gate.z)], // 门楼正面略仰视（同用户给的照片）
+  lane: [V(JP.gate.x, gy(JP.gate.x, JP.gate.z - 1) + 1.7, JP.gate.z - 1), V(JP.gate.x, gy(JP.gate.x, JP.gate.z - 14) + 1.6, JP.gate.z - 14)], // 夹道里往北看
   pond: [V(JP.pond.x1 + 8, gy(JP.pond.x1 + 8, JP.pond.z0 + 6) + 5, JP.pond.z0 + 6), V((JP.pond.x0 + JP.pond.x1) / 2, PD.water, (JP.pond.z0 + JP.pond.z1) / 2 - 2)], // 东南坡上看小池，后面桂花厅
   main: [V(JP.main.x + 12, gy(JP.main.x + 12, -165) + 3, -165), V(JP.main.x, gy(JP.main.x, JP.main.z) + 5, JP.main.z)],
   lake: [V(MX + 20, 4, 60), V(MX, 20, -150)],

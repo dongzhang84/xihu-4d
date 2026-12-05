@@ -13,13 +13,14 @@ import { rubbleTexture, stoneSlabTexture, stairsGeo, treeAt, meterUV } from './s
 export const JP = {
   x0: -245, x1: -168, z0: -103, z1: -210, // 园界（南边临湖，北边到坚匏主楼后 10 米）
   road: { z: -100, w: 3.0 }, // 1915 年的北山街：3 米石板路，贴地走
-  gate: { x: -175, z: -103 }, // 正面最平缓处（门前后各 4 米、左右 2 米内地面只差 1.4 米；12-04 用户：门造在斜坡上非常不合理）
+  gate: { x: -172, z: -103 }, // 今北山街 29 号（OSM 门牌 −171.5, −105.3），也正是正面最平缓处（12-04 用户给的今天大门照片）
   pond: { x0: -240, x1: -226, z0: -130, z1: -141 }, // 小池：坡最缓的地方，石驳岸砌起来，水面按池底最高处定（不往下挖）
   gui: { x: -213, z: -147, w: 11, d: 7 }, // 桂花厅
   ting: { x: -224, z: -160, s: 4 }, // 池北方亭
   main: { x: -205, z: -195, w: 20, d: 10 }, // 坚匏主楼（坡顶较平处）
   side: { x: -178, z: -186, w: 8, d: 7 }, // 东头小楼
-  stair: [[-175, -106.5], [-182, -150], [-192, -165], [-200, -176], [-200, -189]] as [number, number][], // 门到主楼的石阶，顺坡
+  lane: 14, // 门后夹道长（往北上坡）
+  stair: [[-172, -118], [-182, -150], [-192, -165], [-200, -176], [-200, -189]] as [number, number][], // 夹道出口到主楼的石阶，顺坡
   corridor: [[-236, -172], [-226, -176], [-216, -178], [-206, -180]] as [number, number][], // 回廊：一段段顺坡跌落
 };
 
@@ -70,15 +71,46 @@ export function createJianpao(G: (x: number, z: number) => number): THREE.Group 
   const J = JP;
   // ---- 园墙：沿坡走（墙脚取两侧最低地面），南面正中门楼 ----
   const gx = J.gate.x, zf = J.z0;
-  // 门台：门洞底下砌一块条石门台（不挖山：台面 = 门洞前后最高地面 + 0.1，低的一侧乱石砌高），门外一道石阶下到坡上
-  const padW = 5.2, padD = 4.0, [glo, ghi] = span(G, gx, zf, padW, padD), padTop = ghi + 0.1;
-  { const b = new THREE.Mesh(new THREE.BoxGeometry(padW, padTop - glo + 0.5, padD), m.rubble); b.position.set(gx, (padTop + glo - 0.5) / 2 - 0.1, zf); wallUV(b.geometry, -1.6, 2.5); grp.add(b);
-    const c = new THREE.Mesh(meterUV(new THREE.BoxGeometry(padW + 0.1, 0.2, padD + 0.1), 3), m.slab); c.position.set(gx, padTop - 0.04, zf); grp.add(c);
-    const lo = Math.min(...[-1.3, 0, 1.3].map((dx) => G(gx + dx, zf + padD / 2 + 1.5))); if (padTop - lo > 0.2) { const st = stairsGeo(2.6, padTop + 0.06, lo, 0.32, 0.15, 1.0); /* 台阶脚取宽度两头和中间最低的地面、埋 1 米：横坡上不露底 */ const sm = new THREE.Mesh(st.geo, m.stone); sm.position.set(gx, 0, zf + padD / 2 + 0.05); grp.add(sm); } } // 门外（南）石阶往下
-  const GW = (x: number, z: number) => (Math.abs(x - gx) < padW / 2 && Math.abs(z - zf) < padD / 2 ? padTop + 0.06 : G(x, z)); // 门头和门洞两边的墙脚落在门台上
-  grp.add(createGardenWall({ path: [[J.x1, zf], [J.x0, zf], [J.x0, J.z1], [J.x1, J.z1], [J.x1, zf]], height: 3.2, seed: 41, aged: 0.6, footAtMin: true,
-    gates: [{ a: [gx + 1.5, zf], b: [gx - 1.5, zf] }] }, GW)); /* 一整圈闭合；南面开门，墙门一体 */
-  // ---- 门楼到主楼：顺坡石阶 ----
+  // ---- 大门楼（今存，照 12-04 用户给的今天照片）：高出两侧围墙的一段白粉墙（宽 6、高 6 米），顶上深色砖雕门头（两道额枋线脚 + 瓦檐、两头起翘），
+  //      石匾"堅匏別墅"（从右往左），窄高门洞（1.3 × 2.5 米）配黄褐石门框；门后一条夹道（两侧高墙）顺坡往北上 ----
+  const FW = 6.0, FH = 6.0, FT = 0.6, DW = 1.3, DH = 2.5;
+  const padW = FW + 0.6, padD = 3.2, [glo, ghi] = span(G, gx, zf + 0.6, padW, padD), padTop = ghi + 0.1; // 门台：门楼脚下一块条石台（不挖山，低的一侧乱石砌高）
+  { const b = new THREE.Mesh(new THREE.BoxGeometry(padW, padTop - glo + 0.5, padD), m.rubble); b.position.set(gx, (padTop + glo - 0.5) / 2 - 0.1, zf + 0.6); wallUV(b.geometry, -1.6, 2.5); grp.add(b);
+    const c = new THREE.Mesh(meterUV(new THREE.BoxGeometry(padW + 0.1, 0.2, padD + 0.1), 3), m.slab); c.position.set(gx, padTop - 0.04, zf + 0.6); grp.add(c);
+    const lo = Math.min(...[-1.0, 0, 1.0].map((dx) => G(gx + dx, zf + 0.6 + padD / 2 + 1.2))); if (padTop - lo > 0.2) { const st = stairsGeo(2.0, padTop + 0.06, lo, 0.32, 0.15, 1.0); const sm = new THREE.Mesh(st.geo, m.stone); sm.position.set(gx, 0, zf + 0.6 + padD / 2 + 0.05); grp.add(sm); } }
+  const y0 = padTop + 0.06;
+  const white = new THREE.MeshStandardMaterial({ color: '#e4e1d8', roughness: 0.95, userData: { envScale: 0.3 } });
+  const dark = new THREE.MeshStandardMaterial({ color: '#3b3a36', roughness: 0.9, userData: { envScale: 0.2 } });
+  const frameMat = new THREE.MeshStandardMaterial({ color: '#a8976a', roughness: 0.95, userData: { envScale: 0.2 } });
+  const box = (w: number, h: number, d: number, x: number, y: number, z: number, mat: THREE.Material) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); b.position.set(x, y, z); grp.add(b); return b; };
+  // 门楼墙：门洞两边两块 + 门洞上一块（门洞是真的空的，能看进夹道）
+  const sideW = (FW - DW) / 2;
+  box(sideW, FH, FT, gx - DW / 2 - sideW / 2, y0 + FH / 2 - 0.3, zf, white); box(sideW, FH, FT, gx + DW / 2 + sideW / 2, y0 + FH / 2 - 0.3, zf, white);
+  box(DW + 0.02, FH - DH, FT - 0.04, gx, y0 + DH + (FH - DH) / 2 - 0.3, zf, white); /* 中间一块比两边薄 4 厘米、宽 2 厘米，接缝面不同面 */
+  // 石门框：两根门柱 + 门楣 + 门槛，比墙面凸出 8 厘米
+  const fz = zf + FT / 2 + 0.04;
+  box(0.28, DH + 0.28, 0.16, gx - DW / 2 - 0.14, y0 + (DH + 0.28) / 2 - 0.02, fz, frameMat); box(0.28, DH + 0.28, 0.16, gx + DW / 2 + 0.14, y0 + (DH + 0.28) / 2 - 0.02, fz, frameMat);
+  box(DW, 0.28, 0.17, gx, y0 + DH + 0.12, fz + 0.005, frameMat);
+  box(DW + 0.04, 0.16, FT + 0.3, gx, y0 + 0.05, zf + 0.12, frameMat); // 门槛（石）
+  // 砖雕门头：两道额枋线脚（一道比一道凸）+ 瓦檐，两头起翘
+  const topY = y0 + FH - 0.3;
+  box(FW + 0.2, 0.5, FT + 0.24, gx, topY + 0.25, zf, dark); box(FW + 0.5, 0.36, FT + 0.5, gx, topY + 0.68, zf, dark);
+  box(FW + 0.9, 0.22, FT + 1.0, gx, topY + 0.97, zf, dark); // 瓦檐
+  for (const sx of [-1, 1]) { const t = box(0.9, 0.22, FT + 0.88, gx + sx * (FW / 2 + 0.55), topY + 1.12, zf, dark); /* 比瓦檐窄 12 厘米，前后面不同面 */ t.rotation.z = sx * 0.35; } // 两头起翘
+  // 石匾"堅匏別墅"：黑框白底黑字，从右往左
+  { const c = document.createElement('canvas'); c.width = 512; c.height = 160; const g = c.getContext('2d')!;
+    g.fillStyle = '#1e1d1b'; g.fillRect(0, 0, 512, 160); g.fillStyle = '#ece8dc'; g.fillRect(14, 14, 484, 132);
+    g.fillStyle = '#1e1d1b'; g.font = 'bold 96px "Kaiti SC", "STKaiti", "PingFang SC", serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    const txt = '堅匏別墅'; for (let i = 0; i < 4; i++) g.fillText(txt[i], 512 - 64 - i * 120 - 8, 84); // 从右往左写
+    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+    const pq = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 0.8), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.8 })); pq.position.set(gx, y0 + DH + 1.15, zf + FT / 2 + 0.06); grp.add(pq); }
+  // 两侧围墙：接到门楼墙两边（插进门楼墙 10 厘米），一整圈闭合
+  grp.add(createGardenWall({ path: [[gx - FW / 2 + 0.1, zf], [J.x0, zf], [J.x0, J.z1], [J.x1, J.z1], [J.x1, zf], [gx + FW / 2 - 0.1, zf]], height: 3.4, seed: 41, aged: 0.6, footAtMin: true }, G));
+  // 门后夹道：两侧 4.5 米高白墙夹一条约 1.6 米宽的顺坡石阶，往北上 J.lane 米
+  const laneEnd = zf - FT / 2 - J.lane;
+  for (const sx of [-1, 1]) grp.add(createGardenWall({ path: [[gx + sx * (DW / 2 + 0.45), zf - FT / 2 + 0.1], [gx + sx * (DW / 2 + 0.45), laneEnd]], height: 4.5, thick: 0.3, seed: 47 + sx, aged: 0.7, footAtMin: true }, G));
+  // ---- 夹道里的石阶 + 出夹道到主楼的石阶：顺坡 ----
+  slopeSteps([[gx, zf - FT / 2 - 0.05], [gx, laneEnd - 0.5]], 1.5);
   slopeSteps(J.stair);
   // ---- 小池：石驳岸围起来，水面 = 池里最高地面 + 0.15（不往下挖，低的一侧驳岸砌高）----
   const P = J.pond, [plo, phi] = span(G, (P.x0 + P.x1) / 2, (P.z0 + P.z1) / 2, P.x1 - P.x0, P.z0 - P.z1), water = phi + 0.15;
