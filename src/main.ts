@@ -2020,7 +2020,7 @@ async function build() {
   // 地形不挖，台基顺坡砌；下天竺门前葛洪川、中天竺金莲池铺 0.5 米局部地面压出水床、反光水（tianzhuPlace.ts）；香道贴地、陡处踏步（tianzhuRoad.ts）。?notz 调试对照
   if (!query.has('notz')) {
     const vg = [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])], wopt = { normals, sunDir: atmo.sunDir, color: WATER, layer: TZ_REFLECT, create: createCanalWater };
-    const tzs = [TZ_XIA].map((S) => placeTianzhu(S, terrain, vg, wopt, { foundation: true })); // 12-05 用户："我这让你画路没让你把中天竺和上天竺都加上去。去掉这两个，保留下天竺的地基！"——主地图只放下天竺地基 + 香道
+    const tzs = [TZ_XIA].map((S) => placeTianzhu(S, terrain, vg, wopt, { foundation: query.has('xtzbase') })); // 主地图只放下天竺 + 香道（中、上天竺只在设计页）。12-05 用户："下面开始在下天竺地基上按照建模的盖房子"——放全套，?xtzbase 只看地基
     const road = placeTianzhuRoad(terrain, vg);
     scene.add(road, ...tzs.flatMap((t) => [t.group, ...t.waterMeshes]));
     for (const o of [atmo.sky, terrain.mesh, vegGroup, ...tzs.map((t) => t.group)]) o.traverse((c) => c.layers.enable(TZ_REFLECT));

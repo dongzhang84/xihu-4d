@@ -43,7 +43,7 @@
 | 抱朴道院（葛岭，1915–1919 大修后） | [baopu.html](baopu.html) | 设计稿 5 版（4、5 是主地图地基）；主地图 v2（2026-12-05） | — | [景点卡](../docs/research/抱朴道院.md) |
 | 上天竺法喜寺（约 1915） | [shangtianzhu.html](shangtianzhu.html) | 设计稿 1，待审（2026-12-05，不进主场景） | — | [景点卡](../docs/research/上天竺.md) |
 | 中天竺法净寺（约 1915） | [zhongtianzhu.html](zhongtianzhu.html) | 设计稿 1，待审（2026-12-05，不进主场景） | — | [景点卡](../docs/research/中天竺.md) |
-| 下天竺法镜寺（约 1915） | [xiatianzhu.html](xiatianzhu.html) | 设计稿 1；主地图只有地基（2026-12-05） | — | [景点卡](../docs/research/下天竺.md) |
+| 下天竺法镜寺（约 1915） | [xiatianzhu.html](xiatianzhu.html) | 设计稿 1，已进主场景（2026-12-05） | — | [景点卡](../docs/research/下天竺.md) |
 | 孤云草舍（今新新饭店西楼，1912） | [guyun.html](guyun.html) | 设计稿 3 版；主地图 v1（2026-12-05） | — | [景点卡](../docs/research/孤云草舍.md) |
 | 抱青别墅（1907） | [baoqing.html](baoqing.html) | 设计稿 8 版；主地图 v1（2026-12-04） | — | [景点卡](../docs/research/抱青别墅.md) |
 | 坚匏别墅（小刘庄、小莲庄，约 1915） | [jianpao.html](jianpao.html) | 设计稿 9 版；主地图 v3（2026-12-04） | — | [景点卡](../docs/research/坚匏别墅.md) |
@@ -326,7 +326,9 @@ v1（最新）：用户："我们还有usage，你再建模一下中天竺"。�
 
 页面 [xiatianzhu.html](xiatianzhu.html)（`?view=bird|front|court|hall|back|side|top`），状态：**设计稿 1，待审**（2026-12-05，只做设计页、不进主地图）。景点卡 [docs/research/下天竺.md](../docs/research/下天竺.md)。中天竺、上天竺只调研、没建模。
 
-主地图撤回到只有地基（最新）：用户："我这让你画路没让你把中天竺和上天竺都加上去。去掉这两个，保留下天竺的地基！"——主地图里下天竺只留地基，殿房墙树撤掉。曾经整套放上去过：[3D 大图](下天竺/3D大图.jpg)。
+已进主场景（最新）：用户："下面开始在下天竺地基上按照建模的盖房子，然后并入main并update design"。地基上放全套：天王殿（法鏡寺）、正殿、后殿、配房、伽蓝殿、祖师殿、杏黄寺墙、经幢、古树；门前天竺香道（青石板）。[3D 大图](下天竺/3D大图.jpg)、[山门](下天竺/3D大图-山门.jpg)
+
+主地图撤回到只有地基：用户："我这让你画路没让你把中天竺和上天竺都加上去。去掉这两个，保留下天竺的地基！"——主地图里下天竺只留地基，殿房墙树撤掉。曾经整套放上去过：[3D 大图](下天竺/3D大图.jpg)。
 
 （之前）已进主场景：用户："开始做，做完了直接加入3D merge to main我来review"（先定位天竺香道，见 [docs/research/天竺香道.md](../docs/research/天竺香道.md)）。地基审过（用户："可以"），殿、房、墙、经幢、树全部放上主地图。 [3D 大图](下天竺/3D大图.jpg)
 
