@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createHall, liftedBand, type HallParams } from '../generators/hall';
 import { tileTexture } from '../generators/pavilion';
 import { createGardenWall } from '../generators/gardenWall';
+import { createCorridor } from '../generators/corridor';
 import { buildTree, SHAPES } from '../generators/tree';
 import { buildSpeciesTree, speciesLeafTexture, SPECIES, type Species } from '../generators/speciesTree';
 import { barkMaterial, createLeafMaterial } from '../scene/vegetation';
@@ -21,8 +22,14 @@ export interface GushanParkData {
   sideGates: { c: [number, number] }[];
   lions: { c: [number, number] }[];
   chuihua: { name: string; c: [number, number]; hall: HallParams };
-  ruinColumns: { base: string; cols: number; rows: number; spanU: number; spanV: number };
-  axisPath: { from: [number, number]; to: [number, number]; w: number };
+  /** 遗址台基上一排排柱础：二进后的奏事殿、四进楠木寝宫（12-04 用户：园里怎么就这么一点东西） */
+  ruins: { base: string; cols: number; rows: number; spanU: number; spanV: number }[];
+  /** 中轴甬道（奏事殿到寝宫约 3 米宽，皇帝专用道）分几段，台阶处断开 */
+  axisPaths: { from: [number, number]; to: [number, number]; w: number }[];
+  /** 垂花门两侧的抄手廊 */
+  corridors: { name: string; path: [number, number][] }[];
+  /** 五进：上孤山台阶尽头的石壁，刻“孤山”两大字（朱红正楷） */
+  stoneWall: { c: [number, number]; w: number; h: number; t: number; text: string };
   trees: { kind: Species | 'willow'; c: [number, number]; h: number }[];
 }
 const WALL = '#d8d3c7';
@@ -163,19 +170,41 @@ export function createGushanPark(D: YueData & GushanParkData, M: YueMats, G: Ret
   { const h = D.chuihua, o = createHall({ ...h.hall, wallColor: WALL }); o.position.set(h.c[0], baseTop(h.name, h.c), h.c[1]); o.name = h.name; grp.add(o); }
   // ---- 奏事殿遗址：台基上一排排柱础 ----
   {
-    const R = D.ruinColumns, b = D.bases.find((q) => q.name === R.base)!, y = G.ground(b.c[0], b.c[1]) + b.h, parts: THREE.BufferGeometry[] = [];
+    const parts: THREE.BufferGeometry[] = [];
+    for (const R of D.ruins) { const b = D.bases.find((q) => q.name === R.base)!, y = G.ground(b.c[0], b.c[1]) + b.h;
     for (let i = 0; i < R.cols; i++) for (let j = 0; j < R.rows; j++) {
       const u = b.c[0] - R.spanU / 2 + (R.spanU * i) / (R.cols - 1), v = b.c[1] - R.spanV / 2 + (R.spanV * j) / (R.rows - 1);
       parts.push(new THREE.CylinderGeometry(0.42, 0.5, 0.28, 16).translate(u, y + 0.14, v), new THREE.BoxGeometry(1.0, 0.08, 1.0).translate(u, y + 0.04 + 0.02, v));
-    }
-    grp.add(Object.assign(new THREE.Mesh(mergeGeometries(parts.map(plain)), M.stone), { name: '奏事殿柱础' }));
+    } }
+    grp.add(Object.assign(new THREE.Mesh(mergeGeometries(parts.map(plain)), M.stone), { name: '遗址柱础' }));
   }
   // ---- 甬道：青石板（同岳王庙、俞楼中轴路），顶面比泥地高 5 厘米 ----
-  {
-    const P = D.axisPath, [a, b] = P.from, [c, d] = P.to, L = Math.hypot(c - a, d - b), y = G.ground((a + c) / 2, (b + d) / 2);
+  for (const P of D.axisPaths) {
+    const [a, b] = P.from, [c, d] = P.to, L = Math.hypot(c - a, d - b), y = G.ground((a + c) / 2, (b + d) / 2);
     const tex = pathTexture(); tex.repeat.set(1, L / P.w);
     const m = new THREE.Mesh(new THREE.BoxGeometry(P.w, 0.12, L), new THREE.MeshStandardMaterial({ map: tex, color: '#b4b8b8', roughness: 0.9, userData: { envScale: 0.15 } }));
     m.position.set((a + c) / 2, y + 0.04, (b + d) / 2); m.rotation.y = Math.atan2(c - a, d - b); m.name = '甬道'; grp.add(m);
+  }
+  // ---- 抄手廊：垂花门两侧，顺院子东西边往里接到奏事殿前 ----
+  for (const c of D.corridors) { const cor = createCorridor({ path: c.path, width: 2.0, height: 2.6, roofHeight: 0.9 }); cor.position.y = G.ground(c.path[1][0], c.path[1][1]) + 0.1; cor.name = c.name; grp.add(cor); }
+  // ---- 石壁“孤山”：台阶尽头，正对公园大门；朱红正楷两字约 1.5 米见方，从右往左（孤在右）----
+  {
+    const S = D.stoneWall, [u, v] = S.c, y = G.ground(u, v + S.t / 2 + 0.6);
+    const cv = document.createElement('canvas'); cv.width = 1024; cv.height = Math.round((1024 * S.h) / S.w);
+    const g = cv.getContext('2d')!;
+    g.fillStyle = '#5f5b53'; g.fillRect(0, 0, cv.width, cv.height);
+    for (let i = 0; i < 2600; i++) { g.fillStyle = `rgba(${Math.random() < 0.5 ? '60,58,52' : '190,186,174'},${0.05 + Math.random() * 0.12})`; g.fillRect(Math.random() * cv.width, Math.random() * cv.height, 2 + Math.random() * 10, 2 + Math.random() * 6); }
+    g.strokeStyle = 'rgba(40,38,34,0.35)'; g.lineWidth = 3; // 石块缝
+    for (let r = 1; r < 4; r++) { const yy = (r * cv.height) / 4; g.beginPath(); g.moveTo(0, yy); g.lineTo(cv.width, yy); g.stroke(); }
+    const px = cv.width / S.w, fs = 1.5 * px; // 字 1.5 米见方
+    g.fillStyle = '#9e2218'; g.font = `bold ${fs}px "Kaiti SC", "STKaiti", "KaiTi", serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+    const chars = [...S.text].reverse();
+    chars.forEach((ch, i) => g.fillText(ch, cv.width / 2 + (i - (chars.length - 1) / 2) * fs * 1.25, cv.height * 0.45));
+    const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
+    const side = new THREE.MeshStandardMaterial({ color: '#5f5b53', roughness: 0.95, userData: { envScale: 0.25 } });
+    const face = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.92, userData: { envScale: 0.25 } });
+    const m = new THREE.Mesh(new THREE.BoxGeometry(S.w, S.h + 0.6, S.t), [side, side, side, side, face, side]); // +z 面朝门；下面埋 0.6
+    m.position.set(u, y - 0.6 + (S.h + 0.6) / 2, v); m.name = '孤山石壁'; grp.add(m);
   }
   // ---- 树 ----
   {

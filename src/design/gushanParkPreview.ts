@@ -45,8 +45,8 @@ const H = (x: number, z: number) => {
 };
 const G = yueGround(D, (u, v) => H(...F.toWorld(u, v)));
 
-// 地形：u −80…80、v −110…50
-const U0 = -80, U1 = 80, V0 = -110, V1 = 50, N = U1 - U0, M = V1 - V0; // 0.5 米一格（台地边的陡坎要落在挡土墙里）
+// 地形：u −80…80、v −140…50
+const U0 = -80, U1 = 80, V0 = -140, V1 = 50, N = U1 - U0, M = V1 - V0; // 0.5 米一格（台地边的陡坎要落在挡土墙里）
 {
   const g = new THREE.PlaneGeometry(N, M, N * 2, M * 2).rotateX(-Math.PI / 2);
   const pos = g.getAttribute('position') as THREE.BufferAttribute;
@@ -82,7 +82,7 @@ const label = (text: string, x: number, y: number, z: number) => {
   s.scale.set((c.width / 64) * 3, 3, 1); s.position.set(x, y, z); s.renderOrder = 10; labels.add(s);
 };
 for (const b of D.bases) label(b.name, b.c[0], G.ground(b.c[0], b.c[1]) + 9, b.c[1]);
-label('“日月光華”牌坊', 0, 12, 5); label('孤山路', -26, 4.5, -4); label('西湖', 0, 3, 30); label('孤山', 0, 24, -100);
+label('“日月光華”牌坊', 0, 12, 5); label('孤山路', -26, 4.5, -4); label('西湖', 0, 3, 30); label('孤山', 0, 30, -125); label('“孤山”石壁', 0, 19, -102.6); label('上孤山台阶', 6, 14, -91);
 labels.visible = query.get('labels') === '1' || (query.get('labels') !== '0' && ['bird', 'top', 'south', null].includes(query.get('view')) && !query.get('cam')); // 近景默认不挂标签（字太大挡画面）
 
 // 太阳：世界方向转到俞楼坐标（整组在主地图里转 −26.6°，这里反转回来）
@@ -103,13 +103,15 @@ scene.traverse((o) => {
 
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 const VIEWS: Record<string, [THREE.Vector3, THREE.Vector3]> = {
-  bird: [V(-70, 60, 75), V(0, 5, -28)],
-  top: [V(0, 170, -30.01), V(0, 0, -30)],
+  bird: [V(-80, 70, 70), V(0, 5, -45)],
+  top: [V(0, 210, -45.01), V(0, 0, -45)],
   lake: [V(0, 3.2, 38), V(0, 5, -6)], // 湖上正对牌坊（同用户给的照片）
   side: [V(-34, 3.2, 1), V(4, 4, 6)], // 码头侧面（同布里斯托 Ar01-012）
   gate: [V(-6, 3.4, 2), V(0, 4, -14)], // 路上看公园门
-  court: [V(6, 4.8, -22), V(0, 5, -40)], // 前院看垂花门
-  ruin: [V(-14, 8.5, -45), V(0, 6, -64)], // 奏事殿遗址
+  court: [V(5, 4.6, -19.4), V(0, 5.4, -26)], // 进门看垂花门和抄手廊
+  ruin: [V(-14, 9, -30), V(0, 6, -50)], // 奏事殿遗址
+  hall: [V(12, 9, -52), V(0, 7, -78)], // 楠木寝宫遗址
+  stairs: [V(0, 7.6, -60), V(0, 10, -100)], // 中轴看上孤山台阶和“孤山”石壁
 };
 const setCam = (p: THREE.Vector3, t: THREE.Vector3) => { camera.position.copy(p); controls.target.copy(t); camera.lookAt(t); controls.update(); };
 const camArg = query.get('cam')?.split(',').map(Number);
