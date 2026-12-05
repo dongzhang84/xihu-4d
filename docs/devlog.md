@@ -8,6 +8,12 @@
 
 ---
 
+## 2026-12-04 景点栏名园去括号
+
+用户："把刚才的别墅也放到名园里，之前tab里名园的括号都去掉"。名园：刘庄、郭庄、蒋庄、漪园、坚匏别墅（坚匏别墅已在名园里）。
+
+---
+
 ## 2026-12-04 文档补齐：CHANGELOG、DAILY、README 版本表、design 表
 
 - 用户："update changelog, daily.md，design看一下是不是update to date, design/readme"。

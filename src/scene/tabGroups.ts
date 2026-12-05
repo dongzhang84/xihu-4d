@@ -29,12 +29,12 @@ export const TAB_GROUPS: TabGroup[] = [
   { name: '西岸', items: ['郭庄', '刘庄', '苏堤', '玉带桥', '花港观鱼', '蒋庄', '于谦墓'].map((label) => ({ label })) },
   { name: '湖中', items: ['小瀛洲', '三潭印月', '湖心亭'].map((label) => ({ label })) },
   { name: '南山', items: ['雷峰塔', '白云庵', '净慈寺'].map((label) => ({ label })) },
-  { name: '名园', noFly: true, items: [
-    { label: '刘庄（水竹居）', go: '刘庄' },
-    { label: '郭庄（宋庄）', go: '郭庄' },
-    { label: '蒋庄（小万柳堂）', go: '蒋庄' },
-    { label: '漪园（白云庵）', go: '白云庵' },
-    { label: '坚匏别墅（小刘庄）', go: '坚匏别墅' },
+  { name: '名园', noFly: true, items: [ // 12-04 用户：名园按钮去掉括号
+    { label: '刘庄', go: '刘庄' },
+    { label: '郭庄', go: '郭庄' },
+    { label: '蒋庄', go: '蒋庄' },
+    { label: '漪园', go: '白云庵' },
+    { label: '坚匏别墅', go: '坚匏别墅' },
   ] },
   { name: '东岸·城', items: ['柳浪闻莺', '钱王祠', '杭州城'].map((label) => ({ label })) },
   { name: '湖外', noFly: true, items: ['灵隐寺', '六和塔', '钱塘江'].map((label) => ({ label })) },
