@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { createHall } from '../generators/hall';
 import { createCorridor } from '../generators/corridor';
 import { createGardenWall, wallUV } from '../generators/gardenWall';
-import { rubbleTexture, stoneSlabTexture, treeAt, meterUV } from './siteKit';
+import { rubbleTexture, stoneSlabTexture, stairsGeo, treeAt, meterUV } from './siteKit';
 
 /**
  * 坚匏别墅（小刘庄、小莲庄；宝石山南麓，今北山街 29–32 号），约 1915。2026-12-04 设计稿，单独页面 design/jianpao.html，不进主地图。
@@ -13,13 +13,13 @@ import { rubbleTexture, stoneSlabTexture, treeAt, meterUV } from './siteKit';
 export const JP = {
   x0: -245, x1: -168, z0: -103, z1: -210, // 园界（南边临湖，北边到坚匏主楼后 10 米）
   road: { z: -100, w: 3.0 }, // 1915 年的北山街：3 米石板路，贴地走
-  gate: { x: -191, z: -103 },
+  gate: { x: -175, z: -103 }, // 正面最平缓处（门前后各 4 米、左右 2 米内地面只差 1.4 米；12-04 用户：门造在斜坡上非常不合理）
   pond: { x0: -240, x1: -226, z0: -130, z1: -141 }, // 小池：坡最缓的地方，石驳岸砌起来，水面按池底最高处定（不往下挖）
   gui: { x: -213, z: -147, w: 11, d: 7 }, // 桂花厅
   ting: { x: -224, z: -160, s: 4 }, // 池北方亭
   main: { x: -205, z: -195, w: 20, d: 10 }, // 坚匏主楼（坡顶较平处）
   side: { x: -178, z: -186, w: 8, d: 7 }, // 东头小楼
-  stair: [[-191, -104], [-191, -160], [-200, -172], [-200, -189]] as [number, number][], // 门楼到主楼的石阶，顺坡
+  stair: [[-175, -106.5], [-182, -150], [-192, -165], [-200, -176], [-200, -189]] as [number, number][], // 门到主楼的石阶，顺坡
   corridor: [[-236, -172], [-226, -176], [-216, -178], [-206, -180]] as [number, number][], // 回廊：一段段顺坡跌落
 };
 
@@ -70,8 +70,14 @@ export function createJianpao(G: (x: number, z: number) => number): THREE.Group 
   const J = JP;
   // ---- 园墙：沿坡走（墙脚取两侧最低地面），南面正中门楼 ----
   const gx = J.gate.x, zf = J.z0;
+  // 门台：门洞底下砌一块条石门台（不挖山：台面 = 门洞前后最高地面 + 0.1，低的一侧乱石砌高），门外一道石阶下到坡上
+  const padW = 5.2, padD = 4.0, [glo, ghi] = span(G, gx, zf, padW, padD), padTop = ghi + 0.1;
+  { const b = new THREE.Mesh(new THREE.BoxGeometry(padW, padTop - glo + 0.5, padD), m.rubble); b.position.set(gx, (padTop + glo - 0.5) / 2 - 0.1, zf); wallUV(b.geometry, -1.6, 2.5); grp.add(b);
+    const c = new THREE.Mesh(meterUV(new THREE.BoxGeometry(padW + 0.1, 0.2, padD + 0.1), 3), m.slab); c.position.set(gx, padTop - 0.04, zf); grp.add(c);
+    const lo = Math.min(...[-1.3, 0, 1.3].map((dx) => G(gx + dx, zf + padD / 2 + 1.5))); if (padTop - lo > 0.2) { const st = stairsGeo(2.6, padTop + 0.06, lo, 0.32, 0.15, 1.0); /* 台阶脚取宽度两头和中间最低的地面、埋 1 米：横坡上不露底 */ const sm = new THREE.Mesh(st.geo, m.stone); sm.position.set(gx, 0, zf + padD / 2 + 0.05); grp.add(sm); } } // 门外（南）石阶往下
+  const GW = (x: number, z: number) => (Math.abs(x - gx) < padW / 2 && Math.abs(z - zf) < padD / 2 ? padTop + 0.06 : G(x, z)); // 门头和门洞两边的墙脚落在门台上
   grp.add(createGardenWall({ path: [[J.x1, zf], [J.x0, zf], [J.x0, J.z1], [J.x1, J.z1], [J.x1, zf]], height: 3.2, seed: 41, aged: 0.6, footAtMin: true,
-    gates: [{ a: [gx + 1.5, zf], b: [gx - 1.5, zf] }] }, G)); /* 一整圈闭合（北面沿主楼后山）；南面正中开门，用园墙构件的门头（门洞 + 门头瓦檐 + 门扇），墙和门连成一体不留缝（12-04 用户：围墙背后没有围上，大门和围墙有 gap） */
+    gates: [{ a: [gx + 1.5, zf], b: [gx - 1.5, zf] }] }, GW)); /* 一整圈闭合；南面开门，墙门一体 */
   // ---- 门楼到主楼：顺坡石阶 ----
   slopeSteps(J.stair);
   // ---- 小池：石驳岸围起来，水面 = 池里最高地面 + 0.15（不往下挖，低的一侧驳岸砌高）----
