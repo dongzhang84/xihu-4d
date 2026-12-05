@@ -2113,7 +2113,7 @@ async function build() {
       // 功德坊外看：方池、石板道、山门（同设计稿 front 机位）
       view: { position: V(qwWorld(-8, -50)[0], QW_FLOOR + 0.6, qwWorld(-8, -50)[1]), target: V(qwWorld(0, 10)[0], QW_FLOOR + 4, qwWorld(0, 10)[1]) } },
     { name: '柳浪闻莺', x: 510, z: 1725, radius: 60,
-      view: { position: V(519, 2.9, 1720), target: V(492, 3.9, 1709.5) } }, // 地面约 1.2，眼高 1.7
+      view: { position: V(470.5, 3.5, 1710.9), target: V(498.7, 4, 1710.1) } }, // 用户给的角度（12-04）：湖上离岸约 20 米、水面上 3.5 米，正对功德坊，钱王祠门在坊右后方，左边沿岸柳树和倒影
     // 玉带桥：从岳湖一侧（北边）水上往南看，和二我轩 1912 明信片差不多的方向
     { name: '玉带桥', x: yudaiData.x, z: yudaiData.z, radius: 30,
       view: { position: V(yudaiData.x + 8, 2.5, yudaiData.z - 32), target: V(yudaiData.x - 1, 3.5, yudaiData.z + 1.5) } }, // Y1-1 补：拉近到桥占画面六成左右（和 1912 明信片差不多）
