@@ -43,6 +43,7 @@ import { placeFanghe } from './landmarks/fanghePlace';
 import { placeJianpao } from './landmarks/jianpaoPlace';
 import { placeGushanPark } from './landmarks/gushanParkPlace';
 import { placeGushanRoad } from './landmarks/gushanRoadPlace';
+import { createFengxiaoqing, fxqGround, FXQ } from './landmarks/fengxiaoqing';
 import gushanParkData from '../data/features/gushanpark.json';
 import type { GushanParkData } from './landmarks/gushanPark';
 import { placeBaochuSurround, type BaochuSite } from './landmarks/baochuPlace';
@@ -1966,7 +1967,18 @@ async function build() {
   tmark('坚匏别墅');
   // 孤山路（环孤山一圈的石板游步道，约 1915；2026-12-04 用户审过设计稿 design/gushanroad.html v4："画在3D大图上，并入main"）：
   // 西泠桥东南头 → 南岸经俞楼、孤山公园 → 东岸接白堤；北岸小径经放鹤亭、九曲桥 → 接白堤（gushanRoadPlace.ts）。?nogr 调试对照
-  if (!query.has('nogr')) scene.add(placeGushanRoad(terrain, vegGroup, dem0, geo.baidi, [yulou, gushanPark, fanghe]));
+  // 冯小青墓（孤山北麓，约 1915；2026-12-04 用户审过设计稿 design/fengxiaoqing.html："加到3D里"）：离北岸小径十几米，和孤山路共用一块局部地面（先路、再挖池削亭基）。?nofxq 调试对照
+  const fxqOn = !query.has('nofxq');
+  if (!query.has('nogr')) scene.add(placeGushanRoad(terrain, vegGroup, dem0, geo.baidi, [yulou, gushanPark, fanghe], fxqOn ? {
+    wrap: fxqGround,
+    extras: (g) => {
+      const tomb = createFengxiaoqing(g); tomb.name = '冯小青墓';
+      const Q = FXQ.pond, pond = new THREE.Mesh(new THREE.PlaneGeometry(Q.rx * 2 + 1, Q.rz * 2 + 1).rotateX(-Math.PI / 2), water.calmMaterial());
+      pond.position.set(Q.x, Q.water, Q.z); pond.name = '冯小青墓·池';
+      return [tomb, pond];
+    },
+    clear: (x, z) => Math.hypot(x - FXQ.pav.x, z - (FXQ.pav.z - 2)) < 10,
+  } : {}));
   tmark('孤山路');
   // 净慈寺（2026-12-03 用户审过设计稿 design/jingci.html 后入库；data/features/jingcisi.json 的 design）：本地原点 = 北墙正中，
   // 路面高度取门前广场北边的地形；寺院范围里的地形压到各级台面以下（carveTerrainForTemple）
@@ -2150,6 +2162,9 @@ async function build() {
     { name: '孤山公园', x: -904.5, z: 904.9, radius: 60,
       // 湖上（牌坊南偏西）往北看：码头牌坊、公园门、院子、后面孤山（本地 (−20, 90) 看 (0, −30)，转 −12.06°）
       view: { position: V(-896.9, 32, 1036.2), target: V(-902.4, 4, 914.7) } },
+    { name: '冯小青墓', x: -964, z: 601, radius: 14,
+      // 北岸小径上、池子对面往南看亭（同 1914《西湖风景》照片的方向，抬高一点）
+      view: { position: V(-966, 7.5, 588), target: V(-964, 4.5, 603) } },
     { name: '岳王庙', x: -1640, z: 700, radius: 110,
       // 从南边庙前广场上空往北看：头门、正殿、墓园、启忠祠
       view: { position: V(-1590, 75, 860), target: V(-1660, 10, 700) } },

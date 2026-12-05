@@ -14,6 +14,8 @@ import { gushanRoadModel } from './gushanRoad';
 export function placeGushanRoad(
   terrain: { mesh: THREE.Mesh; meta: { nx: number; x0: number; z0: number; cell: number } },
   vegGroup: THREE.Object3D, dem0: Float32Array, baidi: [number, number][], sitePatches: THREE.Object3D[],
+  /** 路边的小景点（冯小青墓）：wrap 在孤山路地面上再改（挖池、削亭基），和路共用这一块局部地面，不另铺；extras 用改好的地面搭模型；clear 这里的随机树清掉 */
+  opts: { wrap?: (g: (x: number, z: number) => number) => (x: number, z: number) => number; extras?: (g: (x: number, z: number) => number) => THREE.Object3D[]; clear?: (x: number, z: number) => boolean } = {},
 ): THREE.Group {
   const mt = terrain.meta, geo = terrain.mesh.geometry as THREE.BufferGeometry, C = mt.cell, nx = mt.nx;
   const pa = geo.getAttribute('position') as THREE.BufferAttribute, col = geo.getAttribute('color') as THREE.BufferAttribute, spl = geo.getAttribute('splat') as THREE.BufferAttribute, mn = geo.getAttribute('normal') as THREE.BufferAttribute;
@@ -22,7 +24,7 @@ export function placeGushanRoad(
     return get(j * nx + i) * (1 - a) * (1 - b) + get(j * nx + i + 1) * a * (1 - b) + get((j + 1) * nx + i) * (1 - a) * b + get((j + 1) * nx + i + 1) * a * b;
   };
   const H = (x: number, z: number) => bil(x, z, (k) => dem0[k]);
-  const RM = gushanRoadModel(H, baidi);
+  const RM = gushanRoadModel(H, baidi), G = opts.wrap ? opts.wrap(RM.ground) : RM.ground;
 
   // 景点局部地面占的格子（按包围盒，往里收半格算：格子整个在里面才算）
   const siteCell = new Set<number>();
@@ -41,8 +43,7 @@ export function placeGushanRoad(
     let hit = false;
     for (let b = 0; b <= 4 && !hit; b++) for (let a = 0; a <= 4 && !hit; a++) {
       const x = mt.x0 + (i + a / 4) * C, z = mt.z0 + (j + b / 4) * C;
-      if (!RM.nearest(x, z)) continue;
-      if (Math.abs(RM.ground(x, z) - RM.siteGround(x, z)[0]) > 0.03) hit = true;
+      if (Math.abs(G(x, z) - RM.siteGround(x, z)[0]) > 0.03) hit = true;
     }
     if (hit) mod.add(j * nx + i);
   }
@@ -56,7 +57,7 @@ export function placeGushanRoad(
   const vert = (gi: number, gj: number) => {
     const key = gj * stride + gi; let v = vid.get(key);
     if (v !== undefined) return v;
-    const x = mt.x0 + gi * 0.5, z = mt.z0 + gj * 0.5, y = RM.ground(x, z), y0 = bil(x, z, (k) => dem0[k]);
+    const x = mt.x0 + gi * 0.5, z = mt.z0 + gj * 0.5, y = G(x, z), y0 = bil(x, z, (k) => dem0[k]);
     v = pos.length / 3; vid.set(key, v); pos.push(x, y, z);
     for (let c = 0; c < 3; c++) cc.push(bil(x, z, (k) => col.getComponent(k, c)));
     const s0 = [0, 1, 2, 3].map((c) => bil(x, z, (k) => spl.getComponent(k, c))), w = sm(Math.abs(y0 - y), 0.3, 1.2), mud = 1 - sm(y, 0.4, 1.1), s1 = [Math.max(0, 1 - mud), 0, 0, mud];
@@ -96,6 +97,7 @@ export function placeGushanRoad(
     lowOf = (k) => low.get(k) ?? Infinity;
   }
   root.add(RM.meshes());
+  for (const o of opts.extras?.(G) ?? []) root.add(o);
 
   // ---- 随机树：路上的清掉，放坡带上的跟着地面挪 ----
   {
@@ -107,11 +109,10 @@ export function placeGushanRoad(
         o.getMatrixAt(i, m4); p.setFromMatrixPosition(m4);
         if (p.x <= X0 || p.x >= X1 || p.z <= Z0 || p.z >= Z1) continue;
         const n = RM.nearest(p.x, p.z);
-        if (!n) continue;
-        if (n[0] < n[1].wv[n[2]] / 2 + 1.5) { o.setMatrixAt(i, zero); ch = true; continue; }
+        if ((n && n[0] < n[1].wv[n[2]] / 2 + 1.5) || opts.clear?.(p.x, p.z)) { o.setMatrixAt(i, zero); ch = true; continue; }
         const cell = Math.floor((p.z - mt.z0) / C) * nx + Math.floor((p.x - mt.x0) / C);
         if (!cells.has(cell)) continue;
-        const dy = RM.ground(p.x, p.z) - bil(p.x, p.z, (k) => dem0[k]);
+        const dy = G(p.x, p.z) - bil(p.x, p.z, (k) => dem0[k]);
         if (Math.abs(dy) > 0.02) { m4.elements[13] += dy; o.setMatrixAt(i, m4); ch = true; }
       }
       if (ch) { o.instanceMatrix.needsUpdate = true; o.computeBoundingSphere(); }
