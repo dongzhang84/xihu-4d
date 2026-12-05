@@ -252,8 +252,9 @@ export function createYueFoundation(D: YueData, M: YueMats, G: ReturnType<typeof
       for (let k = 0; k < n; k++) {
         const s0 = k / n, s1 = (k + 1) / n, mu = a + (c - a) * (s0 + s1) / 2, mv = b + (d - b) * (s0 + s1) / 2;
         if (w.gates?.some(([[ga, gb], [gc, gd]]) => mu >= Math.min(ga, gc) - 0.01 && mu <= Math.max(ga, gc) + 0.01 && mv >= Math.min(gb, gd) - 0.01 && mv <= Math.max(gb, gd) + 0.01)) continue;
-        const y = Math.max(G.ground(mu, mv), G.ground(mu + 0.5, mv), G.ground(mu - 0.5, mv), G.ground(mu, mv + 0.5), G.ground(mu, mv - 0.5));
-        (w.kind === 'rubble' ? footR : footW).push(bar(a + (c - a) * s0, b + (d - b) * s0, a + (c - a) * s1, b + (d - b) * s1, y - 0.6, y + 0.5, w.kind === 'rubble' ? 0.9 : 0.7));
+        const gs = [G.ground(mu, mv), G.ground(mu + 0.5, mv), G.ground(mu - 0.5, mv), G.ground(mu, mv + 0.5), G.ground(mu, mv - 0.5), G.ground(a + (c - a) * s0, b + (d - b) * s0), G.ground(a + (c - a) * s1, b + (d - b) * s1)];
+        const y = Math.max(...gs.slice(0, 5)), yLow = Math.min(...gs); // 底面伸到最低点：墙横穿下切的坡（孤山公园后墙接台阶）时墙基不悬空、不和墙面贴着闪（2026-12-04 用户截图）
+        (w.kind === 'rubble' ? footR : footW).push(bar(a + (c - a) * s0, b + (d - b) * s0, a + (c - a) * s1, b + (d - b) * s1, Math.min(y, yLow) - 0.6, y + 0.5, w.kind === 'rubble' ? 0.9 : 0.7));
       }
     }
   }
