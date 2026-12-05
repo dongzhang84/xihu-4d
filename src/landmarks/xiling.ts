@@ -23,11 +23,11 @@ export const XILING: XilingBuilding[] = [
     hall: { width: 11.5, depth: 6.8, bays: 3, storeys: 1, storey1: 3.8, roofOver: 1.0, roofHeight: 2.3, lift: 0.4, front: 'lattice', back: 'wall' },
   },
   { // 1914 年重建，在山顶（今华严经塔处）；“四周皆为明窗”：单层，四面开窗（两山的窗见 sideWindows）。没有两层的记载
-    name: '四照阁', year: 1914, x: -1128, z: 844,
+    name: '四照阁', year: 1914, x: -1128, z: 858, // 正面（门）贴山脊线 z 862.5（DEM 这一段最高处），北面落坡上、高台托起。OSM 塔址 (−1128, 844) 在北边 14 米：DEM 30 米一格，山脊偏南
     hall: { width: 7.2, depth: 7.2, bays: 3, storeys: 1, storey1: 3.8, roofOver: 1.0, roofHeight: 2.6, lift: 0.55, front: 'window', back: 'window', sillHeight: 0.9 },
   },
   { // 约 70 平方米（10 × 7 单层正好），砖木，依山取势、坐北朝南，前有门廊；名“隐闲楼”，但面积只够一层
-    name: '题襟馆', year: 1914, x: -1110, z: 840,
+    name: '题襟馆', year: 1914, x: -1110, z: 858, // 同上：前门朝南贴山脊（“前门对外西湖”），北面落坡、高台托起（后面就是鹤庐和后门石堡）
     hall: { width: 10, depth: 7, bays: 3, storeys: 1, storey1: 3.8, roofOver: 1.0, roofHeight: 2.3, lift: 0.4, front: 'window', back: 'wall', sillHeight: 0.9 },
   },
 ];
@@ -35,21 +35,15 @@ const BASE = 0.45; // 台基露出地面
 const MARGIN = 0.6; // 台基比墙外放
 
 type HFn = (x: number, z: number) => number;
-/** 地面标高：取房子正中的原地形（依山而建：上坡一半略挖进去，下坡一半露石砌台基） */
-export const padOf = (H: HFn, b: XilingBuilding) => Math.round(H(b.x, b.z) * 10) / 10;
-/** 地面：不铲平。只在台基外 0.8 米以内、比地面标高高的地方挖到地面标高（上坡一侧），再 1.5 米渐变回原地形；下坡一侧不填，露台基 */
-export function xilingGround(H: HFn): HFn {
-  const ss = THREE.MathUtils.smoothstep;
-  const P = XILING.map((b) => ({ b, y: padOf(H, b), hw: b.hall.width / 2 + MARGIN + 0.8, hd: b.hall.depth / 2 + MARGIN + 0.8 }));
-  return (x, z) => {
-    let y = H(x, z);
-    for (const p of P) {
-      const d = Math.hypot(Math.max(Math.abs(x - p.b.x) - p.hw, 0), Math.max(Math.abs(z - p.b.z) - p.hd, 0));
-      if (d < 1.5 && y > p.y) y += (p.y - y) * (1 - ss(d, 0, 1.5));
-    }
-    return y;
-  };
-}
+/**
+ * 地面标高：台基范围里原地形的最高处（设计稿 4，用户："四照阁一面就在最高处开门，一面是造在高台上。你为什么老是要修改地貌，出现凹陷处"）。
+ * 地形一点不动：房子最高的一边贴着地面开门，往下坡的几边由石砌高台托起。
+ */
+export const padOf = (H: HFn, b: XilingBuilding) => {
+  const W = b.hall.width + 2 * MARGIN, D = b.hall.depth + 2 * MARGIN; let hi = -Infinity;
+  for (let i = 0; i <= 8; i++) for (let j = 0; j <= 8; j++) hi = Math.max(hi, H(b.x - W / 2 + (W * i) / 8, b.z - D / 2 + (D * j) / 8));
+  return Math.round(hi * 100) / 100;
+};
 
 /** 两山开窗（四照阁“四周皆为明窗”；createHall 两山只有白墙或敞开）：每山两樘格子窗，贴墙外 2 厘米，木框 */
 function sideWindows(grp: THREE.Group, b: XilingBuilding, floor: number) {
