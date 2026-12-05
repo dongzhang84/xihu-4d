@@ -8,6 +8,15 @@
 
 ---
 
+## 2026-12-05 北高峰顶进主地图 v1
+
+- 用户："不要打地基了，直接把寺庙和残塔画上3D，我还没在图上看到。在main上"。
+- 新文件 `landmarks/beigaofengPlace.ts`，照韬光寺（taoguangPlace.ts）：庙和塔一带铺 0.5 米局部地面（beigaofengGround：庙台里是台面、别处主地形），主地形顶点压到局部地面下 0.3 米；庙台外 4 米、塔台外 3 米的随机树缩成 0。直接放全套 `createBeigaofeng`。
+- main.ts 加 `placeBeigaofeng`（`?nobgf` 调试对照）、视角"北高峰"（庙前东南高处往西北看），tabGroups"湖外"加按钮。
+- 截了全景、山门、残塔三张，台帮、踏步、塔台都落地。README 版本表、CHANGELOG 加北高峰顶 v1。
+
+---
+
 ## 2026-12-05 下天竺进主场景
 
 地基审过后放全套（殿、配房、寺墙、经幢、树），?xtzbase 只看地基。加载约 0.1 秒。

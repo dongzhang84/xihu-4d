@@ -60,6 +60,7 @@ import { placeBaochuSurround, type BaochuSite } from './landmarks/baochuPlace';
 import { placeXiling } from './landmarks/xilingPlace';
 import { placeYuqian } from './landmarks/yuqianPlace';
 import { placeTaoguang } from './landmarks/taoguangPlace';
+import { placeBeigaofeng } from './landmarks/beigaofengPlace';
 import { placeLyTgPath } from './landmarks/lyTgPath';
 import baochuSurround from '../data/features/baochu-surround.json';
 import yulouData from '../data/features/yulou.json';
@@ -1974,6 +1975,10 @@ async function build() {
   // 台地只垫不挖、毛石台帮、石阶和栏杆，寺址和韬光径铺局部地面（landmarks/taoguangPlace.ts）。?notg 调试对照
   if (!query.has('notg')) scene.add(placeTaoguang(terrain, [vegGroup, hillDetGroup].filter((g): g is THREE.Object3D => !!g)));
   tmark('韬光寺');
+  // 北高峰顶（约 1915；2026-12-05 用户审过设计稿 design/beigaofeng.html 设计稿 3，"不要打地基了，直接把寺庙和残塔画上3D"）：
+  // 峰顶华光庙（一进小庙，今灵顺寺）、高峰塔残段（白石小塔，剩三层、顶层断）；庙台只垫不挖，铺局部地面（landmarks/beigaofengPlace.ts）。?nobgf 调试对照
+  if (!query.has('nobgf')) scene.add(placeBeigaofeng(terrain, [vegGroup, hillDetGroup].filter((g): g is THREE.Object3D => !!g)));
+  tmark('北高峰');
   // 灵隐寺前路西头 → 韬光径的接路（2026-12-05 用户："灵隐的那条路和韬光寺上山的路……衔接起来……渐渐地从灵隐的路变成韬光的路"）：OSM 韬光寺路下半截，路面样式渐变（lyTgPath.ts）。?nolt 调试对照
   if (!query.has('nolt')) {
     const LD = lingyinData as unknown as LingyinData, F = lingyinFrame(LD), r = LD.road, a = F.toWorld(...r[r.length - 2]), b = F.toWorld(...r[r.length - 1]), l = Math.hypot(b[0] - a[0], b[1] - a[1]);
@@ -2232,6 +2237,9 @@ async function build() {
     { name: '韬光寺', x: -5335, z: 1793, radius: 60,
       // 12-05 用户给的角度："韬光寺tag应该进入这个角度"：韬光径上正对寺门往西看，竹林里的石阶、寺门台、"韜光"匾，门后大殿（老照片方向，稍高一点）
       view: { position: V(-5289, 150.9, 1795), target: V(-5306, 148.4, 1795) } },
+    { name: '北高峰', x: -5225, z: 1458, radius: 60,
+      // 庙前东南高处往西北看：山门、院子、正殿，后面山脊上的白石残塔
+      view: { position: V(-5168, 322, 1512), target: V(-5222, 300, 1458) } },
     { name: '于谦墓', x: -1960, z: 3195, radius: 45,
       // 12-04 并入：墓道东南上方往西看墓门、碑亭和墓台（老照片方向，抬高一些）
       view: { position: V(-1922, 26, 3186), target: V(-1966, 20.5, 3199) } },
