@@ -44,6 +44,7 @@ import { placeJianpao } from './landmarks/jianpaoPlace';
 import { placeBaoqing } from './landmarks/baoqingPlace';
 import { placeGuyun } from './landmarks/guyunPlace';
 import { placeBaopu } from './landmarks/baopuPlace';
+import { BAOPU_ROCKS } from './landmarks/baopu';
 import { placeGushanPark, type ParkNeighbor } from './landmarks/gushanParkPlace';
 import { createWenlange, wenlangeRocks, type WenlanData } from './landmarks/wenlange';
 import wenlanData from '../data/features/wenlange.json';
@@ -250,7 +251,7 @@ async function build() {
   const guoRocks = guozhuangRocks(guozhuangData as unknown as GuoData & { pools: { name: string; rect: number[] }[] }).map((r) => [r.h, r.seed] as [number, number]);
   const yuRocks = yulouRocks(yulouData);
   const wlRocks = wenlangeRocks(wenlanData as unknown as WenlanData);
-  prebuildTaihu([...santanRocks, ...huagangRocks, ...jiangRocks, ...liulangRocks, ...guoRocks, ...yuRocks, ...wlRocks]);
+  prebuildTaihu([...santanRocks, ...huagangRocks, ...jiangRocks, ...liulangRocks, ...guoRocks, ...yuRocks, ...wlRocks, ...BAOPU_ROCKS]);
   setMaxAnisotropy(renderer.capabilities.getMaxAnisotropy());
   // 后面要用的贴图、数据一开始就同时发出请求（12-03 加载优化：原来一批下完再下一批，石径贴图还在生成断桥以后才开始下），下面照原来的顺序 await
   const preStone = Promise.all([
@@ -1999,8 +2000,9 @@ async function build() {
   const guyun = query.has('nogy') ? new THREE.Group() : placeGuyun(terrain, [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])]);
   scene.add(guyun);
   tmark('孤云草舍');
-  // 抱朴道院（葛岭，1915–1919 大修后；2026-12-05 第一步只打地基，用户："开始在main 3D打地基，我看一下"）：地形不挖，台基顺坡砌（baopuPlace.ts）。?nobp 调试对照
-  const baopu = query.has('nobp') ? new THREE.Group() : placeBaopu(terrain, [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])]);
+  // 抱朴道院（葛岭，1915–1919 大修后；2026-12-05 先打地基、再上房子，用户："可以在上面造房子了"）：地形不挖，台基顺坡砌（baopuPlace.ts）。?nobp 调试对照，?bpbase 只看地基
+  if (!query.has('nobp') && !query.has('bpbase')) await prebuildTaihu(BAOPU_ROCKS);
+  const baopu = query.has('nobp') ? new THREE.Group() : placeBaopu(terrain, [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])], query.has('bpbase'));
   scene.add(baopu);
   tmark('抱朴道院');
   // 孤山路（环孤山一圈的石板游步道，约 1915；2026-12-04 用户审过设计稿 design/gushanroad.html v4："画在3D大图上，并入main"）：

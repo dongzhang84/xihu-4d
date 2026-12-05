@@ -108,6 +108,10 @@ export function baopuNear(x: number, z: number): boolean {
   return PAVS.some((pv) => { const path = pv.on === 'lower' ? BP.lower : BP.upper, { p, d } = along(path, pv.t); return Math.hypot(x - (p[0] - d[1] * pv.side * 4.2), z - (p[1] + d[0] * pv.side * 4.2)) < 5; });
 }
 
+/** 门前湖石假山五块（高、种子）：主地图要先 prebuildTaihu（P05） */
+export const BAOPU_ROCKS: [number, number][] = [[4.2, 3], [6.0, 11], [7.2, 5], [5.4, 17], [3.6, 23]];
+const BAOPU_ROCK_U = [-5, -2.5, 0.2, 3, 5.4];
+
 const CEN: P2 = [-840, -148]; // 道院中心（院墙外、内判断用）
 
 /** opt.foundation：只打地基（主地图第一步，12-05 用户："开始在main 3D打地基，我看一下"）——石板路、山门条石台基、六亭和房子的块石台基、石阶、初阳台石台、玉清宫台基；不放房子、亭、墙、牌坊、假山、树 */
@@ -184,7 +188,7 @@ export function createBaopu(G: (x: number, z: number) => number, label?: (t: str
       pl.position.set(px, gy, pz); pl.rotation.y = Math.atan2(fx, fz); pl.name = '石牌坊'; root.add(pl); label?.('石牌坊（葛嶺朝暾）', px, gy + 8, pz); }
     // 湖石假山：牌坊外再 5 米，屏风样一排（宽约 12 米）
     { const qx = mx + fx * 12, qz = mz + fz * 12;
-      [[-5, 4.2, 3], [-2.5, 6.0, 11], [0.2, 7.2, 5], [3, 5.4, 17], [5.4, 3.6, 23]].forEach(([u, h, sd]) => { const x = qx + ux * u, z = qz + uz * u, st = createTaihuStone(h, sd); st.position.set(x, G(x, z) - 0.3, z); st.rotation.y = sd; root.add(st); });
+      BAOPU_ROCK_U.map((u, k) => [u, ...BAOPU_ROCKS[k]]).forEach(([u, h, sd]) => { const x = qx + ux * u, z = qz + uz * u, st = createTaihuStone(h, sd); st.position.set(x, G(x, z) - 0.3, z); st.rotation.y = sd; root.add(st); });
       label?.('湖石假山', qx, G(qx, qz) + 9, qz); }
     // 皂荚树：坊西
     { const x = mx + fx * 6 - ux * 7, z = mz + fz * 6 - uz * 7; root.add(treeAt('big', 31, 1.3, x, z, G(x, z))); }
