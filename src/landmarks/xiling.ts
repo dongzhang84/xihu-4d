@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { createHall, latticeTexture, type HallParams } from '../generators/hall';
 import { createCorridor } from '../generators/corridor';
+import { stoneSlabTexture, meterUV, stairsGeo, stairParapets } from './siteKit';
 import { buildSpeciesTree, speciesLeafTexture, type Species } from '../generators/speciesTree';
 import { barkMaterial, createLeafMaterial } from '../scene/vegetation';
 
@@ -62,27 +63,90 @@ export function xilingGround(H: HFn): HFn {
   const L = terraceLevel(H);
   return (x, z) => (inTerrace(x, z) ? L : H(x, z));
 }
-/** 台地四边的石磡：每边一段，从外面最低的地面下 0.3 米砌到台面上 0.15 米（压顶）；盖住设计页地面 1 米宽的斜边 */
-function terraceWalls(grp: THREE.Group, H: HFn, L: number, stone: THREE.Material) {
+/** 石作材质（设计稿 7，用户："高台应该是石头垒起来的"）：块石墙（不规则块石、深灰缝，一张 3 米）、条石（压顶、阶沿、台阶，一张 2 米） */
+export interface XilingStone { rubble: THREE.Material; slab: THREE.Material; plain: THREE.Material }
+/**
+ * 毛石墙贴图（西泠印社台基、石磡；一张 3 米、1024 像素）：一层层毛石，层高 0.2–0.45 米，石块长 0.3–0.9 米，
+ * 每块是抖动过的六边形（棱角不齐），灰黄深浅不一、带细斑；灰缝浅灰、宽窄不一；缝边几点青苔。同一张画一份灰度图做凹凸（石块高、灰缝低）。
+ */
+function xilingRubbleTextures(): { map: THREE.CanvasTexture; bump: THREE.CanvasTexture } {
+  const S = 1024, px = S / 3, mk = () => { const c = document.createElement('canvas'); c.width = c.height = S; return c; };
+  const cm = mk(), cb = mk(), g = cm.getContext('2d')!, b = cb.getContext('2d')!;
+  g.fillStyle = '#5d5a52'; g.fillRect(0, 0, S, S); b.fillStyle = '#202020'; b.fillRect(0, 0, S, S);
+  let sd = 23; const r = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+  const rows: number[] = []; for (let y = 0; y < S - 1;) { const h = Math.min(S - y, px * (0.2 + r() * 0.25)); rows.push(h); y += h; }
+  if (rows.length > 1 && rows[rows.length - 1] < px * 0.15) { rows[rows.length - 2] += rows.pop()!; }
+  let y = 0;
+  for (const h of rows) {
+    let x = -r() * px * 0.5;
+    while (x < S) {
+      const w = px * (0.3 + r() * 0.6), v = 112 + r() * 46, warm = 6 + r() * 14, gap = 3 + r() * 5, j = () => (r() - 0.5) * 16; // 角点抖 ±8 像素（约 2.5 厘米）
+      const pts: [number, number][] = [
+        [x + gap + 6 + j(), y + gap + 5 + j()], [x + w * (0.3 + r() * 0.4), y + gap * 0.6 + r() * 6], [x + w - gap - 6 + j(), y + gap + 5 + j()],
+        [x + w - gap * 0.6 - r() * 6, y + h * (0.3 + r() * 0.4)], [x + w - gap - 6 + j(), y + h - gap - 5 + j()], [x + w * (0.3 + r() * 0.4), y + h - gap * 0.6 - r() * 6],
+        [x + gap + 6 + j(), y + h - gap - 5 + j()], [x + gap * 0.6 + r() * 6, y + h * (0.3 + r() * 0.4)],
+      ];
+      for (const dx of [0, -S, S]) { // 左右接缝处绕回，横向能无缝平铺
+        const path = new Path2D(); pts.forEach(([px0, py0], k) => (k ? path.lineTo(px0 + dx, py0) : path.moveTo(px0 + dx, py0))); path.closePath();
+        g.fillStyle = `rgb(${v + warm},${v + warm * 0.6},${v - 4})`; g.fill(path);
+        b.fillStyle = `rgb(${150 + r() * 60},${150},${150})`; b.fill(path);
+        g.save(); g.clip(path);
+        for (let k = 0; k < 60; k++) { const q = v + (r() - 0.5) * 50; g.fillStyle = `rgba(${q},${q - 2},${q - 8},0.45)`; g.fillRect(x + dx + r() * w, y + r() * h, 2 + r() * 7, 2 + r() * 5); }
+        const sh = g.createLinearGradient(0, y, 0, y + h); sh.addColorStop(0, 'rgba(255,250,235,0.10)'); sh.addColorStop(1, 'rgba(20,18,14,0.22)'); g.fillStyle = sh; g.fillRect(x + dx, y, w, h); // 上沿受光、下沿暗
+        g.restore();
+        g.strokeStyle = 'rgba(40,38,33,0.55)'; g.lineWidth = 2; g.stroke(path); // 石块边缘发暗
+      }
+      if (r() < 0.18) { g.fillStyle = `rgba(${70 + r() * 30},${92 + r() * 30},${48 + r() * 20},0.55)`; g.fillRect(x + r() * w, y + h - 6, 10 + r() * 30, 5); } // 缝边青苔
+      x += w;
+    }
+    y += h;
+  }
+  for (let k = 0; k < 14; k++) { // 雨水痕：竖向发暗的长条
+    const sx = r() * S, sw = 20 + r() * 60, gr = g.createLinearGradient(0, 0, 0, S); gr.addColorStop(0, 'rgba(35,33,28,0)'); gr.addColorStop(0.5, `rgba(35,33,28,${0.12 + r() * 0.15})`); gr.addColorStop(1, 'rgba(35,33,28,0)');
+    g.filter = 'blur(14px)'; g.fillStyle = gr; g.fillRect(sx, 0, sw, S); g.fillRect(sx - S, 0, sw, S); g.filter = 'none'; // 边缘柔化，不成硬条
+  }
+  for (let k = 0; k < 10; k++) { const gx = r() * S, gy = r() * S, rr = 40 + r() * 120, gr = g.createRadialGradient(gx, gy, 0, gx, gy, rr); gr.addColorStop(0, `rgba(${50 + r() * 20},${58 + r() * 20},${40},0.25)`); gr.addColorStop(1, 'rgba(50,58,40,0)'); g.fillStyle = gr; g.fillRect(gx - rr, gy - rr, 2 * rr, 2 * rr); } // 苔斑、水渍
+  const tex = (c: HTMLCanvasElement, srgb: boolean) => { const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; };
+  return { map: tex(cm, true), bump: tex(cb, false) };
+}
+export function xilingStone(): XilingStone {
+  const rt = xilingRubbleTextures();
+  return {
+    rubble: new THREE.MeshStandardMaterial({ map: rt.map, bumpMap: rt.bump, bumpScale: 2.5, roughness: 1, userData: { envScale: 0.25 } }),
+    slab: new THREE.MeshStandardMaterial({ map: stoneSlabTexture(7), color: '#a9a397', roughness: 0.95, userData: { envScale: 0.3 } }),
+    plain: new THREE.MeshStandardMaterial({ color: '#8f8b80', roughness: 0.95, userData: { envScale: 0.3 } }),
+  };
+}
+/** 块石墙 + 条石压顶：墙体顶到 top − 0.1（藏在压顶里），压顶 0.2 厚、每边出 5 厘米 */
+function rubbleWall(grp: THREE.Group, M: XilingStone, cx: number, cz: number, sx: number, sz: number, top: number, bot: number, name: string) {
+  const w = new THREE.Mesh(meterUV(new THREE.BoxGeometry(sx, top - 0.1 - bot, sz), 3), M.rubble);
+  w.position.set(cx, (top - 0.1 + bot) / 2, cz); w.castShadow = w.receiveShadow = true; w.name = name; grp.add(w);
+  const c = new THREE.Mesh(meterUV(new THREE.BoxGeometry(sx + 0.1, 0.2, sz + 0.1), 2), M.slab);
+  c.position.set(cx, top - 0.1, cz); c.castShadow = c.receiveShadow = true; c.name = `${name}压顶`; grp.add(c);
+}
+/** 条石台阶（往 +z 下去）：上沿埋进墙里 2 厘米，脚按台阶尽头的地面定、再埋 0.6 米 */
+function slabStairs(grp: THREE.Group, M: XilingStone, G: HFn, x: number, z0: number, w: number, hi: number, parapet = false) {
+  let lo = G(x, z0 + 1), st = stairsGeo(w, hi, lo, 0.32, 0.16, 0.6);
+  for (let k = 0; k < 6; k++) { lo = Math.min(G(x - w / 2, z0 + st.run + 0.3), G(x, z0 + st.run + 0.3), G(x + w / 2, z0 + st.run + 0.3)); st = stairsGeo(w, hi, lo, 0.32, 0.16, 0.6); }
+  const m = new THREE.Mesh(meterUV(st.geo, 2), M.slab); m.position.set(x, 0, z0 - 0.02); m.castShadow = m.receiveShadow = true; m.name = '条石台阶'; grp.add(m);
+  if (parapet) { const p = new THREE.Mesh(meterUV(stairParapets(w + 0.04, hi, lo, st.run), 2), M.slab); p.position.set(x, 0, z0 - 0.02); p.castShadow = true; p.name = '台阶石栏'; grp.add(p); }
+}
+/** 台地四边的石磡：块石墙每边一段，从外面最低的地面下 0.3 米砌到台面上 0.15 米（条石压顶）；盖住设计页地面 1 米宽的斜边 */
+function terraceWalls(grp: THREE.Group, H: HFn, L: number, M: XilingStone) {
   const T = XILING_TERRACE;
   const edge = (xa: number, za: number, xb: number, zb: number, ox: number, oz: number, top: number, ext: number) => {
     let lo = L; const n = Math.ceil(Math.hypot(xb - xa, zb - za));
     for (let k = 0; k <= n; k++) lo = Math.min(lo, H(xa + ((xb - xa) * k) / n + ox, za + ((zb - za) * k) / n + oz));
     if (L - lo < 0.05) return;
-    const len = Math.hypot(xb - xa, zb - za) + 2 * ext, bot = lo - 0.3;
-    const g = new THREE.BoxGeometry(xa === xb ? 1.1 : len, top - bot, xa === xb ? len : 1.1);
-    const m = new THREE.Mesh(g, stone); m.position.set((xa + xb) / 2 + ox / 2, (top + bot) / 2, (za + zb) / 2 + oz / 2); m.castShadow = m.receiveShadow = true; m.name = '山腰台地石磡'; grp.add(m);
+    const len = Math.hypot(xb - xa, zb - za) + 2 * ext;
+    rubbleWall(grp, M, (xa + xb) / 2 + ox / 2, (za + zb) / 2 + oz / 2, xa === xb ? 1.1 : len, xa === xb ? len : 1.1, top, lo - 0.3, '山腰台地石磡');
   };
   edge(T.x0, T.z1, T.x1, T.z1, 0, 1, L + 0.15, 1.05); // 南（前）
   edge(T.x0, T.z0, T.x1, T.z0, 0, -1, L + 0.15, 1.05); // 北
   edge(T.x0, T.z0, T.x0, T.z1, -1, 0, L + 0.14, 0.3); // 西（两头伸进南北石磡里，顶面低 1 厘米不叠面）
   edge(T.x1, T.z0, T.x1, T.z1, 1, 0, L + 0.14, 0.3); // 东
-  // 前面一道石阶下到坡上（对着两座房子中间）
-  const x = -1113, z0 = T.z1 + 1.05; let y = L + 0.15, z = z0, k = 0;
-  while (y > H(x, z + 0.15) + 0.08 && k < 60) {
-    const yt = y - 0.16, s = new THREE.Mesh(new THREE.BoxGeometry(1.8, yt - (H(x, z + 0.15) - 0.6), 0.3), stone);
-    s.position.set(x, (yt + H(x, z + 0.15) - 0.6) / 2, z + 0.15); s.receiveShadow = true; grp.add(s); y = yt; z += 0.3; k++;
-  }
+  // 前面一道条石台阶下到坡上（对着两座房子中间），两边石栏板
+  slabStairs(grp, M, H, -1113, T.z1 + 1.1, 1.8, L + 0.15, true);
 }
 
 /** 两山开窗（四照阁“四周皆为明窗”；createHall 两山只有白墙或敞开）：每山两樘格子窗，贴墙外 2 厘米，木框 */
@@ -101,7 +165,7 @@ function sideWindows(grp: THREE.Group, b: XilingBuilding, floor: number) {
 /** 四座房子、石台基（往下埋到坡底以下）、正面台阶、几棵树 */
 export function createXiling(H: HFn, G: HFn, label?: (t: string, x: number, y: number, z: number) => void): THREE.Group {
   const grp = new THREE.Group(); grp.name = '西泠印社（1915）';
-  const stone = new THREE.MeshStandardMaterial({ color: '#8f8b80', roughness: 0.95, userData: { envScale: 0.3 } });
+  const M = xilingStone();
   for (const b of XILING) {
     const pad = padOf(G, b);
     const h = createHall({ ...b.hall, aged: 0.3, agedSeed: b.year });
@@ -112,15 +176,13 @@ export function createXiling(H: HFn, G: HFn, label?: (t: string, x: number, y: n
     let lo = pad;
     for (let i = 0; i <= 8; i++) for (let j = 0; j <= 8; j++) lo = Math.min(lo, G(b.x - W / 2 + (W * i) / 8, b.z - D / 2 + (D * j) / 8));
     const bot = lo - 0.5, top = pad + bh;
-    const base = new THREE.Mesh(new THREE.BoxGeometry(W, top - bot, D), stone);
-    base.position.set(b.x, (top + bot) / 2, b.z); base.castShadow = base.receiveShadow = true; base.name = `${b.name}台基`; grp.add(base);
-    // 正面台阶：从台基顶一级级下到门前地面（坡上可能要好几级）
-    { const zf = b.z + D / 2, fg = G(b.x, zf + 0.6), n = Math.max(2, Math.ceil((top - fg) / 0.16)), rise = (top - fg) / n;
-      for (let k = 1; k <= n; k++) { const yt = top - k * rise, s = new THREE.Mesh(new THREE.BoxGeometry(1.8, yt - (fg - 0.6), 0.32), stone); s.position.set(b.x, (yt + fg - 0.6) / 2, zf + 0.16 + (k - 1) * 0.32); s.receiveShadow = true; grp.add(s); } }
+    rubbleWall(grp, M, b.x, b.z, W, D, top, bot, `${b.name}台基`); // 块石垒的台基，条石阶沿压顶
+    // 正面条石台阶：从台基顶一级级下到门前地面（坡上可能要好几级）
+    slabStairs(grp, M, G, b.x, b.z + D / 2, 1.8, top);
     if (b.name === '四照阁') sideWindows(grp, b, top);
     label?.(`${b.name}（${b.year}）`, b.x, pad + 12, b.z);
   }
-  terraceWalls(grp, H, terraceLevel(H), stone);
+  terraceWalls(grp, H, terraceLevel(H), M);
   { // 长廊：仰贤亭东墙到宝印山房西墙（“顺廊子往东走就是宝印山房”）。廊顶低于两边的屋檐
     const L = terraceLevel(H), c = createCorridor({ path: [[0, 0], [3.4, 0]], width: 2.0, height: 2.3, roofHeight: 0.7, bay: 1.7 });
     c.position.set(-1116.55, L, 887.5); c.name = '长廊'; grp.add(c);
