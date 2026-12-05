@@ -4,7 +4,7 @@ import { installCoplanar } from './coplanarCheck';
 import { previewGroundMaterial, addGroundAttributes } from './previewGround';
 import { createWater } from '../scene/water';
 import { fetchTerrainData } from '../scene/terrain';
-import { createXiling, padOf, XILING } from '../landmarks/xiling';
+import { createXiling, xilingGround, padOf, XILING } from '../landmarks/xiling';
 
 /**
  * 西泠印社早期四座设计稿（design/xiling.html，2026-12-04 设计稿 1，约 1915）。独立页面，不进主地图。
@@ -19,7 +19,7 @@ const H = (x: number, z: number) => {
   const at = (ii: number, jj: number) => raw[jj * meta.nx + ii] * meta.unit;
   return at(i, j) * (1 - u) * (1 - w) + at(i + 1, j) * u * (1 - w) + at(i, j + 1) * (1 - u) * w + at(i + 1, j + 1) * u * w;
 };
-const HS = H, G = H; // 地形照 DEM，一点不动（设计稿 3 补山顶平台、设计稿 2 上坡挖地，用户都不要）
+const HS = H, G = xilingGround(H); // 地形照 DEM，不挖：只有山腰台地往外垫、四边石磡（设计稿 6）
 const CX = -1118, CZ = 870;
 const X0 = CX - 160, X1 = CX + 160, Z0 = CZ - 140, Z1 = CZ + 140;
 {
@@ -34,7 +34,7 @@ const water = createWater({ width: 1500, depth: 1500, normals, sunDir: atmo.sunD
 water.mesh.position.set(CX, 0, CZ); scene.add(water.mesh);
 
 const site = createXiling(HS, G, (t, x, y, z) => label(t, x, y, z, 2.2)); scene.add(site);
-label('孤山路', -1120, 8, 948, 2.2); label('（1924 年后这里建华严经塔）', XILING[2].x, padOf(HS, XILING[2]) + 14, XILING[2].z, 1.6);
+label('孤山路', -1120, 8, 948, 2.2); label('（1924 年后这里建华严经塔）', XILING[2].x, padOf(G, XILING[2]) + 14, XILING[2].z, 1.6);
 installCoplanar(site);
 labels.visible = query.get('labels') === '1' || (query.get('labels') !== '0' && ['bird', 'top', null].includes(query.get('view')) && !query.get('cam'));
 light(new THREE.Vector3(CX, 18, CZ), 120);
