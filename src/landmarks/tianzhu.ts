@@ -292,8 +292,9 @@ export const TZ_ZHONG: TzSpec = {
 
 /** 上天竺法喜寺：同治三年（1864）复旧观。山门（"法喜寺"）→ 门前广场（大树一对、经幢，照 1926）→ 天王殿 → 圆通大殿（重檐、高石台石栏，照 1920）→ 第二殿（"慈航普渡"，照 1908–1911）→ 大悲阁（两层，Fitch） */
 export const TZ_SHANG: TzSpec = {
-  // 12-05 核对：OSM 今天进寺是东门 (−5376, 3536)，寺里最大的两座殿在东门正西偏北 (−5520, 3474)、(−5588, 3436)，地面从东门往西一路升（101 → 130 米）——中轴从东门往西北偏西爬，原来设的朝北不对
-  name: '上天竺法喜寺', origin: [-5382, 3535], dir: norm(-0.904, -0.427),
+  // 12-05 核对（用户给今天地图）：寺里两条长路从西北斜到东南，殿夹在中间排成一列，中轴西北—东南、山门在东南头；OSM 大殿 (−5491, 3524)、(−5520, 3474)、(−5552, 3417)、(−5585, 3353) 都在这条线上。
+  // 东门 (−5376, 3536) 只是从梅灵北路拐进来的入口，进门沿寺南边的路往西走到东南头山门（上一轮误改成从东门往西爬，已改回）
+  name: '上天竺法喜寺', origin: [-5497, 3548], dir: norm(-0.406, -0.914),
   halls: [
     { name: '山门', s: 0, stepW: 3.6, hall: { width: 12, depth: 7, bays: 3, storeys: 1, storey1: 4.8, roofOver: 1.1, roofHeight: 2.8, lift: 0.9, front: 'lattice', back: 'lattice', frontBays: ['wall', 'gate', 'wall'], backBays: ['wall', 'gate', 'wall'], wallColor: yellow, plaque: '法喜寺', aged: 0.4, agedSeed: 81 } },
     { name: '天王殿', s: 75, stepW: 5, hall: { width: 25, depth: 12, bays: 5, storeys: 1, storey1: 5.6, roofOver: 1.4, roofHeight: 4.4, lift: 1.0, front: 'lattice', back: 'lattice', frontBays: ['wall', 'kanchuang', 'gate', 'kanchuang', 'wall'], backBays: ['wall', 'wall', 'gate', 'wall', 'wall'], wallColor: yellow, aged: 0.4, agedSeed: 83 } },
