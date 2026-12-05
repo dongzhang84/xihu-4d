@@ -43,9 +43,10 @@ import { placeFanghe } from './landmarks/fanghePlace';
 import { placeJianpao } from './landmarks/jianpaoPlace';
 import { placeBaoqing } from './landmarks/baoqingPlace';
 import { placeGuyun } from './landmarks/guyunPlace';
-import { placeGushanPark } from './landmarks/gushanParkPlace';
+import { placeGushanPark, type ParkNeighbor } from './landmarks/gushanParkPlace';
 import { createWenlange, wenlangeRocks, type WenlanData } from './landmarks/wenlange';
 import wenlanData from '../data/features/wenlange.json';
+import zjlibData from '../data/features/zjlib.json';
 import { placeGushanRoad } from './landmarks/gushanRoadPlace';
 import { createFengxiaoqing, fxqGround, FXQ } from './landmarks/fengxiaoqing';
 import gushanParkData from '../data/features/gushanpark.json';
@@ -1967,7 +1968,9 @@ async function build() {
   const WLD = wenlanData as unknown as YueData & WenlanData;
   if (!query.has('nowl')) await prebuildTaihu(wlRocks);
   const gushanPark = query.has('nogp') ? new THREE.Group() : placeGushanPark(gushanParkData as unknown as YueData & GushanParkData, terrain, vegGroup, water.calmMaterial(),
-    query.has('nowl') ? [] : [{ name: '文澜阁', D: WLD, build: (mats, G) => [createWenlange(WLD, mats, G)] }]);
+    [...(query.has('nowl') ? [] : [{ name: '文澜阁', D: WLD, build: (mats: Parameters<ParkNeighbor['build']>[0], G: Parameters<ParkNeighbor['build']>[1]) => [createWenlange(WLD, mats, G)] }]),
+      // 浙江图书馆孤山馆舍（白楼、红楼，约 1915；2026-12-05 用户审过设计稿 design/zjlib.html："先在3D大图上把图书馆的地基打一下"）：先只打地基（台地、挡土墙、铺地、台阶、台基），楼和树后放。?nozj 调试对照
+      ...(query.has('nozj') ? [] : [{ name: '浙江图书馆孤山馆舍（地基）', D: zjlibData as unknown as YueData, build: () => [] }])]);
   scene.add(gushanPark);
   (window as unknown as { __gushanCoplanar: () => unknown }).__gushanCoplanar = () => { const hits = coplanarCheck(gushanPark); return { total: hits.reduce((s2, h) => s2 + h.pairs, 0), hits }; }; // 孤山公园 + 文澜阁叠面检查（踩坑 Z01）
   tmark('孤山公园');
