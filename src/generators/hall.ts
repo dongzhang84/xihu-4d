@@ -247,7 +247,8 @@ function plaqueTexture(text: string): THREE.CanvasTexture {
   g.textAlign = 'center';
   g.textBaseline = 'middle';
   const chars = [...text].reverse();
-  chars.forEach((ch, i) => g.fillText(ch, 64 + i * 128, 76));
+  const x0 = 256 - ((chars.length - 1) * 128) / 2; // 按字数居中（12-04 用户：孤山公园“公园”两字要居中；四个字的匾和原来一样从 64 起）
+  chars.forEach((ch, i) => g.fillText(ch, x0 + i * 128, 76));
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   return t;

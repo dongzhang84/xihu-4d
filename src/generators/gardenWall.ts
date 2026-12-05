@@ -22,8 +22,11 @@ export interface GardenWallParams {
   /** 墙厚 */
   thick?: number;
   /** 门：门洞两端点（在墙线上） */
-  gates?: { a: [number, number]; b: [number, number] }[];
+  /** open：门扇开着，往墙线左侧（+1，沿 a→b 看的左手）或右侧（−1）推开、贴在门垛边上（2026-12-04 孤山公园后墙的门接上山台阶） */
+  gates?: { a: [number, number]; b: [number, number]; open?: 1 | -1 }[];
   seed?: number;
+  /** 墙脚取前后两米里最低的地面（不取平均）：墙横穿下切的坡道时墙脚不悬空（2026-12-04 孤山公园后墙，用户截图闪烁） */
+  footAtMin?: boolean;
   /** 墙色（不给 = 旧白粉墙 #d9d4c9）。2026-12-03 净慈寺：寺院黄墙 */
   color?: string;
   /** 旧的程度（agedWallTexture 的 strength，不给 = 1，院墙原来的样子）。2026-12-03 净慈寺用 0.45（用户：墙太旧了，稍微新一点，也不要太新） */
@@ -269,7 +272,8 @@ export function createGardenWall(p: GardenWallParams, groundAt: (x: number, z: n
   };
   for (const pts of runs) {
     const gs = smooth(pts);
-    bodies.push(wallBody(pts, T / 2, gs.map((y) => y - 0.8), gs.map((y) => y + H)));
+    const foot = p.footAtMin ? pts.map((_, i) => Math.min(...pts.slice(Math.max(0, i - 2), i + 3).map(([x, z]) => groundAt(x, z)), gs[i])) : gs;
+    bodies.push(wallBody(pts, T / 2, foot.map((y) => y - 0.8), gs.map((y) => y + H)));
     // 檐下白粉线脚。断头处往里收 6 厘米：原来和墙身端面同平面会闪（2026-12-04，Z01）；闭合的一圈（首尾同点）不收
     const shut = pts.length > 2 && pts[0][0] === pts[pts.length - 1][0] && pts[0][1] === pts[pts.length - 1][1];
     const cut = (q: [number, number][], s: number): [number, number][] => { if (shut || q.length < 2) return q; const r2 = q.map((v) => [v[0], v[1]] as [number, number]); for (const [e, o] of [[0, 1], [r2.length - 1, r2.length - 2]]) { const l = Math.hypot(r2[o][0] - r2[e][0], r2[o][1] - r2[e][1]) || 1; r2[e] = [r2[e][0] + ((r2[o][0] - r2[e][0]) / l) * s, r2[e][1] + ((r2[o][1] - r2[e][1]) / l) * s]; } return r2; };
@@ -296,7 +300,7 @@ export function createGardenWall(p: GardenWallParams, groundAt: (x: number, z: n
   }
 
   // ---- 门：门垛、门楣、一对木门、两坡瓦门头（屋脊顺墙） ----
-  for (const { a, b } of gates) {
+  for (const { a, b, open } of gates) {
     const gx = (a[0] + b[0]) / 2, gz = (a[1] + b[1]) / 2, gw = Math.hypot(b[0] - a[0], b[1] - a[1]);
     const dx = (b[0] - a[0]) / gw, dz = (b[1] - a[1]) / gw;
     const gy = groundAt(gx, gz), GH = H + 0.6; // 门头檐口比墙帽高 0.6
@@ -309,7 +313,8 @@ export function createGardenWall(p: GardenWallParams, groundAt: (x: number, z: n
     for (const sg of [-1, 1]) bodies.push(wallBody([[gx + dx * sg * (gw / 2 + 0.05), gz + dz * sg * (gw / 2 + 0.05)], [gx + dx * sg * (gw / 2 + 0.65), gz + dz * sg * (gw / 2 + 0.65)]], T / 2 + 0.12, [gy - 0.8, gy - 0.8], [GH + gy, GH + gy])); // 门垛
     corbels.push(wallBody([[gx - dx * (gw / 2 + 0.15), gz - dz * (gw / 2 + 0.15)], [gx + dx * (gw / 2 + 0.15), gz + dz * (gw / 2 + 0.15)]], T / 2 + 0.06, [gy + GH - 0.55, gy + GH - 0.55], [gy + GH, gy + GH])); /* 两头伸进门垛 10 厘米（原来端面正好贴在门垛内侧面上、材质双面，会闪；2026-12-04 刘庄叠面检查查出） */ // 门楣（素色，不用墙面贴图：太短会把贴图压扁）
     for (const sg of [-1, 1]) {
-      const leaf = new THREE.Mesh(box(gw / 2 - 0.04, GH - 0.6, 0.07, (sg * gw) / 4, gy + (GH - 0.6) / 2), doorMat);
+      const lw = gw / 2 - 0.04, lh = GH - 0.6;
+      const leaf = new THREE.Mesh(open ? box(0.07, lh, lw, sg * (gw / 2 - 0.06), gy + lh / 2, open * (T / 2 + lw / 2 + 0.05)) : box(lw, lh, 0.07, (sg * gw) / 4, gy + lh / 2), doorMat);
       grp.add(leaf);
     }
     const ends: [number, number][] = [[gx - dx * (gw / 2 + 0.9), gz - dz * (gw / 2 + 0.9)], [gx + dx * (gw / 2 + 0.9), gz + dz * (gw / 2 + 0.9)]];
