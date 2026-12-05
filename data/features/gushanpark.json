@@ -42,8 +42,8 @@
         -1
       ],
       "y": 1.6,
-      "pave": "earth",
-      "notes": "土路 [推测]"
+      "pave": null,
+      "notes": "只留整平（1.6 米），不铺土路：孤山路由 data/features/gushanroad.json 的石板路统一做（12-04 用户：这里还有一块旧的孤山路，去掉）"
     },
     {
       "name": "御码头",
