@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { recomputeTerrainNormals } from '../scene/terrainNormals';
 import { createTianzhu, tzGround, tzFrame, type TzSpec } from './tianzhu';
+import { createTianzhuRoad, tianzhuRoadDist } from './tianzhuRoad';
 
 /**
  * 三天竺进主地图（2026-12-05 先做下天竺，第一步只打地基，用户："下天竺还不错，你先去大图上把下天竺的地基打一下，push to main"）。设计稿 design/xiatianzhu.html。
@@ -62,4 +63,22 @@ export function placeTianzhu(S: TzSpec, terrain: { mesh: THREE.Mesh; meta: { nx:
     if (hit) { o.instanceMatrix.needsUpdate = true; o.computeBoundingSphere(); }
   });
   return { group: grp, waterMeshes };
+}
+
+/** 天竺香道放进主地图：贴主地形网格（三角形插值），路两边 3 米的随机树缩成 0 */
+export function placeTianzhuRoad(terrain: { mesh: THREE.Mesh; meta: { nx: number; x0: number; z0: number; cell: number } }, vegGroups: THREE.Object3D[]): THREE.Group {
+  const mt = terrain.meta, pa = (terrain.mesh.geometry as THREE.BufferGeometry).getAttribute('position') as THREE.BufferAttribute;
+  const meshY = (x: number, z: number) => {
+    const fi = (x - mt.x0) / mt.cell, fj = (z - mt.z0) / mt.cell, i = Math.floor(fi), j = Math.floor(fj), a = fi - i, b = fj - j;
+    const h = (ii: number, jj: number) => pa.getY(jj * mt.nx + ii);
+    return a + b <= 1 ? h(i, j) + (h(i + 1, j) - h(i, j)) * a + (h(i, j + 1) - h(i, j)) * b : h(i + 1, j + 1) + (h(i, j + 1) - h(i + 1, j + 1)) * (1 - a) + (h(i + 1, j) - h(i + 1, j + 1)) * (1 - b);
+  };
+  const g = createTianzhuRoad(meshY);
+  const m4 = new THREE.Matrix4(), zero = new THREE.Matrix4().makeScale(0, 0, 0), p = new THREE.Vector3();
+  for (const vg of vegGroups) vg.traverse((o) => {
+    if (!(o instanceof THREE.InstancedMesh)) return; let hit = false;
+    for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, m4); p.setFromMatrixPosition(m4); if (p.x < -4400 && p.x > -5420 && p.z > 2050 && p.z < 3700 && tianzhuRoadDist(p.x, p.z) < 3) { o.setMatrixAt(i, zero); hit = true; } }
+    if (hit) { o.instanceMatrix.needsUpdate = true; o.computeBoundingSphere(); }
+  });
+  return g;
 }

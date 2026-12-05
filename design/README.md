@@ -41,9 +41,9 @@
 | 于谦墓（约 1915） | [yuqian.html](yuqian.html) | 设计稿 3 版；主地图 v1（2026-12-04） | — | [于谦墓](../docs/research/于谦墓.md) |
 | 西泠印社早期四座（约 1915） | [xiling.html](xiling.html) | 设计稿 8 版；主地图 v2（2026-12-04，背面、山墙开窗，题襟馆抬高） | — | [西泠印社](../docs/research/西泠印社.md) |
 | 抱朴道院（葛岭，1915–1919 大修后） | [baopu.html](baopu.html) | 设计稿 5 版（4、5 是主地图地基）；主地图 v2（2026-12-05） | — | [景点卡](../docs/research/抱朴道院.md) |
-| 上天竺法喜寺（约 1915） | [shangtianzhu.html](shangtianzhu.html) | 设计稿 1，待审（2026-12-05） | — | [景点卡](../docs/research/上天竺.md) |
-| 中天竺法净寺（约 1915） | [zhongtianzhu.html](zhongtianzhu.html) | 设计稿 1，待审（2026-12-05） | — | [景点卡](../docs/research/中天竺.md) |
-| 下天竺法镜寺（约 1915） | [xiatianzhu.html](xiatianzhu.html) | 设计稿 1；主场景打地基待审（2026-12-05） | — | [景点卡](../docs/research/下天竺.md) |
+| 上天竺法喜寺（约 1915） | [shangtianzhu.html](shangtianzhu.html) | 设计稿 1，已进主场景（2026-12-05） | — | [景点卡](../docs/research/上天竺.md) |
+| 中天竺法净寺（约 1915） | [zhongtianzhu.html](zhongtianzhu.html) | 设计稿 1，已进主场景（2026-12-05） | — | [景点卡](../docs/research/中天竺.md) |
+| 下天竺法镜寺（约 1915） | [xiatianzhu.html](xiatianzhu.html) | 设计稿 1，已进主场景（2026-12-05） | — | [景点卡](../docs/research/下天竺.md) |
 | 孤云草舍（今新新饭店西楼，1912） | [guyun.html](guyun.html) | 设计稿 3 版；主地图 v1（2026-12-05） | — | [景点卡](../docs/research/孤云草舍.md) |
 | 抱青别墅（1907） | [baoqing.html](baoqing.html) | 设计稿 8 版；主地图 v1（2026-12-04） | — | [景点卡](../docs/research/抱青别墅.md) |
 | 坚匏别墅（小刘庄、小莲庄，约 1915） | [jianpao.html](jianpao.html) | 设计稿 9 版；主地图 v3（2026-12-04） | — | [景点卡](../docs/research/坚匏别墅.md) |
@@ -291,7 +291,9 @@
 
 ## 上天竺法喜寺（约 1915）
 
-页面 [shangtianzhu.html](shangtianzhu.html)（`?view=bird|gate|plaza|hall|second|back|side|top`），状态：**设计稿 1 待审**（2026-12-05，不进主场景）。景点卡 [docs/research/上天竺.md](../docs/research/上天竺.md)。
+页面 [shangtianzhu.html](shangtianzhu.html)（`?view=bird|gate|plaza|hall|second|back|side|top`），状态：**设计稿 1，已进主场景**（2026-12-05，`tianzhuPlace.ts`）。景点卡 [docs/research/上天竺.md](../docs/research/上天竺.md)。
+
+已进主场景（最新）：用户："开始做，做完了直接加入3D merge to main我来review"（先定位天竺香道，见 [docs/research/天竺香道.md](../docs/research/天竺香道.md)）。核对朝向：OSM 今天进寺是东门、大殿在东门正西偏北、地面往西升，中轴改成从东门往西北偏西爬（原来朝北不对），进主地图。 [3D 大图](上天竺/3D大图.jpg)
 
 v1（最新）：用户："再做上天竺建模吧"。和下、中天竺同一套写法（`tianzhu.ts` 的 `TZ_SHANG`）：山门（"法喜寺"匾从右往左）→ 门前广场（两旁香烛店、茶点店，一对大树、经幢，照亚细亚大观 1926）→ 天王殿 → 圆通大殿（重檐，高块石台、石栏，照常盘大定 1920）→ 第二殿（"慈航普渡"匾，照二我轩 1908–1911）→ 大悲阁（两层，Fitch 1918）；两侧配房、客堂、斋堂、白云堂（白墙做旧），外围杏黄寺墙，中轴顺坡爬 220 多米。地形不挖，台面按上坡、块石台基，台阶逐级落地。叠面 0 对。左：鸟瞰；中：门前广场看天王殿；右：圆通大殿。
 
@@ -303,7 +305,9 @@ v1（最新）：用户："再做上天竺建模吧"。和下、中天竺同一�
 
 ## 中天竺法净寺（约 1915）
 
-页面 [zhongtianzhu.html](zhongtianzhu.html)（`?view=bird|front|pond|hall|back|side|top`），状态：**设计稿 1 待审**（2026-12-05，不进主场景）。景点卡 [docs/research/中天竺.md](../docs/research/中天竺.md)。
+页面 [zhongtianzhu.html](zhongtianzhu.html)（`?view=bird|front|pond|hall|back|side|top`），状态：**设计稿 1，已进主场景**（2026-12-05，`tianzhuPlace.ts`）。景点卡 [docs/research/中天竺.md](../docs/research/中天竺.md)。
+
+已进主场景（最新）：用户："开始做，做完了直接加入3D merge to main我来review"（先定位天竺香道，见 [docs/research/天竺香道.md](../docs/research/天竺香道.md)）。门前石板路往南接到天竺香道（寺门离香道约 28 米），进主地图。 [3D 大图](中天竺/3D大图.jpg)
 
 v1（最新）：用户："我们还有usage，你再建模一下中天竺"。和下天竺同一套写法（`tianzhu.ts` 的 `TZ_ZHONG`）：前殿（天王殿兼山门，正面深褐竖拼木板壁、当中拱门、"法淨寺"匾从右往左，照二我轩 1911）→ 金莲池（块石池岸、反光水、石板桥，位置 [推测]）→ 大殿（重檐、下檐前廊敞开白圆柱，殿前铜香炉和两座方石座，照常盘大定 1920）→ 后殿；两侧地藏殿、摩利支天殿、配房（白墙做旧），外围杏黄寺墙。地形不挖，台面按上坡、下坡块石台基，台阶逐级落地。叠面 0 对。左：鸟瞰；中：前殿；右：大殿。
 
@@ -316,6 +320,8 @@ v1（最新）：用户："我们还有usage，你再建模一下中天竺"。�
 ## 下天竺法镜寺（约 1915）
 
 页面 [xiatianzhu.html](xiatianzhu.html)（`?view=bird|front|court|hall|back|side|top`），状态：**设计稿 1，待审**（2026-12-05，只做设计页、不进主地图）。景点卡 [docs/research/下天竺.md](../docs/research/下天竺.md)。中天竺、上天竺只调研、没建模。
+
+已进主场景（最新）：用户："开始做，做完了直接加入3D merge to main我来review"（先定位天竺香道，见 [docs/research/天竺香道.md](../docs/research/天竺香道.md)）。地基审过（用户："可以"），殿、房、墙、经幢、树全部放上主地图。 [3D 大图](下天竺/3D大图.jpg)
 
 主场景地基（最新）：用户："下天竺还不错，你先去大图上把下天竺的地基打一下，push to main"。主地图里只放地基：殿和配房的块石台基、石阶、中轴甬道和顺坡踏步、葛洪川溪岸压沿和石板桥，溪里铺 0.5 米局部地面压出溪床、反光水；地形别处不改，寺范围的随机树清掉。殿、墙、经幢、树等用户看过再放。[全景](下天竺/主场景-地基-1.jpg)、[山门一带](下天竺/主场景-地基-2.jpg)
 
