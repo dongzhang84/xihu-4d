@@ -6,7 +6,7 @@ import { DEFAULT_TIME, parseLocalTime, sunPosition } from '../scene/sun';
 import { createWater } from '../scene/water';
 import { fetchTerrainData } from '../scene/terrain';
 import { createYueFoundation, yueFrame, yueGround, yueMaterials, type YueData } from '../landmarks/yuewang';
-import { createGushanPark, greyPaving, type GushanParkData } from '../landmarks/gushanPark';
+import { createGushanPark, greyPaving, stoneSteps, type GushanParkData } from '../landmarks/gushanPark';
 import { stoneRetainingWalls } from '../landmarks/yulou';
 import data from '../../data/features/gushanpark.json';
 
@@ -57,7 +57,7 @@ const U0 = -80, U1 = 80, V0 = -140, V1 = 50, N = U1 - U0, M = V1 - V0; // 0.5 �
   land.receiveShadow = true; land.name = '地形（整平后）'; scene.add(land);
 }
 const mats = yueMaterials();
-{ const found = createYueFoundation(D, mats, G); stoneRetainingWalls(found); greyPaving(mats, found); scene.add(found); }
+{ const found = createYueFoundation(D, mats, G); stoneRetainingWalls(found); greyPaving(mats, found); stoneSteps(found); scene.add(found); }
 if (query.get('step') !== '1') scene.add(createGushanPark(D as YueData & GushanParkData, mats, G)); // ?step=1 只看地基
 
 // 水：西湖（湖面 y = 0，孤山路南边）、院里小池和六一泉池（各自水位）

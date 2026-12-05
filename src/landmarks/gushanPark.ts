@@ -33,6 +33,39 @@ export interface GushanParkData {
   trees: { kind: Species | 'willow'; c: [number, number]; h: number }[];
 }
 const WALL = '#d8d3c7';
+/** 石头贴图材质（砂岩块 deck.jpg，同桥面台阶）：牌坊石座、码头台阶（12-04 用户：石头没有明暗感，稍微做一点石头的感觉）。vertexColors：台阶立面压暗 */
+let stoneTexMats: Record<string, THREE.MeshStandardMaterial> | null = null;
+function stoneTex(): Record<string, THREE.MeshStandardMaterial> {
+  if (stoneTexMats) return stoneTexMats;
+  const L = new THREE.TextureLoader(), base = import.meta.env.BASE_URL;
+  const map = L.load(`${base}textures/stone/deck.jpg`, (t) => { // 砂岩偏黄，转成青灰（同整体铺石）
+    const im = t.image as HTMLImageElement, c = document.createElement('canvas'); c.width = im.width; c.height = im.height;
+    const g = c.getContext('2d')!; g.drawImage(im, 0, 0); const d = g.getImageData(0, 0, c.width, c.height), p = d.data;
+    for (let i = 0; i < p.length; i += 4) { const l = 0.3 * p[i] + 0.59 * p[i + 1] + 0.11 * p[i + 2]; p[i] = l * 0.97; p[i + 1] = l * 0.99; p[i + 2] = l; }
+    g.putImageData(d, 0, 0); (t as THREE.Texture).image = c; t.needsUpdate = true;
+  }), nor = L.load(`${base}textures/stone/deck_nor.jpg`);
+  for (const t of [map, nor]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; }
+  map.colorSpace = THREE.SRGBColorSpace;
+  const mk = (vc: boolean) => new THREE.MeshStandardMaterial({ map, normalMap: nor, normalScale: new THREE.Vector2(0.8, 0.8), color: '#d4d6d6', roughness: 0.92, vertexColors: vc, userData: { envScale: 0.25 } });
+  return (stoneTexMats = { plain: mk(false), shaded: mk(true) });
+}
+/** 盒子拼起来的石头几何：按法线给世界向 UV（1.6 米一块贴图），立面、侧面压暗（vertexColors），踏面全亮 */
+function stoneShade(g: THREE.BufferGeometry, riser = 0.62, side = 0.78): THREE.BufferGeometry {
+  const q = g.index ? g.toNonIndexed() : g, p = q.getAttribute('position') as THREE.BufferAttribute, n = q.getAttribute('normal') as THREE.BufferAttribute;
+  const uv = new Float32Array(p.count * 2), col = new Float32Array(p.count * 3), S = 1.6;
+  for (let k = 0; k < p.count; k++) {
+    const nx = Math.abs(n.getX(k)), ny = n.getY(k), nz = Math.abs(n.getZ(k));
+    if (Math.abs(ny) > 0.7) { uv[2 * k] = p.getX(k) / S; uv[2 * k + 1] = p.getZ(k) / S; } else if (nx > nz) { uv[2 * k] = p.getZ(k) / S; uv[2 * k + 1] = p.getY(k) / S; } else { uv[2 * k] = p.getX(k) / S; uv[2 * k + 1] = p.getY(k) / S; }
+    const c = ny > 0.7 ? 1 : ny < -0.7 ? 0.5 : nz >= nx ? riser : side;
+    col.set([c, c, c], 3 * k);
+  }
+  q.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); q.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  return q;
+}
+/** 地基里的台阶换成石头贴图、立面压暗（设计稿和主地图共用，createYueFoundation 之后调） */
+export function stoneSteps(found: THREE.Object3D): void {
+  found.traverse((o) => { if (o instanceof THREE.Mesh && o.name === '台阶') { o.geometry = stoneShade(o.geometry as THREE.BufferGeometry); o.material = stoneTex().shaded; } });
+}
 /** 合并前统一：去索引、只留位置和法线（屋面底、封檐板、方块、圆环的属性不一样，直接合会失败） */
 const plain = (g: THREE.BufferGeometry) => { const q = g.index ? g.toNonIndexed() : g; for (const k of Object.keys(q.attributes)) if (k !== 'position' && k !== 'normal') q.deleteAttribute(k); if (!q.getAttribute('normal')) q.computeVertexNormals(); return q; };
 
@@ -57,7 +90,7 @@ function scrollPanelTexture(): THREE.CanvasTexture {
  * 牌坊（用户照片：从湖上正对着拍）：四柱三间三楼木牌坊。四根木柱立在一人多高的方石座（夹杆石）上；两层额枋，中间一间高；
  * 三座翘角庑殿顶（中间高），檐下一排垂花斗拱；中间额枋上挂“日月光華”匾，两面一样，匾两边各一块雕花小板。原点 = 中心地面，面阔沿 x，正面 ±z。
  */
-function createPailou(p: GushanParkData['pailou'], stone: THREE.Material): THREE.Group {
+function createPailou(p: GushanParkData['pailou'], _stone: THREE.Material): THREE.Group {
   const grp = new THREE.Group(); grp.name = '牌坊';
   const wood = new THREE.MeshStandardMaterial({ color: '#3d2a22', roughness: 0.85, userData: { envScale: 0.3 } });
   const tile = new THREE.MeshStandardMaterial({ map: tileTexture(), color: '#8a8a86', roughness: 0.9, side: THREE.DoubleSide, userData: { envScale: 0.25, roof: true } });
@@ -90,7 +123,7 @@ function createPailou(p: GushanParkData['pailou'], stone: THREE.Material): THREE
   // 两边的屋顶低一截，里边只到中柱（用户照片：边楼收在中柱上，不挡中间的匾）：中心往外挪，出檐 0.9
   { const sh = 0.75, o = 0.9; roof((xs[0] + xs[1]) / 2 - sh, b0 / 2, p.sideEave + 0.05, 1.05, o); roof((xs[2] + xs[3]) / 2 + sh, b2 / 2, p.sideEave + 0.05, 1.05, o); }
   roof(0, b1 / 2 + 0.3, p.centerEave + 0.05, 1.4);
-  grp.add(Object.assign(new THREE.Mesh(mergeGeometries(woods), wood), { name: '牌坊木作' }), Object.assign(new THREE.Mesh(mergeGeometries(stones), stone), { name: '夹杆石' }), Object.assign(new THREE.Mesh(mergeGeometries(darks.map(plain)), dark), { name: '牌坊暗部' }));
+  grp.add(Object.assign(new THREE.Mesh(mergeGeometries(woods), wood), { name: '牌坊木作' }), Object.assign(new THREE.Mesh(stoneShade(mergeGeometries(stones), 0.86, 0.8), stoneTex().shaded), { name: '夹杆石' }), Object.assign(new THREE.Mesh(mergeGeometries(darks.map(plain)), dark), { name: '牌坊暗部' }));
   // 匾：中间一间上下额枋之间，两面都挂（离额枋面 6 厘米），两边雕花小板
   const ph2 = 0.85, pw2 = Math.min(2.6, b1 - 1.4), py = (p.centerEave - 1.6 + p.centerEave - 0.35) / 2;
   const plaqueMat = new THREE.MeshStandardMaterial({ map: plaqueTexture(p.plaque), roughness: 0.8, userData: { envScale: 0.3 } }), panelMat = new THREE.MeshStandardMaterial({ map: scrollPanelTexture(), roughness: 0.8, userData: { envScale: 0.3 } });

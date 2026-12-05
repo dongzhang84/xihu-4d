@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { recomputeTerrainNormals } from '../scene/terrainNormals';
 import { createYueFoundation, terrPoly, yueFrame, yueGround, yueMaterials, type YueData } from './yuewang';
 import { stoneRetainingWalls } from './yulou';
-import { createGushanPark, greyPaving, type GushanParkData } from './gushanPark';
+import { createGushanPark, greyPaving, stoneSteps, type GushanParkData } from './gushanPark';
 
 /**
  * 孤山公园和“日月光華”牌坊放进主地图（2026-12-04，用户审过 design/gushanpark.html 后："main里没有看到孤山公园"）。做法同俞楼（yulouPlace.ts）：
@@ -80,7 +80,7 @@ export function placeGushanPark(D: YueData & GushanParkData, terrain: { mesh: TH
   }
   const site = new THREE.Group(); site.name = '孤山公园（建筑）'; site.position.set(D.frame.x, 0, D.frame.z); site.rotation.y = F.rotY;
   const mats = yueMaterials();
-  const found = createYueFoundation(D, mats, G); stoneRetainingWalls(found); greyPaving(mats, found);
+  const found = createYueFoundation(D, mats, G); stoneRetainingWalls(found); greyPaving(mats, found); stoneSteps(found);
   site.add(found, createGushanPark(D, mats, G));
   for (const p of D.pools) { // 方池水面
     const [a, b, c, d] = p.rect, w = new THREE.Mesh(new THREE.PlaneGeometry(c - a, d - b).rotateX(-Math.PI / 2), calmWater);
