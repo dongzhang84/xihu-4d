@@ -226,3 +226,28 @@ export function createGushanPark(D: YueData & GushanParkData, M: YueMats, G: Ret
   grp.traverse((o) => { if (o instanceof THREE.Mesh) { o.castShadow = true; o.receiveShadow = true; } });
   return grp;
 }
+
+/**
+ * 孤山公园的铺石（设计稿和主地图共用）：台基顶面灰色（原石板贴图去掉暖色），地面淡灰（12-04 用户：铺石用灰色；台子上的铺石不变，地面的铺石用淡灰色，稍微深一点点）。
+ * 在 createYueFoundation 之后调：改 mats.paving，把地基里地面铺石（铺地·…）换成淡灰。
+ */
+export function greyPaving(mats: YueMats, found: THREE.Object3D): void {
+  const pm = mats.paving as THREE.MeshStandardMaterial, src = pm.map!.image as HTMLCanvasElement;
+  const c = document.createElement('canvas'); c.width = src.width; c.height = src.height;
+  const g = c.getContext('2d')!; g.drawImage(src, 0, 0);
+  const im = g.getImageData(0, 0, c.width, c.height), p = im.data;
+  for (let i = 0; i < p.length; i += 4) { const l = 0.3 * p[i] + 0.59 * p[i + 1] + 0.11 * p[i + 2]; p[i] = l * 0.97; p[i + 1] = l * 0.99; p[i + 2] = l; }
+  g.putImageData(im, 0, 0);
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = pm.map!.colorSpace;
+  pm.map = t; pm.color.set('#c6c8c8'); pm.needsUpdate = true;
+  // 地面铺石用淡灰色，台基顶面保持原来的灰（12-04 用户：台子上的铺石不变，地面的铺石用淡灰色）
+  const src2 = pm.map!.image as HTMLCanvasElement;
+  const lc = document.createElement('canvas'); lc.width = src2.width; lc.height = src2.height;
+  const lg = lc.getContext('2d')!; lg.drawImage(src2, 0, 0);
+  const li = lg.getImageData(0, 0, lc.width, lc.height), q = li.data;
+  for (let i = 0; i < q.length; i += 4) for (let k = 0; k < 3; k++) q[i + k] = 128 + q[i + k] * 0.5; // 提亮、压低反差：淡灰（12-04 用户：太淡了，稍微深一点点）
+  lg.putImageData(li, 0, 0);
+  const lt = new THREE.CanvasTexture(lc); lt.wrapS = lt.wrapT = THREE.RepeatWrapping; lt.colorSpace = pm.map!.colorSpace;
+  const light = pm.clone(); light.map = lt; light.color.set('#d6d8d8');
+  found.traverse((o) => { if (o instanceof THREE.Mesh && o.name.startsWith('铺地·') && o.material === mats.paving) o.material = light; });
+}
