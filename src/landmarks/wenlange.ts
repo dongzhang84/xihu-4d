@@ -26,6 +26,45 @@ export interface WenlanData {
   trees: { kind: Species; c: [number, number]; h: number }[];
 }
 const WALL = '#d6d1c4';
+const MOLV = '#18211c'; // 墨绿：光绪重建时柱子、门窗是墨绿生漆，刷上发黑、氧化后转绿（2013 年按记载恢复；浙江在线 2006、杭州网 2013）
+/** 建筑上色改成墨绿：木作直接换色；格子门窗、格子窗贴图里的栗红格条换墨绿，格子后面的深底换浅色窗纸（Ar01-014：深色格条衬浅色窗纸） */
+function moGreen(o: THREE.Object3D): void {
+  const done = new Map<THREE.Texture, THREE.Texture>();
+  o.traverse((m) => {
+    if (!(m instanceof THREE.Mesh)) return;
+    for (const mat of (Array.isArray(m.material) ? m.material : [m.material]) as THREE.MeshStandardMaterial[]) {
+      if (!(mat instanceof THREE.MeshStandardMaterial) || mat.userData.roof) continue;
+      const img = mat.map?.image as HTMLCanvasElement | undefined;
+      if (mat.map && img instanceof HTMLCanvasElement && !(img.width === 512 && img.height === 144)) { // 跳过匾
+        let t = done.get(mat.map);
+        if (!t && img.width === 128 && (img.height === 256 || img.height === 128)) { // 落地格子长窗（128×256，下有裙板）、格子窗（128×128）：重画，格条加粗墨绿、衬中灰窗纸（同 Ar01-014）
+          const c = document.createElement('canvas'); c.width = 128; c.height = img.height; const g = c.getContext('2d')!, Hh = img.height === 256 ? 190 : 128;
+          g.fillStyle = '#948f84'; g.fillRect(0, 0, 128, c.height);
+          g.strokeStyle = '#1b2620'; g.lineWidth = 5;
+          for (let k = 16; k < 128; k += 16) { g.beginPath(); g.moveTo(k, 0); g.lineTo(k, Hh); g.stroke(); }
+          for (let k = 16; k < Hh; k += 16) { g.beginPath(); g.moveTo(0, k); g.lineTo(128, k); g.stroke(); }
+          if (Hh < c.height) { g.fillStyle = '#1e2a23'; g.fillRect(0, Hh + 4, 128, c.height - Hh - 4); }
+          g.lineWidth = 9; g.strokeRect(4, 4, 120, c.height - 8); if (Hh < c.height) { g.beginPath(); g.moveTo(0, Hh + 2); g.lineTo(128, Hh + 2); g.stroke(); }
+          t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = mat.map.wrapS; t.wrapT = mat.map.wrapT; t.repeat.copy(mat.map.repeat); done.set(mat.map, t);
+        }
+        if (!t) {
+          const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+          const g = c.getContext('2d')!; g.drawImage(img, 0, 0); const d = g.getImageData(0, 0, c.width, c.height), p = d.data;
+          for (let i = 0; i < p.length; i += 4) {
+            const r = p[i], gg = p[i + 1], b = p[i + 2], l = 0.3 * r + 0.59 * gg + 0.11 * b, warm = r - b;
+            if (l < 40) { p[i] = 178; p[i + 1] = 173; p[i + 2] = 160; } // 深底 → 窗纸
+            else if (warm > 18) { const k = l / 120; p[i] = 16 * k + 10; p[i + 1] = 30 * k + 14; p[i + 2] = 22 * k + 11; } // 栗红格条、裙板 → 墨绿
+          }
+          g.putImageData(d, 0, 0); t = new THREE.CanvasTexture(c); t.colorSpace = mat.map.colorSpace; t.wrapS = mat.map.wrapS; t.wrapT = mat.map.wrapT; t.repeat.copy(mat.map.repeat); done.set(mat.map, t);
+        }
+        mat.map = t; mat.needsUpdate = true;
+      } else if (!mat.map) {
+        const hsl = { h: 0, s: 0, l: 0 }; mat.color.getHSL(hsl);
+        if (hsl.s > 0.2 && (hsl.h < 0.1 || hsl.h > 0.9)) mat.color.set(MOLV); // 栗红、朱红木作 → 墨绿（白墙、灰石不动）
+      }
+    }
+  });
+}
 /** 用到的太湖石（高度、种子）：生成前要 await prebuildTaihu(这张单子)（踩坑 P05） */
 export function wenlangeRocks(D: WenlanData): [number, number][] {
   const R = D.rockery;
@@ -43,11 +82,12 @@ export function createWenlange(D: YueData & WenlanData, M: YueMats, G: ReturnTyp
     wall.name = w.name; grp.add(wall);
   });
   // 中轴建筑
-  place(createHall({ ...D.gate.hall, wallColor: WALL }), D.gate);
-  place(createHall({ ...D.chuihua.hall, wallColor: WALL }), D.chuihua);
-  place(createHall({ ...D.yuzuo.hall, wallColor: WALL }), D.yuzuo);
-  // 文澜阁：木作墨绿（今按记载恢复的绿色主调；1915 年老照片是黑白的，色相 [推测]）
-  place(createHall({ ...D.hall.hall, woodColor: '#3e4f43', wallColor: WALL }), D.hall);
+  const green = <T extends THREE.Object3D>(o: T) => { moGreen(o); return o; };
+  place(green(createHall({ ...D.gate.hall, woodColor: MOLV, wallColor: WALL })), D.gate);
+  place(green(createHall({ ...D.chuihua.hall, woodColor: MOLV, wallColor: WALL })), D.chuihua);
+  place(green(createHall({ ...D.yuzuo.hall, woodColor: MOLV, wallColor: WALL })), D.yuzuo);
+  // 文澜阁：柱子、门窗墨绿，黑瓦（光绪重建做法）
+  place(green(createHall({ ...D.hall.hall, woodColor: MOLV, wallColor: WALL })), D.hall);
 
   // 东侧碑亭、太乙分青室
   const wallTex = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}textures/stone/wall.jpg`); wallTex.wrapS = wallTex.wrapT = THREE.RepeatWrapping; wallTex.colorSpace = THREE.SRGBColorSpace;
@@ -55,12 +95,12 @@ export function createWenlange(D: YueData & WenlanData, M: YueMats, G: ReturnTyp
     const y = baseTop(s.name, s.c);
     if (s.kind === 'pav') {
       const p = createStelePavilion({ sides: 4, span: 3.4, columnHeight: 3.0, overhang: 1.0, roofHeight: 2.0, baseHeight: 0.05, steps: false, content: 'stele', steleFront: true }, y - 0.5, y - 0.05, { stone: wallTex });
-      p.rotation.y = Math.PI / 2; // 碑面朝南（+v）
+      p.rotation.y = Math.PI / 2; moGreen(p); // 碑面朝南（+v）
       p.position.set(s.c[0], 0, s.c[1]); p.name = s.name; grp.add(p);
-    } else { const h = createHall({ ...s.hall!, wallColor: WALL }); h.position.set(s.c[0], y, s.c[1]); h.name = s.name; grp.add(h); }
+    } else { const h = green(createHall({ ...s.hall!, woodColor: MOLV, wallColor: WALL })); h.position.set(s.c[0], y, s.c[1]); h.name = s.name; grp.add(h); }
   }
   // 西侧曲廊
-  { const c = D.corridor, cor = createCorridor({ path: c.path, width: 2.0, height: 2.6, roofHeight: 0.9 }); cor.position.y = G.ground(c.path[0][0], c.path[0][1]) + 0.05; cor.name = c.name; grp.add(cor); }
+  { const c = D.corridor, cor = createCorridor({ path: c.path, width: 2.0, height: 2.6, roofHeight: 0.9 }); cor.position.y = G.ground(c.path[0][0], c.path[0][1]) + 0.05; cor.name = c.name; moGreen(cor); grp.add(cor); }
 
   // 狮象群假山：一排太湖石，正中留山洞（上面横一块石梁），西峰上一座小亭（趣亭）
   {

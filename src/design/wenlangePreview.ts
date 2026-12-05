@@ -16,7 +16,7 @@ import parkData from '../../data/features/gushanpark.json';
 
 /**
  * 文澜阁设计稿（design/wenlange.html，2026-12-04，约 1915）。独立页面，不进主地图。
- * 坐标：u 顺孤山路朝东、v 朝湖，原点 = 临湖大门前沿正中（世界 −857, 927），转 −15.1°。孤山路（已上线）、西边的孤山公园一起摆上。
+ * 坐标：u 顺孤山路朝东、v 朝湖，原点 = 临湖大门前沿正中，转 −12.06°（和孤山公园平行）。孤山路（已上线）、西边的孤山公园一起摆上。
  * ?view=bird | top | gate（孤山路上看大门）| rock（假山山洞）| pool（池边看阁，同 Ar01-014 照片）| hall | east（东院碑亭）；?step=1 只看地基；?labels=0|1
  */
 const query = new URLSearchParams(location.search);
@@ -52,7 +52,7 @@ const PD = parkData as unknown as YueData & GushanParkData, PF = yueFrame(PD), P
 /** 本页地面（文澜阁坐标）：孤山公园整平过的地方取公园地面，其余取文澜阁地面 */
 const ground = (u: number, v: number) => {
   const [x, z] = F.toWorld(u, v), [pu, pv] = PF.toLocal(x, z), pg = PG.ground(pu, pv);
-  if (Math.abs(pg - H(x, z)) > 0.05 && u < -13.3) return pg;
+  if (Math.abs(pg - H(x, z)) > 0.05 && u < D.terraces[0].rect[0] - 0.3) return pg;
   return G.ground(u, v);
 };
 // 世界坐标 → 文澜阁坐标
