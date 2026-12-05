@@ -142,6 +142,20 @@ export function rampSteps(a: P2, b: P2, w: number, G: (x: number, z: number) => 
   return mergeGeometries(parts);
 }
 
+/** 小青砖人字纹（一张 1.2 米见方，砖 24 × 6 厘米侧铺）：青灰砖深浅不一、灰白缝、零星缺砖露土、缝里绿苔 */
+function smallBrickTexture(): THREE.CanvasTexture {
+  const S = 480, c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d')!; let sd = 91; const r = () => { sd = (sd * 9301 + 49297) % 233280; return sd / 233280; };
+  g.fillStyle = '#8c8a83'; g.fillRect(0, 0, S, S); // 缝
+  const L = 96, Wd = 24; // 砖长、宽（像素，1 像素 = 2.5 毫米）
+  for (let row = -2; row < S / Wd + 4; row++) for (let k = -2; k < S / L + 4; k++) for (const vert of [0, 1]) {
+    const x0 = k * L + (vert ? L / 2 : 0) + row * Wd, y0 = row * Wd + (vert ? -L / 2 + Wd : 0), w = vert ? Wd : L, h = vert ? L : Wd;
+    const v = 92 + r() * 30, miss = r() < 0.02; g.fillStyle = miss ? '#6e6250' : `rgb(${v - 4},${v + 2},${v + 4})`;
+    for (const [ox, oy] of [[0, 0], [S, 0], [-S, 0], [0, S], [0, -S]]) { const xx = ((x0 % S) + S) % S + ox - (ox ? 0 : 0), yy = ((y0 % S) + S) % S + oy; g.fillRect(xx + 1.5, yy + 1.5, w - 3, h - 3); }
+  }
+  for (let k = 0; k < 60; k++) { g.fillStyle = 'rgba(70,96,58,0.35)'; g.fillRect(r() * S, r() * S, 2 + r() * 10, 2); } // 缝苔
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t;
+}
+
 /** 院落地面贴图（一张 6 米见方）：压实的黄褐泥土，嵌大小块石、卵石，踩出来的深色印子，零星草屑青苔 */
 function yardTexture(): THREE.CanvasTexture {
   const S = 768, c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d')!; let sd = 77; const r = () => { sd = (sd * 9301 + 49297) % 233280; return sd / 233280; };
@@ -274,6 +288,17 @@ export function createTianzhu(S: TzSpec, H: (x: number, z: number) => number, la
     const yg = new THREE.BufferGeometry(); yg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); yg.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); yg.setIndex(idx); yg.computeVertexNormals();
     { const n = yg.getAttribute('normal'); let up = 0; for (let k = 0; k < n.count; k++) up += n.getY(k); if (up < 0) { const ix = yg.getIndex()!; for (let k = 0; k < ix.count; k += 3) { const t = ix.getX(k + 1); ix.setX(k + 1, ix.getX(k + 2)); ix.setX(k + 2, t); } yg.computeVertexNormals(); } }
     root.add(Object.assign(new THREE.Mesh(yg, new THREE.MeshStandardMaterial({ map: yardTexture(), roughness: 1, userData: { envScale: 0.2 } })), { name: '院落地面（泥土夹块石）', receiveShadow: true }));
+    // 细砖地（12-05 用户："泥路太多了……多铺一些细的砖头地面（注意是小砖）"）：每两座殿之间的院子中间铺青砖人字纹（离地 5 厘米，夹在泥地 3 厘米和甬道 7 厘米之间），墙根、配殿脚下留泥土夹石
+    { const bz: THREE.BufferGeometry[] = [], uw = Math.min(W.u - 5, 12);
+      const zones: [number, number][] = []; for (let i = 0; i + 1 < halls.length; i++) zones.push([feet[i].back + 0.6, feet[i + 1].front - 0.6]);
+      if (halls.length) zones.push([feet[halls.length - 1].back + 0.6, W.s1 - 4]);
+      for (const [a, b] of zones) { if (b - a < 2) continue; const n = Math.ceil((b - a) / 0.5), m = Math.ceil((2 * uw) / 0.5), pp: number[] = [], uu: number[] = [], ii: number[] = [];
+        for (let i = 0; i <= n; i++) for (let j = 0; j <= m; j++) { const s = a + ((b - a) * i) / n, u = -uw + (2 * uw * j) / m, [x, z] = F.toW(s, u); pp.push(x, G(x, z) + 0.05, z); uu.push(u / 1.2, s / 1.2); }
+        for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const p0 = i * (m + 1) + j, p1 = p0 + 1, p2 = p0 + m + 1, p3 = p2 + 1; ii.push(p0, p2, p1, p1, p2, p3); }
+        const gq = new THREE.BufferGeometry(); gq.setAttribute('position', new THREE.Float32BufferAttribute(pp, 3)); gq.setAttribute('uv', new THREE.Float32BufferAttribute(uu, 2)); gq.setIndex(ii); gq.computeVertexNormals();
+        { const nn = gq.getAttribute('normal'); let up = 0; for (let k = 0; k < nn.count; k++) up += nn.getY(k); if (up < 0) { const ix = gq.getIndex()!; for (let k = 0; k < ix.count; k += 3) { const t = ix.getX(k + 1); ix.setX(k + 1, ix.getX(k + 2)); ix.setX(k + 2, t); } gq.computeVertexNormals(); } }
+        bz.push(gq.toNonIndexed()); }
+      if (bz.length) root.add(Object.assign(new THREE.Mesh(mergeGeometries(bz), new THREE.MeshStandardMaterial({ map: smallBrickTexture(), roughness: 0.95, userData: { envScale: 0.2 } })), { name: '院子青砖地（人字纹）', receiveShadow: true })); }
     // 殿前石板：每座殿正面台阶脚往外 3 米、宽 = 台阶宽 + 1.6
     const slab = new THREE.MeshStandardMaterial({ map: bigSlabTexture(), color: '#ffffff', roughness: 0.95, side: THREE.DoubleSide });
     const pads: THREE.BufferGeometry[] = [];
@@ -354,7 +379,7 @@ export const TZ_ZHONG: TzSpec = {
   waters: [{ name: '金莲池', s0: 19, s1: 26, u0: -7.5, u1: 7.5, bridge: true }],
   wall: { s0: 0, s1: 100, u: 25, color: '#d6a449' },
   path: { s0: -46, s1: 98, w: 3 }, // 12-05：门前石板路往南接到天竺香道（寺门离香道约 28 米）
-  terraces: [[-8, 38], [38, 72], [72, 104]], terraceU: [-12, 12], // 12-05 整平：前后三层（山门前殿金莲池 / 大殿和配殿 / 后殿）× 左右三条（西高东低）
+  terraces: [[-8, 104]], terraceU: [-12], // 12-05 用户："只有西配房那一条左路，是高起来的，其它都在一个平面上……抬高地藏殿和东配房的高度，而把院子外面做一个缓缓的斜坡"——西条一块高台，中轴 + 东条一块平地
   censers: [[33.5, 0]], plinthStones: [[34, 5.2], [34, -5.2]],
   trees: [[-8, 10, 'big', 1.4], [-9, -11, 'broad', 1.3], [40, 13, 'mid', 1.0], [40, -13, 'mid', 1.0], [104, 10, 'tall', 1.3], [108, -14, 'big', 1.3], [60, 32, 'tall', 1.2], [30, -33, 'broad', 1.2], [-14, 30, 'big', 1.2]],
 };
