@@ -254,7 +254,11 @@ export function createYueFoundation(D: YueData, M: YueMats, G: ReturnType<typeof
         if (w.gates?.some(([[ga, gb], [gc, gd]]) => mu >= Math.min(ga, gc) - 0.01 && mu <= Math.max(ga, gc) + 0.01 && mv >= Math.min(gb, gd) - 0.01 && mv <= Math.max(gb, gd) + 0.01)) continue;
         const gs = [G.ground(mu, mv), G.ground(mu + 0.5, mv), G.ground(mu - 0.5, mv), G.ground(mu, mv + 0.5), G.ground(mu, mv - 0.5), G.ground(a + (c - a) * s0, b + (d - b) * s0), G.ground(a + (c - a) * s1, b + (d - b) * s1)];
         const y = Math.max(...gs.slice(0, 5)), yLow = Math.min(...gs); // 底面伸到最低点：墙横穿下切的坡（孤山公园后墙接台阶）时墙基不悬空、不和墙面贴着闪（2026-12-04 用户截图）
-        (w.kind === 'rubble' ? footR : footW).push(bar(a + (c - a) * s0, b + (d - b) * s0, a + (c - a) * s1, b + (d - b) * s1, Math.min(y, yLow) - 0.6, y + 0.5, w.kind === 'rubble' ? 0.9 : 0.7));
+        // 顶面顺坡：两头各取端点四周最高的地面 + 0.5，前后段在端点上同高，接成一条斜线（原来每米一个平顶方块，沿山坡成一级级锯齿，2026-12-04 文澜阁用户：上山的地方到处都是台阶）
+        // 顶面取墙脚这一点自己的地面（不取四周最高：墙贴着削进山坡的台地边时，墙外的山高出四五米，墙基跟着长成一道灰墙，12-04 文澜阁用户：背后大块灰色）
+        const topAt = (q: number) => { const pu = a + (c - a) * q, pv = b + (d - b) * q; return G.ground(pu, pv) + 0.5; };
+        const t0 = topAt(s0), t1 = topAt(s1);
+        (w.kind === 'rubble' ? footR : footW).push(bar(a + (c - a) * s0, b + (d - b) * s0, a + (c - a) * s1, b + (d - b) * s1, Math.min(y, yLow) - 0.6, t0, w.kind === 'rubble' ? 0.9 : 0.7, 0, t1));
       }
     }
   }
