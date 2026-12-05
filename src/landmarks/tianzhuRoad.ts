@@ -38,7 +38,7 @@ function bigSlabTexture(): THREE.CanvasTexture {
 export function createTianzhuRoad(G: (x: number, z: number) => number, w = 2.5): THREE.Group {
   const grp = new THREE.Group(); grp.name = '天竺香道';
   // 12-05 用户："找到这三个台阶了吗？去掉"——香道全程贴地铺大石板，不出踏步（原来坡度 > 12% 改踏步，白块突兀）
-  const m = new THREE.Mesh(pavedRibbon(TZ_ROAD, w, G, 0.07, 0).surface, new THREE.MeshStandardMaterial({ map: bigSlabTexture(), color: '#ffffff', roughness: 0.95, side: THREE.DoubleSide, userData: { envScale: 0.25 } }));
+  const m = new THREE.Mesh(pavedRibbon(TZ_ROAD, w, G, 0.13, 0).surface, new THREE.MeshStandardMaterial({ map: bigSlabTexture(), color: '#ffffff', roughness: 0.95, side: THREE.DoubleSide, userData: { envScale: 0.25 } }));
   m.name = '香道石板路'; m.receiveShadow = true; grp.add(m);
   // 杂草（"当年维护的很少"）：路面石缝里、路边都有，固定种子
   { let sd = 97; const r = () => { sd = (sd * 16807) % 2147483647; return sd / 2147483647; };
@@ -52,7 +52,7 @@ export function createTianzhuRoad(G: (x: number, z: number) => number, w = 2.5):
         const off0 = onRoad ? (r() - 0.5) * (w - 0.3) : (r() < 0.5 ? -1 : 1) * (w / 2 + r() * 0.5);
         for (let k = 0; k < n; k++) {
           const off = off0 + (k ? (r() - 0.5) * 0.6 : 0), tt = t + (k ? (r() - 0.5) * 0.6 : 0);
-          const x = ax + ((bx - ax) * tt) / L + nx * off, z = az + ((bz - az) * tt) / L + nz * off, y = G(x, z) + (Math.abs(off) < w / 2 ? 0.06 : -0.02), s = onRoad ? 0.15 + r() * 0.2 : 0.25 + r() * 0.15;
+          const x = ax + ((bx - ax) * tt) / L + nx * off, z = az + ((bz - az) * tt) / L + nz * off, y = G(x, z) + (Math.abs(off) < w / 2 ? 0.12 : -0.02), s = onRoad ? 0.15 + r() * 0.2 : 0.25 + r() * 0.15;
           mats.push(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), q.setFromAxisAngle(up, r() * Math.PI * 2), new THREE.Vector3(s, s * (0.8 + r() * 0.6), s)));
         }
       }

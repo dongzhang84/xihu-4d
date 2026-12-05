@@ -36,6 +36,11 @@ export interface TzSpec {
   path: { s0: number; s1: number; w: number };
   trees: [number, number, TreeKind, number][];
   pillars?: P2[]; censers?: P2[]; plinthStones?: P2[];
+  /** 整平成几层平台（2026-12-05 中天竺，用户："整个斜坡太大。你需要把路面整个平整，但是注意不要明显挖山，要smooth过渡到没有平整的地势"）：
+   *  每层 [s0, s1] 一块平地，高度 = 这块原地形平均（挖填大致抵消）；层间 4 米缓坡；院墙外 18 米平滑接回原地形，不砌挡土墙 */
+  terraces?: [number, number][];
+  /** 台地左右再分条：u 方向的分界（中天竺西高东低 8–10 米，只沿中轴分层西边要挖 7 米多）。不给 = 不分 */
+  terraceU?: number[];
   notes?: [string, number, number, number][]; // 名字牌：字、s、u、离地高
 }
 
@@ -58,19 +63,37 @@ const COPING = 2.2; // 池岸压沿宽
 /** 水体：水面高（内圈外 0.3 米一圈最低的地面 − 0.7）；地面函数（水里和压沿下 1 米压到水下 0.6） */
 export function tzGround(S: TzSpec, H: (x: number, z: number) => number) {
   const F = tzFrame(S);
+  // ---- 整平台地（可选）----
+  let grade: ((x: number, z: number) => number) | null = null; const stat = { cut: 0, fill: 0, levels: [] as number[] };
+  if (S.terraces?.length) {
+    const T = S.terraces, U = S.wall.u + 2, R = 18, RAMP = 4, sm = (t: number) => { const k = Math.max(0, Math.min(1, t)); return k * k * (3 - 2 * k); };
+    const S0 = T[0][0], S1 = T[T.length - 1][1];
+    const UB = [-U, ...(S.terraceU ?? []), U], uBands = UB.slice(0, -1).map((v, j) => [v, UB[j + 1]] as [number, number]);
+    // 每块（s 层 × u 条）原地形平均高
+    const lv = T.map(([a, b]) => uBands.map(([c, d]) => { let sum = 0, n = 0; for (let s = a; s <= b; s += 2) for (let u = c; u <= d; u += 1.5) { sum += H(...F.toW(s, u)); n++; } return sum / n; }));
+    stat.levels = lv.flat();
+    // 一维分段权重：落在哪一段权重 1，段与段交界 RAMP 米内平滑过渡
+    const wts = (v: number, B: [number, number][]) => { const w = B.map(() => 0); if (v <= B[0][1] - RAMP / 2) { w[0] = 1; return w; }
+      for (let i = 0; i + 1 < B.length; i++) { const e = B[i][1]; if (v < e - RAMP / 2) { w[i] = 1; return w; } if (v <= e + RAMP / 2) { const k = sm((v - (e - RAMP / 2)) / RAMP); w[i] = 1 - k; w[i + 1] = k; return w; } }
+      w[B.length - 1] = 1; return w; };
+    const target = (s: number, u: number) => { const ws = wts(s, T), wu = wts(u, uBands); let t = 0; for (let i = 0; i < T.length; i++) for (let j = 0; j < uBands.length; j++) t += ws[i] * wu[j] * lv[i][j]; return t; };
+    grade = (x: number, z: number) => { const n = H(x, z), [s, u] = F.toL(x, z), sc = Math.max(S0, Math.min(S1, s)), uc = Math.max(-U, Math.min(U, u)), d = Math.hypot(Math.max(0, Math.abs(u) - U), Math.max(0, S0 - s, s - S1)); if (d >= R) return n; return n + (target(sc, uc) - n) * (1 - sm(d / R)); };
+    for (let s = S0 - R; s <= S1 + R; s += 2) for (let u = -U - R; u <= U + R; u += 2) { const [x, z] = F.toW(s, u), dd = grade(x, z) - H(x, z); stat.cut = Math.max(stat.cut, -dd); stat.fill = Math.max(stat.fill, dd); }
+  }
+  const HG = (x: number, z: number) => (grade ? grade(x, z) : H(x, z)); // 水面按整平后的地面定
   const waters = S.waters.map((w) => {
-    let lo = 1e9; for (let s = w.s0 - 0.3; s <= w.s1 + 0.3; s += 0.5) for (const u of [w.u0 - 0.3, w.u1 + 0.3]) lo = Math.min(lo, H(...F.toW(s, u)));
-    for (let u = w.u0 - 0.3; u <= w.u1 + 0.3; u += 0.5) for (const s of [w.s0 - 0.3, w.s1 + 0.3]) lo = Math.min(lo, H(...F.toW(s, u)));
+    let lo = 1e9; for (let s = w.s0 - 0.3; s <= w.s1 + 0.3; s += 0.5) for (const u of [w.u0 - 0.3, w.u1 + 0.3]) lo = Math.min(lo, HG(...F.toW(s, u)));
+    for (let u = w.u0 - 0.3; u <= w.u1 + 0.3; u += 0.5) for (const s of [w.s0 - 0.3, w.s1 + 0.3]) lo = Math.min(lo, HG(...F.toW(s, u)));
     const y = lo - 0.7; const c = [F.toW(w.s0, w.u0), F.toW(w.s1, w.u0), F.toW(w.s1, w.u1), F.toW(w.s0, w.u1)];
     const tris = [c[0], c[1], c[2], c[0], c[2], c[3]].flatMap(([x, z]) => [x, y, z]);
     return { ...w, y, tris };
   });
   const ground = (x: number, z: number) => {
-    const n = H(x, z); if (!waters.length) return n; const [s, u] = F.toL(x, z);
+    const n = grade ? grade(x, z) : H(x, z); if (!waters.length) return n; const [s, u] = F.toL(x, z);
     for (const w of waters) if (s > w.s0 - 1 && s < w.s1 + 1 && u > w.u0 - 1 && u < w.u1 + 1) return Math.min(n, w.y - 0.6);
     return n;
   };
-  return { ground, waters };
+  return { ground, waters, stat };
 }
 
 /** 台基石栏（望柱 + 栏板 + 扶手），沿折线；折点和每 2.2 米一根望柱，栏板端面藏进柱里。望柱底埋 3 厘米 */
@@ -242,7 +265,7 @@ export function createTianzhu(S: TzSpec, H: (x: number, z: number) => number, la
   for (const [t, s, u, up] of S.notes ?? []) { const [x, z] = F.toW(s, u); label?.(t, x, G(x, z) + up, z); }
 
   root.traverse((o) => { if (o instanceof THREE.Mesh) { o.castShadow = true; o.receiveShadow = true; } });
-  root.userData.ground = G; root.userData.waters = waters;
+  root.userData.ground = G; root.userData.waters = waters; root.userData.grade = tzGround(S, H).stat;
   return root;
 }
 
@@ -264,7 +287,7 @@ export const TZ_XIA: TzSpec = {
   ],
   waters: [{ name: '葛洪川', s0: -13.2, s1: -9.6, u0: -34, u1: 34, bridge: true }],
   wall: { s0: 0, s1: 85, u: 22, color: '#d6a449' },
-  path: { s0: -24, s1: 82, w: 3 },
+  path: { s0: -24.3, s1: 82, w: 3 }, // 12-05 用户："下天竺前面的那条石头路要和天竺路相交""只要延伸到天竺路就好"——门前路收在香道中线（s≈−24）下面，不伸出香道
   pillars: [[29, -4.5]],
   trees: [[31, 9.5, 'big', 1.7], [-20, 14, 'broad', 1.2], [-21, -18, 'big', 1.3], [10, 9, 'mid', 0.9], [10, -9, 'mid', 0.9], [92, 8, 'tall', 1.2], [95, -12, 'big', 1.3], [50, 28, 'tall', 1.1], [20, -30, 'broad', 1.1], [70, -28, 'tall', 1.2]],
   notes: [['三生石（寺后莲花峰坡上，约 180 米）', 120, -60, 26]],
@@ -286,6 +309,7 @@ export const TZ_ZHONG: TzSpec = {
   waters: [{ name: '金莲池', s0: 19, s1: 26, u0: -7.5, u1: 7.5, bridge: true }],
   wall: { s0: 0, s1: 100, u: 25, color: '#d6a449' },
   path: { s0: -46, s1: 98, w: 3 }, // 12-05：门前石板路往南接到天竺香道（寺门离香道约 28 米）
+  terraces: [[-8, 38], [38, 72], [72, 104]], terraceU: [-12, 12], // 12-05 整平：前后三层（山门前殿金莲池 / 大殿和配殿 / 后殿）× 左右三条（西高东低）
   censers: [[33.5, 0]], plinthStones: [[34, 5.2], [34, -5.2]],
   trees: [[-8, 10, 'big', 1.4], [-9, -11, 'broad', 1.3], [40, 13, 'mid', 1.0], [40, -13, 'mid', 1.0], [104, 10, 'tall', 1.3], [108, -14, 'big', 1.3], [60, 32, 'tall', 1.2], [30, -33, 'broad', 1.2], [-14, 30, 'big', 1.2]],
 };
