@@ -25,7 +25,7 @@ export const TAB_GROUPS: TabGroup[] = [
   ] },
   // 12-04 用户：北山和孤山分开，孤山放在北山前面。白堤、锦带桥是上孤山的路，西泠桥连孤山西头，归孤山
   { name: '孤山', items: ['白堤', '锦带桥', '平湖秋月', '孤山公园', '放鹤亭', '西泠印社', '俞楼', '西泠桥'].map((label) => ({ label })) },
-  { name: '北山', items: ['断桥', '保俶塔', '岳王庙', '曲院风荷'].map((label) => ({ label })) },
+  { name: '北山', items: ['断桥', '保俶塔', '坚匏别墅', '岳王庙', '曲院风荷'].map((label) => ({ label })) },
   { name: '西岸', items: ['郭庄', '刘庄', '苏堤', '玉带桥', '花港观鱼', '蒋庄'].map((label) => ({ label })) },
   { name: '湖中', items: ['小瀛洲', '三潭印月', '湖心亭'].map((label) => ({ label })) },
   { name: '南山', items: ['雷峰塔', '白云庵', '净慈寺'].map((label) => ({ label })) },
@@ -34,6 +34,7 @@ export const TAB_GROUPS: TabGroup[] = [
     { label: '郭庄（宋庄）', go: '郭庄' },
     { label: '蒋庄（小万柳堂）', go: '蒋庄' },
     { label: '漪园（白云庵）', go: '白云庵' },
+    { label: '坚匏别墅（小刘庄）', go: '坚匏别墅' },
   ] },
   { name: '东岸·城', items: ['柳浪闻莺', '钱王祠', '杭州城'].map((label) => ({ label })) },
   { name: '湖外', noFly: true, items: ['灵隐寺', '六和塔', '钱塘江'].map((label) => ({ label })) },

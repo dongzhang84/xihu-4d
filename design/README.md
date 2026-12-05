@@ -37,7 +37,7 @@
 | 保俶塔边的楼和亭（约 1915） | [baochu.html](baochu.html) | 已入库（2026-12-04，保俶塔 v6） | — | [保俶塔](../docs/research/保俶塔.md) |
 | 西泠印社早期四座（约 1915） | [xiling.html](xiling.html) | 设计稿 7 已审，已进主地图（2026-12-04） | — | [西泠印社](../docs/research/西泠印社.md) |
 | 坚匏别墅（小刘庄、小莲庄，约 1915） | [jianpao.html](jianpao.html) | 设计稿 3 待审（2026-12-04） | — | [景点卡](../docs/research/坚匏别墅.md) |
-| 坚匏别墅（小刘庄、小莲庄，约 1915） | [jianpao.html](jianpao.html) | 设计稿 5 待审（2026-12-04） | — | [景点卡](../docs/research/坚匏别墅.md) |
+| 坚匏别墅（小刘庄、小莲庄，约 1915） | [jianpao.html](jianpao.html) | 已进主场景（2026-12-04，v1） | — | [景点卡](../docs/research/坚匏别墅.md) |
 | 放鹤亭、林和靖墓（约 1915） | [fanghe.html](fanghe.html) | 已进主场景（2026-12-04，v1） | — | [景点卡](../docs/research/放鹤亭.md) |
 
 杭州城房屋样板（原根目录 `showcase.html`）、石牌坊样板 2026-12-03 从根目录挪进这里。
@@ -281,7 +281,7 @@
 
 ## 坚匏别墅（小刘庄、小莲庄，约 1915）
 
-页面 [jianpao.html](jianpao.html)（`?view=bird|top|gate|lane|pond|main|lake`），状态：**设计稿 5 待审**（2026-12-04，不进主场景）。景点卡 [docs/research/坚匏别墅.md](../docs/research/坚匏别墅.md)。
+页面 [jianpao.html](jianpao.html)（`?view=bird|top|gate|lane|pond|main|lake`），状态：**已进主场景**（2026-12-04，设计稿 5 定稿）。景点卡 [docs/research/坚匏别墅.md](../docs/research/坚匏别墅.md)。
 
 v5（最新）：用户："哪有把门做在围墙角落里的……为何不做在平缓的地方。"正面围墙往里退到坡缓的一条（z −113），大门放在这条上最平的地方（门两边各 4 米、前后 3 米内起伏约 1.9 米），整个园子往西挪 9 米让大门正好在正面中间。门楼照今天照片的样子不变（砖雕门头、石匾、石门框），门后夹道缩到 10 米。随后用户："门牌两边的围墙屋檐稍微收一收，门前台阶的质感做出来"：围墙墙帽出檐 0.2 → 0.1 米、墙头伸进门楼墙 0.3 米；门前和园里石阶换成条石纹理。左：门楼；中：俯视（北在上，大门在正面正中）；右：鸟瞰。
 
