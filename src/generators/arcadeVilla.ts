@@ -39,41 +39,56 @@ export interface ArcadeVillaParams {
 }
 
 const canvas = (w: number, h: number) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return { c, g: c.getContext('2d')! }; };
-// 门窗贴图靠 alphaTest 抠形：不做 mipmap（远处降采样后透明度掉到 0.5 以下，整扇窗被丢掉，第一版远看左边几扇窗没了）
-const tex = (c: HTMLCanvasElement) => { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; return t; };
+// 门窗：窗形做成几何（方片 / 方片 + 半圆顶），贴图不透明、照常做 mipmap。
+// 原来靠贴图透明度抠窗形：做 mipmap 时远处整扇窗被丢掉，关了 mipmap 又一转镜头窗棂就闪（2026-12-04 用户："转动时，窗户在变化"）
+const tex = (c: HTMLCanvasElement) => { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
+const texCache = new Map<string, THREE.CanvasTexture>();
 
-/** 西式窗：深色玻璃、白窗棂，两边绿灰百叶扇开着贴墙；arch = 半圆顶 */
-function windowTex(arch: boolean, door = false): THREE.CanvasTexture {
-  const { c, g } = canvas(128, 256);
-  g.clearRect(0, 0, 128, 256);
-  const x0 = 22, x1 = 106, y0 = arch ? 6 : 8, y1 = 250, r = (x1 - x0) / 2;
-  const path = () => { g.beginPath(); if (arch) { g.moveTo(x0, y1); g.lineTo(x0, y0 + r); g.arc(64, y0 + r, r, Math.PI, 0); g.lineTo(x1, y1); } else g.rect(x0, y0, x1 - x0, y1 - y0); g.closePath(); };
-  // 窗套（灰白粉刷，比墙略深）
-  g.save(); g.translate(64, 128); g.scale(1.14, 1.03); g.translate(-64, -128); path(); g.fillStyle = '#b9b2a2'; g.fill(); g.restore();
-  path(); g.fillStyle = door ? '#3a2c22' : '#1d2224'; g.fill();
-  g.save(); path(); g.clip();
-  if (door) { // 板门：两扇，竖向镶板
-    g.strokeStyle = 'rgba(0,0,0,.55)'; g.lineWidth = 3;
-    g.beginPath(); g.moveTo(64, 0); g.lineTo(64, 256); g.stroke();
-    for (const xa of [30, 72]) for (const ya of [arch ? 80 : 40, 160]) g.strokeRect(xa, ya, 26, 70);
-  } else { // 玻璃反光 + 白窗棂
-    const gr = g.createLinearGradient(0, 0, 128, 256); gr.addColorStop(0, 'rgba(150,165,170,.35)'); gr.addColorStop(0.6, 'rgba(40,50,55,0)'); g.fillStyle = gr; g.fillRect(0, 0, 128, 256);
-    g.strokeStyle = '#d9d4c6'; g.lineWidth = 4;
-    g.beginPath(); g.moveTo(64, 0); g.lineTo(64, 256); for (const y of [arch ? y0 + r : 90, 170]) { g.moveTo(0, y); g.lineTo(128, y); } g.stroke();
+/** 西式窗 / 板门贴图：铺满整个窗形（窗套、玻璃或门板、窗棂）。画布横竖同一比例（128 像素 = 窗宽），拱顶是正圆 */
+function windowTex(arch: boolean, door: boolean, aspect: number): THREE.CanvasTexture {
+  const key = `${arch}|${door}|${aspect.toFixed(2)}`;
+  if (texCache.has(key)) return texCache.get(key)!;
+  const Wc = 128, Hc = Math.max(64, Math.round(Wc * aspect)), r = Wc / 2;
+  const { c, g } = canvas(Wc, Hc);
+  g.fillStyle = '#b9b2a2'; g.fillRect(0, 0, Wc, Hc); // 窗套（灰白粉刷）
+  const b = 12, shape = (inset: number) => { g.beginPath(); if (arch) { g.moveTo(inset, Hc); g.lineTo(inset, r); g.arc(r, r, r - inset, Math.PI, 0); g.lineTo(Wc - inset, Hc); } else g.rect(inset, inset, Wc - 2 * inset, Hc - 2 * inset); g.closePath(); };
+  shape(b); g.fillStyle = door ? '#3a2c22' : '#1d2224'; g.fill();
+  g.save(); shape(b); g.clip();
+  if (door) {
+    g.strokeStyle = 'rgba(0,0,0,.6)'; g.lineWidth = 3; g.beginPath(); g.moveTo(r, 0); g.lineTo(r, Hc); g.stroke();
+    for (const xa of [b + 8, r + 8]) for (const ya of [arch ? r + 10 : b + 14, Hc * 0.6]) g.strokeRect(xa, ya, r - b - 16, Hc * 0.28);
+  } else {
+    const gr = g.createLinearGradient(0, 0, Wc, Hc); gr.addColorStop(0, 'rgba(150,165,170,.35)'); gr.addColorStop(0.6, 'rgba(40,50,55,0)'); g.fillStyle = gr; g.fillRect(0, 0, Wc, Hc);
+    g.strokeStyle = '#d9d4c6'; g.lineWidth = 6; // 窗棂粗一点：缩小后还看得出
+    g.beginPath(); g.moveTo(r, 0); g.lineTo(r, Hc); for (const y of [arch ? r : Hc * 0.35, Hc * 0.68]) { g.moveTo(0, y); g.lineTo(Wc, y); } g.stroke();
   }
   g.restore();
-  path(); g.strokeStyle = '#ece7da'; g.lineWidth = 5; g.stroke();
-  const t = tex(c); return t;
+  shape(b); g.strokeStyle = '#ece7da'; g.lineWidth = 5; g.stroke();
+  const t = tex(c); texCache.set(key, t); return t;
 }
-/** 圆窗：灰白圆框、深色玻璃、十字棂 */
-function oculusTex(): THREE.CanvasTexture {
-  const { c, g } = canvas(128, 128);
-  g.clearRect(0, 0, 128, 128);
-  g.fillStyle = '#b9b2a2'; g.beginPath(); g.arc(64, 64, 62, 0, Math.PI * 2); g.fill();
-  g.fillStyle = '#1d2224'; g.beginPath(); g.arc(64, 64, 46, 0, Math.PI * 2); g.fill();
-  g.strokeStyle = '#d9d4c6'; g.lineWidth = 5; g.beginPath(); g.moveTo(18, 64); g.lineTo(110, 64); g.moveTo(64, 18); g.lineTo(64, 110); g.stroke();
-  g.strokeStyle = '#ece7da'; g.lineWidth = 4; g.beginPath(); g.arc(64, 64, 47, 0, Math.PI * 2); g.stroke();
-  return tex(c);
+/** 一扇窗（门）：宽 w、高 h，原点在窗中心，朝 +z */
+function windowMesh(w: number, h: number, arch: boolean, door = false): THREE.Mesh {
+  const sh = new THREE.Shape(); sh.moveTo(-w / 2, 0); sh.lineTo(w / 2, 0);
+  if (arch) { sh.lineTo(w / 2, h - w / 2); sh.absarc(0, h - w / 2, w / 2, 0, Math.PI, false); } else sh.lineTo(w / 2, h), sh.lineTo(-w / 2, h);
+  sh.closePath();
+  const g = new THREE.ShapeGeometry(sh, 16), pa = g.getAttribute('position') as THREE.BufferAttribute, uv = new Float32Array(pa.count * 2);
+  for (let i = 0; i < pa.count; i++) { uv[i * 2] = (pa.getX(i) + w / 2) / w; uv[i * 2 + 1] = pa.getY(i) / h; }
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.translate(0, -h / 2, 0);
+  return new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: windowTex(arch, door, h / w), roughness: 0.6 }));
+}
+/** 圆窗：灰白圆框、深色玻璃、十字棂（圆片几何，贴图不透明） */
+function oculusMesh(d: number): THREE.Mesh {
+  const key = 'oculus';
+  let t = texCache.get(key);
+  if (!t) {
+    const { c, g } = canvas(128, 128);
+    g.fillStyle = '#b9b2a2'; g.fillRect(0, 0, 128, 128);
+    g.fillStyle = '#1d2224'; g.beginPath(); g.arc(64, 64, 46, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = '#d9d4c6'; g.lineWidth = 7; g.beginPath(); g.moveTo(18, 64); g.lineTo(110, 64); g.moveTo(64, 18); g.lineTo(64, 110); g.stroke();
+    g.strokeStyle = '#ece7da'; g.lineWidth = 5; g.beginPath(); g.arc(64, 64, 47, 0, Math.PI * 2); g.stroke();
+    t = tex(c); texCache.set(key, t);
+  }
+  return new THREE.Mesh(new THREE.CircleGeometry(d / 2, 28), new THREE.MeshStandardMaterial({ map: t, roughness: 0.6 }));
 }
 
 /** 两点之间一根方条（屋脊、垂脊） */
@@ -153,41 +168,39 @@ export function createArcadeVilla(p: ArcadeVillaParams): THREE.Group {
       for (const [y0, h] of [[0, s1 - 0.32], [s1 + 0.04, s2 - 0.4]]) { const pl = new THREE.Mesh(new THREE.PlaneGeometry(W - 2 * T - 0.02, h), inner); pl.position.set(0, y0 + h / 2, zF + 0.06); pl.name = '外廊墙面'; pl.receiveShadow = true; grp.add(pl); }
       for (const y of [s1 - 0.32 - 0.06, Ht - 0.36 - 0.06]) { const pl = new THREE.Mesh(new THREE.PlaneGeometry(W - 2 * T - 0.02, LG - 0.1), inner); pl.rotation.x = Math.PI / 2; pl.position.set(0, y, zF + LG / 2); pl.name = '外廊顶'; grp.add(pl); } }
     // 外廊后墙上的门窗（正对每个拱）
-    const doorT = windowTex(true, true), winT = windowTex(true);
     for (let i = 0; i < n; i++) {
       const xc = -W / 2 + pw + r + i * (aw + pw);
-      for (const [y, h, t] of [[0, 2.7, i === (n - 1) / 2 ? doorT : winT], [s1 + 0.1, 2.3, winT]] as const) {
-        const pl = new THREE.Mesh(new THREE.PlaneGeometry(1.3, h), new THREE.MeshStandardMaterial({ map: t, alphaTest: 0.5, roughness: 0.6 }));
+      for (const [y, h, isDoor] of [[0, 2.7, i === (n - 1) / 2], [s1 + 0.1, 2.3, false]] as const) {
+        const pl = windowMesh(1.05, h, true, isDoor);
         pl.position.set(xc, y + h / 2 + 0.05, zF + 0.13); pl.name = '廊后门窗'; grp.add(pl);
       }
     }
   } else {
     // 不做拱廊：正面方窗，当中一樘门
-    const bays = Math.max(3, Math.round(W / 3.2)), step = W / bays, winT = windowTex(false), doorT = windowTex(false, true);
+    const bays = Math.max(3, Math.round(W / 3.2)), step = W / bays;
     for (let i = 0; i < bays; i++) {
       const x = -W / 2 + step * (i + 0.5), isDoor = i === Math.floor(bays / 2) && bays % 2 === 1;
-      for (const [y, h, t] of [[isDoor ? 0 : 0.9, isDoor ? 2.6 : 1.8, isDoor ? doorT : winT], [s1 + 0.8, 1.8, winT]] as const) {
-        const pl = new THREE.Mesh(new THREE.PlaneGeometry(1.15, h), new THREE.MeshStandardMaterial({ map: t, alphaTest: 0.5, roughness: 0.6 }));
+      for (const [y, h, dr] of [[isDoor ? 0 : 0.9, isDoor ? 2.6 : 1.8, isDoor], [s1 + 0.8, 1.8, false]] as const) {
+        const pl = windowMesh(dr ? 1.2 : 0.95, h, false, dr);
         pl.position.set(x, y + h / 2, D / 2 + 0.05); pl.name = '正面门窗'; grp.add(pl);
       }
     }
   }
   // 侧面：拱窗 + 圆窗；背面方窗。窗面离墙 5 厘米（Z01）
   {
-    const sw = p.sideWindows ?? 2, archT = windowTex(true), sqT = windowTex(false), ocT = oculusTex();
+    const sw = p.sideWindows ?? 2;
     const bodyD = n > 0 ? D : D, zs: number[] = [];
     for (let i = 0; i < sw; i++) zs.push(-bodyD / 2 + (bodyD * (i + 0.5)) / sw);
-    const winMat = (t: THREE.Texture) => new THREE.MeshStandardMaterial({ map: t, alphaTest: 0.5, roughness: 0.6 });
     for (const sx of [-1, 1]) {
       for (const [y0] of [[0], [s1]] as const) {
         const st = y0 === 0 ? s1 : s2;
-        for (const z of zs) { const m = new THREE.Mesh(new THREE.PlaneGeometry(1.2, st * 0.55), winMat(archT)); m.position.set(sx * (W / 2 + 0.05), y0 + 0.85 + (st * 0.55) / 2, z); m.rotation.y = sx * Math.PI / 2; m.name = '侧窗'; grp.add(m); }
-        if (p.oculus !== false) { const m = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 1.0), winMat(ocT)); m.position.set(sx * (W / 2 + 0.05), y0 + st * 0.55, (zs[0] + zs[zs.length - 1]) / 2); m.rotation.y = sx * Math.PI / 2; m.name = '圆窗'; grp.add(m); }
+        for (const z of zs) { const m = windowMesh(0.95, st * 0.55, true); m.position.set(sx * (W / 2 + 0.05), y0 + 0.85 + (st * 0.55) / 2, z); m.rotation.y = sx * Math.PI / 2; m.name = '侧窗'; grp.add(m); }
+        if (p.oculus !== false) { const m = oculusMesh(0.8); m.position.set(sx * (W / 2 + 0.05), y0 + st * 0.55, (zs[0] + zs[zs.length - 1]) / 2); m.rotation.y = sx * Math.PI / 2; m.name = '圆窗'; grp.add(m); }
       }
     }
     const bw = p.backWindows ?? Math.max(3, Math.round(W / 3.4));
     for (let i = 0; i < bw; i++) for (const y0 of [0, s1]) {
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.8), winMat(sqT)); m.position.set(-W / 2 + (W * (i + 0.5)) / bw, y0 + 0.9 + 0.9, -D / 2 - 0.05); m.rotation.y = Math.PI; m.name = '后窗'; grp.add(m);
+      const m = windowMesh(0.9, 1.8, false); m.position.set(-W / 2 + (W * (i + 0.5)) / bw, y0 + 0.9 + 0.9, -D / 2 - 0.05); m.rotation.y = Math.PI; m.name = '后窗'; grp.add(m);
     }
   }
   // 线脚：腰线（楼层处）、檐下线脚，绕外皮一圈，凸出 12 厘米
