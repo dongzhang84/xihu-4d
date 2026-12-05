@@ -1961,7 +1961,7 @@ async function build() {
   scene.add(fanghe);
   tmark('放鹤亭');
   // 坚匏别墅（小刘庄、小莲庄，宝石山南麓，约 1915；2026-12-04 用户审过设计稿 design/jianpao.html）：不挖山，房子坐顺坡台基（jianpaoPlace.ts）。?nojp 调试对照
-  const jianpao = query.has('nojp') ? new THREE.Group() : placeJianpao(terrain, vegGroup, water.calmMaterial());
+  const jianpao = query.has('nojp') ? new THREE.Group() : placeJianpao(terrain, [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])], water.calmMaterial());
   scene.add(jianpao);
   tmark('坚匏别墅');
   // 孤山路（环孤山一圈的石板游步道，约 1915；2026-12-04 用户审过设计稿 design/gushanroad.html v4："画在3D大图上，并入main"）：
