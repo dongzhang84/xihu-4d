@@ -187,10 +187,13 @@ export function createYuqian(H: HFn, G: HFn, label?: (t: string, x: number, y: n
     ['tiger', gateS + 5.5, 6.6, 0.68], ['sheep', gateS + 8.5, 6.4, 0.8], ['tiger', gateS + 11.5, 6.6, 0.68],
     ['horse', gateS + 22, 5.2, 0.95], ['civil', gateS + 28, 5.0, 1.0],
   ];
+  // 石像（用户："石头的人马应该是白色的吧"；老照片里石兽颜色很浅）：白石、带一点风化斑，不做纯白（纯白像塑料）
+  const wt = stoneSlabTexture(47); wt.repeat.set(0.3, 0.3);
+  const statueMat = new THREE.MeshStandardMaterial({ map: wt, color: '#f2efe8', roughness: 0.95, userData: { envScale: 0.3 } });
   const sg: Record<string, THREE.BufferGeometry> = {};
   for (const [k, s, at, sc] of statues) for (const side of [-1, 1]) {
     sg[k] ??= statueGeo(k);
-    const m = new THREE.Mesh(sg[k], stoneMat); m.scale.setScalar(sc); m.position.set(s, g(s, side * at) - 0.12, side * at); m.rotation.y = side < 0 ? 0 : Math.PI; m.castShadow = true; m.name = `石像生（${k}）`; grp.add(m);
+    const m = new THREE.Mesh(sg[k], statueMat); m.scale.setScalar(sc); m.position.set(s, g(s, side * at) - 0.12, side * at); m.rotation.y = side < 0 ? 0 : Math.PI; m.castShadow = true; m.name = `石像生（${k}）`; grp.add(m);
   }
   { // 墓道：照片里一条窄小路（约 0.6 米宽的石板、两边荒草），顺着坡铺，不做平放的条石（坡上一头埋一头翘）
     const pos: number[] = [], uv: number[] = [], idx: number[] = []; let n = 0;
