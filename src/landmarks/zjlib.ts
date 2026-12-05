@@ -130,10 +130,10 @@ export function createWhiteHall(p: WhiteP): THREE.Group {
     for (const x of [-P.w / 2 + 0.4, -P.w / 2 + 1.3, P.w / 2 - 1.3, P.w / 2 - 0.4]) {
       cols.push(new THREE.CylinderGeometry(0.24, 0.28, p.h1 - 0.5, 16).translate(x, (p.h1 - 0.5) / 2 + 0.25, zf - 0.45), box(0.7, 0.25, 0.7, x, 0.125, zf - 0.45), box(0.66, 0.25, 0.66, x, p.h1 - 0.12, zf - 0.45));
     }
-    trims.push(...cols, box(P.w, 0.35, P.out + 0.1, 0, p.h1 + 0.05, hd + P.out / 2)); // 阳台板
+    trims.push(...cols, box(P.w - 0.1, 0.35, P.out + 0.1, 0, p.h1 + 0.05, hd + P.out / 2)); // 阳台板（比门廊窄 10 厘米，端面不和墙垛外皮同平面）
     for (let x = -P.w / 2 + 0.2; x <= P.w / 2 - 0.2 + 1e-6; x += 0.3) trims.push(box(0.1, 0.8, 0.1, x, p.h1 + 0.6, zf - 0.1)); // 宝瓶栏杆（简化方柱）
     trims.push(box(P.w, 0.12, 0.2, 0, p.h1 + 1.05, zf - 0.1));
-    for (const s of [-1, 1]) for (let z = hd + 0.3; z < zf - 0.2; z += 0.3) trims.push(box(0.1, 0.8, 0.1, s * (P.w / 2 - 0.1), p.h1 + 0.6, z));
+    for (const s of [-1, 1]) for (let z = hd + 0.27; z < zf - 0.2; z += 0.3) trims.push(box(0.1, 0.8, 0.1, s * (P.w / 2 - 0.1), p.h1 + 0.6, z)); // 错开 3 厘米：最前一根不和墙垛正面同平面
     // 门廊两侧墙垛（门廊凸出部分的墙，二层也凸出）
     for (const s of [-1, 1]) walls.push(box(0.9, H + 0.2, P.out, s * (P.w / 2 - 0.45), (H + 0.2) / 2, hd + P.out / 2 - 0.45));
     // 拱门：门扇 + 半圆亮窗（深色玻璃）+ 石门套
@@ -209,13 +209,13 @@ export function createRedHall(p: RedP): THREE.Group {
     { L: W, rot: 0, x: 0, z: D / 2 - t / 2 }, { L: W, rot: Math.PI, x: 0, z: -D / 2 + t / 2 },
     { L: D - 2 * t, rot: Math.PI / 2, x: W / 2 - t / 2, z: 0 }, { L: D - 2 * t, rot: -Math.PI / 2, x: -W / 2 + t / 2, z: 0 },
   ];
-  for (const s of sides) for (const [y0, up] of [[0, false], [h + 0.35, true]] as const) {
+  for (const s of sides) for (const [y0, up] of [[-0.05, false], [h + 0.3, true]] as const) { // 底层往台基里埋 5 厘米、二层压进腰线 5 厘米（不和台基顶、腰线顶同平面）
     const a = arcade(s.L, y0, up);
     const tr = (q: THREE.BufferGeometry) => q.rotateY(s.rot).translate(s.x, 0, s.z);
     bricks.push(tr(a.g)); whites.push(...a.deco.map(tr)); irons.push(...a.iron.map(tr));
   }
   // 腰线、檐口（灰石）、女儿墙压顶
-  for (const [y, hh, o] of [[h + 0.175, 0.35, 0.1], [2 * h + 0.35 + 0.2, 0.4, 0.2]] as const) stones.push(box(W + 2 * o, hh, D + 2 * o, 0, y, 0).scale(1, 1, 1));
+  for (const [y, hh, o] of [[h + 0.125, 0.45, 0.1], [2 * h + 0.48, 0.4, 0.2]] as const) stones.push(box(W + 2 * o, hh, D + 2 * o, 0, y, 0).scale(1, 1, 1));
   // 回廊里的楼板、内墙（灰）、门窗
   const IW = W - 2 * V, ID = D - 2 * V, HH = 2 * h + 0.35;
   stones.push(box(W - 2 * t, 0.25, D - 2 * t, 0, h + 0.2, 0));
@@ -242,18 +242,18 @@ export function createZjlib(D: YueData & ZjlibData, _M: YueMats, G: ReturnType<t
     const Gt = D.gate, [u, v] = Gt.c, y = G.ground(u, v), parts: THREE.BufferGeometry[] = [], iron: THREE.BufferGeometry[] = [];
     for (const s of [-1, 1]) parts.push(box(0.9, 3.4, 0.9, u + s * (Gt.w / 2 + 0.45), y + 1.7, v), box(1.05, 0.2, 1.05, u + s * (Gt.w / 2 + 0.45), y + 3.5, v), new THREE.CylinderGeometry(0.22, 0.32, 0.5, 8).translate(u + s * (Gt.w / 2 + 0.45), y + 3.85, v));
     for (let x = -Gt.w / 2 + 0.1; x <= Gt.w / 2 - 0.1 + 1e-6; x += 0.16) iron.push(box(0.03, 2.6, 0.03, u + x, y + 1.35, v));
-    for (const yy of [0.15, 1.3, 2.6]) iron.push(box(Gt.w, 0.06, 0.05, u, y + yy, v));
+    for (const yy of [0.25, 1.3, 2.6]) iron.push(box(Gt.w, 0.06, 0.05, u, y + yy, v)); // 底横档离地 22 厘米，不贴路面
     grp.add(merged(parts, new THREE.MeshStandardMaterial({ color: '#d6d2c8', roughness: 0.9, userData: { envScale: 0.35 } }), '大门柱'), merged(iron, new THREE.MeshStandardMaterial({ color: '#1f2a24', roughness: 0.6, metalness: 0.4, userData: { envScale: 0.3 } }), '铁艺大门'));
   }
   // 甬道：青石板
   {
     const tex = pathTexture(); tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
     const mat = new THREE.MeshStandardMaterial({ map: tex, color: '#c4c8c8', roughness: 0.9, userData: { envScale: 0.15 } });
-    for (const P of D.paths) for (let i = 0; i + 1 < P.pts.length; i++) {
+    D.paths.forEach((P, pi) => { for (let i = 0; i + 1 < P.pts.length; i++) {
       const [a, b] = P.pts[i], [c, d] = P.pts[i + 1], L = Math.hypot(c - a, d - b), y = G.ground((a + c) / 2, (b + d) / 2);
-      const g = new THREE.BoxGeometry(P.w, 0.12, L + P.w * 0.5); const uv = g.getAttribute('uv') as THREE.BufferAttribute; for (let k = 0; k < uv.count; k++) uv.setY(k, uv.getY(k) * (L + P.w * 0.5) / P.w);
-      const m = new THREE.Mesh(g, mat); m.position.set((a + c) / 2, y + 0.06 + i * 0.002, (b + d) / 2); m.rotation.y = Math.atan2(c - a, d - b); m.name = '甬道'; m.receiveShadow = true; grp.add(m);
-    }
+      const g = new THREE.BoxGeometry(P.w, 0.12, L); const uv = g.getAttribute('uv') as THREE.BufferAttribute; for (let k = 0; k < uv.count; k++) uv.setY(k, uv.getY(k) * L / P.w);
+      const m = new THREE.Mesh(g, mat); m.position.set((a + c) / 2, y + 0.06 + pi * 0.02 + i * 0.004, (b + d) / 2); // 每条路高 2 厘米错开，交接处不同平面 m.rotation.y = Math.atan2(c - a, d - b); m.name = '甬道'; m.receiveShadow = true; grp.add(m);
+    } });
   }
   // 树
   {
