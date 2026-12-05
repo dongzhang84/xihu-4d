@@ -193,60 +193,7 @@ function createPaintedAtmosphere(renderer: THREE.WebGLRenderer, scene: THREE.Sce
         // 太阳：光晕 + 圆盘（位置不变）
         float sd = max( dot( d, normalize( sunDir ) ), 0.0 );
         col += vec3( 1.0, 0.95, 0.85 ) * ( 0.25 * pow( sd, 12.0 ) + 0.5 * pow( sd, 200.0 ) );
-        // ---- 云：铺在三层“云层平面”上（方向 d 投到高处的平面：越近天边越扁、越小、越淡，同真实透视）----
-        if ( d.y > 0.0 ) {
-          vec2 sxz = normalize( sunDir.xz + 1e-4 ), w1 = vec2( time * 0.004, time * 0.0015 );
-          float fade = smoothstep( 0.0, 0.10, d.y ); // 贴着天边的云淡出，没进天边的浅蓝
-          // ⓪ 天边堆起来的积云（从侧面看一团团往上鼓，平底贴着天边）：按方位角一圈，有的方向有、有的没有。噪声按 (cos, sin) 取，绕一圈接得上
-          {
-            float az = atan( d.x, -d.z ), el = asin( clamp( d.y, 0.0, 1.0 ) );
-            vec2 ring = vec2( cos( az ), sin( az ) );
-            float here = smoothstep( 0.52, 0.66, fbm( ring * 2.2 + 11.0 ) );
-            if ( here > 0.0 && el < 0.16 ) {
-              float hgt = here * ( 0.025 + 0.075 * billow( ring * 6.0 + 2.0 ) ); // 云顶高（弧度，最高约 5.7°）
-              float edge = billow( vec2( az * 18.0, el * 90.0 ) + ring * 3.0 ); // 菜花边
-              float top = hgt * ( 0.75 + 0.5 * edge );
-              float base = 0.006 + 0.004 * noise( ring * 9.0 );
-              float a0 = smoothstep( 0.0, 0.006, top - el ) * smoothstep( base - 0.004, base + 0.004, el );
-              if ( a0 > 0.0 ) {
-                float up = clamp( ( el - base ) / max( top - base, 1e-3 ), 0.0, 1.0 );
-                float toSun = 0.5 + 0.5 * dot( normalize( vec2( d.x, d.z ) ), sxz );
-                vec3 cc = mix( vec3( 0.62, 0.67, 0.76 ), vec3( 1.0, 0.98, 0.95 ), clamp( up * 0.9 + edge * 0.3 + toSun * 0.2 - 0.1, 0.0, 1.0 ) );
-                cc = mix( cc, horizon, 0.35 ); // 远，带天边的蓝
-                col = mix( col, cc, a0 * 0.95 );
-              }
-            }
-          }
-          // ① 淡积云（晴天积云）：主体。大形状 × 中形状 × 细节，阈值高 → 少量一朵朵；底平顶鼓
-          vec2 uc = d.xz / ( d.y + 0.035 ) * 0.9;
-          float cumRaw = cumulus( uc, w1 );
-          // 光：朝太阳挪一点再取厚度，厚的那边背光（灰），薄边、朝太阳的边亮
-          float thickS = max( cumulus( uc + sxz * 0.10, w1 ), 0.0 );
-          float a1 = smoothstep( 0.0, 0.1, cumRaw ) * fade; // 边缘收得快一点：云团轮廓清楚
-          if ( a1 > 0.0 ) {
-            float lit = exp( -thickS * 7.0 );
-            float core = smoothstep( 0.05, 0.45, cumRaw ); // 从下往上看：云心厚，偏灰
-            vec3 bright = vec3( 1.0, 0.985, 0.96 ), shade = vec3( 0.55, 0.6, 0.69 );
-            vec3 cc = mix( bright, shade, core * 0.85 ) * ( 0.66 + 0.34 * lit );
-            cc += vec3( 1.0, 0.95, 0.85 ) * pow( sd, 6.0 ) * ( 1.0 - core ) * 0.35; // 靠太阳那边的亮边
-            cc = mix( cc, horizon, smoothstep( 0.25, 0.0, d.y ) * 0.55 ); // 远处的云带一点天边的蓝（空气）
-            col = mix( col, cc, a1 );
-          }
-          // ② 高积云：某一片天上成群的小云团（鱼鳞状），半透明
-          vec2 ua = d.xz / ( d.y + 0.05 ) * 2.6 + w1 * 1.5;
-          float patchMask = smoothstep( 0.68, 0.78, fbm( ua * 0.08 + 31.0 ) ); // 只在一小片天上
-          if ( patchMask > 0.0 ) {
-            float cells = smoothstep( 0.5, 0.78, noise( ua * 1.6 ) * 0.7 + fbm( ua * 4.0 ) * 0.4 );
-            float a2 = cells * patchMask * fade * 0.55;
-            col = mix( col, mix( vec3( 0.97, 0.97, 0.96 ), vec3( 0.7, 0.75, 0.83 ), noise( ua * 3.0 ) * 0.5 ), a2 );
-          }
-          // ③ 卷云：最高、最薄的丝缕，沿风向拉长，半透明
-          vec2 ur = d.xz / ( d.y + 0.02 ) * 0.22 + w1 * 0.6;
-          vec2 rr = vec2( ur.x * 0.92 + ur.y * 0.39, -ur.x * 0.39 + ur.y * 0.92 ); // 转一个角度，丝缕斜着
-          float cir = fbm( vec2( rr.x * 0.7, rr.y * 6.0 ) + fbm( rr * 1.5 ) * 1.2 );
-          float a3 = smoothstep( 0.58, 0.8, cir ) * smoothstep( 0.5, 0.66, fbm( rr * 0.35 + 7.0 ) ) * fade * 0.3;
-          col = mix( col, vec3( 0.95, 0.96, 0.98 ), a3 );
-        }
+        // 云不画在天空着色器里了：照片抠出来的积云贴片另放（cloudSprites，2026-12-05 用户：云一条条像飞机拉线，要正常的蓝天白云）
         if ( showSunDisc < 0.5 ) { // 画水面倒影时（water.ts 这时关掉太阳圆盘）：倒影图之后还要过一遍色调映射和曝光（0.42），天要先提亮，倒影里的天才和天上一样亮
           gl_FragColor = vec4( col / uExposure, 1.0 );
           return;
@@ -259,8 +206,49 @@ function createPaintedAtmosphere(renderer: THREE.WebGLRenderer, scene: THREE.Sce
   // showSunDisc = 0（画倒影时）也关掉光晕里的圆盘
   mat.fragmentShader = mat.fragmentShader.replace('0.5 * pow( sd, 200.0 )', '0.5 * showSunDisc * pow( sd, 200.0 )');
   const sky = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 24), mat);
+  const cloudGroup = cloudSprites(sunDir, mat.uniforms.showSunDisc, mat.uniforms.uExposure);
   sky.scale.setScalar(25000); sky.frustumCulled = false; sky.renderOrder = -1; sky.name = '天空（画的）';
-  scene.add(sky);
-  return { sky, sunDir, fogColor, update(t: number) { mat.uniforms.time.value = t; } };
+  scene.add(sky, cloudGroup);
+  return { sky, sunDir, fogColor, update(t: number) { mat.uniforms.time.value = t; cloudGroup.rotation.y = t * 0.0004; } }; // 云慢慢绕着转（约 4 小时一圈）
+}
+
+/**
+ * 积云贴片（2026-12-05）：公有领域照片（Wikimedia Commons “Cumulus mediocris 3.JPG”，PD）里抠出来的七朵积云，
+ * 摆在大约 18 公里外的一圈天上，每张贴片朝着地图中心。少量（约一成多天空）：头顶附近两三朵大的，远处一圈小的，越近天边越小越扁、越淡（空气）。
+ * 不受雾和色调映射影响（和画的天一样），地面挡得住它（depthTest）。水面倒影里也照得到。
+ */
+function cloudSprites(sunDir: THREE.Vector3, reflFlag: { value: number }, exposure: { value: number }): THREE.Group {
+  const grp = new THREE.Group(); grp.name = '积云';
+  const L = new THREE.TextureLoader(), base = import.meta.env.BASE_URL;
+  const ASPECT = [1.687, 1.231, 2.0, 2.294, 1.048, 1.214, 2.286];
+  const tex = ASPECT.map((_, i) => { const t = L.load(`${base}textures/clouds/cu${i}.png`); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; });
+  // [贴图, 方位角（度，北起顺时针）, 高度角（度）, 宽（度）, 左右翻]
+  const sunAz = THREE.MathUtils.radToDeg(Math.atan2(sunDir.x, -sunDir.z));
+  const C: [number, number, number, number, number][] = [
+    [0, 160, 24, 30, 0], [2, 215, 17, 22, 1], [1, 95, 21, 15, 0], [3, 300, 15, 20, 1], [6, 40, 12, 18, 0],
+    [3, 250, 8, 11, 0], [2, 130, 7, 9, 1], [6, 185, 6, 10, 1], [1, 340, 9, 7, 1], [0, 70, 6, 9, 1],
+    [4, 200, 30, 6, 0], [5, 120, 11, 3, 0], [4, 275, 5, 4, 1], [5, 20, 7, 3, 1], [3, 5, 5, 8, 0], [2, 235, 4, 7, 0],
+  ];
+  const R = 18000;
+  C.forEach(([ti, az, el, wDeg, flip], k) => {
+    const a = THREE.MathUtils.degToRad(az), e = THREE.MathUtils.degToRad(el);
+    const dir = new THREE.Vector3(Math.cos(e) * Math.sin(a), Math.sin(e), -Math.cos(e) * Math.cos(a));
+    const w = 2 * R * Math.tan(THREE.MathUtils.degToRad(wDeg) / 2), h = w / ASPECT[ti];
+    const far = 1 - THREE.MathUtils.smoothstep(el, 4, 16); // 越近天边越淡、越扁、越蓝（空气）
+    const m = new THREE.MeshBasicMaterial({ map: tex[ti], transparent: true, depthWrite: false, fog: false, toneMapped: false, opacity: 0.97 - 0.15 * far,
+      color: new THREE.Color().setRGB(1 - 0.06 * far, 1 - 0.03 * far, 1, THREE.SRGBColorSpace) });
+    // 画水面倒影时（天的 showSunDisc 这时是 0）：同天一样按曝光提亮，倒影里的云才不发黑（倒影图之后还要过一遍色调映射）
+    m.onBeforeCompile = (sh) => { sh.uniforms.uRefl = reflFlag; sh.uniforms.uExp = exposure; sh.fragmentShader = sh.fragmentShader.replace('void main() {', 'uniform float uRefl;\nuniform float uExp;\nvoid main() {').replace('#include <opaque_fragment>', '#include <opaque_fragment>\n\tif ( uRefl < 0.5 ) gl_FragColor.rgb /= uExp;'); };
+    m.customProgramCacheKey = () => 'cloudSprite';
+    // 背着太阳那边的云暗一点（照片里光从左上来；云在太阳对面时整朵压暗一点、翻成光从另一边）
+    const toSun = Math.cos(THREE.MathUtils.degToRad(az - sunAz));
+    m.color.multiplyScalar(0.9 + 0.1 * toSun);
+    const p = new THREE.Mesh(new THREE.PlaneGeometry(w, h * (0.75 + 0.25 * (1 - far))), m);
+    p.position.copy(dir.multiplyScalar(R)); p.lookAt(0, p.position.y, 0); // 竖着立、朝向地图中心
+    if (flip) p.scale.x = -1;
+    p.renderOrder = 1 + k * 0.001; p.frustumCulled = false; p.name = `积云${k}`; p.userData.noCastShadow = true; p.userData.noReceiveShadow = true; // 不投影（主场景统一开阴影时跳过）
+    grp.add(p);
+  });
+  return grp;
 }
 
