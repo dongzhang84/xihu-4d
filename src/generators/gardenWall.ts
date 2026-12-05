@@ -23,7 +23,8 @@ export interface GardenWallParams {
   thick?: number;
   /** 门：门洞两端点（在墙线上） */
   /** open：门扇开着，往墙线左侧（+1，沿 a→b 看的左手）或右侧（−1）推开、贴在门垛边上（2026-12-04 孤山公园后墙的门接上山台阶） */
-  gates?: { a: [number, number]; b: [number, number]; open?: 1 | -1 }[];
+  gates?: { a: [number, number]; b: [number, number]; open?: 1 | -1; opening?: boolean }[];
+  /* opening：只断开墙、不做门垛门扇门头（门由山门殿等房子承担，墙头插进房子里）。2026-12-05 下天竺：门头瓦顶的山面三角从山门殿山墙里戳出来（用户："山门和围墙衔接的地方你总是做不好"，踩坑 G26） */
   seed?: number;
   /** 墙脚取前后两米里最低的地面（不取平均）：墙横穿下切的坡道时墙脚不悬空（2026-12-04 孤山公园后墙，用户截图闪烁） */
   footAtMin?: boolean;
@@ -307,7 +308,8 @@ export function createGardenWall(p: GardenWallParams, groundAt: (x: number, z: n
   }
 
   // ---- 门：门垛、门楣、一对木门、两坡瓦门头（屋脊顺墙） ----
-  for (const { a, b, open } of gates) {
+  for (const { a, b, open, opening } of gates) {
+    if (opening) continue;
     const gx = (a[0] + b[0]) / 2, gz = (a[1] + b[1]) / 2, gw = Math.hypot(b[0] - a[0], b[1] - a[1]);
     const dx = (b[0] - a[0]) / gw, dz = (b[1] - a[1]) / gw;
     const gy = groundAt(gx, gz), GH = H + 0.6; // 门头檐口比墙帽高 0.6

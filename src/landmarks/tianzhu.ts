@@ -329,7 +329,7 @@ export function createTianzhu(S: TzSpec, H: (x: number, z: number) => number, la
     const ring: P2[] = [F.toW(W.s0, -W.u), F.toW(W.s1, -W.u), F.toW(W.s1, W.u), F.toW(W.s0, W.u), F.toW(W.s0, -W.u)];
     const half = gate ? gate.hall.width / 2 + (gate.hall.veranda ?? 0) - (W.inset ?? 1.0) : 2; /* 墙头插进山门多深：各寺山门不同，插的地方要避开山门里面的墙（上天竺 1.3） */
     const WG = (x: number, z: number) => Math.min(G(x, z), G(x + 2, z), G(x - 2, z), G(x, z + 2), G(x, z - 2));
-    const wl = createGardenWall({ path: ring, height: 3.4, thick: 0.45, color: W.color, aged: 0.4, gates: [{ a: F.toW(W.s0, half), b: F.toW(W.s0, -half) }], footAtMin: true }, WG);
+    const wl = createGardenWall({ path: ring, height: 3.4, thick: 0.45, color: W.color, aged: 0.4, gates: [{ a: F.toW(W.s0, half), b: F.toW(W.s0, -half), opening: !!gate }] /* 山门殿当门：墙只断开，不另做门头（门头山面会从山门山墙里戳出来） */, footAtMin: true }, WG);
     wl.name = '寺墙'; root.add(wl); }
 
   // ---- 经幢、香炉、石座、树 ----
