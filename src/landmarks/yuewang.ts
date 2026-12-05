@@ -159,6 +159,17 @@ export function createYueFoundation(D: YueData, M: YueMats, G: ReturnType<typeof
   const add = (gs: THREE.BufferGeometry[], m: THREE.Material, name: string) => {
     if (!gs.length) return; const mesh = new THREE.Mesh(mergeGeometries(gs), m); mesh.name = name; mesh.castShadow = mesh.receiveShadow = true; grp.add(mesh);
   };
+  /** (u,v) 这一点、沿 (du,dv) 方向的台地边上是不是正好有一道院墙（离墙中线 0.45 米内、方向平行） */
+  const onWall = (u: number, v: number, du: number, dv: number) => {
+    const L0 = Math.hypot(du, dv) || 1;
+    return D.walls.some((w) => w.path.some((p, i) => {
+      if (i === w.path.length - 1) return false;
+      const [a, b] = p, [c, d] = w.path[i + 1], dx = c - a, dz = d - b, L = Math.hypot(dx, dz) || 1;
+      if (Math.abs((dx * dv - dz * du) / (L * L0)) > 0.2) return false;
+      const t = Math.max(0, Math.min(1, ((u - a) * dx + (v - b) * dz) / (L * L)));
+      return Math.hypot(a + dx * t - u, b + dz * t - v) < 0.45;
+    }));
+  };
   const stepRects: Rect[] = D.steps.map((s) => {
     const n = Math.max(1, Math.ceil((s.to - s.from) / 0.16)), run = n * 0.32, along = s.dir.endsWith('u');
     return along ? [s.c[0] - run / 2, s.c[1] - s.w / 2, s.c[0] + run / 2, s.c[1] + s.w / 2] : [s.c[0] - s.w / 2, s.c[1] - run / 2, s.c[0] + s.w / 2, s.c[1] + run / 2];
@@ -192,6 +203,7 @@ export function createYueFoundation(D: YueData, M: YueMats, G: ReturnType<typeof
         const ou = mu + nu * 1.0, ov = mv + nv * 1.0;
         if (stepRects.some((r) => inRect(r, ou, ov, 0.3))) continue;
         if (D.pools.some((p) => inPool(p, mu - nu * 0.3, mv - nv * 0.3))) continue; // 池子、通湖水道口不砌
+        if (onWall(mu, mv, c - a, d - b)) continue; // 台地边上已经有院墙：墙自己挡土，不另砌挡土墙（原来挡土墙内面和墙面重合，闪烁，2026-12-04 文澜阁用户截图，叠面检查 263 对）
         const outAt = (q: number) => { const pu = a + (c - a) * q, pv = b + (d - b) * q; return Math.max(G.ground(pu + nu, pv + nv), G.ground(pu + nu * 0.6, pv + nv * 0.6)); };
         const out = Math.max(G.ground(ou, ov), G.ground(mu + nu * 0.6, mv + nv * 0.6));
         const low = G.terraceAt(mu + nu * 0.4, mv + nv * 0.4);
@@ -248,7 +260,13 @@ export function createYueFoundation(D: YueData, M: YueMats, G: ReturnType<typeof
   const footW: THREE.BufferGeometry[] = [], footR: THREE.BufferGeometry[] = [];
   for (const w of D.walls) {
     for (let i = 0; i < w.path.length - 1; i++) {
-      const [a, b] = w.path[i], [c, d] = w.path[i + 1], L = Math.hypot(c - a, d - b), n = Math.max(1, Math.round(L));
+      let [a, b] = w.path[i], [c, d] = w.path[i + 1];
+      { // 墙两头墙基缩进 4 厘米：端面藏进墙里，不和墙的端面同在一个平面（叠面检查，2026-12-04）
+        const l = Math.hypot(c - a, d - b) || 1, ex = (c - a) / l * 0.04, ez = (d - b) / l * 0.04;
+        if (i === 0) { a += ex; b += ez; }
+        if (i === w.path.length - 2) { c -= ex; d -= ez; }
+      }
+      const L = Math.hypot(c - a, d - b), n = Math.max(1, Math.round(L));
       for (let k = 0; k < n; k++) {
         const s0 = k / n, s1 = (k + 1) / n, mu = a + (c - a) * (s0 + s1) / 2, mv = b + (d - b) * (s0 + s1) / 2;
         if (w.gates?.some(([[ga, gb], [gc, gd]]) => mu >= Math.min(ga, gc) - 0.01 && mu <= Math.max(ga, gc) + 0.01 && mv >= Math.min(gb, gd) - 0.01 && mv <= Math.max(gb, gd) + 0.01)) continue;

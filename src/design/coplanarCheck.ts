@@ -77,7 +77,7 @@ export function coplanarCheck(root: THREE.Object3D, opt: { skip?: (o: THREE.Obje
       h.pairs++;
       if (!h.where.length) h.where = [+A.p[0].x.toFixed(2), +A.p[0].y.toFixed(2), +A.p[0].z.toFixed(2)];
       const k2 = `${A.m} × ${B.m} n=${A.n.x.toFixed(1)},${A.n.y.toFixed(1)},${A.n.z.toFixed(1)} @${A.p.map((q) => q.toArray().map((v) => v.toFixed(2)).join(',')).join(' ')} | ${B.p.map((q) => q.toArray().map((v) => v.toFixed(2)).join(',')).join(' ')}`;
-      if (!h.detail.includes(k2) && h.detail.length < 30) h.detail.push(k2);
+      if (!h.detail.includes(k2) && h.detail.length < ((window as unknown as { __coplanarMax?: number }).__coplanarMax ?? 30)) h.detail.push(k2);
     }
   }
   const out = [...hits.values()].sort((p, q) => q.pairs - p.pairs);

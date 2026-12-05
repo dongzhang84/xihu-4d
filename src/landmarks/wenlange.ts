@@ -110,7 +110,7 @@ export function createWenlange(D: YueData & WenlanData, M: YueMats, G: ReturnTyp
   for (const s of D.side) {
     const y = baseTop(s.name, s.c);
     if (s.kind === 'pav') {
-      const p = createStelePavilion({ sides: 4, span: 3.4, columnHeight: 3.0, overhang: 1.0, roofHeight: 2.0, baseHeight: 0.05, steps: false, content: 'stele', steleFront: true }, y - 0.5, y - 0.05, { stone: wallTex });
+      const p = createStelePavilion({ sides: 4, span: 3.4, columnHeight: 3.0, overhang: 1.0, roofHeight: 2.0, baseHeight: 0.1, steps: false, content: 'stele', steleFront: true }, y - 0.5, y - 0.05, { stone: wallTex });
       p.rotation.y = Math.PI / 2; moGreen(p); // 碑面朝南（+v）
       p.position.set(s.c[0], 0, s.c[1]); p.name = s.name; grp.add(p);
     } else { const h = green(createHall({ ...s.hall!, woodColor: MOLV, wallColor: WALL })); h.position.set(s.c[0], y, s.c[1]); h.name = s.name; grp.add(h); }

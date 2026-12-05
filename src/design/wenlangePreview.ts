@@ -11,6 +11,7 @@ import { createWenlange, wenlangeRocks, type WenlanData } from '../landmarks/wen
 import { prebuildTaihu } from '../generators/taihuStone';
 import { createGushanPark, greyPaving, stoneSteps, type GushanParkData } from '../landmarks/gushanPark';
 import { gushanRoadModel } from '../landmarks/gushanRoad';
+import { installCoplanar } from './coplanarCheck';
 import data from '../../data/features/wenlange.json';
 import parkData from '../../data/features/gushanpark.json';
 
@@ -67,9 +68,11 @@ const U0 = -70, U1 = 60, V0 = -125, V1 = 40;
   const land = new THREE.Mesh(g, await previewGroundMaterial()); land.receiveShadow = true; land.name = '地形'; scene.add(land);
 }
 const mats = yueMaterials();
-{ const found = createYueFoundation(D, mats, G); stoneRetainingWalls(found); scene.add(found); }
+const wl = new THREE.Group(); wl.name = '文澜阁（含地基）'; scene.add(wl);
+{ const found = createYueFoundation(D, mats, G); stoneRetainingWalls(found); wl.add(found); }
 await prebuildTaihu(wenlangeRocks(D));
-if (query.get('step') !== '1') scene.add(createWenlange(D, mats, G));
+if (query.get('step') !== '1') wl.add(createWenlange(D, mats, G));
+installCoplanar(wl); // 叠面检查 window.__coplanar()（踩坑 Z01）
 { // 孤山路（世界坐标）和孤山公园（公园坐标）换到本页
   const road = RM.meshes(); road.applyMatrix4(toLocal); scene.add(road);
   const pm = yueMaterials(), site = new THREE.Group(), pf = createYueFoundation(PD, pm, PG); stoneRetainingWalls(pf); greyPaving(pm, pf); stoneSteps(pf);
