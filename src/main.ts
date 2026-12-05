@@ -54,6 +54,7 @@ import type { GushanParkData } from './landmarks/gushanPark';
 import { placeBaochuSurround, type BaochuSite } from './landmarks/baochuPlace';
 import { placeXiling } from './landmarks/xilingPlace';
 import { placeYuqian } from './landmarks/yuqianPlace';
+import { placeTaoguang } from './landmarks/taoguangPlace';
 import baochuSurround from '../data/features/baochu-surround.json';
 import yulouData from '../data/features/yulou.json';
 import { yulouRocks, type YulouData } from './landmarks/yulou';
@@ -1961,6 +1962,10 @@ async function build() {
   // 墓园整成平地、四周缓坡接回原地形（用户要求）；白粉墙三拱门墓门、两座碑亭、七座坟、方石柱、白石石像生、石板墓道（landmarks/yuqianPlace.ts）。?noyq 调试对照
   if (!query.has('noyq')) scene.add(placeYuqian(terrain, [vegGroup, hillDetGroup].filter((g): g is THREE.Object3D => !!g)));
   tmark('于谦墓');
+  // 韬光寺（约 1915；2026-12-05 用户审过设计稿 design/taoguang.html 设计稿 6："接下来你在那个真的 3D 图上把地基先打一下"）：灵隐西北北高峰南坡山坳。
+  // 第一步只打地基：台地只垫不挖、毛石台帮、石板地、房子台基、石阶和栏杆，寺址和韬光径铺局部地面（landmarks/taoguangPlace.ts）。?notg 调试对照
+  if (!query.has('notg')) scene.add(placeTaoguang(terrain, [vegGroup, hillDetGroup].filter((g): g is THREE.Object3D => !!g)));
+  tmark('韬光寺地基');
   tmark('西泠印社');
   // 孤山公园和湖边“日月光華”牌坊（清行宫遗址，约 1915；2026-12-04 用户审过设计稿 design/gushanpark.html）：孤山南麓正中，牌坊立在湖边御码头上。
   // 门前孤山路和院子整平（gushanParkPlace.ts）。?nogp 调试对照

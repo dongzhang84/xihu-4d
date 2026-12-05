@@ -20,6 +20,7 @@ export default defineConfig({
         trees: fileURLToPath(new URL('./design/trees.html', import.meta.url)), // 山上五种树样板（2026-12-03，待审，还没换进主场景）
         hills: fileURLToPath(new URL('./design/hills.html', import.meta.url)), // 山上种树效果图（2026-12-04，待审：均匀撒 / 成团种）
         baoshi: fileURLToPath(new URL('./design/baoshi.html', import.meta.url)), // 宝石山上的树（2026-12-04，效果图，待审）
+        baopu: fileURLToPath(new URL('./design/baopu.html', import.meta.url)), // 抱朴道院设计稿（2026-12-05，待审）
         guyun: fileURLToPath(new URL('./design/guyun.html', import.meta.url)), // 孤云草舍（新新饭店西楼）设计稿（2026-12-05，待审）
         baoqing: fileURLToPath(new URL('./design/baoqing.html', import.meta.url)), // 抱青别墅设计稿（2026-12-04，待审）
         jianpao: fileURLToPath(new URL('./design/jianpao.html', import.meta.url)), // 坚匏别墅设计稿（2026-12-04，待审）
@@ -30,6 +31,7 @@ export default defineConfig({
         guozhuang: fileURLToPath(new URL('./design/guozhuang.html', import.meta.url)), // 郭庄设计稿（2026-12-04，v1 待审）
         xiling: fileURLToPath(new URL('./design/xiling.html', import.meta.url)), // 西泠印社早期四座设计稿（2026-12-04，v1 待审）
         yuqian: fileURLToPath(new URL('./design/yuqian.html', import.meta.url)), // 于谦墓设计稿（2026-12-04，照 1908–1910 老照片）
+        taoguang: fileURLToPath(new URL('./design/taoguang.html', import.meta.url)), // 韬光寺设计稿（2026-12-04，照 1908–1910 老照片）
         baochu: fileURLToPath(new URL('./design/baochu.html', import.meta.url)), // 保俶塔边的楼和亭设计稿（2026-12-04，v1 待审，不进主场景）
         yulou: fileURLToPath(new URL('./design/yulou.html', import.meta.url)), // 俞楼（今俞曲园纪念馆）设计稿（2026-12-04，v1，已进主地图）
         gushanpark: fileURLToPath(new URL('./design/gushanpark.html', import.meta.url)), // 孤山公园和日月光華牌坊设计稿（2026-12-04，v1，已进主地图）
