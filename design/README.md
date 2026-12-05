@@ -44,7 +44,7 @@
 | 抱青别墅（1907） | [baoqing.html](baoqing.html) | 设计稿 8，已进主场景（2026-12-04） | — | [景点卡](../docs/research/抱青别墅.md) |
 | 坚匏别墅（小刘庄、小莲庄，约 1915） | [jianpao.html](jianpao.html) | 设计稿 5 已审；主地图 v2（2026-12-04） | — | [景点卡](../docs/research/坚匏别墅.md) |
 | 放鹤亭、林和靖墓（约 1915） | [fanghe.html](fanghe.html) | 设计稿 7 已审；主地图 v1（2026-12-04） | — | [景点卡](../docs/research/放鹤亭.md) |
-| 韬光寺（约 1915） | [taoguang.html](taoguang.html) | 设计稿 6，地基已进主场景、待审（2026-12-05） | — | [韬光寺](../docs/research/韬光寺.md) |
+| 韬光寺（约 1915） | [taoguang.html](taoguang.html) | 设计稿 6，已进主场景（2026-12-05） | — | [韬光寺](../docs/research/韬光寺.md) |
 
 杭州城房屋样板（原根目录 `showcase.html`）、石牌坊样板 2026-12-03 从根目录挪进这里。
 
@@ -578,7 +578,7 @@ v1（最新）：孤山南麓正中、清行宫遗址。湖边御码头上四柱
 
 ## 韬光寺（约 1915）
 
-页面 [taoguang.html](taoguang.html)（`?view=photo|bird|top|side|yard|pool|lou|path`），状态：**设计稿 6；地基已进主场景，待审**（2026-12-05，`taoguangPlace.ts`）。考据见 [韬光寺](../docs/research/韬光寺.md)。代码 `src/landmarks/taoguang.ts`，页面 `src/design/taoguangPreview.ts`。
+页面 [taoguang.html](taoguang.html)（`?view=photo|bird|top|side|yard|pool|lou|path`），状态：**设计稿 6，已进主场景**（2026-12-05，`taoguangPlace.ts`；先打地基，用户看过"没问题，开始做吧"再放房子）。考据见 [韬光寺](../docs/research/韬光寺.md)。代码 `src/landmarks/taoguang.ts`，页面 `src/design/taoguangPreview.ts`。
 
 一共改了 6 版（设计稿 1–6，用户审了 5 轮意见）。
 
@@ -589,6 +589,8 @@ v6（最新）：用户："已经到高台之后，楼梯的栏杆要去掉，�
 ![韬光寺 鸟瞰](韬光寺/设计稿-6-bird.jpg)
 
 ![韬光寺 3D 大图地基](韬光寺/3D大图-地基.jpg)
+
+主地图放了房子以后：[3D 大图全景](韬光寺/3D大图-全景.jpg)、[3D 大图寺门（老照片机位，韬光径不立栏杆）](韬光寺/3D大图-寺门.jpg)。
 
 寺门照二我轩老照片（Bristol Ar01-045，约 1908–1910，[老照片](韬光寺/老照片-Ar01-045.jpg)）：三间小门屋，白墙、正中一间木板墙开圆拱门、"韜光"匾、两边小拱窗、两坡瓦顶，前面一段笔直的条石陡阶。寺在灵隐西北北高峰南坡一个朝东的山坳里，从寺门往西一层层上去：大殿（法安堂 [推测]）、北边金莲池小院（石栏方池、烹茗井）、南边僧房 → 观海楼（两层，底层吕纯阳殿）→ 寺后炼丹台和观海亭 → 潜龙池 → 丹崖宝洞。韬光径按 OSM 从灵隐西边一路条石石阶上来。地形不挖：每层台地取占地里最高的地面，低的几边毛石台帮（2.5–5.7 米高）。毛竹只在寺门前最后约 65 米石阶两边和寺边三小片，山坡上稀疏的马尾松、苦槠。叠面 0 处。
 
