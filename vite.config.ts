@@ -20,6 +20,7 @@ export default defineConfig({
         trees: fileURLToPath(new URL('./design/trees.html', import.meta.url)), // 山上五种树样板（2026-12-03，待审，还没换进主场景）
         hills: fileURLToPath(new URL('./design/hills.html', import.meta.url)), // 山上种树效果图（2026-12-04，待审：均匀撒 / 成团种）
         baoshi: fileURLToPath(new URL('./design/baoshi.html', import.meta.url)), // 宝石山上的树（2026-12-04，效果图，待审）
+        fanghe: fileURLToPath(new URL('./design/fanghe.html', import.meta.url)), // 放鹤亭、林和靖墓设计稿（2026-12-04，待审）
         huxin: fileURLToPath(new URL('./design/huxin.html', import.meta.url)), // 湖心亭、阮公墩设计稿（2026-12-03，待审）
         jiangzhuang: fileURLToPath(new URL('./design/jiangzhuang.html', import.meta.url)), // 蒋庄（小万柳堂）设计稿（2026-12-04，待审）
         yuewang: fileURLToPath(new URL('./design/yuewang.html', import.meta.url)), // 岳王庙设计稿（2026-12-04，第 1 步地基，待审）
