@@ -75,13 +75,13 @@ export function createGroupedTabBar(groups: GroupedTab[], on: { group(g: Grouped
   };
   const show = (g: GroupedTab | null) => {
     open = g; sub.replaceChildren();
-    if (g) for (const it of g.items) { const b = document.createElement('button'); b.textContent = it.label; b.dataset.key = it.key; b.addEventListener('click', () => on.item(g, it.key, it.label)); sub.appendChild(b); }
+    if (g) for (const it of g.items) { const b = document.createElement('button'); b.textContent = it.label; b.dataset.key = it.key; b.addEventListener('click', () => { active = it.key; paint(); on.item(g, it.key, it.label); }); /* 一点就变黑，不等飞到（12-04 用户） */ sub.appendChild(b); }
     paint();
   };
   for (const g of groups) {
     const b = document.createElement('button');
     b.textContent = g.name;
-    b.addEventListener('click', () => { show(g.items.length ? g : null); on.group(g); });
+    b.addEventListener('click', () => { if (!g.items.length) active = g.name; show(g.items.length ? g : null); on.group(g); });
     gb.set(g, b); row.appendChild(b);
   }
   return {
