@@ -39,5 +39,5 @@ export const TAB_GROUPS: TabGroup[] = [
     { label: '孤云草舍', go: '孤云草舍' },
   ] },
   { name: '东岸·城', items: ['柳浪闻莺', '钱王祠', '杭州城'].map((label) => ({ label })) },
-  { name: '湖外', noFly: true, items: ['灵隐寺', '韬光寺', '天竺香道', '下天竺', '中天竺', '上天竺', '六和塔', '钱塘江'].map((label) => ({ label })) },
+  { name: '湖外', noFly: true, items: ['灵隐寺', '韬光寺', '天竺香道', '下天竺', '六和塔', '钱塘江'].map((label) => ({ label })) },
 ];

@@ -45,7 +45,7 @@ import { placeBaoqing } from './landmarks/baoqingPlace';
 import { placeGuyun } from './landmarks/guyunPlace';
 import { placeBaopu } from './landmarks/baopuPlace';
 import { placeTianzhu, placeTianzhuRoad } from './landmarks/tianzhuPlace';
-import { TZ_XIA, TZ_ZHONG, TZ_SHANG } from './landmarks/tianzhu';
+import { TZ_XIA } from './landmarks/tianzhu';
 import { BAOPU_ROCKS } from './landmarks/baopu';
 import { placeGushanPark, type ParkNeighbor } from './landmarks/gushanParkPlace';
 import { createWenlange, wenlangeRocks, type WenlanData } from './landmarks/wenlange';
@@ -2017,10 +2017,10 @@ async function build() {
   scene.add(baopu);
   tmark('抱朴道院');
   // 三天竺（下天竺法镜寺、中天竺法净寺、上天竺法喜寺，约 1915）+ 天竺香道（2026-12-05：下天竺先打地基、用户"可以"；香道定位后"开始做，做完了直接加入3D merge to main"）：
-  // 地形不挖，台基顺坡砌；下天竺门前葛洪川、中天竺金莲池铺 0.5 米局部地面压出水床、反光水（tianzhuPlace.ts）；香道贴地、陡处踏步（tianzhuRoad.ts）。?notz 调试对照，?tzbase 只看地基
+  // 地形不挖，台基顺坡砌；下天竺门前葛洪川、中天竺金莲池铺 0.5 米局部地面压出水床、反光水（tianzhuPlace.ts）；香道贴地、陡处踏步（tianzhuRoad.ts）。?notz 调试对照
   if (!query.has('notz')) {
     const vg = [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])], wopt = { normals, sunDir: atmo.sunDir, color: WATER, layer: TZ_REFLECT, create: createCanalWater };
-    const tzs = [TZ_XIA, TZ_ZHONG, TZ_SHANG].map((S) => placeTianzhu(S, terrain, vg, wopt, { foundation: query.has('tzbase') }));
+    const tzs = [TZ_XIA].map((S) => placeTianzhu(S, terrain, vg, wopt, { foundation: true })); // 12-05 用户："我这让你画路没让你把中天竺和上天竺都加上去。去掉这两个，保留下天竺的地基！"——主地图只放下天竺地基 + 香道
     const road = placeTianzhuRoad(terrain, vg);
     scene.add(road, ...tzs.flatMap((t) => [t.group, ...t.waterMeshes]));
     for (const o of [atmo.sky, terrain.mesh, vegGroup, ...tzs.map((t) => t.group)]) o.traverse((c) => c.layers.enable(TZ_REFLECT));
@@ -2215,11 +2215,6 @@ async function build() {
     // 抱青别墅：北里湖上东南往西北看南立面、山墙（2026-12-04）
     // 抱朴道院：葛岭南坡上空东南往西北看山门、石板路、道院、初阳台（2026-12-05 打地基）
     // 下天竺：寺前东南高处往西北看（2026-12-05 打地基）
-    // 中天竺、上天竺（2026-12-05 进主地图）
-    { name: '中天竺', x: -4770, z: 2740, radius: 70,
-      view: { position: V(-4700, 110, 2880), target: V(-4770, 72, 2760) } },
-    { name: '上天竺', x: -5470, z: 3490, radius: 90,
-      view: { position: V(-5300, 170, 3600), target: V(-5470, 112, 3490) } },
     { name: '天竺香道', x: -4800, z: 2800, radius: 400,
       view: { position: V(-4300, 420, 3300), target: V(-4850, 60, 2700) } },
     { name: '下天竺', x: -4470, z: 2380, radius: 70,
