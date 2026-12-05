@@ -14,7 +14,7 @@ export const TZ_ROAD: [number, number][] = [[-4443.5, 2070.3], [-4439.2, 2098.2]
  * 一张贴图 = 2.5 米宽 × 3 米长；大块青石板长短不一、错缝（每块 0.5–1.4 米长、0.45–0.95 米宽，同一行里块宽也不齐），
  * 底色青灰（RGB 95,102,104 上下浮动）、缝青黑；石面细石粒、边缘磨圆发暗、雨水湿痕、零星苔痕。
  */
-function bigSlabTexture(): THREE.CanvasTexture {
+export function bigSlabTexture(): THREE.CanvasTexture {
   const W = 500, H = 600, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d')!; let sd = 29; const r = () => { sd = (sd * 9301 + 49297) % 233280; return sd / 233280; };
   g.fillStyle = '#2b3031'; g.fillRect(0, 0, W, H); // 缝：青黑
   let y = 0;

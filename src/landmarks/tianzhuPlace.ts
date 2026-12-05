@@ -10,7 +10,7 @@ import { createTianzhuRoad, tianzhuRoadDist } from './tianzhuRoad';
  * 溪水用西湖同一套反光水（createCanalWater，单独图层）。寺范围、溪边的随机树缩成 0。
  */
 export function placeTianzhu(S: TzSpec, terrain: { mesh: THREE.Mesh; meta: { nx: number; x0: number; z0: number; cell: number } }, vegGroups: THREE.Object3D[],
-  water: { normals: THREE.Texture; sunDir: THREE.Vector3; color: THREE.Color; layer: number; create: typeof import('../scene/water').createCanalWater }, opt: { foundation?: boolean } = {}): { group: THREE.Group; waterMeshes: THREE.Mesh[] } {
+  water: { normals: THREE.Texture; sunDir: THREE.Vector3; color: THREE.Color; layer: number; create: typeof import('../scene/water').createCanalWater }, opt: { foundation?: boolean; noYard?: boolean } = {}): { group: THREE.Group; waterMeshes: THREE.Mesh[] } {
   const mt = terrain.meta, geo = terrain.mesh.geometry as THREE.BufferGeometry;
   const pa = geo.getAttribute('position') as THREE.BufferAttribute, col = geo.getAttribute('color') as THREE.BufferAttribute, spl = geo.getAttribute('splat') as THREE.BufferAttribute;
   const meshY = (x: number, z: number) => { // 主地形网格两个三角形插值（画出来的地面）
