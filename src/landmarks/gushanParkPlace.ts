@@ -11,7 +11,7 @@ import { createGushanPark, greyPaving, stoneSteps, type GushanParkData } from '.
  * - 院墙里面、台地上的随机树缩成 0，削低坡上的跟着往下挪。
  */
 /** 挨着孤山公园、地面和公园连成一片的院子（文澜阁，2026-12-04）：用自己坐标的地基，和公园共用这一块局部地面（不另铺，免得两块叠着） */
-export interface ParkNeighbor { name: string; D: YueData; build: (mats: ReturnType<typeof yueMaterials>, G: ReturnType<typeof yueGround>) => THREE.Object3D[] }
+export interface ParkNeighbor { name: string; D: YueData; build: (mats: ReturnType<typeof yueMaterials>, G: ReturnType<typeof yueGround>, shown: (u: number, v: number) => number) => THREE.Object3D[] }
 export function placeGushanPark(D: YueData & GushanParkData, terrain: { mesh: THREE.Mesh; meta: { nx: number; x0: number; z0: number; cell: number } }, vegGroup: THREE.Object3D, calmWater: THREE.Material, neighbors: ParkNeighbor[] = []): THREE.Group {
   const F = yueFrame(D), mt = terrain.meta, geo = terrain.mesh.geometry as THREE.BufferGeometry;
   const pa = geo.getAttribute('position') as THREE.BufferAttribute, col = geo.getAttribute('color') as THREE.BufferAttribute, spl = geo.getAttribute('splat') as THREE.BufferAttribute;
@@ -105,7 +105,7 @@ export function placeGushanPark(D: YueData & GushanParkData, terrain: { mesh: TH
   for (const n of NB) { // 邻院：自己坐标的地基和建筑、池子水面
     const ns = new THREE.Group(); ns.name = n.name; ns.position.set(n.D.frame.x, 0, n.D.frame.z); ns.rotation.y = n.F.rotY;
     const nm = yueMaterials(), nf = createYueFoundation(n.D, nm, n.G); stoneRetainingWalls(nf);
-    ns.add(nf, ...n.build(nm, n.G));
+    ns.add(nf, ...n.build(nm, n.G, (u, v) => worldGround(...n.F.toWorld(u, v)))); // shown：这块局部地面实际显示的高度（邻院台地外被公园削低、孤山路改过的地方，邻院自己的地面不知道）
     for (const p of n.D.pools) {
       const [a, b, c, d] = p.rect, w = new THREE.Mesh(new THREE.PlaneGeometry(c - a, d - b).rotateX(-Math.PI / 2), calmWater);
       w.position.set((a + c) / 2, p.water, (b + d) / 2); w.name = `水面·${p.name}`; ns.add(w);

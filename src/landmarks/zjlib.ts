@@ -231,9 +231,11 @@ export function createRedHall(p: RedP): THREE.Group {
   return grp;
 }
 
-export function createZjlib(D: YueData & ZjlibData, _M: YueMats, G: ReturnType<typeof yueGround>): THREE.Group {
+export function createZjlib(D: YueData & ZjlibData, _M: YueMats, G0: ReturnType<typeof yueGround>, shown?: (u: number, v: number) => number): THREE.Group {
+  // 院墙、大门、甬道、树按实际显示的地面放（主地图里门外一带被孤山公园门前削低过）；台基、楼按自己的地基
+  const G = { ...G0, ground: shown ?? G0.ground };
   const grp = new THREE.Group(); grp.name = '浙江图书馆孤山馆舍';
-  const baseTop = (name: string, c: [number, number]) => { const b = D.bases.find((q) => q.name === name); return G.ground(c[0], c[1]) + (b ? b.h : 0); };
+  const baseTop = (name: string, c: [number, number]) => { const b = D.bases.find((q) => q.name === name); return G0.ground(c[0], c[1]) + (b ? b.h : 0); };
   const wh = createWhiteHall(D.white); wh.position.set(D.white.c[0], baseTop(D.white.name, D.white.c), D.white.c[1]); grp.add(wh);
   const rd = createRedHall(D.red); rd.position.set(D.red.c[0], baseTop(D.red.name, D.red.c), D.red.c[1]); grp.add(rd);
   D.walls.forEach((w, i) => { const wall = createGardenWall({ path: w.path, height: w.h, thick: 0.4, seed: 800 + i, color: '#dcd8ce', aged: 0.5, footAtMin: true }, (u, v) => G.ground(u, v)); wall.name = w.name; grp.add(wall); });
@@ -249,10 +251,25 @@ export function createZjlib(D: YueData & ZjlibData, _M: YueMats, G: ReturnType<t
   {
     const tex = pathTexture(); tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
     const mat = new THREE.MeshStandardMaterial({ map: tex, color: '#c4c8c8', roughness: 0.9, userData: { envScale: 0.15 } });
-    D.paths.forEach((P, pi) => { for (let i = 0; i + 1 < P.pts.length; i++) {
+    D.paths.forEach((P, pi) => {
+      if (P.pts.length > 3) { // 顺坡的长路：一条连续带子，每点贴地（不拆成一块块平板）
+        const pos: number[] = [], uv: number[] = [], idx: number[] = []; let acc = 0;
+        P.pts.forEach(([u, v], i) => {
+          const [pu, pv] = P.pts[Math.max(0, i - 1)], [nu, nv] = P.pts[Math.min(P.pts.length - 1, i + 1)], L = Math.hypot(nu - pu, nv - pv) || 1, ox = -(nv - pv) / L * P.w / 2, oz = (nu - pu) / L * P.w / 2;
+          if (i) acc += Math.hypot(u - P.pts[i - 1][0], v - P.pts[i - 1][1]);
+          const y = G.ground(u, v) + 0.06 + pi * 0.02;
+          pos.push(u - ox, y, v - oz, u + ox, y, v + oz); uv.push(0, acc / P.w, 1, acc / P.w);
+          if (i) { const k = 2 * (i - 1); idx.push(k, k + 2, k + 1, k + 1, k + 2, k + 3); }
+        });
+        const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
+        if ((g.getAttribute('normal') as THREE.BufferAttribute).getY(0) < 0) { g.setIndex(idx.map((_, j) => idx[j - (j % 3) + [0, 2, 1][j % 3]])); g.computeVertexNormals(); }
+        const m = new THREE.Mesh(g, mat); m.name = '甬道'; m.receiveShadow = true; grp.add(m);
+        return;
+      }
+      for (let i = 0; i + 1 < P.pts.length; i++) {
       const [a, b] = P.pts[i], [c, d] = P.pts[i + 1], L = Math.hypot(c - a, d - b), y = G.ground((a + c) / 2, (b + d) / 2);
       const g = new THREE.BoxGeometry(P.w, 0.12, L); const uv = g.getAttribute('uv') as THREE.BufferAttribute; for (let k = 0; k < uv.count; k++) uv.setY(k, uv.getY(k) * L / P.w);
-      const m = new THREE.Mesh(g, mat); m.position.set((a + c) / 2, y + 0.06 + pi * 0.02 + i * 0.004, (b + d) / 2); // 每条路高 2 厘米错开，交接处不同平面 m.rotation.y = Math.atan2(c - a, d - b); m.name = '甬道'; m.receiveShadow = true; grp.add(m);
+      const m = new THREE.Mesh(g, mat); m.position.set((a + c) / 2, y + 0.06 + pi * 0.02 + i * 0.004, (b + d) / 2); m.rotation.y = Math.atan2(c - a, d - b); m.name = '甬道'; m.receiveShadow = true; grp.add(m); // 每条路高 2 厘米错开，交接处不同平面
     } });
   }
   // 树
