@@ -145,3 +145,35 @@ export function meterUV(g: THREE.BufferGeometry, scale = 4): THREE.BufferGeometr
   for (let i = 0; i < p.count; i++) { const ny = Math.abs(n.getY(i)), nx = Math.abs(n.getX(i)); uv[i * 2] = (ny > 0.5 ? p.getX(i) : nx > 0.5 ? p.getZ(i) : p.getX(i)) / scale; uv[i * 2 + 1] = (ny > 0.5 ? p.getZ(i) : p.getY(i)) / scale; }
   g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); return g;
 }
+
+/**
+ * 顺坡石阶（12-05 用户："台阶又悬浮在空中，你台阶总是画不好！"，踩坑 G22）：一级一级的条石块，每级从这一级正下方最低的地面再往下 0.3 米砌起，
+ * 不再是一整块斜板——坡怎么陡都不悬空。从台面边（局部 v0）往 +v 下，逐级算这一级底下的地面，台阶面低于地面就停（台阶落地）；最多 120 级。
+ * Gl(u, v)：局部坐标的地面高。合成一个网格，没有可下的就返回 null。
+ */
+export interface SlopeStepsOpt {
+  /** 起点（局部 u, v；台阶第一级的后沿中点）和下行方向（单位向量），不给 = (0, v0) 往 +v */
+  start?: [number, number]; dir?: [number, number];
+  /** 每走几级加一个平台、平台长（12-05 抱朴道院：长台阶中间歇一歇） */
+  landingEvery?: number; landing?: number;
+  /** 这一点（局部 u, v）不能占（别的台基、台阶）：撞上就整道不出，返回 null */
+  blocked?: (u: number, v: number) => boolean;
+}
+export function slopeSteps(w: number, top: number, v0: number, Gl: (u: number, v: number) => number, rise = 0.16, tread = 0.32, opt: SlopeStepsOpt = {}): THREE.BufferGeometry | null {
+  const parts: THREE.BufferGeometry[] = [], [su, sv] = opt.start ?? [0, v0], [du, dv] = opt.dir ?? [0, 1], pu = dv, pv = -du; // pu,pv：横向
+  const at = (s: number, o: number): [number, number] => [su + du * s + pu * o, sv + dv * s + pv * o];
+  const box = (s0: number, s1: number, y: number, bot: number) => { const b = new THREE.BoxGeometry(w, y - bot, s1 - s0); b.translate(0, (y + bot) / 2, (s0 + s1) / 2); b.applyMatrix4(new THREE.Matrix4().makeRotationY(Math.atan2(du, dv))); b.translate(su, 0, sv); parts.push(meterUV(b, 2).toNonIndexed()); };
+  let s = 0, y = top;
+  for (let k = 1; k <= 120; k++) {
+    if (opt.landingEvery && k > 1 && (k - 1) % opt.landingEvery === 0) { // 平台：同一高度往前走一段
+      const L = opt.landing ?? 1.2; let gmin = 1e9; for (const o of [-w / 2, 0, w / 2]) for (const q of [s, s + L / 2, s + L]) { const [u, v] = at(q, o); if (opt.blocked?.(u, v)) return null; gmin = Math.min(gmin, Gl(u, v)); }
+      if (y < gmin + 0.05) break; box(s, s + L, y, gmin - 0.3); s += L;
+    }
+    const yk = y - rise, s0 = s, s1 = s + tread;
+    let gmin = 1e9, gmax = -1e9; for (const o of [-w / 2, 0, w / 2]) for (const q of [s0, (s0 + s1) / 2, s1]) { const [u, v] = at(q, o), gg = Gl(u, v); gmin = Math.min(gmin, gg); gmax = Math.max(gmax, gg); }
+    if (yk < gmax - 0.05) break;
+    for (const o of [-w / 2, 0, w / 2]) for (const q of [s0, s1]) { const [u, v] = at(q, o); if (opt.blocked?.(u, v)) return null; }
+    box(s0, s1, yk, gmin - 0.3); s = s1; y = yk;
+  }
+  return parts.length ? mergeGeometries(parts) : null;
+}

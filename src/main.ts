@@ -43,6 +43,7 @@ import { placeFanghe } from './landmarks/fanghePlace';
 import { placeJianpao } from './landmarks/jianpaoPlace';
 import { placeBaoqing } from './landmarks/baoqingPlace';
 import { placeGuyun } from './landmarks/guyunPlace';
+import { placeBaopu } from './landmarks/baopuPlace';
 import { placeGushanPark, type ParkNeighbor } from './landmarks/gushanParkPlace';
 import { createWenlange, wenlangeRocks, type WenlanData } from './landmarks/wenlange';
 import wenlanData from '../data/features/wenlange.json';
@@ -1964,9 +1965,10 @@ async function build() {
   if (!query.has('noyq')) scene.add(placeYuqian(terrain, [vegGroup, hillDetGroup].filter((g): g is THREE.Object3D => !!g)));
   tmark('于谦墓');
   // 韬光寺（约 1915；2026-12-05 用户审过设计稿 design/taoguang.html 设计稿 6："接下来你在那个真的 3D 图上把地基先打一下"）：灵隐西北北高峰南坡山坳。
-  // 第一步只打地基：台地只垫不挖、毛石台帮、石板地、房子台基、石阶和栏杆，寺址和韬光径铺局部地面（landmarks/taoguangPlace.ts）。?notg 调试对照
+  // 第一步只打地基；12-05 用户："看到地基了，没问题，开始做吧"，放全套：寺门、大殿、观海楼、僧房、金莲池小院、观海亭、潜龙池、丹崖宝洞、毛竹、寺里的树。
+  // 台地只垫不挖、毛石台帮、石阶和栏杆，寺址和韬光径铺局部地面（landmarks/taoguangPlace.ts）。?notg 调试对照
   if (!query.has('notg')) scene.add(placeTaoguang(terrain, [vegGroup, hillDetGroup].filter((g): g is THREE.Object3D => !!g)));
-  tmark('韬光寺地基');
+  tmark('韬光寺');
   tmark('西泠印社');
   // 孤山公园和湖边“日月光華”牌坊（清行宫遗址，约 1915；2026-12-04 用户审过设计稿 design/gushanpark.html）：孤山南麓正中，牌坊立在湖边御码头上。
   // 门前孤山路和院子整平（gushanParkPlace.ts）。?nogp 调试对照
@@ -1997,6 +1999,10 @@ async function build() {
   const guyun = query.has('nogy') ? new THREE.Group() : placeGuyun(terrain, [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])]);
   scene.add(guyun);
   tmark('孤云草舍');
+  // 抱朴道院（葛岭，1915–1919 大修后；2026-12-05 第一步只打地基，用户："开始在main 3D打地基，我看一下"）：地形不挖，台基顺坡砌（baopuPlace.ts）。?nobp 调试对照
+  const baopu = query.has('nobp') ? new THREE.Group() : placeBaopu(terrain, [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])]);
+  scene.add(baopu);
+  tmark('抱朴道院');
   // 孤山路（环孤山一圈的石板游步道，约 1915；2026-12-04 用户审过设计稿 design/gushanroad.html v4："画在3D大图上，并入main"）：
   // 西泠桥东南头 → 南岸经俞楼、孤山公园 → 东岸接白堤；北岸小径经放鹤亭、九曲桥 → 接白堤（gushanRoadPlace.ts）。?nogr 调试对照
   // 冯小青墓（孤山北麓，约 1915；2026-12-04 用户审过设计稿 design/fengxiaoqing.html："加到3D里"）：离北岸小径十几米，和孤山路共用一块局部地面（先路、再挖池削亭基）。?nofxq 调试对照
@@ -2183,6 +2189,9 @@ async function build() {
     { name: '坚匏别墅', x: -216, z: -160, radius: 60,
       view: { position: V(-170, 45, -40), target: V(-216, 22, -160) } },
     // 抱青别墅：北里湖上东南往西北看南立面、山墙（2026-12-04）
+    // 抱朴道院：葛岭南坡上空东南往西北看山门、石板路、道院、初阳台（2026-12-05 打地基）
+    { name: '抱朴道院', x: -840, z: -140, radius: 80,
+      view: { position: V(-700, 170, 60), target: V(-820, 80, -100) } },
     // 孤云草舍：北山街路边东南往西北看南立面、塔亭（2026-12-05）
     { name: '孤云草舍', x: -800.3, z: 304.8, radius: 40,
       view: { position: V(-778, 10, 345), target: V(-800, 11, 305) } },
@@ -2191,6 +2200,9 @@ async function build() {
     { name: '灵隐寺', x: -4840, z: 2010, radius: 160,
       // 寺前路东南高处往西北看整个地基（台地、台阶、溪、寺前路）；俯视用 ?cam=-4835,420,2005,-4835,0,2004.9
       view: { position: V(-4700, 135, 2200), target: V(-4842, 60, 2000) } },
+    { name: '韬光寺', x: -5335, z: 1793, radius: 60,
+      // 12-05：寺门东边坡上往西看，一层层台地、寺门、大殿、观海楼，后面炼丹台
+      view: { position: V(-5266, 186, 1826), target: V(-5333, 158, 1793) } },
     { name: '于谦墓', x: -1960, z: 3195, radius: 45,
       // 12-04 并入：墓道东南上方往西看墓门、碑亭和墓台（老照片方向，抬高一些）
       view: { position: V(-1922, 26, 3186), target: V(-1966, 20.5, 3199) } },

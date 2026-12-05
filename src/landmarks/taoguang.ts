@@ -260,8 +260,8 @@ function cliffWithCave(G: HFn, s: number, t: number): THREE.Group {
   return g;
 }
 
-/** opts.foundation：只打地基（台地、台帮、石板地、房子台基、石阶、栏杆），不放房子、池子、院墙、岩洞、树——主地图第一步用 */
-export function createTaoguang(H: HFn, G: HFn, label?: Label, opts: { foundation?: boolean } = {}): THREE.Group {
+/** opts.mainMap：主地图里用，山坡上稀疏的松树、苦槠不种（主地图有自己的随机树）。opts.foundation：只打地基（台地、台帮、石板地、房子台基、石阶、栏杆），不放房子、池子、院墙、岩洞、树——主地图第一步用 */
+export function createTaoguang(H: HFn, G: HFn, label?: Label, opts: { foundation?: boolean; mainMap?: boolean } = {}): THREE.Group {
   const F = !!opts.foundation;
   const root = new THREE.Group(); root.name = F ? '韬光寺地基' : '韬光寺（约 1915）';
   const M = xilingStone(), L = tgLevels(H), Y = stepGround(G, L); STEP_GROUND_REAL = H; STEP_G = G; STAIR_LINES.length = 0; TG_STAIR_STATS.length = 0; STEP_L = L; STEP_AVOID = L.flatMap((l) => [l + 0.04, l + 0.05, l + 0.15]);
@@ -340,7 +340,7 @@ export function createTaoguang(H: HFn, G: HFn, label?: Label, opts: { foundation
   padRailings(root, M, H, L);
 
   // ---- 竹子、树 ----
-  if (!F) vegetation(root, H, G);
+  if (!F) vegetation(root, H, G, !opts.mainMap);
 
   if (label && !F) {
     const lb = (t: string, s: number, tt: number, dy: number) => { const [x, z] = tgWorld(s, tt); label(t, x, G(x, z) + dy, z); };
@@ -369,7 +369,8 @@ function stepsTo(root: THREE.Group, M: XilingStone, _Y: HFn, pts: [number, numbe
   }
   STAIR_LINES.push({ pts, w });
   const g = stepRibbon(pts, w, stepGround(STEP_G!, STEP_L, ends), STEP_GROUND_REAL!, STEP_G!);
-  if (g.rails.length) root.add(railings(g.rails, name.startsWith('寺门到大殿') ? 'stone' : 'wood', M, name + '栏杆'));
+  // 韬光径不立栏杆：老照片（Ar01-045）里寺门前那段陡阶两边是空的
+  if (g.rails.length && !name.startsWith('韬光径')) root.add(railings(g.rails, name.startsWith('寺门到大殿') ? 'stone' : 'wood', M, name + '栏杆'));
   const m = new THREE.Mesh(g.top, mat); m.castShadow = m.receiveShadow = true; m.name = name; root.add(m);
   TG_STAIR_STATS.push({ name, steps: g.lift.length, maxLift: Math.max(...g.lift), over1m: g.lift.filter((v) => v > 1).length, walls: g.walls, endLift: g.endOver }); // 调试：每段石阶离地
   const sd = new THREE.Mesh(g.side, M.rubble); sd.castShadow = sd.receiveShadow = true; sd.name = name + '（两侧毛石）'; root.add(sd);
@@ -404,10 +405,10 @@ function bambooCulm(seed: number, h: number): { culm: THREE.BufferGeometry; leav
 }
 
 /** 寺边山坳里的几小片竹子（本地 s、t、半径） */
-const BAMBOO_PATCHES: [number, number, number][] = [[-6, 16, 7], [-6, -15, 6], [14, 28, 7]];
+export const BAMBOO_PATCHES: [number, number, number][] = [[-6, 16, 7], [-6, -15, 6], [14, 28, 7]];
 
 /** 毛竹：寺门前那段石阶两边、寺边几小片（约 4 平方米一根）；寺里几棵大树（樟、枫香、苦槠）；山坡上稀疏的马尾松、苦槠（民国初年西湖群山多荒坡灌丛，乔木稀疏，以马尾松为主，见 docs/research/山上的树.md） */
-function vegetation(root: THREE.Group, H: HFn, G: HFn) {
+function vegetation(root: THREE.Group, H: HFn, G: HFn, hillside = true) {
   const culmTex = bambooCulmTexture(); culmTex.wrapS = culmTex.wrapT = THREE.RepeatWrapping;
   const culmMat = new THREE.MeshStandardMaterial({ map: culmTex, color: '#a3ad8c', roughness: 0.6 }), bLeaf = createLeafMaterial('#c9d4b4', speciesLeafTexture('bamboo'));
   const VAR = 8, kinds = Array.from({ length: VAR }, (_, k) => bambooCulm(7100 + k * 31, 14 + (k % 4) * 1.6));
@@ -437,7 +438,7 @@ function vegetation(root: THREE.Group, H: HFn, G: HFn) {
     }
   });
   const bark = barkMaterial(), leaf: Partial<Record<Species, THREE.MeshStandardMaterial>> = {};
-  { // 山坡上稀疏的树：大约 15 米一格、一半的格子有一棵，七成马尾松、三成苦槠；竹林、寺里、石阶边不种
+  if (hillside) { // 山坡上稀疏的树：大约 15 米一格、一半的格子有一棵，七成马尾松、三成苦槠；竹林、寺里、石阶边不种
     const V: { kind: Species; g: { trunk: THREE.BufferGeometry; leaves: THREE.BufferGeometry }; at: [number, number, number, number, number][] }[] = [];
     for (const kind of ['pine', 'pine', 'pine', 'kuzhu', 'kuzhu'] as Species[]) V.push({ kind, g: buildSpeciesTree(kind, 8100 + V.length * 53, { height: kind === 'pine' ? 9 + V.length * 1.5 : 8 + V.length }), at: [] });
     let sd2 = 913; const r2 = () => ((sd2 = (sd2 * 16807) % 2147483647) / 2147483647);
