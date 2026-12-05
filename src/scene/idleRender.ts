@@ -9,7 +9,8 @@ import * as THREE from 'three';
  * - 'stop' 定格：停下 stopAfter 毫秒以后。不画，画面停在最后一帧。
  *
  * 循环本身照常每帧跑（tick 很便宜），只是按档跳过绘制。唤醒：
- * - 每帧比较相机的位置、朝向、视角、宽高比，变了就算有动静（兜住惯性、飞行、地面修正、调试接口改镜头）
+ * - 每帧算镜头在屏幕上动了几个像素（转动按视角、平移按到注视点的距离折算），超过 1 像素算有动静（兜住飞行、地面修正、调试接口改镜头）。
+ *   12-04 第三方复测：原来按位置 0.1 毫米、朝向 1e-7 判断，松手后 OrbitControls 的阻尼惯性越滑越慢、永远过门槛，要 8 秒才降档
  * - 输入事件（指针、滚轮、键盘、触屏）、窗口大小变化、切回标签页
  * - 贴图等资源晚到（THREE.DefaultLoadingManager 有进度）
  * - 调用方手动 invalidate()（改了画面但镜头没动的地方都要调）。
@@ -26,7 +27,7 @@ export interface IdleOptions {
   maxFps: number;
 }
 
-export function createIdleRender(camera: THREE.PerspectiveCamera, opts: IdleOptions) {
+export function createIdleRender(camera: THREE.PerspectiveCamera, opts: IdleOptions, target?: THREE.Vector3, viewHeight: () => number = () => innerHeight) {
   let lastActive = performance.now(), lastFrame = -Infinity;
   const invalidate = () => { lastActive = performance.now(); };
   for (const ev of ['pointerdown', 'pointermove', 'pointerup', 'wheel', 'keydown', 'touchstart', 'resize'] as const) addEventListener(ev, invalidate, { passive: true });
@@ -36,15 +37,18 @@ export function createIdleRender(camera: THREE.PerspectiveCamera, opts: IdleOpti
   lm.onProgress = (...a) => { invalidate(); p0?.(...a); };
   lm.onLoad = () => { invalidate(); l0?.(); };
 
-  // 相机状态：位置 3 + 四元数 4 + 视角 + 宽高比 + 缩放
-  const prev = new Float64Array(10), cur = new Float64Array(10);
+  // 镜头这一帧在屏幕上动了几个像素：转动角度 ÷ 每像素的角度，平移 ÷ 到注视点的距离 ÷ 每像素的角度。视角、宽高比、缩放一变就算动
+  const pPos = new THREE.Vector3().copy(camera.position), pQ = new THREE.Quaternion().copy(camera.quaternion);
+  let pFov = camera.fov, pAsp = camera.aspect, pZoom = camera.zoom;
+  const MOVE_PX = 1; // 每帧不到 1 像素算停下：惯性最后那段（一秒二十来像素、越来越慢）交给低频档画，跳不到 3 像素
   const camChanged = () => {
-    const p = camera.position, q = camera.quaternion;
-    cur.set([p.x, p.y, p.z, q.x, q.y, q.z, q.w, camera.fov, camera.aspect, camera.zoom]);
-    let moved = false;
-    for (let i = 0; i < 10; i++) if (Math.abs(cur[i] - prev[i]) > (i < 3 ? 1e-4 : 1e-7)) { moved = true; break; }
-    prev.set(cur);
-    return moved;
+    const radPerPx = THREE.MathUtils.degToRad(camera.fov / camera.zoom) / Math.max(1, viewHeight());
+    const rot = 2 * Math.acos(Math.min(1, Math.abs(pQ.dot(camera.quaternion))));
+    const dist = Math.max(1, target ? camera.position.distanceTo(target) : 100);
+    const px = (rot + pPos.distanceTo(camera.position) / dist) / radPerPx;
+    const lens = camera.fov !== pFov || camera.aspect !== pAsp || camera.zoom !== pZoom;
+    pPos.copy(camera.position); pQ.copy(camera.quaternion); pFov = camera.fov; pAsp = camera.aspect; pZoom = camera.zoom;
+    return lens || px > MOVE_PX;
   };
 
   return {

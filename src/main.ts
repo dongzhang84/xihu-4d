@@ -2151,8 +2151,8 @@ async function build() {
   // 按需渲染（2026-12-04，docs/proposal-gpu.md）：停下 1 秒降到每秒 10 帧（只画主画面），10 秒后定格；?idle=off 回到原来每帧全套画
   const qn = (k: string, d: number) => (query.get(k) !== null && Number.isFinite(Number(query.get(k))) ? Number(query.get(k)) : d);
   const IDLE_OFF = query.get('idle') === 'off';
-  const idle = createIdleRender(camera, { lowAfter: qn('idleLow', 1000), stopAfter: qn('idleStop', 10000), lowFps: qn('lowFps', 10), maxFps: qn('maxFps', 60) });
-  controls.addEventListener('change', idle.invalidate);
+  const idle = createIdleRender(camera, { lowAfter: qn('idleLow', 1000), stopAfter: qn('idleStop', 10000), lowFps: qn('lowFps', 10), maxFps: qn('maxFps', 60) }, controls.target, () => renderer.domElement.clientHeight);
+  // 不监听 OrbitControls 的 change：它的门槛极小，松手后阻尼惯性每帧都发，会一直拉回全速（12-04 第三方复测）。镜头动没动由 idle 按屏幕像素判断
   let renderCount = 0; // 实际画了几帧（按需渲染以后帧回调次数不等于画的帧数，测帧率用这个）
   // 黑瓦等材质：three.js 里没自带环境贴图的材质一律用场景天光强度，材质上的 envMapIntensity 不起作用。
   // 带 userData.envScale 的材质改成自带环境贴图、天光按比例降（屋面朝天，天光照上去泛蓝；杭州是黑瓦）
@@ -2328,6 +2328,8 @@ async function build() {
       idleMode: () => (IDLE_OFF ? 'off' : idle.mode()),
       /** 到现在一共画了几帧（测帧率：隔一段时间取两次相减） */
       renderCount: () => renderCount,
+      /** 镜头位置、朝向四元数、视角（只读，测惯性滑行用） */
+      camPose: () => ({ p: camera.position.toArray(), q: camera.quaternion.toArray(), fov: camera.fov, h: renderer.domElement.clientHeight }),
       setCam(p: number[], t: number[]) {
         idle.invalidate();
         camera.position.fromArray(p);
