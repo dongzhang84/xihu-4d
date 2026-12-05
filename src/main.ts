@@ -41,7 +41,11 @@ import { placeYuewang } from './landmarks/yuewangPlace';
 import { placeYulou } from './landmarks/yulouPlace';
 import { placeFanghe } from './landmarks/fanghePlace';
 import { placeJianpao } from './landmarks/jianpaoPlace';
+import { placeBaoqing } from './landmarks/baoqingPlace';
+import { placeGuyun } from './landmarks/guyunPlace';
 import { placeGushanPark } from './landmarks/gushanParkPlace';
+import { createWenlange, wenlangeRocks, type WenlanData } from './landmarks/wenlange';
+import wenlanData from '../data/features/wenlange.json';
 import { placeGushanRoad } from './landmarks/gushanRoadPlace';
 import { createFengxiaoqing, fxqGround, FXQ } from './landmarks/fengxiaoqing';
 import gushanParkData from '../data/features/gushanpark.json';
@@ -241,7 +245,8 @@ async function build() {
   const jiangRocks = (jiangData as unknown as JiangData).rocks.map(([, , h, s]) => [h, s] as [number, number]);
   const guoRocks = guozhuangRocks(guozhuangData as unknown as GuoData & { pools: { name: string; rect: number[] }[] }).map((r) => [r.h, r.seed] as [number, number]);
   const yuRocks = yulouRocks(yulouData);
-  prebuildTaihu([...santanRocks, ...huagangRocks, ...jiangRocks, ...liulangRocks, ...guoRocks, ...yuRocks]);
+  const wlRocks = wenlangeRocks(wenlanData as unknown as WenlanData);
+  prebuildTaihu([...santanRocks, ...huagangRocks, ...jiangRocks, ...liulangRocks, ...guoRocks, ...yuRocks, ...wlRocks]);
   setMaxAnisotropy(renderer.capabilities.getMaxAnisotropy());
   // 后面要用的贴图、数据一开始就同时发出请求（12-03 加载优化：原来一批下完再下一批，石径贴图还在生成断桥以后才开始下），下面照原来的顺序 await
   const preStone = Promise.all([
@@ -1958,8 +1963,13 @@ async function build() {
   tmark('西泠印社');
   // 孤山公园和湖边“日月光華”牌坊（清行宫遗址，约 1915；2026-12-04 用户审过设计稿 design/gushanpark.html）：孤山南麓正中，牌坊立在湖边御码头上。
   // 门前孤山路和院子整平（gushanParkPlace.ts）。?nogp 调试对照
-  const gushanPark = query.has('nogp') ? new THREE.Group() : placeGushanPark(gushanParkData as unknown as YueData & GushanParkData, terrain, vegGroup, water.calmMaterial());
+  // 文澜阁（1880 重建，约 1915；2026-12-04 用户审过设计稿 design/wenlange.html："填入3D大图"）：紧挨孤山公园东墙、和公园平行，共用公园那块局部地面。?nowl 调试对照
+  const WLD = wenlanData as unknown as YueData & WenlanData;
+  if (!query.has('nowl')) await prebuildTaihu(wlRocks);
+  const gushanPark = query.has('nogp') ? new THREE.Group() : placeGushanPark(gushanParkData as unknown as YueData & GushanParkData, terrain, vegGroup, water.calmMaterial(),
+    query.has('nowl') ? [] : [{ name: '文澜阁', D: WLD, build: (mats, G) => [createWenlange(WLD, mats, G)] }]);
   scene.add(gushanPark);
+  (window as unknown as { __gushanCoplanar: () => unknown }).__gushanCoplanar = () => { const hits = coplanarCheck(gushanPark); return { total: hits.reduce((s2, h) => s2 + h.pairs, 0), hits }; }; // 孤山公园 + 文澜阁叠面检查（踩坑 Z01）
   tmark('孤山公园');
   // 放鹤亭、林和靖墓、九曲桥（孤山东北麓，约 1915；2026-12-04 用户审过设计稿 design/fanghe.html 设计稿 7："并入3D大图"）：
   // 四周铺 0.5 米局部地面接主地形（fanghePlace.ts），亭前石径平地、墓台、九曲桥下的水。?nofh 调试对照
@@ -1970,6 +1980,14 @@ async function build() {
   const jianpao = query.has('nojp') ? new THREE.Group() : placeJianpao(terrain, [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])], water.calmMaterial());
   scene.add(jianpao);
   tmark('坚匏别墅');
+  // 抱青别墅（北山街 38–40 号，1907 年建；2026-12-04 用户审过设计稿 design/baoqing.html 设计稿 7）：楼和门前整平到路面高，四周 18 米缓坡接回（baoqingPlace.ts）。?nobq 调试对照
+  const baoqing = query.has('nobq') ? new THREE.Group() : placeBaoqing(terrain, [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])]);
+  scene.add(baoqing);
+  tmark('抱青别墅');
+  // 孤云草舍（今新新饭店西楼，北山街 58 号，1912 年建；2026-12-05 用户审过设计稿 design/guyun.html 设计稿 2）：楼和门前整平到路面高，四周 18 米缓坡接回（guyunPlace.ts）。?nogy 调试对照
+  const guyun = query.has('nogy') ? new THREE.Group() : placeGuyun(terrain, [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])]);
+  scene.add(guyun);
+  tmark('孤云草舍');
   // 孤山路（环孤山一圈的石板游步道，约 1915；2026-12-04 用户审过设计稿 design/gushanroad.html v4："画在3D大图上，并入main"）：
   // 西泠桥东南头 → 南岸经俞楼、孤山公园 → 东岸接白堤；北岸小径经放鹤亭、九曲桥 → 接白堤（gushanRoadPlace.ts）。?nogr 调试对照
   // 冯小青墓（孤山北麓，约 1915；2026-12-04 用户审过设计稿 design/fengxiaoqing.html："加到3D里"）：离北岸小径十几米，和孤山路共用一块局部地面（先路、再挖池削亭基）。?nofxq 调试对照
@@ -1978,7 +1996,7 @@ async function build() {
     wrap: fxqGround,
     extras: (g) => {
       const tomb = createFengxiaoqing(g); tomb.name = '冯小青墓';
-      const Q = FXQ.pond, pond = new THREE.Mesh(new THREE.PlaneGeometry(Q.rx * 2 + 1, Q.rz * 2 + 1).rotateX(-Math.PI / 2), water.calmMaterial());
+      const Q = FXQ.pond, pond = new THREE.Mesh(new THREE.CircleGeometry(1, 48).rotateX(-Math.PI / 2).scale(Q.rx * 1.1, 1, Q.rz * 1.1), water.calmMaterial()); // 椭圆水面，边藏在池边下（长方形的四角会从草地里露出黑尖角，12-04 用户）
       pond.position.set(Q.x, Q.water, Q.z); pond.name = '冯小青墓·池';
       return [tomb, pond];
     },
@@ -2155,6 +2173,12 @@ async function build() {
     // 坚匏别墅：湖上东南往西北看门楼、园子和山上主楼（2026-12-04）
     { name: '坚匏别墅', x: -216, z: -160, radius: 60,
       view: { position: V(-170, 45, -40), target: V(-216, 22, -160) } },
+    // 抱青别墅：北里湖上东南往西北看南立面、山墙（2026-12-04）
+    // 孤云草舍：北山街路边东南往西北看南立面、塔亭（2026-12-05）
+    { name: '孤云草舍', x: -800.3, z: 304.8, radius: 40,
+      view: { position: V(-778, 10, 345), target: V(-800, 11, 305) } },
+    { name: '抱青别墅', x: -557.6, z: 112, radius: 40,
+      view: { position: V(-530, 9, 150), target: V(-557, 7, 112) } },
     { name: '灵隐寺', x: -4840, z: 2010, radius: 160,
       // 寺前路东南高处往西北看整个地基（台地、台阶、溪、寺前路）；俯视用 ?cam=-4835,420,2005,-4835,0,2004.9
       view: { position: V(-4700, 135, 2200), target: V(-4842, 60, 2000) } },
@@ -2170,6 +2194,9 @@ async function build() {
     { name: '孤山公园', x: -904.5, z: 904.9, radius: 60,
       // 湖上（牌坊南偏西）往北看：码头牌坊、公园门、院子、后面孤山（本地 (−20, 90) 看 (0, −30)，转 −12.06°）
       view: { position: V(-896.9, 32, 1036.2), target: V(-902.4, 4, 914.7) } },
+    { name: '文澜阁', x: -872, z: 885, radius: 50,
+      // 孤山路上（大门东南）往北看大门、假山、御座房，坡上文澜阁（同设计稿 bird 的方向，低一点）
+      view: { position: V(-805, 45, 950), target: V(-872, 6, 880) } },
     { name: '冯小青墓', x: -964, z: 601, radius: 14,
       // 北岸小径上、池子对面往南看亭（同 1914《西湖风景》照片的方向，抬高一点）
       view: { position: V(-966, 7.5, 588), target: V(-964, 4.5, 603) } },

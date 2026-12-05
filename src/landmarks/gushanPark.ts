@@ -108,7 +108,7 @@ function createPailou(p: GushanParkData['pailou'], _stone: THREE.Material): THRE
   beam(xs[0], xs[1], p.sideEave - 1.15, 0.3); beam(xs[0], xs[1], p.sideEave - 0.35, 0.32);
   beam(xs[2], xs[3], p.sideEave - 1.15, 0.3); beam(xs[2], xs[3], p.sideEave - 0.35, 0.32);
   beam(xs[1], xs[2], p.centerEave - 1.6, 0.32); beam(xs[1], xs[2], p.centerEave - 0.35, 0.34);
-  for (const [x0, x1, yb, yt] of [[xs[0], xs[1], p.sideEave - 1.0, p.sideEave - 0.51], [xs[2], xs[3], p.sideEave - 1.0, p.sideEave - 0.51]] as const) darks.push(new THREE.BoxGeometry(x1 - x0 - 0.1, yt - yb, 0.12).translate((x0 + x1) / 2, (yb + yt) / 2, 0));
+  for (const [x0, x1, yb, yt] of [[xs[0], xs[1], p.sideEave - 0.98, p.sideEave - 0.53], [xs[2], xs[3], p.sideEave - 0.98, p.sideEave - 0.53]] as const) darks.push(new THREE.BoxGeometry(x1 - x0 - 0.1, yt - yb, 0.12).translate((x0 + x1) / 2, (yb + yt) / 2, 0));
   // 垂花：檐下一排短木（斗拱、垂柱的简化），两面
   const brackets = (x0: number, x1: number, y: number) => { const n = Math.max(3, Math.round((x1 - x0) / 0.55)); for (let k = 0; k <= n; k++) for (const s of [-1, 1]) woods.push(new THREE.BoxGeometry(0.16, 0.34, 0.5).translate(x0 + ((x1 - x0) * k) / n, y, s * 0.3)); };
   brackets(xs[0], xs[1], p.sideEave - 0.08); brackets(xs[2], xs[3], p.sideEave - 0.08); brackets(xs[1], xs[2], p.centerEave - 0.08);
@@ -144,7 +144,7 @@ function sideGate(stone: THREE.Material): THREE.Group {
   grp.add(new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: WALL, roughness: 0.95, userData: { envScale: 0.4 } })));
   const ring = new THREE.Shape(); ring.absarc(0, dh, r + 0.12, 0, Math.PI, false); ring.lineTo(-r, dh); ring.absarc(0, dh, r, Math.PI, 0, true); ring.lineTo(r + 0.12, dh);
   grp.add(new THREE.Mesh(new THREE.ExtrudeGeometry(ring, { depth: t + 0.06, bevelEnabled: false }).translate(0, 0, -(t + 0.06) / 2), stone));
-  grp.add(new THREE.Mesh(new THREE.BoxGeometry(2 * r, dh + r * 0.6, 0.08), new THREE.MeshStandardMaterial({ color: '#2f2620', roughness: 0.9 })).translateY((dh + r * 0.6) / 2)); // 门扇（关着）
+  grp.add(new THREE.Mesh(new THREE.BoxGeometry(2 * r, dh + r * 0.6, 0.08), new THREE.MeshStandardMaterial({ color: '#2f2620', roughness: 0.9 })).translateY((dh + r * 0.6) / 2).translateZ(-0.14)); // 门扇（关着）：往院里退 0.14，不和院墙门洞自带的门扇叠在同一平面
   const tile = new THREE.MeshStandardMaterial({ map: tileTexture(), color: '#8a8a86', roughness: 0.9, side: THREE.DoubleSide, userData: { envScale: 0.25, roof: true } });
   const band = liftedBand(w / 2 + 0.35, t / 2 + 0.55, h, w / 2 - 0.2, 0.05, h + 0.55, 0.22, 0.12);
   grp.add(new THREE.Mesh(band.top, tile), new THREE.Mesh(mergeGeometries([band.under, band.fascia, new THREE.BoxGeometry(w - 0.2, 0.16, 0.16).translate(0, h + 0.6, 0)].map(plain)), new THREE.MeshStandardMaterial({ color: '#1e1f20', roughness: 0.9, side: THREE.DoubleSide, userData: { envScale: 0.25 } })));
@@ -157,17 +157,18 @@ export function createGushanPark(D: YueData & GushanParkData, M: YueMats, G: Ret
 
   // ---- 院墙（白墙）；前墙墙面一格格方框（用户照片）----
   D.walls.forEach((w, i) => {
-    const wall = createGardenWall({ path: w.path, height: w.h, thick: 0.42, seed: 300 + i, color: WALL, aged: 0.5, footAtMin: true, gates: w.gates?.map(([a, b]) => ({ a, b, open: (w as { openGates?: 1 | -1 }).openGates })) }, (u, v) => G.ground(u, v));
+    const wall = createGardenWall({ path: w.path, height: w.h, thick: 0.42, seed: 300 + i, color: WALL, aged: 0.5, footAtMin: true, gates: (w.gates as unknown as [[number, number], [number, number], (1 | -1)?][] | undefined)?.map(([a, b, o]) => ({ a, b, open: o })) }, (u, v) => G.ground(u, v));
     wall.name = w.name; grp.add(wall);
   });
   {
     const frames: THREE.BufferGeometry[] = [];
-    for (const w of D.walls.filter((q) => q.name.startsWith('公园前墙'))) {
-      const [[a, b], [c]] = w.path, x0 = Math.min(a, c), x1 = Math.max(a, c), y = G.ground((x0 + x1) / 2, b);
+    for (const w of D.walls) for (let si = 0; si + 1 < w.path.length; si++) { // 前墙那几段（v = −12.6 的段）
+      const [[a, b], [c, d]] = [w.path[si], w.path[si + 1]]; if (b !== -12.6 || d !== -12.6) continue;
+      const x0 = Math.min(a, c), x1 = Math.max(a, c), y = G.ground((x0 + x1) / 2, b);
       for (let x = x0 + 1.6; x < x1 - 1.2; x += 3.2) {
         if (w.gates?.some(([[ga], [gc]]) => x > Math.min(ga, gc) - 1.8 && x < Math.max(ga, gc) + 1.8)) continue;
         for (const s of [-1, 1]) for (const [dx, dy, fw, fh] of [[0, 0.7, 2.4, 0.08], [0, 2.7, 2.4, 0.08], [-1.16, 1.7, 0.08, 2.08], [1.16, 1.7, 0.08, 2.08]] as const)
-          frames.push(new THREE.BoxGeometry(fw, fh, 0.04).translate(x + dx, y + dy, b + s * 0.23));
+          frames.push(new THREE.BoxGeometry(fw, fh, 0.04).translate(x + dx, y + dy, b + s * 0.25)); // 离墙面 2 厘米（原来 0.23 背面正好贴在墙面上，叠面 543 对）
       }
     }
     if (frames.length) grp.add(Object.assign(new THREE.Mesh(mergeGeometries(frames), new THREE.MeshStandardMaterial({ color: '#9a958a', roughness: 0.95, userData: { envScale: 0.3 } })), { name: '墙面方框' }));

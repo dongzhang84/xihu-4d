@@ -6,6 +6,7 @@ import { createFanghe, fangheGround, zigPoints } from './fanghe';
 import { pathTexture } from './jingciTemple';
 import parkData from '../../data/features/gushanpark.json';
 import yulouData from '../../data/features/yulou.json';
+import wenlanData from '../../data/features/wenlange.json';
 import roadData from '../../data/features/gushanroad.json';
 import xilingqiao from '../../data/features/xilingqiao.json';
 
@@ -20,7 +21,8 @@ export interface GushanRoad { name: string; w: number; p: THREE.Vector2[]; y: nu
 export function gushanRoadModel(H: (x: number, z: number) => number, baidiAll: [number, number][]) {
   // ---- 三处已有的景点：各自的整平地面 ----
   const PD = parkData as unknown as YueData & GushanParkData, YD = yulouData as unknown as YueData & YulouData;
-  const sites = [PD, YD].map((D) => { const F = yueFrame(D); return { D, F, G: yueGround(D, (u, v) => H(...F.toWorld(u, v))) }; });
+  const WD = wenlanData as unknown as YueData; // 文澜阁：门前接孤山路，路面要取它的地面（2026-12-04 进主地图）
+  const sites = [PD, YD, WD].map((D) => { const F = yueFrame(D); return { D, F, G: yueGround(D, (u, v) => H(...F.toWorld(u, v))) }; });
   const FG = fangheGround(H);
   /** 景点整平以后的地面（世界坐标）；flag：这里有没有被景点改过 */
   const siteGround = (x: number, z: number): [number, boolean] => {

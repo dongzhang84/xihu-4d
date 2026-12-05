@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>文澜阁设计稿 · 西湖 4D</title>
+    <style>
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #c9d3d8; }
+      canvas { display: block; }
+      #hud { position: fixed; left: 12px; bottom: 10px; font: 12px/1.5 system-ui, sans-serif; color: #2b3338; opacity: .8; pointer-events: none; }
+      #views { position: fixed; left: 12px; top: 10px; font: 13px system-ui, sans-serif; }
+      #views a { display: inline-block; margin-right: 6px; padding: 3px 8px; border-radius: 3px; background: rgba(30,34,36,.55); color: #f2efe6; text-decoration: none; }
+    </style>
+  </head>
+  <body>
+    <div id="views"></div>
+    <div id="hud">文澜阁（1880 重建，约 1915）设计稿 v1：临湖大门、垂花门、假山山洞、御座房、大池仙人峰、月台、两层重檐文澜阁、东院碑亭和太乙分青室、西侧曲廊 · 已进主地图 · ?view=bird|top|gate|rock|pool|hall|east · ?step=1 只看地基</div>
+    <script type="module" src="/src/design/wenlangePreview.ts"></script>
+  </body>
+</html>

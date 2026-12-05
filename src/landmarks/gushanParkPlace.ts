@@ -10,7 +10,9 @@ import { createGushanPark, greyPaving, stoneSteps, type GushanParkData } from '.
  * - 里面的主地形顶点压到四周一格里局部地面最低处下 0.3 米。高度没动过的地方法线照抄主地形。
  * - 院墙里面、台地上的随机树缩成 0，削低坡上的跟着往下挪。
  */
-export function placeGushanPark(D: YueData & GushanParkData, terrain: { mesh: THREE.Mesh; meta: { nx: number; x0: number; z0: number; cell: number } }, vegGroup: THREE.Object3D, calmWater: THREE.Material): THREE.Group {
+/** 挨着孤山公园、地面和公园连成一片的院子（文澜阁，2026-12-04）：用自己坐标的地基，和公园共用这一块局部地面（不另铺，免得两块叠着） */
+export interface ParkNeighbor { name: string; D: YueData; build: (mats: ReturnType<typeof yueMaterials>, G: ReturnType<typeof yueGround>) => THREE.Object3D[] }
+export function placeGushanPark(D: YueData & GushanParkData, terrain: { mesh: THREE.Mesh; meta: { nx: number; x0: number; z0: number; cell: number } }, vegGroup: THREE.Object3D, calmWater: THREE.Material, neighbors: ParkNeighbor[] = []): THREE.Group {
   const F = yueFrame(D), mt = terrain.meta, geo = terrain.mesh.geometry as THREE.BufferGeometry;
   const pa = geo.getAttribute('position') as THREE.BufferAttribute, col = geo.getAttribute('color') as THREE.BufferAttribute, spl = geo.getAttribute('splat') as THREE.BufferAttribute;
   const sample = (x: number, z: number, attr: THREE.BufferAttribute, c: number) => {
@@ -20,6 +22,18 @@ export function placeGushanPark(D: YueData & GushanParkData, terrain: { mesh: TH
   };
   const dem = (u: number, v: number) => { const [x, z] = F.toWorld(u, v); return sample(x, z, pa, 1); };
   const G = yueGround(D, dem);
+  const NB = neighbors.map((n) => { const NF = yueFrame(n.D); return { ...n, F: NF, G: yueGround(n.D, (u, v) => { const [x, z] = NF.toWorld(u, v); return sample(x, z, pa, 1); }), polys: n.D.terraces.map(terrPoly) }; });
+  /** 世界坐标的地面：邻院台地里（往外 1 米）取邻院地面，邻院改过、公园没改的地方也取邻院，其余取公园 */
+  const worldGround = (x: number, z: number) => {
+    const [u, v] = F.toLocal(x, z), pg = G.ground(u, v), d0 = sample(x, z, pa, 1);
+    for (const n of NB) {
+      const [nu, nv] = n.F.toLocal(x, z), ng = n.G.ground(nu, nv);
+      if (Math.abs(ng - d0) < 0.05) continue;
+      const inside = n.D.terraces.some((t) => nu > t.rect[0] - 1 && nu < t.rect[2] + 1 && nv > t.rect[1] - 1 && nv < t.rect[3] + 1);
+      if (inside || Math.abs(pg - d0) < 0.05) return ng;
+    }
+    return pg;
+  };
 
   // 院子范围（院墙、六一泉院、凉亭台）：随机树在这里面和外面 2 米以内的清掉
   const polys: [number, number][][] = [...D.terraces.map(terrPoly), [[-32.5, -88], [32.5, -88], [32.5, -12], [-32.5, -12]]]; // 台地 + 院墙一圈
@@ -37,13 +51,13 @@ export function placeGushanPark(D: YueData & GushanParkData, terrain: { mesh: TH
     return d;
   };
   const siteDist = (u: number, v: number) => { let d = Infinity; for (const P of polys) { if (inP(P, u, v)) return 0; d = Math.min(d, distP(P, u, v)); } return d; };
-  const ground = G.ground; // 削低（lowers）自带 25 米过渡，过渡外就是原地形
 
   // 范围：削低范围 + 过渡、各台地 + 垫坡 6 米，再往外 2 米，换到世界坐标取外框，对齐到主地形格线
   const corners: [number, number][] = [];
   for (const L of D.lowers ?? []) { const [a, b, c, d] = L.rect, m = L.blend + 2; corners.push([a - m, b - m], [c + m, b - m], [c + m, d + m], [a - m, d + m]); }
   for (const S of D.slopeCaps ?? []) { const [a, b, c, d] = S.rect, m = S.blend + 2; corners.push([a - m, b - m], [c + m, b - m], [c + m, d + m], [a - m, d + m]); }
   for (const t of D.terraces) { const [a, b, c, d] = t.rect, m = 8; corners.push([a - m, b - m], [c + m, b - m], [c + m, d + m], [a - m, d + m]); }
+  for (const n of NB) for (const t of n.D.terraces) { const [a, b, c, d] = t.rect, m = 8; for (const [cu, cv] of [[a - m, b - m], [c + m, b - m], [c + m, d + m], [a - m, d + m]]) corners.push(F.toLocal(...n.F.toWorld(cu, cv))); }
   let X0 = Infinity, X1 = -Infinity, Z0 = Infinity, Z1 = -Infinity;
   for (const [u, v] of corners) { const [x, z] = F.toWorld(u, v); X0 = Math.min(X0, x); X1 = Math.max(X1, x); Z0 = Math.min(Z0, z); Z1 = Math.max(Z1, z); }
   const i0 = Math.floor((X0 - mt.x0) / mt.cell), i1 = Math.ceil((X1 - mt.x0) / mt.cell);
@@ -56,7 +70,7 @@ export function placeGushanPark(D: YueData & GushanParkData, terrain: { mesh: TH
     const n = (NX + 1) * (NZ + 1), pos = (patchPos = new Float32Array(n * 3)), cc = new Float32Array(n * 3), ss = new Float32Array(n * 4);
     const sm = THREE.MathUtils.smoothstep;
     for (let j = 0; j <= NZ; j++) for (let i = 0; i <= NX; i++) {
-      const k = j * (NX + 1) + i, x = WX0 + i * 0.5, z = WZ0 + j * 0.5, [u, v] = F.toLocal(x, z), y = ground(u, v), y0 = sample(x, z, pa, 1);
+      const k = j * (NX + 1) + i, x = WX0 + i * 0.5, z = WZ0 + j * 0.5, y = worldGround(x, z), y0 = sample(x, z, pa, 1);
       pos.set([x, y, z], 3 * k);
       for (let c = 0; c < 3; c++) cc[3 * k + c] = sample(x, z, col, c);
       // 整平过的地方（和原地形差半米以上）地表权重重算：没有林地和岩石，只有草和水边泥
@@ -87,6 +101,16 @@ export function placeGushanPark(D: YueData & GushanParkData, terrain: { mesh: TH
     w.position.set((a + c) / 2, p.water, (b + d) / 2); w.name = `水面·${p.name}`; site.add(w);
   }
   root.add(site);
+  for (const n of NB) { // 邻院：自己坐标的地基和建筑、池子水面
+    const ns = new THREE.Group(); ns.name = n.name; ns.position.set(n.D.frame.x, 0, n.D.frame.z); ns.rotation.y = n.F.rotY;
+    const nm = yueMaterials(), nf = createYueFoundation(n.D, nm, n.G); stoneRetainingWalls(nf);
+    ns.add(nf, ...n.build(nm, n.G));
+    for (const p of n.D.pools) {
+      const [a, b, c, d] = p.rect, w = new THREE.Mesh(new THREE.PlaneGeometry(c - a, d - b).rotateX(-Math.PI / 2), calmWater);
+      w.position.set((a + c) / 2, p.water, (b + d) / 2); w.name = `水面·${p.name}`; ns.add(w);
+    }
+    root.add(ns);
+  }
 
   // 随机树：庙区里面和外面 2 米以内的缩成 0；整平过渡带上的跟着地面上下挪（按压地形以前的原高度算）
   {
@@ -99,8 +123,8 @@ export function placeGushanPark(D: YueData & GushanParkData, terrain: { mesh: TH
         o.getMatrixAt(i, m4); p.setFromMatrixPosition(m4);
         if (p.x <= X0w || p.x >= X1w || p.z <= Z0w || p.z >= Z1w) continue;
         const [u, v] = F.toLocal(p.x, p.z);
-        if (siteDist(u, v) < 2) { o.setMatrixAt(i, zero); ch = true; continue; }
-        const dy = ground(u, v) - sample(p.x, p.z, pa, 1);
+        if (siteDist(u, v) < 2 || NB.some((n) => { const [nu, nv] = n.F.toLocal(p.x, p.z); return n.polys.some((P) => inP(P, nu, nv) || distP(P, nu, nv) < 2); })) { o.setMatrixAt(i, zero); ch = true; continue; }
+        const dy = worldGround(p.x, p.z) - sample(p.x, p.z, pa, 1);
         if (Math.abs(dy) > 0.02) { m4.elements[13] += dy; o.setMatrixAt(i, m4); ch = true; }
       }
       if (ch) { o.instanceMatrix.needsUpdate = true; o.computeBoundingSphere(); }
