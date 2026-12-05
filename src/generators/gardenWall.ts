@@ -27,6 +27,8 @@ export interface GardenWallParams {
   seed?: number;
   /** 墙脚取前后两米里最低的地面（不取平均）：墙横穿下切的坡道时墙脚不悬空（2026-12-04 孤山公园后墙，用户截图闪烁） */
   footAtMin?: boolean;
+  /** 墙帽每边出檐（米，不给 = 0.2）。2026-12-04 坚匏别墅（用户：门楼两边的围墙屋檐稍微收一收）用 0.1 */
+  eave?: number;
   /** 墙色（不给 = 旧白粉墙 #d9d4c9）。2026-12-03 净慈寺：寺院黄墙 */
   color?: string;
   /** 旧的程度（agedWallTexture 的 strength，不给 = 1，院墙原来的样子）。2026-12-03 净慈寺用 0.45（用户：墙太旧了，稍微新一点，也不要太新） */
@@ -233,7 +235,7 @@ export function createGardenWall(p: GardenWallParams, groundAt: (x: number, z: n
   const seed = p.seed ?? 11;
   const r = rng(seed);
   const T = p.thick ?? 0.3, H = p.height;
-  const EAVE = T / 2 + 0.2, RISE = 0.2; // 墙帽：每边出檐 0.2，坡高 0.2（约 35°）[推测]
+  const EAVE = T / 2 + (p.eave ?? 0.2), RISE = 0.2; // 墙帽：每边出檐 0.2，坡高 0.2（约 35°）[推测]
 
   // 材质：做旧白墙、小青瓦（零星发绿：顶点色）、檐底暗色、白粉线脚、木门
   const wallMat = new THREE.MeshStandardMaterial({ map: agedWallTexture(seed, p.aged ?? 1), color: p.color ?? '#d9d4c9', roughness: 0.97, metalness: 0, side: THREE.DoubleSide }); // 整体压一点，旧粉墙不是雪白

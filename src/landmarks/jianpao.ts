@@ -44,6 +44,7 @@ const mats = () => {
     rubble: new THREE.MeshStandardMaterial({ map: rub, color: '#8a857b', roughness: 1, userData: { envScale: 0.25 } }),
     slab: new THREE.MeshStandardMaterial({ map: slab, color: '#b9b5ac', roughness: 0.95, userData: { envScale: 0.15 } }),
     stone: new THREE.MeshStandardMaterial({ color: '#8f8a80', roughness: 0.9, userData: { envScale: 0.25 } }),
+    step: (() => { const t = stoneSlabTexture(21); t.wrapS = t.wrapT = THREE.RepeatWrapping; return new THREE.MeshStandardMaterial({ map: t, color: '#a9a49a', roughness: 0.95, userData: { envScale: 0.2 } }); })(), // 石阶：条石纹理（12-04 用户：门前台阶的质感做出来）
   };
 };
 
@@ -65,7 +66,7 @@ export function createJianpao(G: (x: number, z: number) => number): THREE.Group 
       const bot = Math.min(...ys) - 1.0, sh = new THREE.Shape(), step = L / n;
       sh.moveTo(0, bot); for (let k = 0; k < n; k++) { sh.lineTo(k * step, ys[k]); sh.lineTo((k + 1) * step, ys[k]); } sh.lineTo(L, bot); sh.closePath();
       const g = new THREE.ExtrudeGeometry(sh, { depth: w, bevelEnabled: false }); g.translate(0, 0, -w / 2); g.rotateY(-Math.PI / 2); // 形状 x → 往 +z，挤出 → x
-      const st = new THREE.Mesh(g, m.stone); st.position.set(ax, 0, az); st.rotation.y = ang; grp.add(st);
+      const st = new THREE.Mesh(meterUV(g, 2), m.step); st.position.set(ax, 0, az); st.rotation.y = ang; grp.add(st);
     }
   };
   const J = JP;
@@ -77,7 +78,7 @@ export function createJianpao(G: (x: number, z: number) => number): THREE.Group 
   const padW = FW + 0.6, padD = 3.2, [glo, ghi] = span(G, gx, zf + 0.6, padW, padD), padTop = ghi + 0.1; // 门台：门楼脚下一块条石台（不挖山，低的一侧乱石砌高）
   { const b = new THREE.Mesh(new THREE.BoxGeometry(padW, padTop - glo + 0.5, padD), m.rubble); b.position.set(gx, (padTop + glo - 0.5) / 2 - 0.1, zf + 0.6); wallUV(b.geometry, -1.6, 2.5); grp.add(b);
     const c = new THREE.Mesh(meterUV(new THREE.BoxGeometry(padW + 0.1, 0.2, padD + 0.1), 3), m.slab); c.position.set(gx, padTop - 0.04, zf + 0.6); grp.add(c);
-    const lo = Math.min(...[-1.0, 0, 1.0].map((dx) => G(gx + dx, zf + 0.6 + padD / 2 + 1.2))); if (padTop - lo > 0.2) { const st = stairsGeo(2.0, padTop + 0.06, lo, 0.32, 0.15, 1.0); const sm = new THREE.Mesh(st.geo, m.stone); sm.position.set(gx, 0, zf + 0.6 + padD / 2 + 0.05); grp.add(sm); } }
+    const lo = Math.min(...[-1.0, 0, 1.0].map((dx) => G(gx + dx, zf + 0.6 + padD / 2 + 1.2))); if (padTop - lo > 0.2) { const st = stairsGeo(2.0, padTop + 0.06, lo, 0.32, 0.15, 1.0); const sm = new THREE.Mesh(meterUV(st.geo, 2), m.step); sm.position.set(gx, 0, zf + 0.6 + padD / 2 + 0.05); grp.add(sm); } }
   const y0 = padTop + 0.06;
   const white = new THREE.MeshStandardMaterial({ color: '#e4e1d8', roughness: 0.95, userData: { envScale: 0.3 } });
   const dark = new THREE.MeshStandardMaterial({ color: '#3b3a36', roughness: 0.9, userData: { envScale: 0.2 } });
@@ -105,7 +106,7 @@ export function createJianpao(G: (x: number, z: number) => number): THREE.Group 
     const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
     const pq = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 0.8), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.8 })); pq.position.set(gx, y0 + DH + 1.15, zf + FT / 2 + 0.06); grp.add(pq); }
   // 两侧围墙：接到门楼墙两边（插进门楼墙 10 厘米），一整圈闭合
-  grp.add(createGardenWall({ path: [[gx - FW / 2 + 0.1, zf], [J.x0, zf], [J.x0, J.z1], [J.x1, J.z1], [J.x1, zf], [gx + FW / 2 - 0.1, zf]], height: 3.4, seed: 41, aged: 0.6, footAtMin: true }, G));
+  grp.add(createGardenWall({ path: [[gx - FW / 2 + 0.3, zf], [J.x0, zf], [J.x0, J.z1], [J.x1, J.z1], [J.x1, zf], [gx + FW / 2 - 0.3, zf]], height: 3.4, seed: 41, aged: 0.6, footAtMin: true, eave: 0.1 }, G)); /* 墙帽出檐收到 0.1，墙头伸进门楼墙 0.3，墙帽端头不探出门楼墙面（12-04 用户：门楼两边的围墙屋檐稍微收一收） */
   // 门后夹道：两侧 4.5 米高白墙夹一条约 1.6 米宽的顺坡石阶，往北上 J.lane 米
   const laneEnd = zf - FT / 2 - J.lane;
   for (const sx of [-1, 1]) grp.add(createGardenWall({ path: [[gx + sx * (DW / 2 + 0.45), zf - FT / 2 + 0.1], [gx + sx * (DW / 2 + 0.45), laneEnd]], height: 4.5, thick: 0.3, seed: 47 + sx, aged: 0.7, footAtMin: true }, G));
