@@ -75,23 +75,29 @@ export function createYulou(D: YueData & YulouData, M: YueMats, G: ReturnType<ty
   // ---- 楼后长廊（楼台面上 0.1 起） ----
   { const c = D.corridor, y = G.ground(c.path[0][0], c.path[0][1]); const cor = createCorridor({ path: c.path, width: 2.0, height: 2.6, roofHeight: 0.9 }); cor.position.y = y + 0.1; cor.name = c.name; grp.add(cor); }
 
-  // ---- 上山石阶：顺着坡一级级（每级深 0.4，顶面跟地面高 + 0.1，下面埋进土里） ----
+  // ---- 上山石阶：每级一样高（不过 0.16）、一级接一级，下面实心埋进土里，两边一道垂带石。
+  // 12-04 用户："前面的石头台阶太诡异了"——原来每级是顺着坡面摆的一块薄石板，彼此分开，像一排刀片 ----
   {
-    const P = D.hillSteps.path, W = D.hillSteps.w, parts: THREE.BufferGeometry[] = [];
-    for (let i = 0; i < P.length - 1; i++) {
-      const [a, b] = P[i], [c, d] = P[i + 1], L = Math.hypot(c - a, d - b), n = Math.max(1, Math.round(L / 0.4)), ang = Math.atan2(c - a, d - b);
-      for (let k = 0; k < n; k++) {
-        const t = (k + 0.5) / n, u = a + (c - a) * t, v = b + (d - b) * t, top = G.ground(u, v) + 0.1;
-        parts.push(new THREE.BoxGeometry(W, 0.6, L / n + 0.02).rotateY(ang).translate(u, top - 0.3, v));
-      }
+    const P = D.hillSteps.path, W = D.hillSteps.w, seg: { a: [number, number]; b: [number, number]; L: number }[] = [];
+    for (let i = 0; i < P.length - 1; i++) seg.push({ a: P[i], b: P[i + 1], L: Math.hypot(P[i + 1][0] - P[i][0], P[i + 1][1] - P[i][1]) });
+    const total = seg.reduce((s0, q) => s0 + q.L, 0);
+    const at = (d: number) => { for (const q of seg) { if (d <= q.L) { const t = d / q.L; return { u: q.a[0] + (q.b[0] - q.a[0]) * t, v: q.a[1] + (q.b[1] - q.a[1]) * t, ang: Math.atan2(q.b[0] - q.a[0], q.b[1] - q.a[1]) }; } d -= q.L; } const q = seg[seg.length - 1]; return { u: q.b[0], v: q.b[1], ang: Math.atan2(q.b[0] - q.a[0], q.b[1] - q.a[1]) }; };
+    const y0 = G.ground(P[0][0], P[0][1]), y1 = G.ground(P[P.length - 1][0], P[P.length - 1][1]);
+    const n = Math.max(1, Math.ceil((y1 - y0) / 0.16)), run = total / n, rise = (y1 - y0) / n;
+    const parts: THREE.BufferGeometry[] = [], cheeks: THREE.BufferGeometry[] = [];
+    for (let k = 0; k < n; k++) {
+      const p = at((k + 0.5) * run), top = Math.max(y0 + (k + 1) * rise, G.ground(p.u, p.v) + 0.06), bot = Math.min(G.ground(p.u, p.v), top) - 0.6;
+      parts.push(new THREE.BoxGeometry(W, top - bot, run + 0.02).translate(0, (top + bot) / 2, 0).rotateY(p.ang).translate(p.u, 0, p.v));
+      for (const side of [-1, 1]) cheeks.push(new THREE.BoxGeometry(0.28, top + 0.12 - bot, run + 0.02).translate(side * (W / 2 + 0.14), (top + 0.12 + bot) / 2, 0).rotateY(p.ang).translate(p.u, 0, p.v));
     }
     const m = new THREE.Mesh(mergeGeometries(parts), M.stone); m.name = '上山石阶'; grp.add(m);
+    const c = new THREE.Mesh(mergeGeometries(cheeks), M.rubble); c.name = '石阶垂带'; grp.add(c);
   }
 
   // ---- 亭：半山凉亭、六一泉亭（方亭） ----
   for (const p of D.pavilions) {
     const g0 = G.ground(p.c[0], p.c[1]);
-    const pav = createStelePavilion({ sides: p.sides, span: p.span, columnHeight: p.columnHeight, overhang: 0.8, roofHeight: p.roofHeight, baseHeight: 0.35, steps: false, content: 'none' }, g0 - 0.6, g0);
+    const pav = createStelePavilion({ sides: p.sides, span: p.span, columnHeight: p.columnHeight, overhang: 0.8, roofHeight: p.roofHeight, baseHeight: 0.35, steps: false, content: 'none' }, g0 - 0.6, g0, { stone: null as unknown as THREE.Texture, stoneMat: M.stone }); // 台基、石柱用院子同一种旧石头（12-04 用户：亭子太白了，做旧一下）
     pav.position.set(p.c[0], 0, p.c[1]); pav.name = p.name; grp.add(pav);
   }
 
@@ -142,3 +148,25 @@ export function createYulou(D: YueData & YulouData, M: YueMats, G: ReturnType<ty
   grp.traverse((o) => { if (o instanceof THREE.Mesh) { o.castShadow = true; o.receiveShadow = true; } });
   return grp;
 }
+
+/**
+ * 俞楼的挡土墙、池壁贴石墙贴图（12-04 用户："背后的垂直的石板，要增加石头的质感"）。只改俞楼这一组，岳王庙、郭庄不动。
+ * 地基里的挡土墙是一块块长方块合起来的，原来的贴图坐标每个面 0–1；这里按米重算（竖面横向沿墙、纵向按高度，1.5 米一张），贴主地图石桥用的那张石墙图。
+ */
+export function stoneRetainingWalls(foundation: THREE.Object3D): void {
+  const tex = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}textures/stone/wall.jpg`); tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+  const nor = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}textures/stone/wall_nor.jpg`); nor.wrapS = nor.wrapT = THREE.RepeatWrapping;
+  const mat = new THREE.MeshStandardMaterial({ map: tex, normalMap: nor, color: '#b8b2a6', roughness: 0.95, userData: { envScale: 0.3 } });
+  foundation.traverse((o) => {
+    if (!(o instanceof THREE.Mesh) || !['挡土墙', '池岸乱石驳岸', '方池池壁'].includes(o.name)) return;
+    const g = o.geometry as THREE.BufferGeometry, p = g.getAttribute('position') as THREE.BufferAttribute, n = g.getAttribute('normal') as THREE.BufferAttribute, uv = g.getAttribute('uv') as THREE.BufferAttribute;
+    for (let k = 0; k < p.count; k++) {
+      const nx = Math.abs(n.getX(k)), ny = Math.abs(n.getY(k)), nz = Math.abs(n.getZ(k)), S = 1.5;
+      if (ny > 0.7) uv.setXY(k, p.getX(k) / S, p.getZ(k) / S);
+      else if (nx > nz) uv.setXY(k, p.getZ(k) / S, p.getY(k) / S);
+      else uv.setXY(k, p.getX(k) / S, p.getY(k) / S);
+    }
+    uv.needsUpdate = true; o.material = mat;
+  });
+}
+

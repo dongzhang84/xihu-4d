@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { createYueFoundation, terrPoly, yueFrame, yueGround, yueMaterials, type YueData } from './yuewang';
-import { createYulou, type YulouData } from './yulou';
+import { createYulou, stoneRetainingWalls, type YulouData } from './yulou';
 
 /**
  * 俞楼放进主地图（2026-12-04，用户审过 design/yulou.html v2 后："你直接把俞园楼画到main 3D图上"）。做法同岳王庙（yuewangPlace.ts）：
@@ -78,7 +78,8 @@ export function placeYulou(D: YueData & YulouData, terrain: { mesh: THREE.Mesh; 
   }
   const site = new THREE.Group(); site.name = '俞楼（建筑）'; site.position.set(D.frame.x, 0, D.frame.z); site.rotation.y = F.rotY;
   const mats = yueMaterials();
-  site.add(createYueFoundation(D, mats, G), createYulou(D, mats, G));
+  const found = createYueFoundation(D, mats, G); stoneRetainingWalls(found);
+  site.add(found, createYulou(D, mats, G));
   for (const p of D.pools) { // 方池水面
     const [a, b, c, d] = p.rect, w = new THREE.Mesh(new THREE.PlaneGeometry(c - a, d - b).rotateX(-Math.PI / 2), calmWater);
     w.position.set((a + c) / 2, p.water, (b + d) / 2); w.name = `水面·${p.name}`; site.add(w);
