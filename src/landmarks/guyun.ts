@@ -106,9 +106,9 @@ export function createGuyun(G: (x: number, z: number) => number, site?: { level:
   const floor = (site ? site.level : hi) + 0.45; // 台基 0.45 米，门前三级石阶
   const grp = new THREE.Group(); grp.position.set(P.cx, floor, P.cz); grp.rotation.y = P.ang; root.add(grp);
   const env = { envScale: 0.25 };
-  const stucco = new THREE.MeshStandardMaterial({ map: stuccoTexture(3, [124, 120, 110]), roughness: 0.95, userData: env });
-  const trimM = new THREE.MeshStandardMaterial({ map: stuccoTexture(8, [110, 106, 97]), roughness: 0.95, userData: env }); // 线脚、檐带：略深
-  const inner = new THREE.MeshStandardMaterial({ map: stuccoTexture(5, [140, 134, 120]), roughness: 0.95, userData: env }); // 廊内墙
+  const stucco = new THREE.MeshStandardMaterial({ map: stuccoTexture(3, [170, 154, 126]), roughness: 0.95, userData: env });
+  const trimM = new THREE.MeshStandardMaterial({ map: stuccoTexture(8, [152, 137, 112]), roughness: 0.95, userData: env }); // 线脚、檐带：略深
+  const inner = new THREE.MeshStandardMaterial({ map: stuccoTexture(5, [176, 162, 136]), roughness: 0.95, userData: env }); // 廊内墙
   const stone = (() => { const t = stoneSlabTexture(23); t.wrapS = t.wrapT = THREE.RepeatWrapping; return new THREE.MeshStandardMaterial({ map: t, color: '#a9a39a', roughness: 0.95, userData: { envScale: 0.2 } }); })();
   const wood = new THREE.MeshStandardMaterial({ color: '#3a2a20', roughness: 0.8, userData: env });
   const glass = new THREE.MeshStandardMaterial({ color: '#2a3134', roughness: 0.3, metalness: 0.1, userData: { envScale: 0.6 } });
