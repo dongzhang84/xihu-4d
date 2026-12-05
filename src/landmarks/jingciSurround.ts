@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { recomputeTerrainNormals } from '../scene/terrainNormals';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { buildTree, SHAPES, rng } from '../generators/tree';
 import { leafMaterial, barkMaterial } from '../scene/vegetation';
@@ -113,7 +114,7 @@ function pond(ring: [number, number][], mesh: THREE.Mesh, m: Meta, h0: (x: numbe
       n++;
     }
   }
-  if (n) { pa.needsUpdate = true; mesh.geometry.computeVertexNormals(); }
+  if (n) { pa.needsUpdate = true; recomputeTerrainNormals(mesh.geometry); }
   // 池岸：条石墙，压顶比水面高 0.3，往下砌到水面下 1.6；宽 0.7，墙中线在池边线上
   const parts: THREE.BufferGeometry[] = [];
   for (let k = 0; k < ring.length; k++) {

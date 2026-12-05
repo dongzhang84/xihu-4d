@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { recomputeTerrainNormals } from '../scene/terrainNormals';
 import { pip } from '../geo/pip';
 import { buildStreets } from './cityStreets';
 import { buildHouses } from './cityHouses';
@@ -677,7 +678,7 @@ if (c.innerWaterExternal) grp.userData.innerWaterPos = waterPos; else {     cons
     }
     grp.userData.filledWater = { rings: fill.length, vertices: filled };
     if (sp && filled) sp.needsUpdate = true;
-    if (changed) { pa.needsUpdate = true; g.computeVertexNormals(); g.computeBoundingSphere(); }
+    if (changed) { pa.needsUpdate = true; recomputeTerrainNormals(g); g.computeBoundingSphere(); }
   }
   cmark('地形让位'); if (c.yieldFn) await c.yieldFn();
   grp.userData.timing = ctime;

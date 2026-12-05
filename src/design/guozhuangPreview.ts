@@ -6,7 +6,8 @@ import { DEFAULT_TIME, parseLocalTime, sunPosition } from '../scene/sun';
 import { createWater } from '../scene/water';
 import { fetchTerrainData } from '../scene/terrain';
 import { createYueFoundation, yueFrame, yueGround, yueMaterials, type YueData } from '../landmarks/yuewang';
-import { createGuozhuang, type GuoData } from '../landmarks/guozhuang';
+import { createGuozhuang, guozhuangRocks, type GuoData } from '../landmarks/guozhuang';
+import { prebuildTaihu } from '../generators/taihuStone';
 import data from '../../data/features/guozhuang.json';
 
 /**
@@ -35,6 +36,8 @@ controls.maxPolarAngle = Math.PI / 2 - 0.02;
 const D = data as unknown as YueData;
 const F = yueFrame(D);
 const [meta, buf] = await fetchTerrainData(import.meta.env.BASE_URL);
+const rocksReady = prebuildTaihu(guozhuangRocks(D as unknown as GuoData & { pools: { name: string; rect: number[] }[] }).map((r) => [r.h, r.seed] as [number, number])); // 假山石后台先算（加载第二轮，踩坑 P05）
+
 const raw = new Int16Array(buf);
 const H = (x: number, z: number) => {
   const fi = (x - meta.x0) / meta.cell, fj = (z - meta.z0) / meta.cell, i = Math.floor(fi), j = Math.floor(fj), u = fi - i, w = fj - j;
@@ -56,6 +59,7 @@ const U0 = -100, U1 = 110, V0 = -120, V1 = 120, N = U1 - U0, M = V1 - V0; // 0.5
 }
 const mats = yueMaterials();
 scene.add(createYueFoundation(D, mats, G));
+await rocksReady;
 if (query.get('step') !== '1') scene.add(createGuozhuang(D as YueData & GuoData, mats, G)); // ?step=1 只看地基
 
 // 水：西湖和园里的池子同一个水面（池子通湖，水位一样，y = 0），一面镜子

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { recomputeTerrainNormals } from '../scene/terrainNormals';
 import { createYueFoundation, yueFrame, yueGround, yueMaterials, type YueData } from './yuewang';
 import { createGuozhuang, type GuoData } from './guozhuang';
 
@@ -92,6 +93,6 @@ export function placeGuozhuang(D: YueData & GuoData, terrain: { mesh: THREE.Mesh
     for (let b = Math.max(0, cj - R); b <= Math.min(NV, cj + R); b++) for (let a = Math.max(0, ci - R); a <= Math.min(NU, ci + R); a++) lo = Math.min(lo, patchPos[3 * (b * (NU + 1) + a) + 1]);
     const k = j * mt.nx + i; pa.setY(k, Math.min(pa.getY(k), lo - 0.3));
   }
-  pa.needsUpdate = true; geo.computeVertexNormals();
+  pa.needsUpdate = true; recomputeTerrainNormals(geo);
   return grp;
 }

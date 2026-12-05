@@ -35,7 +35,8 @@ export function lingyinFrame(d: LingyinData) {
     toLocal: (x: number, z: number): P2 => { const vx = x - ox, vz = z - oz; return [vx * c - vz * s, vx * s + vz * c]; },
   };
 }
-const segDist = (p: P2[], x: number, z: number) => { let m = 1e9; for (let i = 0; i + 1 < p.length; i++) { const [ax, az] = p[i], [bx, bz] = p[i + 1], dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L2)); m = Math.min(m, Math.hypot(x - ax - dx * t, z - az - dz * t)); } return m; };
+/** 到折线的距离，只保证"< cap 时是准确值"（原来的 segDist 逐段全算）（≥ cap 时返回的数也 ≥ cap）：外接框已经离 cap 以外（多留 1 毫米）的线段不算（加载第二轮） */
+const segDistCap = (p: P2[], x: number, z: number, cap: number) => { let m = 1e9; for (let i = 0; i + 1 < p.length; i++) { const [ax, az] = p[i], [bx, bz] = p[i + 1]; if (Math.max(Math.min(ax, bx) - x, x - Math.max(ax, bx), Math.min(az, bz) - z, z - Math.max(az, bz)) >= cap + 1e-3) continue; const dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L2)); m = Math.min(m, Math.hypot(x - ax - dx * t, z - az - dz * t)); } return m; };
 const lerpAlong = (p: P2[], x: number) => { if (x <= p[0][0]) return p[0][1]; for (let i = 0; i + 1 < p.length; i++) { const [ax, az] = p[i], [bx, bz] = p[i + 1]; const lo = Math.min(ax, bx), hi = Math.max(ax, bx); if (x >= lo && x <= hi) return az + ((bz - az) * (x - ax)) / (bx - ax || 1); } return p[p.length - 1][1]; };
 const sstep = (t: number) => { const k = Math.max(0, Math.min(1, t)); return k * k * (3 - 2 * k); };
 /** 溪的半宽、溪底比水面低多少 */
@@ -51,19 +52,24 @@ export function lingyinGround(d: LingyinData, natural: (x: number, z: number) =>
   // 路面高：沿路每 5 米取地形，前后 20 米平均
   const xs: number[] = [], hs: number[] = [];
   for (let x = roadPts[0][0] - 10; x <= roadPts[roadPts.length - 1][0] + 10; x += 5) { xs.push(x); const [wx, wz] = F.toWorld(x, lerpAlong(roadPts, x)); hs.push(natural(wx, wz)); }
-  const roadH = (x: number) => { let s = 0, n = 0; for (let i = 0; i < xs.length; i++) if (Math.abs(xs[i] - x) <= 20) { s += hs[i]; n++; } return Math.max(n ? s / n : Y0, d.waterY + 1.0); };
+  const roadH = (x: number) => {
+    // xs 从小到大，满足 |xs[i] − x| ≤ 20 的是连续一段：二分找到起点，按原来的顺序累加（加载第二轮，结果逐位相同）
+    let lo = 0, hi = xs.length; while (lo < hi) { const m = (lo + hi) >> 1; if (xs[m] - x < -20) lo = m + 1; else hi = m; }
+    let s = 0, n = 0; for (let i = lo; i < xs.length && xs[i] - x <= 20; i++) if (Math.abs(xs[i] - x) <= 20) { s += hs[i]; n++; }
+    return Math.max(n ? s / n : Y0, d.waterY + 1.0);
+  };
   const terr = (lx: number, lz: number) => d.terraces.find((t) => lx >= t.x0 && lx <= t.x1 && lz >= t.z0 && lz <= t.z1);
   const rectD = (t: Terrace, x: number, z: number) => Math.hypot(Math.max(t.x0 - x, 0, x - t.x1), Math.max(t.z0 - z, 0, z - t.z1));
   let cutDepth = 0; // 上一次 base() 里台地边削掉了多深（给护坡用）
   const base = (lx: number, lz: number) => {
     const [wx, wz] = F.toWorld(lx, lz);
     let n = natural(wx, wz);
-    const rz = lerpAlong(roadPts, lx), rh = roadH(lx), dr = Math.abs(lz - rz);
-    if (lz < rz + 9 && lz > -75) n = n + (rh - n) * (1 - sstep((dr - 5) / 6)); // 寺前路一带：顺成路面高
+    const rz = lerpAlong(roadPts, lx), dr = Math.abs(lz - rz);
+    if (lz < rz + 9 && lz > -75) n = n + (roadH(lx) - n) * (1 - sstep((dr - 5) / 6)); // 寺前路一带：顺成路面高（路面高只在这里用到才算）
     const n0 = n;
     for (const t of d.terraces) { const ty = Y0 + t.y, dt = rectD(t, lx, lz), bl = t.blend ?? 10; if (dt < bl && n > ty) n = ty + (n - ty) * sstep(dt / bl); } // 台地边：高出台面的坡削下来（后院高台 28 米慢慢接上后山，第三轮：原来 10 米内削出一道陡坡）
     cutDepth = n0 - n;
-    const dc = segDist(d.stream, lx, lz);
+    const dc = segDistCap(d.stream, lx, lz, HALF + 6); /* 下面只看 dc < HALF + 6 以内 */
     if (dc < HALF + 0.3) { cutDepth = 0; return d.waterY - BED; }
     if (dc < HALF + 6) { cutDepth = 0; n = Math.max(n, d.waterY + 0.9); } // 岸顶比水面高
     return n;

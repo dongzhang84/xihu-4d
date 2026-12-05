@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { recomputeTerrainNormals } from '../scene/terrainNormals';
 import { createYueFoundation, terrPoly, yueFrame, yueGround, yueMaterials, type YueData } from './yuewang';
 import { createYueBuildings, type YueBuildingData } from './yuewangBuildings';
 import { createYueTomb, type YueTombData } from './yuewangTomb';
@@ -40,8 +41,11 @@ export function placeYuewang(D: YueData, terrain: { mesh: THREE.Mesh; meta: { nx
     }
     return d;
   };
-  const siteDist = (u: number, v: number) => { let d = Infinity; for (const P of polys) { if (inP(P, u, v)) return 0; d = Math.min(d, distP(P, u, v)); } return d; };
+  // 2026-12-04 加载第二轮（原来这里 1.6 秒）：先看点到各多边形外接框的距离，≥ OUT（多留 1 毫米）的多边形点不在里面、到边的距离也 ≥ OUT，
+  // 不逐边算。用到 siteDist 的地方只关心"< OUT 时的准确值"（ground 的过渡带、清树的 2 米），所以结果和原来逐位相同
   const FULL = 6, OUT = 14;
+  const boxes = polys.map((P) => { let a = Infinity, b = Infinity, c = -Infinity, e = -Infinity; for (const [u, v] of P) { a = Math.min(a, u); b = Math.min(b, v); c = Math.max(c, u); e = Math.max(e, v); } return [a, b, c, e]; });
+  const siteDist = (u: number, v: number) => { let d = Infinity; for (let q = 0; q < polys.length; q++) { const B = boxes[q]; if (Math.hypot(Math.max(B[0] - u, 0, u - B[2]), Math.max(B[1] - v, 0, v - B[3])) >= OUT + 1e-3) continue; const P = polys[q]; if (inP(P, u, v)) return 0; d = Math.min(d, distP(P, u, v)); } return d; };
   const ground = (u: number, v: number) => {
     const d = siteDist(u, v); if (d <= FULL) return G.ground(u, v);
     if (d >= OUT) return dem(u, v);
@@ -61,8 +65,20 @@ export function placeYuewang(D: YueData, terrain: { mesh: THREE.Mesh; meta: { nx
   {
     const n = (NX + 1) * (NZ + 1), pos = (patchPos = new Float32Array(n * 3)), cc = new Float32Array(n * 3), ss = new Float32Array(n * 4);
     const sm = THREE.MathUtils.smoothstep;
+    // 粗筛（加载第二轮）：每 4 个格点（2 米）先算一次到庙区的准确距离 dc。到庙区的距离挪 r 米最多变 r 米，
+    // 所以格点离它左下角那个粗点 r 米时，距离在 [dc − r, dc + r] 里：整段 ≤ FULL 的直接取设计地面，整段 ≥ OUT 的直接取原地形，
+    // 只有落在过渡带附近的点才逐边算距离（多留 1 毫米）。每个点取到的值和原来 ground() 逐位相同
+    const S4 = 4, CN = Math.floor(NX / S4) + 1, coarse = new Float64Array(CN * (Math.floor(NZ / S4) + 1));
+    const exact = (u: number, v: number) => { let d = Infinity; for (const P of polys) { if (inP(P, u, v)) return 0; d = Math.min(d, distP(P, u, v)); } return d; };
+    for (let j = 0; j <= NZ; j += S4) for (let i = 0; i <= NX; i += S4) { const [u, v] = F.toLocal(WX0 + i * 0.5, WZ0 + j * 0.5); coarse[(j / S4) * CN + i / S4] = exact(u, v); }
+    const groundFast = (i: number, j: number, u: number, v: number) => {
+      const dc = coarse[Math.floor(j / S4) * CN + Math.floor(i / S4)], r = Math.hypot((i % S4) * 0.5, (j % S4) * 0.5) + 1e-3;
+      if (dc + r <= FULL) return G.ground(u, v);
+      if (dc - r >= OUT) return dem(u, v);
+      return ground(u, v);
+    };
     for (let j = 0; j <= NZ; j++) for (let i = 0; i <= NX; i++) {
-      const k = j * (NX + 1) + i, x = WX0 + i * 0.5, z = WZ0 + j * 0.5, [u, v] = F.toLocal(x, z), y = ground(u, v), y0 = sample(x, z, pa, 1);
+      const k = j * (NX + 1) + i, x = WX0 + i * 0.5, z = WZ0 + j * 0.5, [u, v] = F.toLocal(x, z), y = groundFast(i, j, u, v), y0 = sample(x, z, pa, 1);
       pos.set([x, y, z], 3 * k);
       for (let c = 0; c < 3; c++) cc[3 * k + c] = sample(x, z, col, c);
       // 整平过的地方（和原地形差半米以上）地表权重重算：没有林地和岩石，只有草和水边泥
@@ -121,6 +137,6 @@ export function placeYuewang(D: YueData, terrain: { mesh: THREE.Mesh; meta: { nx
     for (let b = Math.max(0, cj - R); b <= Math.min(NZ, cj + R); b++) for (let a = Math.max(0, ci - R); a <= Math.min(NX, ci + R); a++) lo = Math.min(lo, patchPos[3 * (b * (NX + 1) + a) + 1]);
     const k = j * mt.nx + i; pa.setY(k, Math.min(pa.getY(k), lo - 0.3));
   }
-  pa.needsUpdate = true; geo.computeVertexNormals();
+  pa.needsUpdate = true; recomputeTerrainNormals(geo);
   return root;
 }

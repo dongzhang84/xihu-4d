@@ -9,6 +9,7 @@
  * - 江里、岸边 6 米内的随机植被缩成 0（T03：不删）。
  */
 import * as THREE from 'three';
+import { recomputeTerrainNormals } from '../scene/terrainNormals';
 
 type P2 = [number, number];
 export interface QiantangData { rings: P2[][]; level?: number }
@@ -115,7 +116,7 @@ export function createQiantang(d: QiantangData, c: QiantangCtx): { group: THREE.
       if (x < bbox.min.x - 20 || z < bbox.min.z - 20) continue;
       if ((inside(x, z) || bankDist(x, z) < 14) && pa.getY(k) > LV - 2) { pa.setY(k, LV - 2); changed++; } // 试过按岸带形状压到它下面 1 米（12-03），岸带外缘和地形之间露出波浪形的缝，退回
     }
-    if (changed) { pa.needsUpdate = true; tg.computeVertexNormals(); }
+    if (changed) { pa.needsUpdate = true; recomputeTerrainNormals(tg); }
     grp.userData.terrainChanged = changed;
   }
   // ---- 随机植被：江里、岸边 6 米内缩成 0 ----

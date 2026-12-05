@@ -44,6 +44,21 @@ function stoneTablet(text: string): THREE.CanvasTexture {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 
+/** 假山四周的太湖石（高度、种子、位置、朝向）。主场景开局按这张单子交给后台线程先算（prebuildTaihu），生成郭庄之前只等这几块（2026-12-04 加载第二轮）。
+ * 原来写在 createGuozhuang 的循环里，主场景的预生成清单漏了它们，主线程现算 5.8 秒（踩坑 P05）。数字和原来的循环逐字相同。 */
+export function guozhuangRocks(D: GuoData & { pools: { name: string; rect: number[] }[] }): { h: number; seed: number; u: number; v: number; rotY: number }[] {
+  const [u0, v0, u1, v1] = D.rockery.rect, water = D.pools.find((p) => p.name.startsWith('引水道'))!.rect, out: { h: number; seed: number; u: number; v: number; rotY: number }[] = [];
+  let s = 3;
+  for (let u = u0 + 0.8; u < u1; u += 2.1) for (const v of [v0 + 0.6, v1 - 0.6]) {
+    const h = 2.2 + ((s * 7) % 5) * 0.4, seed = 30 + (s++ % 6); out.push({ h, seed, u: u + ((s * 13) % 7) * 0.08, v, rotY: s * 1.3 });
+  }
+  for (let v = v0 + 2; v < v1 - 1; v += 2.4) for (const u of [u0 + 0.6, u1 - 0.6]) {
+    if (v > water[1] - 0.5 && v < water[3] + 0.5) continue; // 水道口让开
+    const h = 2.6 + ((s * 5) % 4) * 0.4, seed = 30 + (s++ % 6); out.push({ h, seed, u, v, rotY: s * 0.9 });
+  }
+  return out;
+}
+
 export function createGuozhuang(D: YueData & GuoData, M: YueMats, G: ReturnType<typeof yueGround>): THREE.Group {
   const grp = new THREE.Group(); grp.name = '郭庄';
   const baseTop = (name: string, c: [number, number]) => { const b = D.bases.find((q) => q.name === name); return G.ground(c[0], c[1]) + (b ? b.h : 0); };
@@ -76,14 +91,7 @@ export function createGuozhuang(D: YueData & GuoData, M: YueMats, G: ReturnType<
       core.add(new THREE.Mesh(new THREE.BoxGeometry(u1 - u0 - 3, h, b - a - 0.8).translate((u0 + u1) / 2, y0 + h / 2, (a + b) / 2), M.rubble));
     }
     core.add(new THREE.Mesh(new THREE.BoxGeometry(6.4, 1.2, 6.4).translate(20, top - 0.6, -3.5), M.rubble)); // 亭基下的山顶平台
-    let s = 3;
-    for (let u = u0 + 0.8; u < u1; u += 2.1) for (const v of [v0 + 0.6, v1 - 0.6]) {
-      const st = createTaihuStone(2.2 + ((s * 7) % 5) * 0.4, 30 + (s++ % 6)); st.position.set(u + ((s * 13) % 7) * 0.08, y0 - 0.2, v); st.rotation.y = s * 1.3; core.add(st);
-    }
-    for (let v = v0 + 2; v < v1 - 1; v += 2.4) for (const u of [u0 + 0.6, u1 - 0.6]) {
-      if (v > water[1] - 0.5 && v < water[3] + 0.5) continue; // 水道口让开
-      const st = createTaihuStone(2.6 + ((s * 5) % 4) * 0.4, 30 + (s++ % 6)); st.position.set(u, y0 - 0.2, v); st.rotation.y = s * 0.9; core.add(st);
-    }
+    for (const r of guozhuangRocks(D)) { const st = createTaihuStone(r.h, r.seed); st.position.set(r.u, y0 - 0.2, r.v); st.rotation.y = r.rotY; core.add(st); }
     grp.add(core);
   }
   // ---- 方亭（迎风映月、如沐春风在外池西；赏心悦目在假山顶）----

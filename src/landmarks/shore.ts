@@ -10,6 +10,7 @@
  * 东岸从湖滨到清波门外一整段一个框，框边只在南北两头切过湖岸。
  */
 import * as THREE from 'three';
+import { recomputeTerrainNormals } from '../scene/terrainNormals';
 
 type P2 = [number, number];
 export interface SmoothShoreOpts {
@@ -193,7 +194,7 @@ export function createSmoothShore(o: SmoothShoreOpts): THREE.Group {
       if (d < 13.5 && pa.getY(k) > -1.2) { pa.setY(k, -1.2); changed++; } // 岸线两侧一格内压到水下
       else if (d >= 13.5 && d < 45 && side > 0 && pa.getY(k) < 0.3) { pa.setY(k, 0.4); changed++; } // 陆地一侧的小洼（低于水面，露出一小块湖水）填平
     }
-    if (changed) { pa.needsUpdate = true; tg.computeVertexNormals(); }
+    if (changed) { pa.needsUpdate = true; recomputeTerrainNormals(tg); }
     grp.userData.terrainChanged = changed;
   }
   // ---- 随机植被：岸线水一侧（原来长在锯齿土块上，现在在水里）缩成 0 ----
