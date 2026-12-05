@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createHall } from '../generators/hall';
-import { agedWallTexture, wallUV } from '../generators/gardenWall';
+import { createGardenWall } from '../generators/gardenWall';
 import { buildSpeciesTree, speciesLeafTexture, type Species } from '../generators/speciesTree';
 import { barkMaterial, createLeafMaterial } from '../scene/vegetation';
 import { stoneSlabTexture, meterUV, stairsGeo } from './siteKit';
@@ -87,17 +87,12 @@ export function createBeigaofeng(H: HFn, G: HFn, label?: Label): THREE.Group {
     const zo = P.z1 + 1.15, lo = Math.min(H(cx - 1.3, zo + 1.5), H(cx + 1.3, zo + 1.5), H(cx, zo + 2.5));
     if (L + 0.15 - lo > 0.2) { const st = stairsGeo(2.4, L + 0.15 - 0.02, lo, 0.32, 0.16, 0.3); const sm = new THREE.Mesh(st.geo, M.slab); sm.position.set(cx, 0, zo - 0.02); sm.name = '山门外踏步'; sm.castShadow = sm.receiveShadow = true; root.add(sm); }
   }
-  { // 院墙：东西两边沿台边，南边接山门两侧，北边通长
-    const wm = new THREE.MeshStandardMaterial({ map: agedWallTexture(97, 0.8, 0.2), color: '#e0dbcf', roughness: 0.96 }), h = 2.2, t = 0.3;
-    const segs: [number, number, number, number, number][] = [
-      [P.x0 + 0.35, P.z0 + 0.6, P.x0 + 0.35, P.z1 - 0.35, h], [P.x1 - 0.35, P.z0 + 0.6, P.x1 - 0.35, P.z1 - 0.35, h], // 西、东（贴台边往里 0.35）
-      [P.x0 + 0.52, P.z1 - 0.35, cx - 4.35, P.z1 - 0.35, h - 0.04], [cx + 4.35, P.z1 - 0.35, P.x1 - 0.52, P.z1 - 0.35, h - 0.04], // 南边山门两侧（转角收进东西墙里，矮 4 厘米不叠面）
-      [P.x0 + 0.52, P.z0 + 0.6, P.x1 - 0.52, P.z0 + 0.6, h - 0.04], // 北边通长（正殿后墙离它 1.1 米）
-    ];
-    segs.forEach(([xa, za, xb, zb, hh], i) => {
-      const len = Math.hypot(xb - xa, zb - za), m = new THREE.Mesh(wallUV(new THREE.BoxGeometry(xa === xb ? t : len, hh, xa === xb ? len : t).toNonIndexed(), 0, hh), wm);
-      m.position.set((xa + xb) / 2, L + 0.06 + hh / 2 + i * 0.002, (za + zb) / 2); m.castShadow = m.receiveShadow = true; m.name = '院墙'; root.add(m);
-    });
+  { // 院墙：一条折线，从山门西山墙起，西、北、东三面绕一圈回到山门东山墙。墙线走山门进深的正中（山门骑在墙线上），
+    // 两头各伸进山门山墙 0.1 米：墙和山门之间不留缝（设计稿 3，用户："那个寺庙，围墙和山门永远有gap……永远是每次的buge"）。
+    // 墙顶两坡小青瓦墙帽（createGardenWall；用户："围墙上应该有瓦片？"）
+    const zW = P.z1 - 1.9, xa = P.x0 + 0.35, xb = P.x1 - 0.35, zn = P.z0 + 0.6;
+    const w = createGardenWall({ path: [[cx - 3.7, zW], [xa, zW], [xa, zn], [xb, zn], [xb, zW], [cx + 3.7, zW]], height: 2.2, thick: 0.3, seed: 97, aged: 0.8, eave: 0.15 }, () => L + 0.06);
+    w.name = '院墙'; root.add(w);
   }
 
   // ---- 残塔 ----
