@@ -53,7 +53,7 @@ const PD = parkData as unknown as YueData & GushanParkData, PF = yueFrame(PD), P
 /** 本页地面（文澜阁坐标）：孤山公园整平过的地方取公园地面，其余取文澜阁地面 */
 const ground = (u: number, v: number) => {
   const [x, z] = F.toWorld(u, v), [pu, pv] = PF.toLocal(x, z), pg = PG.ground(pu, pv);
-  if (Math.abs(pg - H(x, z)) > 0.05 && u > 19.6) return pg; // 孤山公园在东边（西墙离白楼约 1 米）
+  if (Math.abs(pg - H(x, z)) > 0.05 && pu > -12.9) return pg; // 孤山公园西墙里面取公园地面，墙外（图书馆这边）取图书馆地面
   return G.ground(u, v);
 };
 // 世界坐标 → 文澜阁坐标
