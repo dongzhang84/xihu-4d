@@ -9,7 +9,9 @@ import { createYueFoundation, yueFrame, yueGround, yueMaterials, type YueData } 
 import { createGushanPark, greyPaving, stoneSteps, type GushanParkData } from '../landmarks/gushanPark';
 import { createYulou, stoneRetainingWalls, yulouRocks, type YulouData } from '../landmarks/yulou';
 import { prebuildTaihu } from '../generators/taihuStone';
-import { createFanghe, fangheGround } from '../landmarks/fanghe';
+import { createFanghe, fangheGround, zigPoints } from '../landmarks/fanghe';
+import { createArchBridge, headingToRotationY } from '../generators/archBridge';
+import xilingqiao from '../../data/features/xilingqiao.json';
 import { pathTexture } from '../landmarks/jingciTemple';
 import parkData from '../../data/features/gushanpark.json';
 import yulouData from '../../data/features/yulou.json';
@@ -60,9 +62,53 @@ const siteGround = (x: number, z: number): [number, boolean] => {
   return [h0, false];
 };
 
+// ---- 两座桥的桥头：路在桥头先顺着桥的方向走 6 米，再圆滑地拐（12-04 用户：和放鹤亭下的桥、西泠桥下来都要 smooth 连接）----
+const XP = xilingqiao.placement, xq = xilingqiao.states[0].params;
+const xAx = [Math.sin(THREE.MathUtils.degToRad(XP.heading)), -Math.cos(THREE.MathUtils.degToRad(XP.heading))]; // 桥轴，往东南（孤山那头）为正
+const xEnd: [number, number] = [XP.x + xAx[0] * (xq.length / 2 - 0.3), XP.z + xAx[1] * (xq.length / 2 - 0.3)]; // 东南头桥面末端（主地图那 6 米落地石板由路来接）
+const xFootY = xq.footHeight - 0.04; // 路面顶 = y + 0.06，和桥面末端齐平
+const Z = zigPoints(), unit = (a: number[], b: number[]) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]); return [(b[0] - a[0]) / L, (b[1] - a[1]) / L]; };
+// 九曲桥桥面在岸上那段不搭（桥面从岸线往岸上 0.4 米才开始），路要接到桥面真正的端头：先搭一遍放鹤亭读桥的 userData.ends
+const fhProbe = createFanghe({ groundAt: FG.ground, top: FG.top, padY: FG.padY });
+type BEnd = { end: 'start' | 'end'; landing: [number, number, number]; head: { dx: number; dz: number } };
+const bEnds = ((fhProbe.getObjectByName('九曲桥')?.userData.ends ?? []) as BEnd[]);
+const bStart = bEnds.find((e) => e.end === 'start'), bEnd = bEnds.find((e) => e.end === 'end');
+// 端头位置、往桥里的方向（head.dx 朝岸外，取反）；读不到就退回桥线端点
+const zA = bStart ? [bStart.landing[0], bStart.landing[2]] : Z[0], zAd = bStart ? [-bStart.head.dx, -bStart.head.dz] : unit(Z[0], Z[1]);
+const zE = bEnd ? [bEnd.landing[0], bEnd.landing[2]] : Z[Z.length - 1], zEd = bEnd ? [bEnd.head.dx, bEnd.head.dz] : unit(Z[Z.length - 2], Z[Z.length - 1]); // 出桥方向 = 朝岸外
+const zDeckY = (bStart?.landing[1] ?? 1.15) - 0.09; // 路面顶比桥面低 3 厘米（不和桥面叠在同一平面上闪）
+const UNDER = 2; // 路往桥面底下伸 2 米：桥面端头不露缝
+zA[0] += zAd[0] * UNDER; zA[1] += zAd[1] * UNDER; zE[0] -= zEd[0] * UNDER; zE[1] -= zEd[1] * UNDER;
+const STUB = 6;
+const fixEnds = (name: string, pts: [number, number][]): [number, number][] => {
+  const q = pts.slice();
+  if (name.startsWith('南段')) q.splice(0, 2, xEnd, [xEnd[0] + xAx[0] * STUB, xEnd[1] + xAx[1] * STUB]); // 西泠桥头 → 顺桥 6 米 → 接今天线位（去掉原来贴桥的两点）
+  if (name.startsWith('北段西')) {
+    q.splice(0, 1, xEnd, [xEnd[0] + xAx[0] * STUB, xEnd[1] + xAx[1] * STUB]); // 同一个桥头分岔往东
+    q.splice(q.length - 1, 1, [zA[0] - zAd[0] * STUB, zA[1] - zAd[1] * STUB], [zA[0], zA[1]]); // 顺九曲桥第一段的方向进桥头
+  }
+  if (name.startsWith('北段东')) q.splice(0, 1, [zE[0], zE[1]], [zE[0] + zEd[0] * STUB, zE[1] + zEd[1] * STUB]); // 顺最后一段直桥的方向出桥头
+  return q;
+};
+/** Chaikin 割角 4 遍：拐角变圆弧，两头点不动、头尾一段方向不变（桥头顺接） */
+const chaikin = (pts: [number, number][], n = 4): [number, number][] => {
+  let p = pts;
+  for (let it = 0; it < n; it++) {
+    const q: [number, number][] = [p[0]];
+    for (let i = 0; i < p.length - 1; i++) {
+      const [a, b] = [p[i], p[i + 1]];
+      if (i > 0) q.push([a[0] * 0.75 + b[0] * 0.25, a[1] * 0.75 + b[1] * 0.25]);
+      if (i < p.length - 2) q.push([a[0] * 0.25 + b[0] * 0.75, a[1] * 0.25 + b[1] * 0.75]);
+    }
+    q.push(p[p.length - 1]); p = q;
+  }
+  return p;
+};
+
 // ---- 路：按 1 米重采样，算路面高度 ----
 interface Road { name: string; w: number; p: THREE.Vector2[]; y: number[]; s: number[] }
-const roads: Road[] = (roadData.paths as unknown as { name: string; w: number; pts: [number, number][] }[]).map((P) => {
+const roads: Road[] = (roadData.paths as unknown as { name: string; w: number; pts: [number, number][] }[]).map((P0) => {
+  const P = { ...P0, pts: chaikin(fixEnds(P0.name, P0.pts)) };
   const p: THREE.Vector2[] = [], s: number[] = [];
   let acc = 0;
   for (let i = 0; i < P.pts.length - 1; i++) {
@@ -70,6 +116,9 @@ const roads: Road[] = (roadData.paths as unknown as { name: string; w: number; p
     for (let k = i === 0 ? 0 : 1; k <= n; k++) { const q = a.clone().lerp(b, k / n); if (p.length) acc += q.distanceTo(p[p.length - 1]); p.push(q); s.push(acc); }
   }
   const base = p.map((q) => siteGround(q.x, q.y)), N = p.length;
+  if (P0.name.startsWith('南段') || P0.name.startsWith('北段西')) base[0] = [xFootY, true]; // 桥头钉在桥面末端高度，往后松弛接顺
+  if (P0.name.startsWith('北段西')) base[N - 1] = [zDeckY, true]; // 九曲桥西头：和桥面齐平
+  if (P0.name.startsWith('北段东')) base[0] = [zDeckY, true]; // 九曲桥东头
   // 下包络（±4 米最低）再平均（±8 米），景点里固定取景点地面，其余松弛几十遍接顺
   const env = base.map((_, i) => Math.min(...base.slice(Math.max(0, i - 4), i + 5).map((b) => b[0])));
   let y = env.map((_, i) => { const w = env.slice(Math.max(0, i - 8), i + 9); return w.reduce((t, v) => t + v, 0) / w.length; });
@@ -113,7 +162,12 @@ const X0 = -1320, X1 = -500, Z0 = 520, Z1 = 1000;
 // ---- 路面：青石板（同岳王庙、俞楼中轴路的贴图），面比地高 6 厘米，两边石沿下到地里 ----
 {
   const tex = pathTexture(); tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  const mat = new THREE.MeshStandardMaterial({ map: tex, color: '#c4c8c8', roughness: 0.9, userData: { envScale: 0.15 } });
+  { // 浅灰（12-04 用户：灰色石头颜色太深）：贴图提亮、压低反差，石缝还看得出
+    const c = tex.image as HTMLCanvasElement, g = c.getContext('2d')!, im = g.getImageData(0, 0, c.width, c.height), q = im.data;
+    for (let i = 0; i < q.length; i += 4) { const l = 0.3 * q[i] + 0.59 * q[i + 1] + 0.11 * q[i + 2], v = 118 + l * 0.62; q[i] = v * 0.98; q[i + 1] = v * 0.99; q[i + 2] = v; }
+    g.putImageData(im, 0, 0); tex.needsUpdate = true;
+  }
+  const mat = new THREE.MeshStandardMaterial({ map: tex, color: '#d6d8d8', roughness: 0.9, userData: { envScale: 0.15 } });
   const edge = new THREE.MeshStandardMaterial({ color: '#6f6c66', roughness: 0.95, userData: { envScale: 0.2 } });
   for (const r of roads) {
     const top: number[] = [], uv: number[] = [], idx: number[] = [], side: number[] = [], sidx: number[] = [], N = r.p.length;
@@ -144,8 +198,16 @@ const X0 = -1320, X1 = -500, Z0 = 520, Z1 = 1000;
     scene.add(site);
   }
   scene.add(createFanghe({ groundAt: ground, top: FG.top, padY: FG.padY }));
+  // 西泠桥（同主地图：浅灰花岗石拱桥，尺寸 data/features/xilingqiao.json）+ 东南头 6 米落地石板
+  const L = new THREE.TextureLoader(), base = import.meta.env.BASE_URL;
+  const wt = L.load(`${base}textures/stone/wall.jpg`), dt = L.load(`${base}textures/stone/deck.jpg`);
+  for (const t of [wt, dt]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; }
+  const sm = (map: THREE.Texture, c: string) => new THREE.MeshStandardMaterial({ map, color: c, roughness: 0.92, userData: { envScale: 0.25 } });
+  const xb = createArchBridge({ ...(xq as unknown as Parameters<typeof createArchBridge>[0]), profile: 'arc' }, { wall: sm(wt, '#e8e6e0'), deck: sm(dt, '#bdbab4'), ring: sm(wt, '#efece6') }, 9);
+  xb.position.set(XP.x, 0, XP.z); xb.rotation.y = headingToRotationY(XP.heading); xb.name = '西泠桥'; scene.add(xb);
 }
 
+if (query.has('debug')) for (const [x, z] of [zA, zE, xEnd]) { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 12), new THREE.MeshBasicMaterial({ color: 'red' })); m.position.set(x, 6, z); scene.add(m); } // 桥头标记
 // 湖（y = 0）
 const normals = await new THREE.TextureLoader().loadAsync(`${import.meta.env.BASE_URL}textures/waternormals.jpg`);
 const water = createWater({ width: 1400, depth: 1000, normals, sunDir: atmo.sunDir, waterColor: new THREE.Color('#3b4a42') });
