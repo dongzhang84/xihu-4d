@@ -13,7 +13,7 @@ import { barkMaterial, createLeafMaterial } from '../scene/vegetation';
  * 位置：宝印山房按 OSM 轮廓；四照阁放在今天华严经塔的位置（1924 年迁走以前的原址）；题襟馆在山顶平台、塔东（“左有观乐楼，右有题襟馆”）；
  * 仰贤亭在山川雨露图书室东边 [推测]。样子都是按文字推测（没找到 1915 年前后的照片）。
  */
-export interface XilingBuilding { name: string; year: number; x: number; z: number; hall: HallParams; /** 台基露出最高处地面多少米（不给 = 0.45） */ base?: number }
+export interface XilingBuilding { name: string; year: number; x: number; z: number; hall: HallParams; /** 台基露出最高处地面多少米（不给 = 0.45） */ base?: number; /** 哪几面山墙开窗（−1 西、+1 东；四照阁两面） */ sideWin?: (1 | -1)[] }
 
 export const XILING: XilingBuilding[] = [
   { // 封闭小屋，粉墙黛瓦，里面嵌印人画像石刻；一间、正面开门
@@ -22,15 +22,15 @@ export const XILING: XilingBuilding[] = [
   },
   { // OSM 轮廓 12 × 7；三开间平房，正面落地长窗
     name: '宝印山房', year: 1912, x: -1107, z: 887,
-    hall: { width: 11.5, depth: 6.8, bays: 3, storeys: 1, storey1: 3.8, roofOver: 1.0, roofHeight: 2.3, lift: 0.4, front: 'lattice', back: 'wall' },
+    hall: { width: 11.5, depth: 6.8, bays: 3, storeys: 1, storey1: 3.8, roofOver: 1.0, roofHeight: 2.3, lift: 0.4, front: 'lattice', back: 'window', sillHeight: 0.9 }, sideWin: [1], // 12-04 用户：一面白墙没有窗不合情理，应该一排窗看景——背面改槛墙加一排格子窗，东山墙开窗（西山接长廊）
   },
   { // 1914 年重建，在山顶（今华严经塔处）；“四周皆为明窗”：单层，四面开窗（两山的窗见 sideWindows）。没有两层的记载
     name: '四照阁', year: 1914, x: -1124, z: 858, base: 0.9, // 四照阁最高（用户）：放在山脊上，往东挪 4 米到更高处，台基 0.9 米（阁比馆高一档）。正门朝南贴山脊线 z 862.5，北面落坡。OSM 塔址 (−1128, 844) 在北边 14 米：DEM 30 米一格，山脊偏南
     hall: { width: 7.2, depth: 7.2, bays: 3, storeys: 1, storey1: 3.8, roofOver: 1.0, roofHeight: 2.6, lift: 0.55, front: 'window', back: 'window', sillHeight: 0.9 },
   },
   { // 约 70 平方米（10 × 7 单层正好），砖木，依山取势、坐北朝南，前有门廊；名“隐闲楼”，但面积只够一层
-    name: '题襟馆', year: 1914, x: -1112, z: 840, // 回到塔址东边、山脊北侧（“左有观乐楼，右有题襟馆，中有华严经塔”）。前门朝南开在上坡一边，北面落坡、石台托起（后来鹤庐“骑在后门的石堡上”）。地面比四照阁低
-    hall: { width: 10, depth: 7, bays: 3, storeys: 1, storey1: 3.8, roofOver: 1.0, roofHeight: 2.3, lift: 0.4, front: 'window', back: 'wall', sillHeight: 0.9 },
+    name: '题襟馆', year: 1914, x: -1112, z: 840, base: 1.0, sideWin: [-1, 1], /* 12-04 用户：题襟馆应该抬高一点，否则地面是斜的——台基 0.45 → 1.0；背面、两山开窗 */ // 回到塔址东边、山脊北侧（“左有观乐楼，右有题襟馆，中有华严经塔”）。前门朝南开在上坡一边，北面落坡、石台托起（后来鹤庐“骑在后门的石堡上”）。地面比四照阁低
+    hall: { width: 10, depth: 7, bays: 3, storeys: 1, storey1: 3.8, roofOver: 1.0, roofHeight: 2.3, lift: 0.4, front: 'window', back: 'window', sillHeight: 0.9 },
   },
 ];
 const BASE = 0.45; // 台基露出地面
@@ -155,10 +155,10 @@ function terraceWalls(grp: THREE.Group, H: HFn, L: number, M: XilingStone) {
 }
 
 /** 两山开窗（四照阁“四周皆为明窗”；createHall 两山只有白墙或敞开）：每山两樘格子窗，贴墙外 2 厘米，木框 */
-function sideWindows(grp: THREE.Group, b: XilingBuilding, floor: number) {
+function sideWindows(grp: THREE.Group, b: XilingBuilding, floor: number, sides: (1 | -1)[] = [-1, 1]) {
   const lat = new THREE.MeshStandardMaterial({ map: latticeTexture(), roughness: 0.9 }), wood = new THREE.MeshStandardMaterial({ color: '#5a2c20', roughness: 0.85 });
   const hw = b.hall.width / 2, sill = b.hall.sillHeight ?? 0.9, h = b.hall.storey1 - sill - 0.6, w = b.hall.depth / 2 - 0.9;
-  for (const sx of [-1, 1]) for (const oz of [-1, 1]) {
+  for (const sx of sides) for (const oz of [-1, 1]) {
     const cz = b.z + oz * (b.hall.depth / 4), cy = floor + sill + h / 2, x = b.x + sx * (hw + 0.02);
     const p = new THREE.Mesh(new THREE.PlaneGeometry(w, h), lat); p.rotation.y = sx * Math.PI / 2; p.position.set(x, cy, cz); grp.add(p);
     for (const [bw, bh, dy, dz] of [[0.1, h + 0.2, 0, -w / 2 - 0.05], [0.1, h + 0.2, 0, w / 2 + 0.05], [w, 0.1, h / 2 + 0.05, 0], [w, 0.1, -h / 2 - 0.05, 0]] /* 横框只到竖框里沿，不叠面 */) {
@@ -184,7 +184,7 @@ export function createXiling(H: HFn, G: HFn, label?: (t: string, x: number, y: n
     rubbleWall(grp, M, b.x, b.z, W, D, top, bot, `${b.name}台基`); // 块石垒的台基，条石阶沿压顶
     // 正面条石台阶：从台基顶一级级下到门前地面（坡上可能要好几级）
     slabStairs(grp, M, G, b.x, b.z + D / 2, 1.8, top);
-    if (b.name === '四照阁') sideWindows(grp, b, top);
+    if (b.name === '四照阁') sideWindows(grp, b, top); else if (b.sideWin) sideWindows(grp, b, top, b.sideWin);
     label?.(`${b.name}（${b.year}）`, b.x, pad + 12, b.z);
   }
   terraceWalls(grp, H, terraceLevel(H), M);
