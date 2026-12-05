@@ -23,6 +23,7 @@
 | 孤山路（环孤山一圈，约 1915） | [gushanroad.html](gushanroad.html) | 设计稿 4 已审；主地图 v2（2026-12-04） | — | [孤山路](../docs/research/孤山路.md) |
 | 冯小青墓（孤山北麓，约 1915） | [fengxiaoqing.html](fengxiaoqing.html) | 设计稿 1 已审；主地图 v1（2026-12-04） | — | [孤山景点](../docs/research/孤山景点.md) |
 | 文澜阁（1880 重建，约 1915） | [wenlange.html](wenlange.html) | 设计稿 6 已审；主地图 v1（2026-12-04） | — | [文澜阁](../docs/research/文澜阁.md) |
+| 浙江图书馆孤山馆舍（白楼、红楼，约 1915） | [zjlib.html](zjlib.html) | v1 待审（2026-12-05），不进主场景 | — | [浙江图书馆孤山馆舍](../docs/research/浙江图书馆孤山馆舍.md) |
 | 山上的树（五种） | [trees.html](trees.html) | 审过（2026-12-03，样板 2），还没换进主场景 | — | [山上的树](../docs/research/山上的树.md) |
 | 山上种树效果图（现在 / 照老照片） | [hills.html](hills.html) | 效果图 2 待审（2026-12-04），不进主场景 | — | [山上的树](../docs/research/山上的树.md) |
 | 宝石山上的树 | [baoshi.html](baoshi.html) | 已入库（2026-12-04，着色为主 C） | — | [山上的树](../docs/research/山上的树.md) |
