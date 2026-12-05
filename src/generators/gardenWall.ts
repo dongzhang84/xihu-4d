@@ -33,6 +33,8 @@ export interface GardenWallParams {
   color?: string;
   /** 旧的程度（agedWallTexture 的 strength，不给 = 1，院墙原来的样子）。2026-12-03 净慈寺用 0.45（用户：墙太旧了，稍微新一点，也不要太新） */
   aged?: number;
+  /** 云墙（波浪形墙顶，2026-12-05 抱朴道院"龙墙"）：墙顶按沿墙弧长起伏，amp 起伏高、len 一个波的长度；墙线改成每 0.5 米取一点 */
+  wave?: { amp: number; len: number };
 }
 
 /**
@@ -254,7 +256,7 @@ export function createGardenWall(p: GardenWallParams, groundAt: (x: number, z: n
   const runs: [number, number][][] = [];
   let cur: [number, number][] = [];
   for (let i = 0; i < p.path.length - 1; i++) {
-    const [ax, az] = p.path[i], [bx, bz] = p.path[i + 1], L = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.ceil(L));
+    const [ax, az] = p.path[i], [bx, bz] = p.path[i + 1], L = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.ceil(L / (p.wave ? 0.5 : 1)));
     for (let k = i === 0 ? 0 : 1; k <= n; k++) {
       const x = ax + ((bx - ax) * k) / n, z = az + ((bz - az) * k) / n;
       if (inGate(x, z)) { if (cur.length > 1) runs.push(cur); cur = []; continue; }
@@ -273,8 +275,11 @@ export function createGardenWall(p: GardenWallParams, groundAt: (x: number, z: n
     return g0.map((_, i) => { let s = 0, n = 0; for (let k = Math.max(0, i - 2); k <= Math.min(g0.length - 1, i + 2); k++) { s += g0[k]; n++; } return s / n; });
   };
   for (const pts of runs) {
-    const gs = smooth(pts);
-    const foot = p.footAtMin ? pts.map((_, i) => Math.min(...pts.slice(Math.max(0, i - 2), i + 3).map(([x, z]) => groundAt(x, z)), gs[i])) : gs;
+    const gs0 = smooth(pts);
+    // 云墙：墙顶加一串拱起（|sin| 的 0.7 次方：拱圆、拱间收窄），墙脚不动
+    let gs = gs0; const footBase = gs0;
+    if (p.wave) { const W = p.wave; let sAcc = 0; gs = gs0.map((y, i) => { if (i) sAcc += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); return y + W.amp * Math.pow(Math.abs(Math.sin((Math.PI * sAcc) / W.len)), 0.7); }); }
+    const foot = p.footAtMin ? pts.map((_, i) => Math.min(...pts.slice(Math.max(0, i - 2), i + 3).map(([x, z]) => groundAt(x, z)), footBase[i])) : footBase;
     bodies.push(wallBody(pts, T / 2, foot.map((y) => y - 0.8), gs.map((y) => y + H)));
     // 檐下白粉线脚。断头处往里收 6 厘米：原来和墙身端面同平面会闪（2026-12-04，Z01）；闭合的一圈（首尾同点）不收
     const shut = pts.length > 2 && pts[0][0] === pts[pts.length - 1][0] && pts[0][1] === pts[pts.length - 1][1];

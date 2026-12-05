@@ -145,3 +145,19 @@ export function meterUV(g: THREE.BufferGeometry, scale = 4): THREE.BufferGeometr
   for (let i = 0; i < p.count; i++) { const ny = Math.abs(n.getY(i)), nx = Math.abs(n.getX(i)); uv[i * 2] = (ny > 0.5 ? p.getX(i) : nx > 0.5 ? p.getZ(i) : p.getX(i)) / scale; uv[i * 2 + 1] = (ny > 0.5 ? p.getZ(i) : p.getY(i)) / scale; }
   g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); return g;
 }
+
+/**
+ * 顺坡石阶（12-05 用户："台阶又悬浮在空中，你台阶总是画不好！"，踩坑 G22）：一级一级的条石块，每级从这一级正下方最低的地面再往下 0.3 米砌起，
+ * 不再是一整块斜板——坡怎么陡都不悬空。从台面边（局部 v0）往 +v 下，逐级算这一级底下的地面，台阶面低于地面就停（台阶落地）；最多 120 级。
+ * Gl(u, v)：局部坐标的地面高。合成一个网格，没有可下的就返回 null。
+ */
+export function slopeSteps(w: number, top: number, v0: number, Gl: (u: number, v: number) => number, rise = 0.16, tread = 0.32): THREE.BufferGeometry | null {
+  const parts: THREE.BufferGeometry[] = [];
+  for (let k = 1; k <= 120; k++) {
+    const y = top - k * rise, va = v0 + (k - 1) * tread, vb = va + tread;
+    let gmin = 1e9, gmax = -1e9; for (const u of [-w / 2, 0, w / 2]) for (const v of [va, (va + vb) / 2, vb]) { const gg = Gl(u, v); gmin = Math.min(gmin, gg); gmax = Math.max(gmax, gg); }
+    if (y < gmax - 0.05) break;
+    const bot = gmin - 0.3, b = new THREE.BoxGeometry(w, y - bot, tread); b.translate(0, (y + bot) / 2, (va + vb) / 2); parts.push(meterUV(b, 2).toNonIndexed());
+  }
+  return parts.length ? mergeGeometries(parts) : null;
+}

@@ -6,7 +6,7 @@ import { createStonePailou } from '../generators/stonePailou';
 import { createGardenWall, gableCap } from '../generators/gardenWall';
 import { createTaihuStone } from '../generators/taihuStone';
 import { pavedRibbon } from '../generators/paving';
-import { stairsGeo, treeAt, meterUV, stoneSlabTexture, offsetLine } from './siteKit';
+import { treeAt, meterUV, stoneSlabTexture, offsetLine, slopeSteps } from './siteKit';
 import { xilingStone, rubbleWall } from './xiling';
 import { pathTexture } from './jingciTemple';
 
@@ -82,6 +82,25 @@ function baguaTexture(): THREE.CanvasTexture {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 
+/** 木作去红（hall.ts 的格子窗、隔扇、窗贴图都是栗红；12-05 用户问"道院是这种暗红色吗"，今天照片是深褐近黑的旧木）：
+ *  厅堂里带画布贴图的材质（匾额除外），把偏红的像素按亮度换成深褐，其余不动。同一张原图只处理一次。 */
+const deRed = new Map<unknown, THREE.CanvasTexture>();
+function darkenLattice(h: THREE.Object3D) {
+  h.traverse((o) => { if (!(o instanceof THREE.Mesh)) return; const ms = Array.isArray(o.material) ? o.material : [o.material];
+    ms.forEach((m) => {
+      if (!(m instanceof THREE.MeshStandardMaterial) || !m.map || m.userData.roof) return;
+      const img = m.map.image as HTMLCanvasElement; if (!(img instanceof HTMLCanvasElement) || img.width >= 512) return;
+      let t = deRed.get(img);
+      if (!t) { const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; const g = c.getContext('2d')!; g.drawImage(img, 0, 0);
+        const d = g.getImageData(0, 0, c.width, c.height), a = d.data;
+        for (let i = 0; i < a.length; i += 4) { const r = a[i], gg = a[i + 1], b = a[i + 2]; if (r > gg + 12 && r > b + 12) { const L = 0.3 * r + 0.59 * gg + 0.11 * b; a[i] = Math.min(255, L * 1.12); a[i + 1] = L * 0.9; a[i + 2] = L * 0.72; } }
+        g.putImageData(d, 0, 0); t = new THREE.CanvasTexture(c); t.colorSpace = m.map.colorSpace; t.wrapS = m.map.wrapS; t.wrapT = m.map.wrapT; t.repeat.copy(m.map.repeat); deRed.set(img, t); }
+      m.map = t; m.needsUpdate = true;
+    }); });
+}
+
+const CEN: P2 = [-840, -148]; // 道院中心（院墙外、内判断用）
+
 export function createBaopu(G: (x: number, z: number) => number, label?: (t: string, x: number, y: number, z: number) => void): THREE.Group {
   const root = new THREE.Group(); root.name = '抱朴道院';
   const M = xilingStone();
@@ -144,7 +163,7 @@ export function createBaopu(G: (x: number, z: number) => number, label?: (t: str
   // ---- 道院门前：湖石假山、石牌坊、皂荚树 ----
   { const [ax, az] = BP.gateIn.a, [bx, bz] = BP.gateIn.b, mx = (ax + bx) / 2, mz = (az + bz) / 2, wl = Math.hypot(bx - ax, bz - az);
     const ux = (bx - ax) / wl, uz = (bz - az) / wl, ox = uz, oz = -ux; // 门外法向（朝路、朝南）
-    const sgn = G(mx + ox * 5, mz + oz * 5) < G(mx, mz) ? 1 : -1, fx = ox * sgn, fz = oz * sgn;
+    const sgn = ox * (mx - CEN[0]) + oz * (mz - CEN[1]) > 0 ? 1 : -1, fx = ox * sgn, fz = oz * sgn; // 门外 = 背离院子中心（按坡判断会判反：门口坡向偏东）
     // 石牌坊：门外 6 米
     { const px = mx + fx * 6, pz = mz + fz * 6, gy = Math.max(G(px - ux * 3, pz - uz * 3), G(px + ux * 3, pz + uz * 3), G(px, pz));
       const pl = createStonePailou({ center: 3.0, side: 1.5, height: 6.0, text: '葛嶺朝暾', base: { h: 0.35, below: 0.35 + gy - Math.min(G(px - ux * 3, pz - uz * 3), G(px + ux * 3, pz + uz * 3), G(px, pz)) + 0.4, depth: 2.4 } });
@@ -159,7 +178,17 @@ export function createBaopu(G: (x: number, z: number) => number, label?: (t: str
 
   // ---- 道院院墙：杏黄，顺坡起伏（龙墙）；往外让 1 米，门洞对葛仙殿 ----
   { const ring = offsetLine(BP.compound, -1.0) as P2[];
-    const w = createGardenWall({ path: ring, height: 3.0, thick: 0.4, color: '#cfa24e', aged: 0.4, gates: [{ a: BP.gateIn.a, b: BP.gateIn.b }], footAtMin: true }, G); w.name = '道院黄墙'; root.add(w); }
+    const onRing = (q: P2): P2 => { let bd = 1e9, bp: P2 = q; for (let i = 0; i + 1 < ring.length; i++) { const [x0, z0] = ring[i], [x1, z1] = ring[i + 1], dx = x1 - x0, dz = z1 - z0, t = Math.max(0, Math.min(1, ((q[0] - x0) * dx + (q[1] - z0) * dz) / (dx * dx + dz * dz))), px = x0 + dx * t, pz = z0 + dz * t, d = Math.hypot(px - q[0], pz - q[1]); if (d < bd) { bd = d; bp = [px, pz]; } } return bp; }; // 门洞端点投到让开后的墙线上
+    const w = createGardenWall({ path: ring, height: 2.8, thick: 0.4, color: '#cfa24e', aged: 0.4, gates: [{ a: onRing(BP.gateIn.a), b: onRing(BP.gateIn.b), open: 1 }], footAtMin: true, wave: { amp: 0.7, len: 3.2 } }, G); w.name = '道院黄墙（云墙）'; root.add(w);
+    // 院门旁黄墙上"抱朴道院"四个黑字（今天照片：门旁一段墙上，从右往左读）：贴在院墙外皮外 3 厘米，取墙线上离门 5 米处那一段
+    { const [bx, bz] = BP.gateIn.b, [ax, az] = BP.gateIn.a, L0 = Math.hypot(bx - ax, bz - az), q: P2 = [bx + ((bx - ax) / L0) * 5.5, bz + ((bz - az) / L0) * 5.5];
+      let best = { d: 1e9, x: 0, z: 0, ux: 1, uz: 0 };
+      for (let i = 0; i + 1 < ring.length; i++) { const [x0, z0] = ring[i], [x1, z1] = ring[i + 1], dx = x1 - x0, dz = z1 - z0, l2 = dx * dx + dz * dz, t = Math.max(0, Math.min(1, ((q[0] - x0) * dx + (q[1] - z0) * dz) / l2)), px = x0 + dx * t, pz = z0 + dz * t, d = Math.hypot(px - q[0], pz - q[1]);
+        if (d < best.d) { const l = Math.sqrt(l2); best = { d, x: px, z: pz, ux: dx / l, uz: dz / l }; } }
+      let nx = best.uz, nz = -best.ux; if (nx * (best.x - CEN[0]) + nz * (best.z - CEN[1]) < 0) { nx = -nx; nz = -nz; }
+      const cx = best.x + nx * 0.23, cz = best.z + nz * 0.23, gy = Math.min(G(cx, cz), G(cx - best.ux * 2.5, cz - best.uz * 2.5), G(cx + best.ux * 2.5, cz + best.uz * 2.5));
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 1.1), new THREE.MeshStandardMaterial({ map: rtlText('抱朴道院', 128, '#1d1a16', null), transparent: true, alphaTest: 0.4, roughness: 0.9 }));
+      m.position.set(cx, gy + 1.45, cz); m.rotation.y = Math.atan2(nx, nz); m.name = '墙上大字'; root.add(m); } }
 
   // ---- 院内房屋：台面按上坡地面 + 0.3，下坡块石台基 ----
   for (const b of BLD) {
@@ -170,14 +199,14 @@ export function createBaopu(G: (x: number, z: number) => number, label?: (t: str
     const g = new THREE.Group(); g.name = b.name; g.position.set(b.cx, 0, b.cz); g.rotation.y = Math.atan2(nf[0], nf[1]); root.add(g);
     rubbleWall(g, M, 0, 0, b.l1, b.l2, floor, lo - 0.4, `${b.name}台基`);
     let h: THREE.Group;
-    if (b.kind === 'main') h = createHall({ width: b.l1 - 1.4, depth: b.l2 - 1.4, bays: 3, storeys: 1, storey1: 4.6, veranda: 1.4, roofOver: 1.0, roofHeight: 2.8, lift: 0.7, front: 'lattice', back: 'wall', woodColor: '#5a2a20', wallColor: '#d2a656' });
-    else if (b.kind === 'lu') h = createHall({ width: b.l1 - 1.4, depth: b.l2 - 1.4, bays: 3, storeys: 2, storey1: 3.6, storey2: 3.2, veranda: 1.2, roofOver: 0.9, roofHeight: 2.2, lift: 0.6, front: 'window', back: 'wall', woodColor: '#5a2a20' });
-    else if (b.kind === 'hall') h = createHall({ width: b.l1 - 1.4, depth: b.l2 - 1.4, bays: 3, storeys: 1, storey1: 3.8, veranda: 1.2, roofOver: 0.9, roofHeight: 2.2, lift: 0.6, front: 'lattice', back: 'wall', woodColor: '#5a2a20' });
-    else h = createHall({ width: b.l1 - 1.4, depth: b.l2 - 1.4, bays: 5, storeys: 1, storey1: 3.6, roofOver: 0.8, roofHeight: 2.2, lift: 0.5, front: 'window', back: 'wall', woodColor: '#5a2a20' }); // 道舍 [推测]
-    h.position.y = floor + 0.02; g.add(h);
+    if (b.kind === 'main') h = createHall({ width: b.l1 - 1.4, depth: b.l2 - 1.4, bays: 3, storeys: 1, storey1: 4.6, veranda: 1.4, roofOver: 1.0, roofHeight: 2.8, lift: 0.7, front: 'lattice', back: 'wall', woodColor: '#3a2a22' });
+    else if (b.kind === 'lu') h = createHall({ width: b.l1 - 1.4, depth: b.l2 - 1.4, bays: 3, storeys: 2, storey1: 3.6, storey2: 3.2, veranda: 1.2, roofOver: 0.9, roofHeight: 2.2, lift: 0.6, front: 'window', back: 'wall', woodColor: '#3a2a22' });
+    else if (b.kind === 'hall') h = createHall({ width: b.l1 - 1.4, depth: b.l2 - 1.4, bays: 3, storeys: 1, storey1: 3.8, veranda: 1.2, roofOver: 0.9, roofHeight: 2.2, lift: 0.6, front: 'lattice', back: 'wall', woodColor: '#3a2a22' });
+    else h = createHall({ width: b.l1 - 1.4, depth: b.l2 - 1.4, bays: 5, storeys: 1, storey1: 3.6, roofOver: 0.8, roofHeight: 2.2, lift: 0.5, front: 'window', back: 'wall', woodColor: '#3a2a22' }); // 道舍 [推测]
+    darkenLattice(h); h.position.y = floor + 0.02; g.add(h);
     // 正面石阶：台面下到门前地面
-    { const fx = b.cx + nf[0] * (b.l2 / 2 + 1.2), fz = b.cz + nf[1] * (b.l2 / 2 + 1.2), lo2 = G(fx, fz);
-      if (floor - lo2 > 0.25) { const st = stairsGeo(3.0, floor - 0.02, lo2, 0.32, 0.16, 0.5); const m = new THREE.Mesh(meterUV(st.geo, 2), M.slab); m.position.set(0, 0, b.l2 / 2 + 0.02); m.rotation.y = 0; g.add(m); } }
+    { const th = g.rotation.y, st = slopeSteps(b.kind === 'main' ? 3.0 : 2.2, floor - (b.kind === 'main' ? 0.02 : 0.05), b.l2 / 2 - 0.02, (u, v) => G(b.cx + u * Math.cos(th) + v * Math.sin(th), b.cz - u * Math.sin(th) + v * Math.cos(th)));
+      if (st && b.kind !== 'house') { const m = new THREE.Mesh(st, M.slab); m.name = `${b.name}石阶`; g.add(m); } } // 道舍正面紧贴红梅阁台基，不出台阶
     label?.(b.name, b.cx, floor + 9, b.cz);
   }
 
@@ -189,7 +218,7 @@ export function createBaopu(G: (x: number, z: number) => number, label?: (t: str
       { stone: null as unknown as THREE.Texture, stoneMat: new THREE.MeshStandardMaterial({ color: '#8f8a7f', roughness: 0.95, userData: { envScale: 0.3 } }) });
     pav.rotation.y = Math.PI / 2; pav.name = '初阳台石亭'; g.add(pav); // 台阶（+x）转向北：文献"台北面外设登亭台阶"
     label?.('初阳台', C.x, top + 8, C.z);
-    const yq = createGableHouse({ width: 10, depth: 6.5, wallHeight: 3.4, roofHeight: 1.9, front: 'doorWindows', base: 0.12, sink: 0.1, aged: 0.5, wallColor: '#d2a656' });
+    const yq = createGableHouse({ width: 10, depth: 6.5, wallHeight: 3.4, roofHeight: 1.9, front: 'doorWindows', base: 0.12, sink: 0.1, aged: 0.5 });
     const yx = C.x - 16, yz = C.z + 2, [ylo, yhi] = lowestUnder(yx, yz, 0, 11, 7.5), yg = new THREE.Group(); yg.position.set(yx, 0, yz); root.add(yg);
     rubbleWall(yg, M, 0, 0, 11, 7.5, yhi + 0.3, ylo - 0.4, '玉清宫台基'); yq.position.y = yhi + 0.32; yg.add(yq); yg.name = '玉清宫';
     label?.('玉清宫', yx, yhi + 7, yz);
