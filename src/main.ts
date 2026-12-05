@@ -47,6 +47,7 @@ import gushanParkData from '../data/features/gushanpark.json';
 import type { GushanParkData } from './landmarks/gushanPark';
 import { placeBaochuSurround, type BaochuSite } from './landmarks/baochuPlace';
 import { placeXiling } from './landmarks/xilingPlace';
+import { placeYuqian } from './landmarks/yuqianPlace';
 import baochuSurround from '../data/features/baochu-surround.json';
 import yulouData from '../data/features/yulou.json';
 import { yulouRocks, type YulouData } from './landmarks/yulou';
@@ -1949,6 +1950,10 @@ async function build() {
   // 西泠印社早期四座（约 1915；2026-12-04 用户审过设计稿 design/xiling.html 设计稿 7："可以了。并入3D图并merge main"）：
   // 山顶四照阁（1914，今华严经塔址一带）、题襟馆（1914），山腰台地上仰贤亭（1905）、宝印山房（1912）。地形不挖，山腰台地只垫，毛石石磡（landmarks/xilingPlace.ts）。?noxl 调试对照
   if (!query.has('noxl')) scene.add(placeXiling(terrain, [vegGroup, hillDetGroup].filter((g): g is THREE.Object3D => !!g)));
+  // 于谦墓（约 1915；2026-12-04 用户审过设计稿 design/yuqian.html 设计稿 2："可以了。加入3D图，并入main"）：三台山东麓，照二我轩 1908–1910 老照片。
+  // 墓园整成平地、四周缓坡接回原地形（用户要求）；白粉墙三拱门墓门、两座碑亭、七座坟、方石柱、白石石像生、石板墓道（landmarks/yuqianPlace.ts）。?noyq 调试对照
+  if (!query.has('noyq')) scene.add(placeYuqian(terrain, [vegGroup, hillDetGroup].filter((g): g is THREE.Object3D => !!g)));
+  tmark('于谦墓');
   tmark('西泠印社');
   // 孤山公园和湖边“日月光華”牌坊（清行宫遗址，约 1915；2026-12-04 用户审过设计稿 design/gushanpark.html）：孤山南麓正中，牌坊立在湖边御码头上。
   // 门前孤山路和院子整平（gushanParkPlace.ts）。?nogp 调试对照
@@ -2141,6 +2146,9 @@ async function build() {
     { name: '灵隐寺', x: -4840, z: 2010, radius: 160,
       // 寺前路东南高处往西北看整个地基（台地、台阶、溪、寺前路）；俯视用 ?cam=-4835,420,2005,-4835,0,2004.9
       view: { position: V(-4700, 135, 2200), target: V(-4842, 60, 2000) } },
+    { name: '于谦墓', x: -1960, z: 3195, radius: 45,
+      // 12-04 并入：墓道东南上方往西看墓门、碑亭和墓台（老照片方向，抬高一些）
+      view: { position: V(-1922, 26, 3186), target: V(-1966, 20.5, 3199) } },
     { name: '西泠印社', x: -1115, z: 868, radius: 45,
       // 12-04 并入：从东南坡上往西北看，前景山腰台地毛石石磡和长石阶，后面山顶四照阁、题襟馆
       view: { position: V(-1092, 30, 918), target: V(-1116, 21, 868) } },
