@@ -16,7 +16,8 @@ import { buildTree, SHAPES } from './generators/tree';
 import { leafMaterial } from './scene/vegetation';
 import { loadTiled, setMaxAnisotropy } from './scene/textures';
 import { Navigator, type Landmark } from './scene/navigation';
-import { createTabBar, createCompass } from './scene/ui';
+import { createGroupedTabBar, type GroupedTab, createCompass } from './scene/ui';
+import { TAB_GROUPS } from './scene/tabGroups';
 import { createDemo, type DemoKey } from './scene/demo';
 import { createArchBridge, headingToRotationY, type ArchBridgeParams } from './generators/archBridge';
 import { createStelePavilion, type PavilionParams } from './generators/pavilion';
@@ -2128,15 +2129,29 @@ async function build() {
     },
   });
 
-  // 景点标签栏：用户定的 9 个，一排平铺，按游湖路线排（东 → 西 → 南）
-  const TAB_ORDER = ['全景', '断桥', '白堤', '锦带桥', '平湖秋月', '西泠桥', '岳王庙', '曲院风荷', '郭庄', '刘庄', '苏堤', '三潭印月', '湖心亭', '花港观鱼', '蒋庄', '玉带桥', '雷峰塔', '白云庵', '净慈寺', '保俶塔', '柳浪闻莺', '钱王祠', '六和塔', '钱塘江', '杭州城', '灵隐寺'];
+  // 景点标签栏：两级，分组在 scene/tabGroups.ts（2026-12-04：按区域 + 西湖十景 + 名园）
   const overview = { position: V(700, 2200, 3000), target: V(-600, 0, 1300) };
   const goTo = (name: string) => {
     if (name === '全景') return nav.flyTo(overview.position, overview.target, '全景');
     const l = landmarks.find((x) => x.name === name);
     if (l) nav.flyTo(l.view.position, l.view.target, l.name);
   };
-  const tabs = createTabBar(TAB_ORDER.map((name) => ({ name, go: () => goTo(name) })));
+  const tabGroups: GroupedTab[] = TAB_GROUPS.map((g) => ({ name: g.name, items: g.items.filter((i) => i.view || landmarks.some((l) => l.name === (i.go ?? i.label))).map((i) => ({ label: i.label, key: i.view ? i.label : (i.go ?? i.label) })) }));
+  const tabViews = new Map(TAB_GROUPS.flatMap((g) => g.items.filter((i) => i.view).map((i) => [i.label, i.view!] as const)));
+  const tabs = createGroupedTabBar(tabGroups, {
+    group(g) {
+      if (!g.items.length) return goTo(g.name);
+      // 组总览：组里各景点的中心，往东南上空退开，看得到整组
+      const pts = g.items.map((i) => { const l = landmarks.find((x) => x.name === i.key); if (l) return [l.x, l.z, l.radius] as const; const v = tabViews.get(i.key)!; return [v.target[0], v.target[2], 300] as const; });
+      const cx = pts.reduce((s2, p) => s2 + p[0], 0) / pts.length, cz = pts.reduce((s2, p) => s2 + p[1], 0) / pts.length;
+      const span = Math.max(...pts.map((p) => Math.hypot(p[0] - cx, p[1] - cz) + p[2])) + 120;
+      nav.flyTo(V(cx + span * 0.5, span * 0.42, cz + span * 1.1), V(cx, 0, cz), null);
+    },
+    item(_g, key, label) {
+      const v = tabViews.get(key);
+      if (v) nav.flyTo(V(...v.position), V(...v.target), label); else goTo(key);
+    },
+  });
   tabs.setActive(query.get('cam') ? null : '断桥');
   const compass = createCompass(camera, () => controls.target, (p, t) => nav.flyTo(p, t, null));
   // ?go=平湖秋月：打开网页直接到这个景点（方便分享）

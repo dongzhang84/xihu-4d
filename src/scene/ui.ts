@@ -3,7 +3,7 @@ import * as THREE from 'three';
 /**
  * 页面上的两样东西：景点标签栏（上方）和指北针（右上角）。2026-12-01。
  *
- * 标签栏：一排平铺，按钮和顺序由 main.ts 的 TAB_ORDER 给（用户定的 9 个；不分区域）。
+ * 标签栏：两级。第一行是分组（scene/tabGroups.ts），点开第二行是组里的景点（2026-12-04 改；原来一排平铺）。
  */
 export interface TabEntry {
   name: string;
@@ -19,6 +19,10 @@ const CSS = `
   font: inherit; letter-spacing: .06em; cursor: pointer; box-shadow: 0 1px 3px rgba(0,0,0,.12); transition: background .2s, color .2s; }
 #tabs button:hover { background: rgba(255,255,255,.92); }
 #tabs button.on { background: rgba(40,46,50,.82); color: #f6f2e8; }
+#tabs .sub button { padding: 6px 12px; font-size: 13px; background: rgba(250,248,242,.6); }
+#tabs .sub button.on { background: rgba(40,46,50,.82); color: #f6f2e8; }
+#tabs .sub:empty { display: none; }
+#tabs .row.grp button.open:not(.on) { background: rgba(255,255,255,.95); box-shadow: inset 0 0 0 1.5px rgba(40,46,50,.55); }
 @media (max-width: 760px) { #tabs { left: 8px; right: 92px; transform: none; width: auto; max-width: none; align-items: flex-start; } #tabs .row { flex-wrap: nowrap; justify-content: flex-start; } }
 #compass { position: fixed; top: 10px; right: 12px; width: 76px; text-align: center; cursor: pointer; z-index: 5;
   font: 12px/1.3 system-ui, sans-serif; color: #2b3338; user-select: none; }
@@ -47,6 +51,45 @@ export function createTabBar(entries: TabEntry[]): { setActive(name: string | nu
   return {
     setActive(name) {
       btns.forEach((b, k) => b.classList.toggle('on', k === name));
+    },
+  };
+}
+
+/** 两级景点栏：groups 第一行，点组展开第二行；items 的 key 是到达后报回来的名字（景点名或单独机位的 label） */
+export interface GroupedTab { name: string; items: { label: string; key: string }[] }
+export function createGroupedTabBar(groups: GroupedTab[], on: { group(g: GroupedTab): void; item(g: GroupedTab, key: string, label: string): void }): { setActive(key: string | null): void } {
+  const st = document.createElement('style');
+  st.textContent = CSS;
+  document.head.appendChild(st);
+  const root = document.createElement('div');
+  root.id = 'tabs';
+  const row = document.createElement('div'), sub = document.createElement('div');
+  row.className = 'row grp'; sub.className = 'row sub';
+  root.append(row, sub);
+  document.body.appendChild(root);
+  let open: GroupedTab | null = null, active: string | null = null;
+  const gb = new Map<GroupedTab, HTMLButtonElement>();
+  const paint = () => {
+    gb.forEach((b, g) => { b.classList.toggle('open', g === open); b.classList.toggle('on', g.items.length === 0 ? g.name === active : g === open && g.items.some((i) => i.key === active)); });
+    sub.querySelectorAll('button').forEach((b) => b.classList.toggle('on', (b as HTMLButtonElement).dataset.key === active));
+  };
+  const show = (g: GroupedTab | null) => {
+    open = g; sub.replaceChildren();
+    if (g) for (const it of g.items) { const b = document.createElement('button'); b.textContent = it.label; b.dataset.key = it.key; b.addEventListener('click', () => on.item(g, it.key, it.label)); sub.appendChild(b); }
+    paint();
+  };
+  for (const g of groups) {
+    const b = document.createElement('button');
+    b.textContent = g.name;
+    b.addEventListener('click', () => { show(g.items.length ? g : null); on.group(g); });
+    gb.set(g, b); row.appendChild(b);
+  }
+  return {
+    setActive(key) {
+      active = key;
+      // 到了一个景点：当前展开的组里有它就留着，没有就展开第一个含它的地理组（主题组排在前面，所以从后往前找）
+      if (key && !(open && open.items.some((i) => i.key === key))) { const g = [...groups].reverse().find((x) => x.items.some((i) => i.key === key)); if (g) show(g); else paint(); }
+      else paint();
     },
   };
 }
