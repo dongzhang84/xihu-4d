@@ -39,6 +39,7 @@ import lingyinData from '../data/features/lingyin.json';
 import { coplanarCheck } from './design/coplanarCheck';
 import { placeYuewang } from './landmarks/yuewangPlace';
 import { placeYulou } from './landmarks/yulouPlace';
+import { placeFanghe } from './landmarks/fanghePlace';
 import { placeGushanPark } from './landmarks/gushanParkPlace';
 import gushanParkData from '../data/features/gushanpark.json';
 import type { GushanParkData } from './landmarks/gushanPark';
@@ -1945,6 +1946,11 @@ async function build() {
   const gushanPark = query.has('nogp') ? new THREE.Group() : placeGushanPark(gushanParkData as unknown as YueData & GushanParkData, terrain, vegGroup, water.calmMaterial());
   scene.add(gushanPark);
   tmark('孤山公园');
+  // 放鹤亭、林和靖墓、九曲桥（孤山东北麓，约 1915；2026-12-04 用户审过设计稿 design/fanghe.html 设计稿 7："并入3D大图"）：
+  // 四周铺 0.5 米局部地面接主地形（fanghePlace.ts），亭前石径平地、墓台、九曲桥下的水。?nofh 调试对照
+  const fanghe = query.has('nofh') ? new THREE.Group() : placeFanghe(terrain, vegGroup);
+  scene.add(fanghe);
+  tmark('放鹤亭');
   // 净慈寺（2026-12-03 用户审过设计稿 design/jingci.html 后入库；data/features/jingcisi.json 的 design）：本地原点 = 北墙正中，
   // 路面高度取门前广场北边的地形；寺院范围里的地形压到各级台面以下（carveTerrainForTemple）
   const jcD = (jingcisi as unknown as { design: JingciDesign & { origin: [number, number] } }).design;
@@ -2109,6 +2115,9 @@ async function build() {
     { name: '刘庄', x: -1470, z: 2330, radius: 150,
       // 西里湖上东南往西北看：临水楼、主楼台基、驳岸、码头，后面丁家山
       view: { position: V(-1330, 70, 2470), target: V(-1475, 0, 2340) } },
+    // 放鹤亭：北里湖上东北往西南看亭、九曲桥和后面的林和靖墓（2026-12-04）
+    { name: '放鹤亭', x: -790, z: 560, radius: 45,
+      view: { position: V(-748, 16, 512), target: V(-795, 3, 566) } },
     { name: '灵隐寺', x: -4840, z: 2010, radius: 160,
       // 寺前路东南高处往西北看整个地基（台地、台阶、溪、寺前路）；俯视用 ?cam=-4835,420,2005,-4835,0,2004.9
       view: { position: V(-4700, 135, 2200), target: V(-4842, 60, 2000) } },
