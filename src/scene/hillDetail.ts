@@ -18,12 +18,32 @@ export interface HillDetailOpts {
   summit?: { x: number; z: number };
   /** 这些地方不算这座山（孤山等）：颜色图 alpha 0、不种 */
   exclude?: (x: number, z: number) => boolean;
+  /** 渐变的让开（0 = 完全不算这座山、1 = 照常），乘在 alpha 上；景点四周用，免得一条硬边 */
+  mask?: (x: number, z: number) => number;
   /** 颜色图一个像素几米 */
   px?: number;
   seed?: number;
 }
 
 const ss = THREE.MathUtils.smoothstep;
+
+/**
+ * 北山一整片（2026-12-04 用户："从宝石山一直到岳王庙后面的几个山头，要不要用宝石山同样的方式渲染"——"开始吧"）：
+ * 宝石山原来的框（保俶塔往西 800 米）正好切在栖霞岭东头（x −1151），往西是一棵棵随机小树，湖上看北山半中间换画法。
+ * 框往西拉到 x −2050（栖霞岭两个山头 x −1212、−1550，高 118、123 米；岳王庙西边一道 70 米的山岗），往南到 z 760（岳王庙后山坡的山脚）。
+ * 让开：孤山（同原来）、岳王庙庙区外 20 米（庙里地面、树是景点自己的）。west = false 是原来只有宝石山的框（效果图对照）。
+ */
+export function beishanOpts(heightAt: (x: number, z: number) => number, summit: { x: number; z: number }, west = true): HillDetailOpts {
+  const a = THREE.MathUtils.degToRad(17), ca = Math.cos(a), sa = Math.sin(a);
+  // 岳王庙本地框（原点岳飞墓，转 17°；外墙和庙前广场外放 2 米）：框里 0，框外 30 米内渐变到 1（原来硬让开 20 米，山坡上一条直边）
+  const yueMask = (x: number, z: number) => { const dx = x + 1713, dz = z - 695, u = dx * ca + dz * sa, v = -dx * sa + dz * ca, d = Math.hypot(Math.max(-28 - u, 0, u - 142), Math.max(-97 - v, 0, v - 60)); return ss(d, 0, 30); };
+  return {
+    box: west ? { x0: -2050, x1: summit.x + 500, z0: summit.z - 480, z1: 760 } : { x0: summit.x - 800, x1: summit.x + 500, z0: summit.z - 480, z1: summit.z + 720 },
+    heightAt, summit, px: 1.25,
+    exclude: (x, z) => Math.hypot(x + 889, z - 742) < 420 /* 孤山 */,
+    mask: west ? yueMask : undefined,
+  };
+}
 /** 颜色图逐像素用的快速值噪声：整数乘法散列（不用 sin），只用在颜色图里；共用的 valueNoise 不动（远山等的样子不变） */
 const fastNoise = (x: number, y: number, seed: number) => {
   const h = (i: number, j: number) => { let n = Math.imul(i, 374761393) + Math.imul(j, 668265263) + Math.imul(seed, 2147483647); n = Math.imul(n ^ (n >>> 13), 1274126177); return ((n ^ (n >>> 16)) >>> 0) / 4294967296; };
@@ -71,12 +91,12 @@ export function hillColorMap(o: HillDetailOpts, kind: 'data' | 'color' = 'data')
     c = lerp3(c, RK.map((v) => v * (0.8 + 0.35 * fastNoise(x / 4, z / 4, 64))), c0.rock * 0.8);
     c = lerp3(c, MD, 1 - ss(y, 0.3, 1.5));
     const edge = Math.min(x - box.x0, box.x1 - x, z - box.z0, box.z1 - z);
-    const a = o.exclude?.(x, z) ? 0 : ss(y, 3, 8) * ss(edge, 0, 60);
+    const mk = o.mask ? o.mask(x, z) : 1, a = o.exclude?.(x, z) ? 0 : ss(y, 3, 8) * ss(edge, 0, 60) * mk;
     const k = 4 * (j * cw + i);
     if (kind === 'data') {
       const sc = Math.min(1, c0.scrub * (0.75 + 0.5 * clump)), shade = b * (0.85 + 0.3 * c0.mottle) * (0.9 + 0.2 * fastNoise(x / 4, z / 4, 64) * c0.rock);
       d[k] = sc * 255; d[k + 1] = Math.min(1, c0.rock * 0.8) * 255; d[k + 2] = Math.max(0, Math.min(1, (shade - 0.6) / 0.8)) * 255; d[k + 3] = Math.round(a * 255);
-    } else { d[k] = c[0]; d[k + 1] = c[1]; d[k + 2] = c[2]; d[k + 3] = Math.round(a * 255); }
+    } else { const plain = lerp3(G, MD, 1 - ss(y, 0.3, 1.5)), g0 = o.exclude?.(x, z) ? plain : lerp3(plain, c, mk); d[k] = g0[0]; d[k + 1] = g0[1]; d[k + 2] = g0[2]; d[k + 3] = 255; } // 效果图页面没有底下的地形贴图：不透明，让开的地方画平常草地（原来 alpha 0 显成黑块）
   }
   ctx.putImageData(img, 0, 0);
   const t = new THREE.CanvasTexture(cv); t.colorSpace = kind === 'data' ? THREE.NoColorSpace : THREE.SRGBColorSpace; t.anisotropy = 8; t.premultiplyAlpha = false;
@@ -88,6 +108,7 @@ export function hillOwns(o: HillDetailOpts, x: number, z: number): boolean {
   const { box } = o;
   if (x < box.x0 + 30 || x > box.x1 - 30 || z < box.z0 + 30 || z > box.z1 - 30) return false;
   if (o.exclude?.(x, z)) return false;
+  if (o.mask && o.mask(x, z) < 0.5) return false;
   return o.heightAt(x, z) > 5.5;
 }
 
