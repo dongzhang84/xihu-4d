@@ -205,6 +205,10 @@ export function createBaopu(G: (x: number, z: number) => number, label?: (t: str
       m.position.set(cx, gy + 1.45, cz); m.rotation.y = Math.atan2(nx, nz); m.name = '墙上大字'; root.add(m); } }
 
   // ---- 院内房屋：台面按上坡地面 + 0.3，下坡块石台基 ----
+  // 台基、台阶占地（世界坐标的转向矩形）：台阶往下走时不许穿过别人
+  type Rect = { self: number; cx: number; cz: number; a: number; hl: number; hd: number };
+  const inRect = (r: Rect, x: number, z: number) => { const dx = x - r.cx, dz = z - r.cz, u = dx * Math.cos(r.a) + dz * Math.sin(r.a), v = -dx * Math.sin(r.a) + dz * Math.cos(r.a); return Math.abs(u) < r.hl && Math.abs(v) < r.hd; };
+  const taken: Rect[] = BLD.map((b) => ({ self: b.id, cx: b.cx, cz: b.cz, a: b.a, hl: b.l1 / 2 + 0.2, hd: b.l2 / 2 + 0.2 }));
   for (const b of BLD) {
     const c = Math.cos(b.a), s = Math.sin(b.a);
     // 正面：长边的两个法向里朝下坡的那个
@@ -219,8 +223,24 @@ export function createBaopu(G: (x: number, z: number) => number, label?: (t: str
     else h = createHall({ width: b.l1 - 1.4, depth: b.l2 - 1.4, bays: 5, storeys: 1, storey1: 3.6, roofOver: 0.8, roofHeight: 2.2, lift: 0.5, front: 'window', back: 'wall', woodColor: '#3a2a22' }); // 道舍 [推测]
     darkenLattice(h); h.position.y = floor + 0.02; g.add(h); }
     // 正面石阶：台面下到门前地面
-    { const th = g.rotation.y, st = slopeSteps(b.kind === 'main' ? 3.0 : 2.2, floor - (b.kind === 'main' ? 0.02 : 0.05), b.l2 / 2 - 0.02, (u, v) => G(b.cx + u * Math.cos(th) + v * Math.sin(th), b.cz - u * Math.sin(th) + v * Math.cos(th)));
-      if (st && b.kind !== 'house') { const m = new THREE.Mesh(st, M.slab); m.name = `${b.name}石阶`; g.add(m); } } // 道舍正面紧贴红梅阁台基，不出台阶
+    // 台阶（12-05 用户："这两个交叉的台阶是什么回事"）：先试正面直下；撞上别的台基或已有台阶，就贴着台基前沿往左、往右侧向下；都撞就不出（景点卡记一笔）。长的每 12 级一个平台
+    if (b.kind !== 'house') {
+      const th = g.rotation.y, toW = (u: number, v: number): P2 => [b.cx + u * Math.cos(th) + v * Math.sin(th), b.cz - u * Math.sin(th) + v * Math.cos(th)];
+      const Gl = (u: number, v: number) => G(...toW(u, v)), blocked = (u: number, v: number) => { const [x, z] = toW(u, v); return taken.some((r) => r.self !== b.id && inRect(r, x, z)); };
+      const w = b.kind === 'main' ? 3.0 : 2.2, top = floor - (b.kind === 'main' ? 0.02 : 0.05), hl = b.l1 / 2, hd = b.l2 / 2;
+      const tries: { start: P2; dir: P2 }[] = [{ start: [0, hd - 0.02], dir: [0, 1] }, { start: [-hl + 0.4 + 0.02, hd + w / 2 + 0.02], dir: [1, 0] }, { start: [hl - 0.4 - 0.02, hd + w / 2 + 0.02], dir: [-1, 0] }];
+      // 侧向：贴台基前沿、从一头起往另一头下（台面边上跨出去就是第一级），两头都试
+      let done = false;
+      for (const t of tries) {
+        const st = slopeSteps(w, top, 0, Gl, 0.16, 0.32, { start: t.start, dir: t.dir, landingEvery: 12, landing: 1.2, blocked });
+        if (!st) continue;
+        const m = new THREE.Mesh(st, M.slab); m.name = `${b.name}石阶`; g.add(m); done = true;
+        st.computeBoundingBox(); const bb = st.boundingBox!, cu = (bb.min.x + bb.max.x) / 2, cv = (bb.min.z + bb.max.z) / 2, [cx, cz] = toW(cu, cv);
+        taken.push({ self: -1, cx, cz, a: -th, hl: (bb.max.x - bb.min.x) / 2 + 0.3, hd: (bb.max.z - bb.min.z) / 2 + 0.3 });
+        break;
+      }
+      if (!done) console.warn(`[抱朴道院] ${b.name} 三个方向的台阶都撞上别的台基/台阶，不出台阶`);
+    } // 道舍正面紧贴红梅阁台基，不出台阶
     label?.(b.name, b.cx, floor + 9, b.cz);
   }
 

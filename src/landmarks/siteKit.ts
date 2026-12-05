@@ -151,13 +151,29 @@ export function meterUV(g: THREE.BufferGeometry, scale = 4): THREE.BufferGeometr
  * 不再是一整块斜板——坡怎么陡都不悬空。从台面边（局部 v0）往 +v 下，逐级算这一级底下的地面，台阶面低于地面就停（台阶落地）；最多 120 级。
  * Gl(u, v)：局部坐标的地面高。合成一个网格，没有可下的就返回 null。
  */
-export function slopeSteps(w: number, top: number, v0: number, Gl: (u: number, v: number) => number, rise = 0.16, tread = 0.32): THREE.BufferGeometry | null {
-  const parts: THREE.BufferGeometry[] = [];
+export interface SlopeStepsOpt {
+  /** 起点（局部 u, v；台阶第一级的后沿中点）和下行方向（单位向量），不给 = (0, v0) 往 +v */
+  start?: [number, number]; dir?: [number, number];
+  /** 每走几级加一个平台、平台长（12-05 抱朴道院：长台阶中间歇一歇） */
+  landingEvery?: number; landing?: number;
+  /** 这一点（局部 u, v）不能占（别的台基、台阶）：撞上就整道不出，返回 null */
+  blocked?: (u: number, v: number) => boolean;
+}
+export function slopeSteps(w: number, top: number, v0: number, Gl: (u: number, v: number) => number, rise = 0.16, tread = 0.32, opt: SlopeStepsOpt = {}): THREE.BufferGeometry | null {
+  const parts: THREE.BufferGeometry[] = [], [su, sv] = opt.start ?? [0, v0], [du, dv] = opt.dir ?? [0, 1], pu = dv, pv = -du; // pu,pv：横向
+  const at = (s: number, o: number): [number, number] => [su + du * s + pu * o, sv + dv * s + pv * o];
+  const box = (s0: number, s1: number, y: number, bot: number) => { const b = new THREE.BoxGeometry(w, y - bot, s1 - s0); b.translate(0, (y + bot) / 2, (s0 + s1) / 2); b.applyMatrix4(new THREE.Matrix4().makeRotationY(Math.atan2(du, dv))); b.translate(su, 0, sv); parts.push(meterUV(b, 2).toNonIndexed()); };
+  let s = 0, y = top;
   for (let k = 1; k <= 120; k++) {
-    const y = top - k * rise, va = v0 + (k - 1) * tread, vb = va + tread;
-    let gmin = 1e9, gmax = -1e9; for (const u of [-w / 2, 0, w / 2]) for (const v of [va, (va + vb) / 2, vb]) { const gg = Gl(u, v); gmin = Math.min(gmin, gg); gmax = Math.max(gmax, gg); }
-    if (y < gmax - 0.05) break;
-    const bot = gmin - 0.3, b = new THREE.BoxGeometry(w, y - bot, tread); b.translate(0, (y + bot) / 2, (va + vb) / 2); parts.push(meterUV(b, 2).toNonIndexed());
+    if (opt.landingEvery && k > 1 && (k - 1) % opt.landingEvery === 0) { // 平台：同一高度往前走一段
+      const L = opt.landing ?? 1.2; let gmin = 1e9; for (const o of [-w / 2, 0, w / 2]) for (const q of [s, s + L / 2, s + L]) { const [u, v] = at(q, o); if (opt.blocked?.(u, v)) return null; gmin = Math.min(gmin, Gl(u, v)); }
+      if (y < gmin + 0.05) break; box(s, s + L, y, gmin - 0.3); s += L;
+    }
+    const yk = y - rise, s0 = s, s1 = s + tread;
+    let gmin = 1e9, gmax = -1e9; for (const o of [-w / 2, 0, w / 2]) for (const q of [s0, (s0 + s1) / 2, s1]) { const [u, v] = at(q, o), gg = Gl(u, v); gmin = Math.min(gmin, gg); gmax = Math.max(gmax, gg); }
+    if (yk < gmax - 0.05) break;
+    for (const o of [-w / 2, 0, w / 2]) for (const q of [s0, s1]) { const [u, v] = at(q, o); if (opt.blocked?.(u, v)) return null; }
+    box(s0, s1, yk, gmin - 0.3); s = s1; y = yk;
   }
   return parts.length ? mergeGeometries(parts) : null;
 }
