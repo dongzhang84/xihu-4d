@@ -65,9 +65,11 @@ function bandBrick(diamond: boolean): THREE.CanvasTexture {
  */
 function gableTexture(): THREE.CanvasTexture {
   const W = 1024, H = 448, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d')!;
-  g.fillStyle = '#62291f'; g.fillRect(0, 0, W, H); /* 灯下提亮，取比墙砖深一档，渲出来和墙一个色 */
+  g.fillStyle = '#bfb6a6'; g.fillRect(0, 0, W, H); // 底：和墙上红砖同一套砖（同尺寸、同颜色公式，只是没有青砖带）——12-04 用户："颜色应该是底下的红色砖的颜色"
+  { let q = 41; const rq = () => { q = (q * 9301 + 49297) % 233280; return q / 233280; }; const bh = 6.4, bw = 23;
+    for (let row = 0; row * bh < H; row++) for (let x = row % 2 ? -bw / 2 : 0; x < W; x += bw) { const v = 0.84 + rq() * 0.22; g.fillStyle = `rgb(${Math.round(168 * v)},${Math.round(84 * v)},${Math.round(62 * v)})`; g.fillRect(x + 0.5, row * bh + 0.5, bw - 1, bh - 1); } }
   const half = document.createElement('canvas'); half.width = W / 2; half.height = H; const h = half.getContext('2d')!;
-  h.strokeStyle = '#ebe6da'; h.fillStyle = '#ebe6da'; h.lineCap = 'round'; h.lineJoin = 'round';
+  h.strokeStyle = '#e0d9c8'; h.fillStyle = '#e0d9c8'; h.lineCap = 'round'; h.lineJoin = 'round';
   let sd = 23; const r = () => { sd = (sd * 9301 + 49297) % 233280; return sd / 233280; };
   const scroll = (x: number, y: number, rr: number, a0: number, lw: number) => { h.lineWidth = lw; h.beginPath(); for (let k = 0; k <= 30; k++) { const t = k / 30, a = a0 + t * Math.PI * 2.2, q = rr * (1 - t * 0.75); const px = x + Math.cos(a) * q, py = y + Math.sin(a) * q; if (k) h.lineTo(px, py); else h.moveTo(px, py); } h.stroke(); };
   const leaf = (x: number, y: number, len: number, ang: number) => { h.save(); h.translate(x, y); h.rotate(ang); h.beginPath(); h.moveTo(0, 0); h.quadraticCurveTo(len * 0.5, -len * 0.35, len, 0); h.quadraticCurveTo(len * 0.5, len * 0.35, 0, 0); h.fill(); h.restore(); };
@@ -92,8 +94,21 @@ function gableTexture(): THREE.CanvasTexture {
   // 底边一排小卷草带
   for (let x = 30; x < 512; x += 42) scroll(x, 428, 12, x * 0.1, 4);
   h.lineWidth = 4; h.beginPath(); h.moveTo(0, 412); h.lineTo(512, 412); h.stroke();
+  // 做旧：只染白色堆塑（source-atop）——灰黄污斑、往下流的雨渍
+  h.globalCompositeOperation = 'source-atop';
+  for (let k = 0; k < 260; k++) { h.fillStyle = `rgba(${90 + r() * 30},${80 + r() * 25},${62 + r() * 20},${0.12 + r() * 0.22})`; h.beginPath(); h.ellipse(r() * 512, r() * H, 4 + r() * 18, 3 + r() * 10, r() * 3, 0, Math.PI * 2); h.fill(); }
+  for (let k = 0; k < 70; k++) { const x = r() * 512, y = r() * H * 0.7; h.fillStyle = `rgba(70,62,50,${0.1 + r() * 0.15})`; h.fillRect(x, y, 2 + r() * 3, 30 + r() * 90); }
+  h.globalCompositeOperation = 'source-over';
   g.drawImage(half, 0, 0); g.save(); g.translate(W, 0); g.scale(-1, 1); g.drawImage(half, 0, 0); g.restore();
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+
+/** 纯红砖（阁楼屋身）：同墙上红砖，没有青砖带。1 张 = 2 米见方 */
+function redBrick(): THREE.CanvasTexture {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 512; const g = c.getContext('2d')!;
+  g.fillStyle = '#bfb6a6'; g.fillRect(0, 0, 512, 512); let q = 7; const r = () => { q = (q * 9301 + 49297) % 233280; return q / 233280; };
+  for (let row = 0; row < 40; row++) for (let x = row % 2 ? -23 : 0; x < 512; x += 46) { const v = 0.84 + r() * 0.22; g.fillStyle = `rgb(${Math.round(168 * v)},${Math.round(84 * v)},${Math.round(62 * v)})`; g.fillRect(x + 1, row * 12.8 + 1, 44, 10.8); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
 }
 
 /** 平面形状挖圆拱洞，挤出成拱券墙（局部 x 沿面阔、y 往上、z 厚度）；洞底留 0.06 米砖槛 */
@@ -210,27 +225,36 @@ export function createBaoqing(G: (x: number, z: number) => number, site?: { leve
     const geo = new THREE.ExtrudeGeometry(sh, { depth: t, bevelEnabled: false, curveSegments: 18 });
     const uv = geo.getAttribute('uv') as THREE.BufferAttribute, pos = geo.getAttribute('position') as THREE.BufferAttribute;
     for (let k = 0; k < uv.count; k++) uv.setXY(k, (pos.getX(k) + gw / 2) / gw, pos.getY(k) / gh);
-    const wallRed = new THREE.MeshStandardMaterial({ color: '#62291f', roughness: 0.92, userData: { envScale: 0.25 } });
+    const wallRed = new THREE.MeshStandardMaterial({ color: '#9c4d3a', roughness: 0.92, userData: { envScale: 0.25 } });
     const face = new THREE.Mesh(geo, [new THREE.MeshStandardMaterial({ map: gableTexture(), roughness: 0.92, userData: { envScale: 0.25 } }), wallRed]);
     face.position.set(0, y0, gz - t); grp.add(face);
-    const edge = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: 0.12, bevelEnabled: false, curveSegments: 18 }), new THREE.MeshStandardMaterial({ color: '#55231a', roughness: 0.9 }));
+    const edge = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: 0.12, bevelEnabled: false, curveSegments: 18 }), new THREE.MeshStandardMaterial({ color: '#8a4232', roughness: 0.9 }));
     edge.scale.set(1.03, 1.04, 1); edge.position.set(0, y0 - 0.03, gz - t - 0.12); grp.add(edge); // 背后大一圈 = 正面一道砖红凸边
     // 尖拱窗套（白）：外轮廓尖拱，中间挖窗洞
     const ow = 1.5, oh = 2.55, oy = y0 + 0.35, ar = ow * 0.62;
     const lan = new THREE.Shape(); lan.moveTo(-ow / 2, 0); lan.lineTo(ow / 2, 0); lan.lineTo(ow / 2, oh - ar * 0.8); lan.quadraticCurveTo(ow / 2, oh - 0.15, 0, oh); lan.quadraticCurveTo(-ow / 2, oh - 0.15, -ow / 2, oh - ar * 0.8); lan.closePath();
     const iw = 1.05, ih = 2.2, inner = new THREE.Path(); inner.moveTo(-iw / 2, 0.15); inner.lineTo(iw / 2, 0.15); inner.lineTo(iw / 2, ih - ar * 0.7); inner.quadraticCurveTo(iw / 2, ih - 0.1, 0, ih); inner.quadraticCurveTo(-iw / 2, ih - 0.1, -iw / 2, ih - ar * 0.7); inner.closePath(); lan.holes.push(inner);
-    const lanM = new THREE.Mesh(new THREE.ExtrudeGeometry(lan, { depth: 0.1, bevelEnabled: false, curveSegments: 12 }), new THREE.MeshStandardMaterial({ color: '#ebe6da', roughness: 0.9 })); lanM.position.set(0, oy, gz); grp.add(lanM);
+    const lanM = new THREE.Mesh(new THREE.ExtrudeGeometry(lan, { depth: 0.1, bevelEnabled: false, curveSegments: 12 }), new THREE.MeshStandardMaterial({ color: '#d8d0bd', roughness: 0.95 })); lanM.position.set(0, oy, gz); grp.add(lanM);
     // 窗：深色木框六格（窗洞下部），上面尖拱里砖红底 + 白色坐像
     const ww = 0.85, wh = 1.25, wy = oy + 0.2 + wh / 2;
     add(new THREE.BoxGeometry(ww, wh, 0.04), glass, 0, wy, gz + 0.04);
     for (const fx of [-ww / 2, 0, ww / 2]) add(new THREE.BoxGeometry(0.07, wh + 0.07, 0.05), new THREE.MeshStandardMaterial({ color: '#5a2c20', roughness: 0.8 }), fx, wy, gz + 0.12);
     for (const fy of [-wh / 2, -wh / 6, wh / 6, wh / 2]) add(new THREE.BoxGeometry(ww, 0.06, 0.05), new THREE.MeshStandardMaterial({ color: '#5a2c20', roughness: 0.8 }), 0, wy + fy, gz + 0.2);
-    { const fig = new THREE.Group(), wm = new THREE.MeshStandardMaterial({ color: '#efeae0', roughness: 0.9 }); // 坐像：头、身、两臂、膝
+    { const fig = new THREE.Group(), wm = new THREE.MeshStandardMaterial({ color: '#d8d0bd', roughness: 0.95 }); // 坐像：头、身、两臂、膝
       const head = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 8), wm); head.position.set(0, 0.42, 0); fig.add(head);
       const body = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.3, 0.06), wm); body.position.set(0, 0.2, 0.015); fig.add(body);
       const lap = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.1, 0.07), wm); lap.position.set(0, 0.03, 0.035); fig.add(lap);
       for (const s of [-1, 1]) { const arm = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.05, 0.05), wm); arm.position.set(s * 0.2, 0.26, 0.06 + s * 0.01); arm.rotation.z = s * 0.5; fig.add(arm); }
       fig.position.set(0, oy + 0.2 + wh + 0.2, gz + 0.07); grp.add(fig); }
+    // 山墙背后的阁楼（12-04 用户："既然它有窗户，背后应该连着一个屋顶上的阁楼才对"）：
+    // 红砖五边形屋身从山墙背后往里伸到大屋顶后坡，两坡黑瓦小屋顶，屋脊比山墙尖低（正面看不到），后面露一个小山尖
+    { const aw = 2.4, ae = 1.6, ar2 = 2.7, zb = -1.6, zf = gz - t - 0.2;
+      const ps = new THREE.Shape(); ps.moveTo(-aw, -0.1); ps.lineTo(aw, -0.1); ps.lineTo(aw, ae); ps.lineTo(0, ar2); ps.lineTo(-aw, ae); ps.closePath();
+      const body = new THREE.Mesh(meterUV(new THREE.ExtrudeGeometry(ps, { depth: zf - zb, bevelEnabled: false }), 2), new THREE.MeshStandardMaterial({ map: redBrick(), roughness: 0.92, userData: { envScale: 0.25 } }));
+      body.position.set(0, y0, zb); grp.add(body);
+      const sl = Math.hypot(aw, ar2 - ae), ang = Math.atan2(ar2 - ae, aw);
+      for (const sx of [-1, 1]) { const pl = new THREE.Mesh(new THREE.BoxGeometry(sl + 0.4, 0.08, zf - zb + 0.25 + (sx > 0 ? -0.12 : 0)), tile); pl.position.set(sx * (aw / 2 - 0.1), y0 + (ae + ar2) / 2 + 0.1, (zf + zb) / 2 - 0.12); /* 两坡前后端各错开 7 厘米 */ pl.rotation.z = -sx * ang; grp.add(pl); }
+    }
   }
   // ---- 门前：台基正中一两级石阶 ----
   { const st = stairsGeo(3.4, floor + 0.02, floor - 0.32, 0.36, 0.15, 0.4), sm = new THREE.Mesh(meterUV(st.geo, 2), stone); const [sx, sz] = toW(0, D / 2 + 0.32); sm.position.set(sx, 0, sz); sm.rotation.y = P.ang; root.add(sm); }
