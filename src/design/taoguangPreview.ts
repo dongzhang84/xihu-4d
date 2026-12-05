@@ -3,7 +3,7 @@ import { setupPage } from './pageKit';
 import { installCoplanar } from './coplanarCheck';
 import { previewGroundMaterial, addGroundAttributes } from './previewGround';
 import { fetchTerrainData } from '../scene/terrain';
-import { createTaoguang, taoguangGround, tgWorld, tgLevels } from '../landmarks/taoguang';
+import { createTaoguang, taoguangGround, tgWorld, tgLevels, TG_STAIR_STATS } from '../landmarks/taoguang';
 
 /**
  * 韬光寺（约 1915）设计稿（design/taoguang.html，2026-12-04 设计稿 1）。独立页面，不进主地图。
@@ -31,7 +31,7 @@ const site = createTaoguang(H, G, (t, x, y, z) => label(t, x, y, z, 2.2)); scene
 installCoplanar(site);
 labels.visible = query.get('labels') === '1' || (query.get('labels') !== '0' && ['bird', 'top', null].includes(query.get('view')) && !query.get('cam'));
 const L = tgLevels(H);
-(window as unknown as { __tg: unknown }).__tg = { site, G, L }; // 调试：查石阶悬空、各台面高
+(window as unknown as { __tg: unknown }).__tg = { site, G, L, stairs: TG_STAIR_STATS }; // 调试：查石阶悬空、各台面高
 const W = (s: number, t: number, y: number) => { const [x, z] = tgWorld(s, t); return V(x, y, z); };
 const g = (s: number, t: number) => G(...tgWorld(s, t));
 light(W(30, 0, L[4]), 120);
