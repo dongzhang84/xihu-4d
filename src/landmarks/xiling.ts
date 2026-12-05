@@ -11,7 +11,7 @@ import { barkMaterial, createLeafMaterial } from '../scene/vegetation';
  * 位置：宝印山房按 OSM 轮廓；四照阁放在今天华严经塔的位置（1924 年迁走以前的原址）；题襟馆在山顶平台、塔东（“左有观乐楼，右有题襟馆”）；
  * 仰贤亭在山川雨露图书室东边 [推测]。样子都是按文字推测（没找到 1915 年前后的照片）。
  */
-export interface XilingBuilding { name: string; year: number; x: number; z: number; hall: HallParams }
+export interface XilingBuilding { name: string; year: number; x: number; z: number; hall: HallParams; /** 台基露出最高处地面多少米（不给 = 0.45） */ base?: number }
 
 export const XILING: XilingBuilding[] = [
   { // 封闭小屋，粉墙黛瓦，里面嵌印人画像石刻；一间、正面开门
@@ -23,11 +23,11 @@ export const XILING: XilingBuilding[] = [
     hall: { width: 11.5, depth: 6.8, bays: 3, storeys: 1, storey1: 3.8, roofOver: 1.0, roofHeight: 2.3, lift: 0.4, front: 'lattice', back: 'wall' },
   },
   { // 1914 年重建，在山顶（今华严经塔处）；“四周皆为明窗”：单层，四面开窗（两山的窗见 sideWindows）。没有两层的记载
-    name: '四照阁', year: 1914, x: -1128, z: 858, // 正面（门）贴山脊线 z 862.5（DEM 这一段最高处），北面落坡上、高台托起。OSM 塔址 (−1128, 844) 在北边 14 米：DEM 30 米一格，山脊偏南
+    name: '四照阁', year: 1914, x: -1124, z: 858, base: 0.9, // 四照阁最高（用户）：放在山脊上，往东挪 4 米到更高处，台基 0.9 米（阁比馆高一档）。正门朝南贴山脊线 z 862.5，北面落坡。OSM 塔址 (−1128, 844) 在北边 14 米：DEM 30 米一格，山脊偏南
     hall: { width: 7.2, depth: 7.2, bays: 3, storeys: 1, storey1: 3.8, roofOver: 1.0, roofHeight: 2.6, lift: 0.55, front: 'window', back: 'window', sillHeight: 0.9 },
   },
   { // 约 70 平方米（10 × 7 单层正好），砖木，依山取势、坐北朝南，前有门廊；名“隐闲楼”，但面积只够一层
-    name: '题襟馆', year: 1914, x: -1110, z: 858, // 同上：前门朝南贴山脊（“前门对外西湖”），北面落坡、高台托起（后面就是鹤庐和后门石堡）
+    name: '题襟馆', year: 1914, x: -1112, z: 840, // 回到塔址东边、山脊北侧（“左有观乐楼，右有题襟馆，中有华严经塔”）。前门朝南开在上坡一边，北面落坡、石台托起（后来鹤庐“骑在后门的石堡上”）。地面比四照阁低
     hall: { width: 10, depth: 7, bays: 3, storeys: 1, storey1: 3.8, roofOver: 1.0, roofHeight: 2.3, lift: 0.4, front: 'window', back: 'wall', sillHeight: 0.9 },
   },
 ];
@@ -65,12 +65,13 @@ export function createXiling(H: HFn, G: HFn, label?: (t: string, x: number, y: n
   for (const b of XILING) {
     const pad = padOf(H, b);
     const h = createHall({ ...b.hall, aged: 0.3, agedSeed: b.year });
-    h.position.set(b.x, pad + BASE, b.z); h.name = b.name; grp.add(h);
+    const bh = b.base ?? BASE;
+    h.position.set(b.x, pad + bh, b.z); h.name = b.name; grp.add(h);
     // 台基：顶面 pad + BASE，底面埋到台基范围里原地形最低处下 0.5 米（坡上看是石砌台地）
     const W = b.hall.width + 2 * MARGIN, D = b.hall.depth + 2 * MARGIN;
     let lo = pad;
     for (let i = 0; i <= 8; i++) for (let j = 0; j <= 8; j++) lo = Math.min(lo, H(b.x - W / 2 + (W * i) / 8, b.z - D / 2 + (D * j) / 8));
-    const bot = lo - 0.5, top = pad + BASE;
+    const bot = lo - 0.5, top = pad + bh;
     const base = new THREE.Mesh(new THREE.BoxGeometry(W, top - bot, D), stone);
     base.position.set(b.x, (top + bot) / 2, b.z); base.castShadow = base.receiveShadow = true; base.name = `${b.name}台基`; grp.add(base);
     // 正面台阶：从台基顶一级级下到门前地面（坡上可能要好几级）
