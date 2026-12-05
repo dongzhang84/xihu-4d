@@ -25,6 +25,7 @@ export default defineConfig({
         jiangzhuang: fileURLToPath(new URL('./design/jiangzhuang.html', import.meta.url)), // 蒋庄（小万柳堂）设计稿（2026-12-04，待审）
         yuewang: fileURLToPath(new URL('./design/yuewang.html', import.meta.url)), // 岳王庙设计稿（2026-12-04，第 1 步地基，待审）
         guozhuang: fileURLToPath(new URL('./design/guozhuang.html', import.meta.url)), // 郭庄设计稿（2026-12-04，v1 待审）
+        baochu: fileURLToPath(new URL('./design/baochu.html', import.meta.url)), // 保俶塔边的楼和亭设计稿（2026-12-04，v1 待审，不进主场景）
         yulou: fileURLToPath(new URL('./design/yulou.html', import.meta.url)), // 俞楼（今俞曲园纪念馆）设计稿（2026-12-04，v1 待审，不进主场景）
         liuzhuang: fileURLToPath(new URL('./design/liuzhuang.html', import.meta.url)), // 刘庄（水竹居）设计稿（2026-12-04，待审）
         lingyin: fileURLToPath(new URL('./design/lingyin.html', import.meta.url)), // 灵隐寺设计稿（2026-12-04，先地基后建筑，待审）
