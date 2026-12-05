@@ -50,7 +50,7 @@ const X0 = -880, X1 = -660, Z0 = 470, Z1 = 650;
   const land = new THREE.Mesh(g, await previewGroundMaterial());
   land.receiveShadow = true; land.name = '地形'; scene.add(land);
 }
-const fh = createFanghe({ groundAt: ground, top: FG.top, padY: FG.padY, bridge: query.get('bridge') === '1' });
+const fh = createFanghe({ groundAt: ground, top: FG.top, padY: FG.padY });
 scene.add(fh);
 installCoplanar(fh); // 叠面检查 window.__coplanar()
 
@@ -94,7 +94,8 @@ const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 const VIEWS: Record<string, [THREE.Vector3, THREE.Vector3]> = {
   bird: [V(P.x + 45, 40, P.z - 55), V(P.x - 2, 4, P.z + 12)],
   top: [V(P.x, 120, P.z + 10.01), V(P.x, 0, P.z + 10)],
-  photo: [V(P.x - 4, ground(P.x, P.z - 18) + 1.6, P.z - 18), V(P.x, ground(P.x, P.z) + 4, P.z)], // 1931 照片：亭正面略偏西
+  photo: [V(P.x - 4, FG.top - 0.3, P.z - 20), V(P.x, FG.top + 4, P.z)], // 1931 照片：亭正面略偏西
+  zig: [V(-768, 16, 515), V(-770, 0.5, 552)], // 九曲桥：湖上往南看
   lake: [V(P.x + 20, 3, P.z - 70), V(P.x, 6, P.z + 10)],
   tomb: [V(T.x + 9, padY + 4.5, T.z - 13), V(T.x, padY + 1, T.z)],
 };

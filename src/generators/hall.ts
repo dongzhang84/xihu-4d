@@ -44,7 +44,7 @@ export interface HallParams {
   front: 'lattice' | 'window' | 'open';
   /** 背面（−z）：'lattice' 同正面；'wall' 白墙。'open'（正背面都可）：敞开，只有柱和额枋（敞轩，2026-12-02 三潭印月我心相印亭加） */
   back: 'lattice' | 'window' | 'wall' | 'open';
-  /** 两山：默认白墙；'open' 敞开，只有额枋（四面敞开的亭子，2026-12-02 花港观鱼御碑亭 H2-1；只用于单层） */
+  /** 两山：默认白墙；'open' 敞开，只有额枋（四面敞开的亭子，2026-12-02 花港观鱼御碑亭 H2-1；2026-12-04 放鹤亭起两层也可用：底层两山敞开，上层照旧） */
   sides?: 'wall' | 'open';
   /**
    * 寺院做法（2026-12-03 净慈寺，用户："寺庙的门不可能这样打开的，而是门关上的"）：每个开间分别指定，门一律关着。
@@ -285,7 +285,7 @@ export function createHall(p: HallParams): THREE.Group {
   const skO0 = (p.veranda ?? 0) + (p.skirtOver ?? 1.4) * 0.6, inset0 = p.upperInset ?? 1;
   const skirtAtWall = p.storey1 - 0.35 + 1.1 * (skO0 / (skO0 + inset0));
   const S1 = two ? Math.min(p.storey1 + 0.3, skirtAtWall - 0.06) : p.storey1 - 0.06;
-  if (p.sides === 'open' && !two) woods.push(box(0.3, 0.4, p.depth - 0.24, -hw, p.storey1 - 0.28, 0), box(0.3, 0.4, p.depth - 0.24, hw, p.storey1 - 0.28, 0)); // 两山额枋（柱子由正背面出）
+  if (p.sides === 'open') woods.push(box(0.3, 0.4, p.depth - 0.24, -hw, p.storey1 - 0.28, 0), box(0.3, 0.4, p.depth - 0.24, hw, p.storey1 - 0.28, 0)); // 两山额枋（柱子由正背面出）
   else walls.push(box(0.3, S1, p.depth, -hw + 0.15, S1 / 2, 0), box(0.3, S1, p.depth, hw - 0.15, S1 / 2, 0)); // 两山白墙
   // 正面、背面：柱、额枋、每间门窗
   const geshanMat = new THREE.MeshStandardMaterial({ map: geshanTexture(), roughness: 0.9 });
