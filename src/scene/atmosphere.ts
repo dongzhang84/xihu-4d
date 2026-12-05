@@ -155,16 +155,14 @@ function physicalEnvironment(renderer: THREE.WebGLRenderer, scene: THREE.Scene, 
  */
 function createPaintedAtmosphere(renderer: THREE.WebGLRenderer, scene: THREE.Scene, o: AtmosphereOptions, sunDir: THREE.Vector3): Atmosphere {
   physicalEnvironment(renderer, scene, o, sunDir);
-  const fogColor = new THREE.Color().setRGB(0.72, 0.8, 0.88, THREE.LinearSRGBColorSpace); // 输出值（three 在色调映射、sRGB 之后混雾）：#b8ccE0 一样的淡蓝灰
-  // 云：方位角（度，北起顺时针）、高度角（度）、大小（度）、种子。少量，大多在南边湖上空（从湖岸往外看的方向）
-  const CL: [number, number, number, number][] = [[148, 8, 5.5, 1], [203, 6, 4.5, 2], [258, 10, 6.5, 3], [98, 7, 4, 4], [318, 12, 5, 5], [32, 6, 4, 6], [176, 15, 3.5, 7], [228, 13, 3, 8]]; // 小、低：贴着天边的一朵朵，不在头顶
-  const clouds = CL.map(([az, el, sz, sd]) => new THREE.Vector4(THREE.MathUtils.degToRad(az), THREE.MathUtils.degToRad(el), THREE.MathUtils.degToRad(sz), sd));
+  // 雾色：three 是在 sRGB 转换之前混雾的（实测：按输出值给 0.72/0.8/0.88，屏上出来是 221/231/241，发白），所以按 sRGB 颜色给、让 three 转成线性；天的着色器在转换之后混，另给一份 sRGB 值
+  const HAZE = '#b4cbe2', fogColor = new THREE.Color(HAZE), hs = fogColor.getRGB({ r: 0, g: 0, b: 0 }, THREE.SRGBColorSpace), hazeOut = new THREE.Color().setRGB(hs.r, hs.g, hs.b, THREE.LinearSRGBColorSpace);
   const mat = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, toneMapped: false, fog: false,
     uniforms: {
       sunDir: { value: sunDir.clone() }, showSunDisc: { value: 1 }, time: { value: 0 },
       zenith: { value: new THREE.Color('#2f6cc0') }, mid: { value: new THREE.Color('#5d96d8') }, horizon: { value: new THREE.Color('#b3cfe8') },
-      uFogOut: { value: fogColor }, clouds: { value: clouds }, uExposure: { value: Math.max(0.05, renderer.toneMappingExposure) * 1.6 },
+      uFogOut: { value: hazeOut }, uExposure: { value: Math.max(0.05, renderer.toneMappingExposure) * 1.6 },
     },
     vertexShader: /* glsl */ `
       varying vec3 vDir;
@@ -173,12 +171,19 @@ function createPaintedAtmosphere(renderer: THREE.WebGLRenderer, scene: THREE.Sce
       #include <common>
       uniform vec3 sunDir; uniform float showSunDisc; uniform float time;
       uniform vec3 zenith; uniform vec3 mid; uniform vec3 horizon; uniform vec3 uFogOut; uniform float uExposure;
-      uniform vec4 clouds[${clouds.length}];
       varying vec3 vDir;
       float hash( vec2 p ) { return fract( sin( dot( p, vec2( 127.1, 311.7 ) ) ) * 43758.5453 ); }
       float noise( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f );
         return mix( mix( hash( i ), hash( i + vec2( 1, 0 ) ), f.x ), mix( hash( i + vec2( 0, 1 ) ), hash( i + vec2( 1, 1 ) ), f.x ), f.y ); }
       float fbm( vec2 p ) { float v = 0.0, a = 0.5; for ( int k = 0; k < 5; k++ ) { v += a * noise( p ); p = p * 2.03 + 17.1; a *= 0.5; } return v; }
+      // 积云密度（>0 是云）：大形状定哪里有云（阈值高 → 少量），中形状鼓出一团团，细节啃出絮边；用 1-|n| 的“鼓包”噪声做菜花顶
+      float billow( vec2 p ) { float v = 0.0, a = 0.5; for ( int k = 0; k < 4; k++ ) { v += a * ( 1.0 - abs( noise( p ) * 2.0 - 1.0 ) ); p = mat2( 0.8, -0.6, 0.6, 0.8 ) * p * 2.1 + 5.3; a *= 0.5; } return v; }
+      float cumulus( vec2 p, vec2 w ) {
+        float big = fbm( p * 0.16 + w * 0.3 + 3.7 );
+        float mid = billow( p * 0.55 + w );
+        float det = fbm( p * 2.4 + w * 1.6 );
+        return ( big - 0.67 ) * 1.8 + ( mid - 0.6 ) * 0.9 + ( det - 0.5 ) * 0.25; // 阈值高：晴天少量；鼓包噪声权重大：一团团鼓起
+      }
       void main() {
         vec3 d = normalize( vDir );
         float h = max( d.y, 0.0 );
@@ -188,33 +193,60 @@ function createPaintedAtmosphere(renderer: THREE.WebGLRenderer, scene: THREE.Sce
         // 太阳：光晕 + 圆盘（位置不变）
         float sd = max( dot( d, normalize( sunDir ) ), 0.0 );
         col += vec3( 1.0, 0.95, 0.85 ) * ( 0.25 * pow( sd, 12.0 ) + 0.5 * pow( sd, 200.0 ) );
-        // 云
-        float az = atan( d.x, -d.z ), el = asin( clamp( d.y, -1.0, 1.0 ) );
-        float cov = 0.0; vec3 ccol = vec3( 0.0 );
-        for ( int i = 0; i < ${clouds.length}; i++ ) {
-          vec4 c = clouds[i];
-          float caz = c.x + time * 0.0015, dz = atan( sin( az - caz ), cos( az - caz ) ) * cos( el );
-          vec2 q = vec2( dz, el - c.y ) / c.z; // 云的局部坐标：横向 ±1.5、竖向 −0.4…0.8
-          if ( abs( q.x ) > 2.0 || q.y < -0.6 || q.y > 1.2 ) continue;
-          // 几团软球叠起来（中间高、两边低），平底
-          float b = -1.0;
-          for ( int k = 0; k < 5; k++ ) {
-            float fk = float( k ), ox = ( fk - 2.0 ) * 0.42 + ( hash( vec2( c.w, fk ) ) - 0.5 ) * 0.2, oy = 0.18 + ( 1.0 - abs( fk - 2.0 ) * 0.3 ) * 0.22 * hash( vec2( fk, c.w ) ) + ( 2.0 - abs( fk - 2.0 ) ) * 0.09;
-            float r = 0.34 + 0.16 * hash( vec2( c.w * 3.1, fk ) ) + ( 2.0 - abs( fk - 2.0 ) ) * 0.06;
-            b = max( b, 1.0 - length( ( q - vec2( ox, oy ) ) / vec2( r * 1.15, r ) ) );
+        // ---- 云：铺在三层“云层平面”上（方向 d 投到高处的平面：越近天边越扁、越小、越淡，同真实透视）----
+        if ( d.y > 0.0 ) {
+          vec2 sxz = normalize( sunDir.xz + 1e-4 ), w1 = vec2( time * 0.004, time * 0.0015 );
+          float fade = smoothstep( 0.0, 0.10, d.y ); // 贴着天边的云淡出，没进天边的浅蓝
+          // ⓪ 天边堆起来的积云（从侧面看一团团往上鼓，平底贴着天边）：按方位角一圈，有的方向有、有的没有。噪声按 (cos, sin) 取，绕一圈接得上
+          {
+            float az = atan( d.x, -d.z ), el = asin( clamp( d.y, 0.0, 1.0 ) );
+            vec2 ring = vec2( cos( az ), sin( az ) );
+            float here = smoothstep( 0.52, 0.66, fbm( ring * 2.2 + 11.0 ) );
+            if ( here > 0.0 && el < 0.16 ) {
+              float hgt = here * ( 0.025 + 0.075 * billow( ring * 6.0 + 2.0 ) ); // 云顶高（弧度，最高约 5.7°）
+              float edge = billow( vec2( az * 18.0, el * 90.0 ) + ring * 3.0 ); // 菜花边
+              float top = hgt * ( 0.75 + 0.5 * edge );
+              float base = 0.006 + 0.004 * noise( ring * 9.0 );
+              float a0 = smoothstep( 0.0, 0.006, top - el ) * smoothstep( base - 0.004, base + 0.004, el );
+              if ( a0 > 0.0 ) {
+                float up = clamp( ( el - base ) / max( top - base, 1e-3 ), 0.0, 1.0 );
+                float toSun = 0.5 + 0.5 * dot( normalize( vec2( d.x, d.z ) ), sxz );
+                vec3 cc = mix( vec3( 0.62, 0.67, 0.76 ), vec3( 1.0, 0.98, 0.95 ), clamp( up * 0.9 + edge * 0.3 + toSun * 0.2 - 0.1, 0.0, 1.0 ) );
+                cc = mix( cc, horizon, 0.35 ); // 远，带天边的蓝
+                col = mix( col, cc, a0 * 0.95 );
+              }
+            }
           }
-          float n = fbm( q * 4.0 + c.w * 7.0 + time * 0.003 );
-          float dens = smoothstep( 0.0, 0.35, b + ( n - 0.5 ) * 0.55 ) * smoothstep( -0.12, 0.08, q.y ) * smoothstep( -0.1, 0.12, b ); // 边缘絮状、底平；离软球远的地方不长（原来噪声把云絮一直拖到外框，被齐刷刷切掉）
-          dens *= 0.9; // 薄一点，边上透出天色
-          if ( dens <= 0.0 ) continue;
-          // 明暗：上面、朝太阳那面亮白，底下蓝灰
-          vec3 sunSide = normalize( vec3( sunDir.x, 0.0, sunDir.z ) ), tang = normalize( vec3( cos( caz ), 0.0, sin( caz ) ) );
-          float lit = clamp( 0.55 + 0.6 * q.y + 0.25 * dot( tang, sunSide ) * sign( q.x ) * min( abs( q.x ), 1.0 ) + ( n - 0.5 ) * 0.5, 0.0, 1.0 );
-          vec3 cc = mix( vec3( 0.58, 0.64, 0.74 ), vec3( 0.93, 0.93, 0.92 ), lit ); // 亮面不到纯白（不刺眼）
-          ccol = mix( ccol, cc, dens * ( 1.0 - cov ) / max( dens * ( 1.0 - cov ) + cov, 1e-4 ) );
-          cov = cov + dens * ( 1.0 - cov );
+          // ① 淡积云（晴天积云）：主体。大形状 × 中形状 × 细节，阈值高 → 少量一朵朵；底平顶鼓
+          vec2 uc = d.xz / ( d.y + 0.035 ) * 0.9;
+          float cumRaw = cumulus( uc, w1 );
+          // 光：朝太阳挪一点再取厚度，厚的那边背光（灰），薄边、朝太阳的边亮
+          float thickS = max( cumulus( uc + sxz * 0.10, w1 ), 0.0 );
+          float a1 = smoothstep( 0.0, 0.1, cumRaw ) * fade; // 边缘收得快一点：云团轮廓清楚
+          if ( a1 > 0.0 ) {
+            float lit = exp( -thickS * 7.0 );
+            float core = smoothstep( 0.05, 0.45, cumRaw ); // 从下往上看：云心厚，偏灰
+            vec3 bright = vec3( 1.0, 0.985, 0.96 ), shade = vec3( 0.55, 0.6, 0.69 );
+            vec3 cc = mix( bright, shade, core * 0.85 ) * ( 0.66 + 0.34 * lit );
+            cc += vec3( 1.0, 0.95, 0.85 ) * pow( sd, 6.0 ) * ( 1.0 - core ) * 0.35; // 靠太阳那边的亮边
+            cc = mix( cc, horizon, smoothstep( 0.25, 0.0, d.y ) * 0.55 ); // 远处的云带一点天边的蓝（空气）
+            col = mix( col, cc, a1 );
+          }
+          // ② 高积云：某一片天上成群的小云团（鱼鳞状），半透明
+          vec2 ua = d.xz / ( d.y + 0.05 ) * 2.6 + w1 * 1.5;
+          float patchMask = smoothstep( 0.68, 0.78, fbm( ua * 0.08 + 31.0 ) ); // 只在一小片天上
+          if ( patchMask > 0.0 ) {
+            float cells = smoothstep( 0.5, 0.78, noise( ua * 1.6 ) * 0.7 + fbm( ua * 4.0 ) * 0.4 );
+            float a2 = cells * patchMask * fade * 0.55;
+            col = mix( col, mix( vec3( 0.97, 0.97, 0.96 ), vec3( 0.7, 0.75, 0.83 ), noise( ua * 3.0 ) * 0.5 ), a2 );
+          }
+          // ③ 卷云：最高、最薄的丝缕，沿风向拉长，半透明
+          vec2 ur = d.xz / ( d.y + 0.02 ) * 0.22 + w1 * 0.6;
+          vec2 rr = vec2( ur.x * 0.92 + ur.y * 0.39, -ur.x * 0.39 + ur.y * 0.92 ); // 转一个角度，丝缕斜着
+          float cir = fbm( vec2( rr.x * 0.7, rr.y * 6.0 ) + fbm( rr * 1.5 ) * 1.2 );
+          float a3 = smoothstep( 0.58, 0.8, cir ) * smoothstep( 0.5, 0.66, fbm( rr * 0.35 + 7.0 ) ) * fade * 0.3;
+          col = mix( col, vec3( 0.95, 0.96, 0.98 ), a3 );
         }
-        col = mix( col, ccol, cov * 0.95 );
         if ( showSunDisc < 0.5 ) { // 画水面倒影时（water.ts 这时关掉太阳圆盘）：倒影图之后还要过一遍色调映射和曝光（0.42），天要先提亮，倒影里的天才和天上一样亮
           gl_FragColor = vec4( col / uExposure, 1.0 );
           return;
