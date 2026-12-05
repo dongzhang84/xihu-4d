@@ -34,7 +34,7 @@ import { placeLingyin } from './landmarks/lingyinPlace';
 import { placeLiuzhuang } from './landmarks/liuzhuangPlace';
 import type { LiuData } from './landmarks/liuzhuang';
 import liuzhuangData from '../data/features/liuzhuang.json';
-import type { LingyinData } from './landmarks/lingyin';
+import { lingyinFrame, type LingyinData } from './landmarks/lingyin';
 import lingyinData from '../data/features/lingyin.json';
 import { coplanarCheck } from './design/coplanarCheck';
 import { placeYuewang } from './landmarks/yuewangPlace';
@@ -60,6 +60,7 @@ import { placeBaochuSurround, type BaochuSite } from './landmarks/baochuPlace';
 import { placeXiling } from './landmarks/xilingPlace';
 import { placeYuqian } from './landmarks/yuqianPlace';
 import { placeTaoguang } from './landmarks/taoguangPlace';
+import { placeLyTgPath } from './landmarks/lyTgPath';
 import baochuSurround from '../data/features/baochu-surround.json';
 import yulouData from '../data/features/yulou.json';
 import { yulouRocks, type YulouData } from './landmarks/yulou';
@@ -1973,6 +1974,13 @@ async function build() {
   // 台地只垫不挖、毛石台帮、石阶和栏杆，寺址和韬光径铺局部地面（landmarks/taoguangPlace.ts）。?notg 调试对照
   if (!query.has('notg')) scene.add(placeTaoguang(terrain, [vegGroup, hillDetGroup].filter((g): g is THREE.Object3D => !!g)));
   tmark('韬光寺');
+  // 灵隐寺前路西头 → 韬光径的接路（2026-12-05 用户："灵隐的那条路和韬光寺上山的路……衔接起来……渐渐地从灵隐的路变成韬光的路"）：OSM 韬光寺路下半截，路面样式渐变（lyTgPath.ts）。?nolt 调试对照
+  if (!query.has('nolt')) {
+    const LD = lingyinData as unknown as LingyinData, F = lingyinFrame(LD), r = LD.road, a = F.toWorld(...r[r.length - 2]), b = F.toWorld(...r[r.length - 1]), l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const lyU = lingyin.userData as { box?: { X0: number; X1: number; Z0: number; Z1: number } }, lyPatch = lingyin.children[0];
+    scene.add(placeLyTgPath(terrain, dem0, lyU.box && lyPatch instanceof THREE.Mesh ? { patch: lyPatch, box: lyU.box } : null, b, [(b[0] - a[0]) / l, (b[1] - a[1]) / l], [vegGroup, hillDetGroup].filter((g): g is THREE.Object3D => !!g)));
+  }
+  tmark('灵隐到韬光接路');
   tmark('西泠印社');
   // 孤山公园和湖边“日月光華”牌坊（清行宫遗址，约 1915；2026-12-04 用户审过设计稿 design/gushanpark.html）：孤山南麓正中，牌坊立在湖边御码头上。
   // 门前孤山路和院子整平（gushanParkPlace.ts）。?nogp 调试对照
