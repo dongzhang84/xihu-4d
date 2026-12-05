@@ -154,7 +154,7 @@ export function createGuozhuang(D: YueData & GuoData, M: YueMats, G: ReturnType<
         tree.add(new THREE.Mesh(trunk, bark), new THREE.Mesh(leaves, mats.get(t.kind)!));
       }
       tree.position.set(u, y - 0.1, v); tree.rotation.y = i * 1.9; tree.name = `树·${t.kind}`; grp.add(tree);
-      if (G.terraceAt(u, v)?.pave) { // 铺地上的树长在圆形土坑里：土面高出铺地 5 厘米，一圈乱石矮沿
+      if (G.terraceAt(u, v)?.pave === 'slab') { // 铺地上的树长在圆形土坑里：土面高出铺地 5 厘米，一圈乱石矮沿
         const r = t.kind === 'bamboo' ? 2.4 : t.kind === 'shrub' ? 1.0 : 1.5;
         beds.push(new THREE.CircleGeometry(r, 28).rotateX(-Math.PI / 2).translate(u, y + 0.1, v));
         rims.push(new THREE.CylinderGeometry(r + 0.12, r + 0.12, 0.24, 28, 1, true).translate(u, y + 0.1, v), new THREE.CylinderGeometry(r, r, 0.24, 28, 1, true).translate(u, y + 0.1, v), new THREE.RingGeometry(r, r + 0.12, 28).rotateX(-Math.PI / 2).translate(u, y + 0.22, v));

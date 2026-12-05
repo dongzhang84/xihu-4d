@@ -13,7 +13,7 @@ export interface YueData {
   frame: { x: number; z: number; angle: number };
   templeAxis: number;
   /** bank：临水一侧砌直上直下的石驳岸，不往外垫坡（郭庄临湖） */
-  terraces: { name: string; rect: Rect; poly?: [number, number][]; y: number; pave: 'slab' | null; bank?: boolean }[];
+  terraces: { name: string; rect: Rect; poly?: [number, number][]; y: number; pave: 'slab' | 'earth' | null; bank?: boolean }[]; // earth：泥地（俞楼院子，12-04 用户：院子最好是泥地、中轴一条石头路）
   /** open：这几边不砌池壁（通湖的水道口）；两池相交的地方也不砌。poly：不规则池子（郭庄，按今天的地图），rect 填它的外框 */
   pools: { name: string; rect: Rect; poly?: [number, number][]; water: number; bottom: number; open?: ('+u' | '-u' | '+v' | '-v')[] }[];
   /** 地形数据冒高的地方削成缓坡（岳王庙：大殿、古樟没扣干净）：u > u0 一带，y ≤ y0 + slope·max(0, −v − v0) */
@@ -91,7 +91,7 @@ export function yueGround(D: YueData, dem: (u: number, v: number) => number) {
   return { ground, base, terraceAt };
 }
 
-export interface YueMats { stone: THREE.Material; rubble: THREE.Material; paving: THREE.Material; plaster: THREE.Material }
+export interface YueMats { stone: THREE.Material; rubble: THREE.Material; paving: THREE.Material; plaster: THREE.Material; earth: THREE.Material }
 
 export function yueMaterials(): YueMats {
   const tex = slabTexture(); tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
@@ -100,6 +100,10 @@ export function yueMaterials(): YueMats {
     rubble: new THREE.MeshStandardMaterial({ color: '#625d53', roughness: 1, userData: { envScale: 0.25 } }),
     paving: new THREE.MeshStandardMaterial({ map: tex, color: '#d8dad8', roughness: 0.95, userData: { envScale: 0.12 } }), // 天光压低：阴影里不发蓝
     plaster: new THREE.MeshStandardMaterial({ color: '#d8d3c7', roughness: 0.95, userData: { envScale: 0.4 } }),
+    earth: (() => { // 泥地：同白堤、苏堤路面的土路贴图（path.jpg + 法线，色调乘 0.95/0.9/0.85，2.5 米一张）。12-04 用户：原来用 mud.jpg（水边湿泥）太深
+      const load = (n: string, srgb: boolean) => { const t = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}textures/ground/${n}`); t.wrapS = t.wrapT = THREE.RepeatWrapping; if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; };
+      return new THREE.MeshStandardMaterial({ map: load('path.jpg', true), normalMap: load('path_nor.jpg', false), normalScale: new THREE.Vector2(1.2, 1.2), color: new THREE.Color().setRGB(0.95, 0.9, 0.85, THREE.LinearSRGBColorSpace), roughness: 1, userData: { envScale: 1 } }); // 天光给满，同白堤路面（压低了偏橙）
+    })(),
   };
 }
 
@@ -137,9 +141,9 @@ export function createYueFoundation(D: YueData, M: YueMats, G: ReturnType<typeof
     }
     const g = new THREE.ShapeGeometry(sh).rotateX(-Math.PI / 2);
     const pos = g.getAttribute('position') as THREE.BufferAttribute, uv = g.getAttribute('uv') as THREE.BufferAttribute;
-    for (let k = 0; k < pos.count; k++) uv.setXY(k, pos.getX(k) / 4, pos.getZ(k) / 4);
+    for (let k = 0; k < pos.count; k++) uv.setXY(k, pos.getX(k) / (t.pave === 'earth' ? 2.5 : 4), pos.getZ(k) / (t.pave === 'earth' ? 2.5 : 4));
     g.translate(0, t.y + 0.05, 0);
-    const m = new THREE.Mesh(g, M.paving); m.name = `铺地·${t.name}`; m.receiveShadow = true; grp.add(m);
+    const m = new THREE.Mesh(g, t.pave === 'earth' ? M.earth : M.paving); m.name = `铺地·${t.name}`; m.receiveShadow = true; grp.add(m);
   }
 
   // 挡土墙：台地边外面的地比台地高 0.25 米以上的地方（沿边每米一块；台阶处让开）

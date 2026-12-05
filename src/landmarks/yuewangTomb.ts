@@ -152,7 +152,7 @@ export function createYueTomb(D: YueData & YueTombData, M: YueMats, G: ReturnTyp
       const { trunk, leaves } = buildSpeciesTree(t.kind, 7100 + i * 37, { height: t.h, detail: 'high' });
       const tree = new THREE.Group(); tree.add(new THREE.Mesh(trunk, bark), new THREE.Mesh(leaves, leafMats.get(t.kind)!));
       tree.position.set(u, y - 0.1, v); tree.rotation.y = i * 1.7; tree.name = `树·${SPECIES[t.kind].name}`; grp.add(tree);
-      if (terr?.pave) {
+      if (terr?.pave === 'slab') {
         const pit = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 2.4).rotateX(-Math.PI / 2), soil); pit.position.set(u, y + 0.1, v); grp.add(pit);
         for (const [dx, dz, w, d] of [[0, -1.25, 2.7, 0.2], [0, 1.25, 2.7, 0.2], [-1.25, 0, 0.2, 2.3], [1.25, 0, 0.2, 2.3]]) curbs.push(new THREE.BoxGeometry(w, 0.22, d).translate(u + dx, y + 0.11, v + dz));
       }

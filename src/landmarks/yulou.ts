@@ -10,6 +10,8 @@ import { buildTree, SHAPES } from '../generators/tree';
 import { buildSpeciesTree, speciesLeafTexture, SPECIES, type Species } from '../generators/speciesTree';
 import { barkMaterial, createLeafMaterial } from '../scene/vegetation';
 import { rotY } from './yuewangBuildings';
+import { pathTexture } from './jingciTemple';
+import { createStonePath } from '../generators/stonePath';
 import type { YueData, YueMats, yueGround } from './yuewang';
 
 /**
@@ -26,6 +28,10 @@ export interface YulouData {
   hillSteps: { path: [number, number][]; w: number };
   pavilions: { name: string; c: [number, number]; sides: number; span: number; columnHeight: number; roofHeight: number }[];
   rocks: [number, number][];
+  /** 中轴石板路（院门到楼前台阶） */
+  axisPath: { from: [number, number]; to: [number, number]; w: number };
+  /** 小池、叠石边、绕到楼后的条石小径 */
+  sidePaths: { width: number; lines: [number, number][][] };
   trees: { kind: Species | 'willow' | 'shrub'; c: [number, number]; h: number }[];
 }
 const WALL = '#d8d3c7';
@@ -89,6 +95,16 @@ export function createYulou(D: YueData & YulouData, M: YueMats, G: ReturnType<ty
     pav.position.set(p.c[0], 0, p.c[1]); pav.name = p.name; grp.add(pav);
   }
 
+  // ---- 中轴石板路（12-04 用户：院子最好是泥地、中轴一条石头路）：青石板，同岳王庙中轴路。顶面比泥地高 5 厘米 ----
+  {
+    const P = D.axisPath, [a, b] = P.from, [c, d] = P.to, L = Math.hypot(c - a, d - b), y = G.ground((a + c) / 2, (b + d) / 2);
+    const tex = pathTexture(); tex.repeat.set(1, L / P.w);
+    const m = new THREE.Mesh(new THREE.BoxGeometry(P.w, 0.12, L), new THREE.MeshStandardMaterial({ map: tex, color: '#b4b8b8', roughness: 0.9, userData: { envScale: 0.15 } }));
+    m.position.set((a + c) / 2, y + 0.1 - 0.06 + 0.05, (b + d) / 2); m.rotation.y = Math.atan2(c - a, d - b); m.name = '中轴石板路'; m.receiveShadow = true; grp.add(m);
+  }
+  // ---- 条石小径 ----
+  { const m = createStonePath(D.sidePaths.lines, D.sidePaths.width, (u, v) => G.ground(u, v) + 0.07, M.paving); if (m) { m.name = '条石小径'; grp.add(m); } }
+
   // ---- 叠石：小池边一圈、东边一小堆 ----
   D.rocks.forEach(([u, v], i) => { const st = createTaihuStone(1.4 + ((i * 7) % 5) * 0.35, 40 + (i % 6)); st.position.set(u, G.ground(u, v) - 0.15, v); st.rotation.y = i * 1.37; st.name = '叠石'; grp.add(st); });
 
@@ -111,7 +127,7 @@ export function createYulou(D: YueData & YulouData, M: YueMats, G: ReturnType<ty
         tree.add(new THREE.Mesh(trunk, bark), new THREE.Mesh(leaves, mats.get(t.kind)!));
       }
       tree.position.set(u, y - 0.1, v); tree.rotation.y = i * 1.9; tree.name = `树·${t.kind}`; grp.add(tree);
-      if (G.terraceAt(u, v)?.pave) {
+      if (G.terraceAt(u, v)?.pave === 'slab') { // 泥地上的树直接种在土里
         const r = t.kind === 'bamboo' ? 2.2 : t.kind === 'shrub' ? 1.0 : 1.5;
         beds.push(new THREE.CircleGeometry(r, 28).rotateX(-Math.PI / 2).translate(u, y + 0.1, v));
         rims.push(new THREE.CylinderGeometry(r + 0.12, r + 0.12, 0.24, 28, 1, true).translate(u, y + 0.1, v), new THREE.RingGeometry(r, r + 0.12, 28).rotateX(-Math.PI / 2).translate(u, y + 0.22, v));

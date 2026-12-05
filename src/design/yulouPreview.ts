@@ -82,7 +82,7 @@ const label = (text: string, x: number, y: number, z: number) => {
 for (const b of D.bases) label(b.name, b.c[0], G.ground(b.c[0], b.c[1]) + (b.name === '俞楼' ? 13 : 6), b.c[1]);
 for (const p of D.pools) label(p.name, (p.rect[0] + p.rect[2]) / 2, p.water + 3, (p.rect[1] + p.rect[3]) / 2);
 for (const p of (D as unknown as YulouData).pavilions) label(p.name, p.c[0], G.ground(p.c[0], p.c[1]) + 7, p.c[1]);
-label('孤山路', -25, 7, 37); label('西湖', 0, 3, 55); label('孤山', 0, 22, -45);
+label('孤山路', -25, 5, 37); label('西湖', 0, 3, 55); label('孤山', 0, 22, -45);
 labels.visible = query.get('labels') === '1' || (query.get('labels') !== '0' && ['bird', 'top', 'south', null].includes(query.get('view')) && !query.get('cam')); // 近景默认不挂标签（字太大挡画面）
 
 // 太阳：世界方向转到俞楼坐标（整组在主地图里转 −26.6°，这里反转回来）
@@ -105,9 +105,9 @@ const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 const VIEWS: Record<string, [THREE.Vector3, THREE.Vector3]> = {
   bird: [V(-55, 55, 80), V(2, 8, -2)],
   top: [V(4, 130, 0.01), V(4, 0, 0)],
-  front: [V(-4, 6.5, 46), V(0, 10.5, 0)], // 孤山路上看院门和楼
-  court: [V(7, 7.0, 27), V(0, 11, 0)], // 下院看楼、匾和楹联
-  hill: [V(19, 20, -33), V(-1, 8, 10)], // 半山凉亭后面往下看楼和院子
+  front: [V(-3, 4.2, 46), V(0, 7, 0)], // 孤山路上看院门和楼
+  court: [V(7, 4.3, 27), V(0, 7.5, 0)], // 下院看楼、匾和楹联
+  hill: [V(19, 14.5, -33), V(-1, 4, 10)], // 半山凉亭后面往下看楼和院子
   lake: [V(-35, 3, 95), V(0, 9, 0)], // 湖上看
 };
 const setCam = (p: THREE.Vector3, t: THREE.Vector3) => { camera.position.copy(p); controls.target.copy(t); camera.lookAt(t); controls.update(); };
