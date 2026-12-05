@@ -45,7 +45,7 @@ import { placeBaoqing } from './landmarks/baoqingPlace';
 import { placeGuyun } from './landmarks/guyunPlace';
 import { placeBaopu } from './landmarks/baopuPlace';
 import { placeTianzhu, placeTianzhuRoad } from './landmarks/tianzhuPlace';
-import { TZ_XIA, TZ_ZHONG, TZ_SHANG } from './landmarks/tianzhu';
+import { TZ_XIA } from './landmarks/tianzhu';
 import { BAOPU_ROCKS } from './landmarks/baopu';
 import { placeGushanPark, type ParkNeighbor } from './landmarks/gushanParkPlace';
 import { createWenlange, wenlangeRocks, type WenlanData } from './landmarks/wenlange';
@@ -60,6 +60,7 @@ import { placeBaochuSurround, type BaochuSite } from './landmarks/baochuPlace';
 import { placeXiling } from './landmarks/xilingPlace';
 import { placeYuqian } from './landmarks/yuqianPlace';
 import { placeTaoguang } from './landmarks/taoguangPlace';
+import { placeBeigaofeng } from './landmarks/beigaofengPlace';
 import { placeLyTgPath } from './landmarks/lyTgPath';
 import baochuSurround from '../data/features/baochu-surround.json';
 import yulouData from '../data/features/yulou.json';
@@ -1975,6 +1976,10 @@ async function build() {
   // 台地只垫不挖、毛石台帮、石阶和栏杆，寺址和韬光径铺局部地面（landmarks/taoguangPlace.ts）。?notg 调试对照
   if (!query.has('notg')) scene.add(placeTaoguang(terrain, [vegGroup, hillDetGroup].filter((g): g is THREE.Object3D => !!g)));
   tmark('韬光寺');
+  // 北高峰顶（约 1915；2026-12-05 用户审过设计稿 design/beigaofeng.html 设计稿 3，"不要打地基了，直接把寺庙和残塔画上3D"）：
+  // 峰顶华光庙（一进小庙，今灵顺寺）、高峰塔残段（白石小塔，剩三层、顶层断）；庙台只垫不挖，铺局部地面（landmarks/beigaofengPlace.ts）。?nobgf 调试对照
+  if (!query.has('nobgf')) scene.add(placeBeigaofeng(terrain, [vegGroup, hillDetGroup].filter((g): g is THREE.Object3D => !!g)));
+  tmark('北高峰');
   // 灵隐寺前路西头 → 韬光径的接路（2026-12-05 用户："灵隐的那条路和韬光寺上山的路……衔接起来……渐渐地从灵隐的路变成韬光的路"）：OSM 韬光寺路下半截，路面样式渐变（lyTgPath.ts）。?nolt 调试对照
   if (!query.has('nolt')) {
     const LD = lingyinData as unknown as LingyinData, F = lingyinFrame(LD), r = LD.road, a = F.toWorld(...r[r.length - 2]), b = F.toWorld(...r[r.length - 1]), l = Math.hypot(b[0] - a[0], b[1] - a[1]);
@@ -2018,11 +2023,11 @@ async function build() {
   scene.add(baopu);
   tmark('抱朴道院');
   // 三天竺（下天竺法镜寺、中天竺法净寺、上天竺法喜寺，约 1915）+ 天竺香道（2026-12-05：下天竺先打地基、用户"可以"；香道定位后"开始做，做完了直接加入3D merge to main"）：
-  // 地形不挖，台基顺坡砌；下天竺门前葛洪川、中天竺金莲池铺 0.5 米局部地面压出水床、反光水（tianzhuPlace.ts）；香道贴地、陡处踏步（tianzhuRoad.ts）。?notz 调试对照，?tzbase 只看地基
+  // 地形不挖，台基顺坡砌；下天竺门前葛洪川、中天竺金莲池铺 0.5 米局部地面压出水床、反光水（tianzhuPlace.ts）；香道贴地、陡处踏步（tianzhuRoad.ts）。?notz 调试对照
   if (!query.has('notz')) {
     const vg = [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])], wopt = { normals, sunDir: atmo.sunDir, color: WATER, layer: TZ_REFLECT, create: createCanalWater };
-    const tzs = [TZ_XIA, TZ_ZHONG, TZ_SHANG].map((S) => placeTianzhu(S, terrain, vg, wopt, { foundation: query.has('tzbase') }));
-    const road = placeTianzhuRoad(terrain, vg);
+    const road = placeTianzhuRoad(terrain, vg); // 先铺香道（贴原地面）：寺门前溪那一段铺局部地面时会把主地形压下去，后铺的路会沉到局部地面下面（12-05 用户："下天竺前的天竺路为什么断了"）
+    const tzs = [TZ_XIA].map((S) => placeTianzhu(S, terrain, vg, wopt, { foundation: query.has('xtzbase') })); // 主地图只放下天竺 + 香道（中、上天竺只在设计页）。12-05 用户："下面开始在下天竺地基上按照建模的盖房子"——放全套，?xtzbase 只看地基
     scene.add(road, ...tzs.flatMap((t) => [t.group, ...t.waterMeshes]));
     for (const o of [atmo.sky, terrain.mesh, vegGroup, ...tzs.map((t) => t.group)]) o.traverse((c) => c.layers.enable(TZ_REFLECT));
     water.hideInReflection.push(...tzs.flatMap((t) => t.waterMeshes));
@@ -2216,11 +2221,6 @@ async function build() {
     // 抱青别墅：北里湖上东南往西北看南立面、山墙（2026-12-04）
     // 抱朴道院：葛岭南坡上空东南往西北看山门、石板路、道院、初阳台（2026-12-05 打地基）
     // 下天竺：寺前东南高处往西北看（2026-12-05 打地基）
-    // 中天竺、上天竺（2026-12-05 进主地图）
-    { name: '中天竺', x: -4770, z: 2740, radius: 70,
-      view: { position: V(-4700, 110, 2880), target: V(-4770, 72, 2760) } },
-    { name: '上天竺', x: -5470, z: 3490, radius: 90,
-      view: { position: V(-5300, 170, 3600), target: V(-5470, 112, 3490) } },
     { name: '天竺香道', x: -4800, z: 2800, radius: 400,
       view: { position: V(-4300, 420, 3300), target: V(-4850, 60, 2700) } },
     { name: '下天竺', x: -4470, z: 2380, radius: 70,
@@ -2238,6 +2238,9 @@ async function build() {
     { name: '韬光寺', x: -5335, z: 1793, radius: 60,
       // 12-05 用户给的角度："韬光寺tag应该进入这个角度"：韬光径上正对寺门往西看，竹林里的石阶、寺门台、"韜光"匾，门后大殿（老照片方向，稍高一点）
       view: { position: V(-5289, 150.9, 1795), target: V(-5306, 148.4, 1795) } },
+    { name: '北高峰', x: -5225, z: 1458, radius: 60,
+      // 12-05 用户给的角度（截图）："tab 按照这个视角"：峰顶西南往东北看，左边白石残塔，右边华光庙，远处右边西湖，中间北山群峰
+      view: { position: V(-5283, 317, 1477), target: V(-5193, 296, 1417) } },
     { name: '于谦墓', x: -1960, z: 3195, radius: 45,
       // 12-04 并入：墓道东南上方往西看墓门、碑亭和墓台（老照片方向，抬高一些）
       view: { position: V(-1922, 26, 3186), target: V(-1966, 20.5, 3199) } },

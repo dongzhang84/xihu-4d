@@ -8,6 +8,8 @@ import { treeAt, slopeSteps, meterUV } from './siteKit';
 import { xilingStone, rubbleWall } from './xiling';
 import { pathTexture } from './jingciTemple';
 import { dharani } from './lingyin';
+import { bigSlabTexture } from './tianzhuRoad';
+import { createGrassTufts } from '../design/terrainPatch';
 
 /**
  * 三天竺（上天竺法喜寺、中天竺法净寺、下天竺法镜寺）约 1915 年，设计稿（2026-12-05，用户睡前："调研那个时代的三个天竺……然后建模三个天竺"）。
@@ -36,6 +38,15 @@ export interface TzSpec {
   path: { s0: number; s1: number; w: number };
   trees: [number, number, TreeKind, number][];
   pillars?: P2[]; censers?: P2[]; plinthStones?: P2[];
+  /** 整平成几层平台（2026-12-05 中天竺，用户："整个斜坡太大。你需要把路面整个平整，但是注意不要明显挖山，要smooth过渡到没有平整的地势"）：
+   *  每层 [s0, s1] 一块平地，高度 = 这块原地形平均（挖填大致抵消）；层间 4 米缓坡；院墙外 18 米平滑接回原地形，不砌挡土墙 */
+  terraces?: [number, number][];
+  /** 台地左右再分条：u 方向的分界（中天竺西高东低 8–10 米，只沿中轴分层西边要挖 7 米多）。不给 = 不分 */
+  terraceU?: number[];
+  /** 院落地面（2026-12-05 下天竺，用户："路面要改一改，改成铺石头和泥土混合的院落"）：寺墙里铺泥土夹块石的地面，中轴窄青石板甬道（宽 = path.w），殿前一小片石板，甬道到配殿门口踏步石，墙根草 */
+  yard?: boolean;
+  /** 整平成一个缓坡平面（2026-12-05 中天竺新方案）：s=0 处高 y0，沿中轴每米升 slope；u < westU 的西条再高 westUp（4 米缓坡过渡）；墙外 R 米平滑接回原地形 */
+  plane?: { y0: number; slope: number; westU?: number; westUp?: number; R: number };
   notes?: [string, number, number, number][]; // 名字牌：字、s、u、离地高
 }
 
@@ -58,19 +69,42 @@ const COPING = 2.2; // 池岸压沿宽
 /** 水体：水面高（内圈外 0.3 米一圈最低的地面 − 0.7）；地面函数（水里和压沿下 1 米压到水下 0.6） */
 export function tzGround(S: TzSpec, H: (x: number, z: number) => number) {
   const F = tzFrame(S);
+  // ---- 整平台地（可选）----
+  let grade: ((x: number, z: number) => number) | null = null; const stat = { cut: 0, fill: 0, levels: [] as number[] };
+  if (S.plane) {
+    const P = S.plane, U = S.wall.u + 2, S0 = Math.min(S.path.s0, -8), S1 = S.wall.s1 + 2, sm = (t: number) => { const k = Math.max(0, Math.min(1, t)); return k * k * (3 - 2 * k); };
+    const target = (s: number, u: number) => P.y0 + P.slope * s + (P.westU !== undefined ? (P.westUp ?? 0) * (1 - sm((u - (P.westU - 2)) / 4)) : 0);
+    grade = (x: number, z: number) => { const n = H(x, z), [s, u] = F.toL(x, z), sc = Math.max(S0, Math.min(S1, s)), uc = Math.max(-U, Math.min(U, u)), d = Math.hypot(Math.max(0, Math.abs(u) - U), Math.max(0, S0 - s, s - S1)); if (d >= P.R) return n; return n + (target(sc, uc) - n) * (1 - sm(d / P.R)); };
+    for (let s = S0 - P.R; s <= S1 + P.R; s += 2) for (let u = -U - P.R; u <= U + P.R; u += 2) { const [x, z] = F.toW(s, u), dd = grade(x, z) - H(x, z); if (Math.abs(u) <= U && s >= S0 && s <= S1) { stat.cut = Math.max(stat.cut, -dd); stat.fill = Math.max(stat.fill, dd); } }
+  } else if (S.terraces?.length) {
+    const T = S.terraces, U = S.wall.u + 2, R = 18, RAMP = 4, sm = (t: number) => { const k = Math.max(0, Math.min(1, t)); return k * k * (3 - 2 * k); };
+    const S0 = T[0][0], S1 = T[T.length - 1][1];
+    const UB = [-U, ...(S.terraceU ?? []), U], uBands = UB.slice(0, -1).map((v, j) => [v, UB[j + 1]] as [number, number]);
+    // 每块（s 层 × u 条）原地形平均高
+    const lv = T.map(([a, b]) => uBands.map(([c, d]) => { let sum = 0, n = 0; for (let s = a; s <= b; s += 2) for (let u = c; u <= d; u += 1.5) { sum += H(...F.toW(s, u)); n++; } return sum / n; }));
+    stat.levels = lv.flat();
+    // 一维分段权重：落在哪一段权重 1，段与段交界 RAMP 米内平滑过渡
+    const wts = (v: number, B: [number, number][]) => { const w = B.map(() => 0); if (v <= B[0][1] - RAMP / 2) { w[0] = 1; return w; }
+      for (let i = 0; i + 1 < B.length; i++) { const e = B[i][1]; if (v < e - RAMP / 2) { w[i] = 1; return w; } if (v <= e + RAMP / 2) { const k = sm((v - (e - RAMP / 2)) / RAMP); w[i] = 1 - k; w[i + 1] = k; return w; } }
+      w[B.length - 1] = 1; return w; };
+    const target = (s: number, u: number) => { const ws = wts(s, T), wu = wts(u, uBands); let t = 0; for (let i = 0; i < T.length; i++) for (let j = 0; j < uBands.length; j++) t += ws[i] * wu[j] * lv[i][j]; return t; };
+    grade = (x: number, z: number) => { const n = H(x, z), [s, u] = F.toL(x, z), sc = Math.max(S0, Math.min(S1, s)), uc = Math.max(-U, Math.min(U, u)), d = Math.hypot(Math.max(0, Math.abs(u) - U), Math.max(0, S0 - s, s - S1)); if (d >= R) return n; return n + (target(sc, uc) - n) * (1 - sm(d / R)); };
+    for (let s = S0 - R; s <= S1 + R; s += 2) for (let u = -U - R; u <= U + R; u += 2) { const [x, z] = F.toW(s, u), dd = grade(x, z) - H(x, z); stat.cut = Math.max(stat.cut, -dd); stat.fill = Math.max(stat.fill, dd); }
+  }
+  const HG = (x: number, z: number) => (grade ? grade(x, z) : H(x, z)); // 水面按整平后的地面定
   const waters = S.waters.map((w) => {
-    let lo = 1e9; for (let s = w.s0 - 0.3; s <= w.s1 + 0.3; s += 0.5) for (const u of [w.u0 - 0.3, w.u1 + 0.3]) lo = Math.min(lo, H(...F.toW(s, u)));
-    for (let u = w.u0 - 0.3; u <= w.u1 + 0.3; u += 0.5) for (const s of [w.s0 - 0.3, w.s1 + 0.3]) lo = Math.min(lo, H(...F.toW(s, u)));
+    let lo = 1e9; for (let s = w.s0 - 0.3; s <= w.s1 + 0.3; s += 0.5) for (const u of [w.u0 - 0.3, w.u1 + 0.3]) lo = Math.min(lo, HG(...F.toW(s, u)));
+    for (let u = w.u0 - 0.3; u <= w.u1 + 0.3; u += 0.5) for (const s of [w.s0 - 0.3, w.s1 + 0.3]) lo = Math.min(lo, HG(...F.toW(s, u)));
     const y = lo - 0.7; const c = [F.toW(w.s0, w.u0), F.toW(w.s1, w.u0), F.toW(w.s1, w.u1), F.toW(w.s0, w.u1)];
     const tris = [c[0], c[1], c[2], c[0], c[2], c[3]].flatMap(([x, z]) => [x, y, z]);
     return { ...w, y, tris };
   });
   const ground = (x: number, z: number) => {
-    const n = H(x, z); if (!waters.length) return n; const [s, u] = F.toL(x, z);
+    const n = grade ? grade(x, z) : H(x, z); if (!waters.length) return n; const [s, u] = F.toL(x, z);
     for (const w of waters) if (s > w.s0 - 1 && s < w.s1 + 1 && u > w.u0 - 1 && u < w.u1 + 1) return Math.min(n, w.y - 0.6);
     return n;
   };
-  return { ground, waters };
+  return { ground, waters, stat };
 }
 
 /** 台基石栏（望柱 + 栏板 + 扶手），沿折线；折点和每 2.2 米一根望柱，栏板端面藏进柱里。望柱底埋 3 厘米 */
@@ -115,13 +149,41 @@ export function rampSteps(a: P2, b: P2, w: number, G: (x: number, z: number) => 
   return mergeGeometries(parts);
 }
 
+/** 小青砖人字纹（一张 1.2 米见方，砖 24 × 6 厘米侧铺）：青灰砖深浅不一、灰白缝、零星缺砖露土、缝里绿苔 */
+function smallBrickTexture(): THREE.CanvasTexture {
+  const S = 480, c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d')!; let sd = 91; const r = () => { sd = (sd * 9301 + 49297) % 233280; return sd / 233280; };
+  g.fillStyle = '#8c8a83'; g.fillRect(0, 0, S, S); // 缝
+  const L = 96, Wd = 24; // 砖长、宽（像素，1 像素 = 2.5 毫米）
+  for (let row = -2; row < S / Wd + 4; row++) for (let k = -2; k < S / L + 4; k++) for (const vert of [0, 1]) {
+    const x0 = k * L + (vert ? L / 2 : 0) + row * Wd, y0 = row * Wd + (vert ? -L / 2 + Wd : 0), w = vert ? Wd : L, h = vert ? L : Wd;
+    const v = 92 + r() * 30, miss = r() < 0.02; g.fillStyle = miss ? '#6e6250' : `rgb(${v - 4},${v + 2},${v + 4})`;
+    for (const [ox, oy] of [[0, 0], [S, 0], [-S, 0], [0, S], [0, -S]]) { const xx = ((x0 % S) + S) % S + ox - (ox ? 0 : 0), yy = ((y0 % S) + S) % S + oy; g.fillRect(xx + 1.5, yy + 1.5, w - 3, h - 3); }
+  }
+  for (let k = 0; k < 60; k++) { g.fillStyle = 'rgba(70,96,58,0.35)'; g.fillRect(r() * S, r() * S, 2 + r() * 10, 2); } // 缝苔
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t;
+}
+
+/** 院落地面贴图（一张 6 米见方）：压实的黄褐泥土，嵌大小块石、卵石，踩出来的深色印子，零星草屑青苔 */
+function yardTexture(): THREE.CanvasTexture {
+  const S = 768, c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d')!; let sd = 77; const r = () => { sd = (sd * 9301 + 49297) % 233280; return sd / 233280; };
+  g.fillStyle = '#76695a'; g.fillRect(0, 0, S, S);
+  for (let k = 0; k < 14000; k++) { const v = (r() - 0.5) * 40; g.fillStyle = `rgba(${118 + v},${105 + v},${88 + v},0.55)`; g.fillRect(r() * S, r() * S, 2 + r() * 4, 2 + r() * 4); } // 土粒
+  for (let k = 0; k < 30; k++) { const x = r() * S, y = r() * S, rr = 30 + r() * 90, gr = g.createRadialGradient(x, y, 0, x, y, rr); gr.addColorStop(0, `rgba(${80 + r() * 20},${68 + r() * 15},${52},0.35)`); gr.addColorStop(1, 'rgba(80,68,52,0)'); g.fillStyle = gr; g.fillRect(x - rr, y - rr, 2 * rr, 2 * rr); } // 踩实发暗
+  const stone = (x: number, y: number, rad: number) => { const v = 100 + r() * 40, n = 6 + Math.floor(r() * 4); g.fillStyle = `rgb(${v - 8},${v - 2},${v})`; g.beginPath(); for (let i = 0; i < n; i++) { const a = (i / n) * 6.283, rr = rad * (0.7 + r() * 0.4); i ? g.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr) : g.moveTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); } g.closePath(); g.fill();
+    g.strokeStyle = 'rgba(50,42,32,0.55)'; g.lineWidth = 2; g.stroke(); g.fillStyle = 'rgba(255,255,255,0.12)'; g.beginPath(); g.ellipse(x - rad * 0.2, y - rad * 0.25, rad * 0.4, rad * 0.25, 0, 0, 6.3); g.fill(); };
+  for (let k = 0; k < 45; k++) stone(r() * S, r() * S, 14 + r() * 26); // 块石（约 10–30 厘米）
+  for (let k = 0; k < 260; k++) stone(r() * S, r() * S, 3 + r() * 7); // 卵石、碎石
+  for (let k = 0; k < 40; k++) { g.fillStyle = `rgba(${80 + r() * 30},${100 + r() * 30},${55},0.35)`; g.beginPath(); g.ellipse(r() * S, r() * S, 6 + r() * 18, 4 + r() * 10, r() * 3, 0, 6.3); g.fill(); } // 草屑、苔
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t;
+}
+
 /** opt.foundation：只打地基（主地图第一步，2026-12-05 用户："下天竺还不错，你先去大图上把下天竺的地基打一下"）——块石台基、石阶、溪岸压沿、石板桥、甬道踏步；不放殿、房、墙、经幢、树 */
-export function createTianzhu(S: TzSpec, H: (x: number, z: number) => number, label?: (t: string, x: number, y: number, z: number) => void, opt: { foundation?: boolean } = {}): THREE.Group {
-  const FD = !!opt.foundation;
+export function createTianzhu(S: TzSpec, H: (x: number, z: number) => number, label?: (t: string, x: number, y: number, z: number) => void, opt: { foundation?: boolean; noYard?: boolean } = {}): THREE.Group {
+  const FD = !!opt.foundation, YARD = !!S.yard && !opt.noYard;
   const F = tzFrame(S), { ground: G, waters } = tzGround(S, H);
   const root = new THREE.Group(); root.name = S.name;
   const M = xilingStone();
-  const pmat = new THREE.MeshStandardMaterial({ map: pathTexture(), color: '#bdb39f', roughness: 0.95, side: THREE.DoubleSide });
+  const pmat = YARD ? new THREE.MeshStandardMaterial({ map: bigSlabTexture(), color: '#ffffff', roughness: 0.95, side: THREE.DoubleSide, userData: { envScale: 0.25 } }) : new THREE.MeshStandardMaterial({ map: pathTexture(), color: '#bdb39f', roughness: 0.95, side: THREE.DoubleSide });
   const stone = new THREE.MeshStandardMaterial({ color: '#8f8a7f', roughness: 0.95, userData: { envScale: 0.3 } });
   const rubbleMap = ((M.rubble as THREE.MeshStandardMaterial).map as THREE.Texture);
   /** 局部（中心 cx,cz，转角 th，宽 w × 深 d）范围内地面最低、最高 */
@@ -170,7 +232,7 @@ export function createTianzhu(S: TzSpec, H: (x: number, z: number) => number, la
     const [lo, hi] = lohi(cx, cz, th, o.w + 1, o.d + 1), floor = hi + 0.3;
     const g = new THREE.Group(); g.name = o.name; g.position.set(cx, 0, cz); g.rotation.y = th; root.add(g);
     rubbleWall(g, M, 0, 0, o.w + 1, o.d + 1, floor, lo - 0.4, `${o.name}台基`);
-    const hs = createGableHouse({ width: o.w, depth: o.d, wallHeight: o.wallH ?? 3.6, roofHeight: 1.9, front: o.front ?? 'row', doors: Math.max(1, Math.round(o.w / 10)), back: 'wall', base: 0, sink: 0, aged: 0.6, agedSeed: 30 + k, wallColor: '#d4ccb8' });
+    const hs = createGableHouse({ width: o.w, depth: o.d, wallHeight: o.wallH ?? 3.6, roofHeight: 1.9, front: o.front ?? 'row', doors: Math.max(1, Math.round(o.w / 10)), back: S.yard ? 'windows2' : 'wall', /* 12-05 用户：下天竺侧面白房子背后也开两扇窗 */ base: 0, sink: 0, aged: 0.6, agedSeed: 30 + k, wallColor: '#d4ccb8' });
     if (!FD) { hs.position.y = floor + 0.02; g.add(hs); }
     const toW = (u: number, v: number): P2 => [cx + u * Math.cos(th) + v * Math.sin(th), cz - u * Math.sin(th) + v * Math.cos(th)];
     const st = slopeSteps(1.8, floor - 0.05, 0, (u, v) => G(...toW(u, v)), 0.16, 0.32, { start: [0, (o.d + 1) / 2 - 0.02], dir: [0, 1], blocked: (u, v) => { const [x, z] = toW(u, v); return taken.some((r) => r.self !== o.name && inRect(r, x, z)); } });
@@ -224,12 +286,50 @@ export function createTianzhu(S: TzSpec, H: (x: number, z: number) => number, la
     if (ribbons.length) root.add(Object.assign(new THREE.Mesh(mergeGeometries(ribbons.map((q) => (q.index ? q.toNonIndexed() : q))), pmat), { name: '中轴甬道' }));
     if (ramps.length) root.add(Object.assign(new THREE.Mesh(mergeGeometries(ramps), M.slab), { name: '中轴顺坡踏步' })); }
 
+  // ---- 院落地面（S.yard）：泥土夹块石（贴地网格，离地 3 厘米）；殿前石板一小片（离地 9 厘米，压在甬道 7 厘米上）；配殿踏步石；墙根草 ----
+  if (YARD && !FD) {
+    const W = S.wall, s0 = W.s0 + 0.6, s1 = W.s1 - 0.6, u0 = -W.u + 0.6, u1 = W.u - 0.6, N = Math.ceil((s1 - s0) / 0.5), M2 = Math.ceil((u1 - u0) / 0.5);
+    const pos: number[] = [], uv: number[] = [], idx: number[] = [];
+    for (let i = 0; i <= N; i++) for (let j = 0; j <= M2; j++) { const s = s0 + ((s1 - s0) * i) / N, u = u0 + ((u1 - u0) * j) / M2, [x, z] = F.toW(s, u); pos.push(x, G(x, z) + 0.03, z); uv.push(x / 6, z / 6); }
+    for (let i = 0; i < N; i++) for (let j = 0; j < M2; j++) { const a = i * (M2 + 1) + j, b = a + 1, c = a + M2 + 1, d = c + 1; idx.push(a, b, c, b, d, c); }
+    const yg = new THREE.BufferGeometry(); yg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); yg.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); yg.setIndex(idx); yg.computeVertexNormals();
+    { const n = yg.getAttribute('normal'); let up = 0; for (let k = 0; k < n.count; k++) up += n.getY(k); if (up < 0) { const ix = yg.getIndex()!; for (let k = 0; k < ix.count; k += 3) { const t = ix.getX(k + 1); ix.setX(k + 1, ix.getX(k + 2)); ix.setX(k + 2, t); } yg.computeVertexNormals(); } }
+    root.add(Object.assign(new THREE.Mesh(yg, new THREE.MeshStandardMaterial({ map: yardTexture(), roughness: 1, userData: { envScale: 0.2 } })), { name: '院落地面（泥土夹块石）', receiveShadow: true }));
+    // 细砖地（12-05 用户："泥路太多了……多铺一些细的砖头地面（注意是小砖）"）：每两座殿之间的院子中间铺青砖人字纹（离地 5 厘米，夹在泥地 3 厘米和甬道 7 厘米之间），墙根、配殿脚下留泥土夹石
+    { const bz: THREE.BufferGeometry[] = [], uw = Math.min(W.u - 5, 12);
+      const zones: [number, number][] = []; for (let i = 0; i + 1 < halls.length; i++) zones.push([feet[i].back + 0.6, feet[i + 1].front - 0.6]);
+      if (halls.length) zones.push([feet[halls.length - 1].back + 0.6, W.s1 - 4]);
+      for (const [a, b] of zones) { if (b - a < 2) continue; const n = Math.ceil((b - a) / 0.5), m = Math.ceil((2 * uw) / 0.5), pp: number[] = [], uu: number[] = [], ii: number[] = [];
+        for (let i = 0; i <= n; i++) for (let j = 0; j <= m; j++) { const s = a + ((b - a) * i) / n, u = -uw + (2 * uw * j) / m, [x, z] = F.toW(s, u); pp.push(x, G(x, z) + 0.05, z); uu.push(u / 1.2, s / 1.2); }
+        for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const p0 = i * (m + 1) + j, p1 = p0 + 1, p2 = p0 + m + 1, p3 = p2 + 1; ii.push(p0, p2, p1, p1, p2, p3); }
+        const gq = new THREE.BufferGeometry(); gq.setAttribute('position', new THREE.Float32BufferAttribute(pp, 3)); gq.setAttribute('uv', new THREE.Float32BufferAttribute(uu, 2)); gq.setIndex(ii); gq.computeVertexNormals();
+        { const nn = gq.getAttribute('normal'); let up = 0; for (let k = 0; k < nn.count; k++) up += nn.getY(k); if (up < 0) { const ix = gq.getIndex()!; for (let k = 0; k < ix.count; k += 3) { const t = ix.getX(k + 1); ix.setX(k + 1, ix.getX(k + 2)); ix.setX(k + 2, t); } gq.computeVertexNormals(); } }
+        bz.push(gq.toNonIndexed()); }
+      if (bz.length) root.add(Object.assign(new THREE.Mesh(mergeGeometries(bz), new THREE.MeshStandardMaterial({ map: smallBrickTexture(), roughness: 0.95, userData: { envScale: 0.2 } })), { name: '院子青砖地（人字纹）', receiveShadow: true })); }
+    // 殿前石板：每座殿正面台阶脚往外 3 米、宽 = 台阶宽 + 1.6
+    const slab = new THREE.MeshStandardMaterial({ map: bigSlabTexture(), color: '#ffffff', roughness: 0.95, side: THREE.DoubleSide });
+    const pads: THREE.BufferGeometry[] = [];
+    halls.forEach((h, i) => { const f = feet[i].front; if (f < W.s0 + 1) return; pads.push(pavedRibbon([F.toW(Math.max(W.s0 + 0.8, f - 3), 0), F.toW(f - 0.05, 0)], (h.stepW ?? 4) + 1.6, G, 0.09, 0).surface); });
+    if (pads.length) root.add(Object.assign(new THREE.Mesh(mergeGeometries(pads.map((q) => (q.index ? q.toNonIndexed() : q))), slab), { name: '殿前石板' }));
+    // 踏步石：甬道边到配殿门前（配房正面朝中轴，门口在 u = ±(|u| − d/2 − 0.5)）
+    const st: THREE.BufferGeometry[] = []; let sd = 53; const r = () => { sd = (sd * 9301 + 49297) % 233280; return sd / 233280; };
+    S.houses.forEach((o) => { const sg = Math.sign(o.u), ua = sg * (S.path.w / 2 + 0.6), ub = sg * (Math.abs(o.u) - (o.d + 1) / 2 - 2.0);
+      for (let u = ua; Math.abs(u) < Math.abs(ub); u += sg * (0.75 + r() * 0.2)) { const sc = o.s + (r() - 0.5) * 0.3, [x, z] = F.toW(sc, u), b = new THREE.BoxGeometry(0.55 + r() * 0.2, 0.14, 0.42 + r() * 0.15); b.rotateY(F.faceGate + (r() - 0.5) * 0.3); b.translate(x, G(x, z) + 0.02 + (st.length % 2) * 0.003, z); st.push(meterUV(b, 2).toNonIndexed()); } });
+    if (st.length) root.add(Object.assign(new THREE.Mesh(mergeGeometries(st), M.slab), { name: '踏步石' }));
+    // 墙根、角落草（离墙 0.5–2.5 米多，院中零星）
+    const tuft = createGrassTufts({ box: { x0: 0, x1: 1, z0: 0, z1: 1 }, count: 1, weight: () => 1, height: () => 0 });
+    const mats: THREE.Matrix4[] = [], q = new THREE.Quaternion(), upv = new THREE.Vector3(0, 1, 0);
+    for (let k = 0; k < 2600; k++) { const s = s0 + r() * (s1 - s0), u = u0 + r() * (u1 - u0), dw = Math.min(s - s0, s1 - s, u - u0, u1 - u); const p = dw < 2.5 ? 0.6 : Math.abs(u) < S.path.w / 2 + 0.3 ? 0.02 : 0.05; if (r() > p) continue;
+      const [x, z] = F.toW(s, u); if (taken.some((t) => inRect(t, x, z))) continue; const sc = 0.2 + r() * 0.3; mats.push(new THREE.Matrix4().compose(new THREE.Vector3(x, G(x, z) + 0.03, z), q.setFromAxisAngle(upv, r() * 6.3), new THREE.Vector3(sc, sc * (0.8 + r() * 0.6), sc))); }
+    const im = new THREE.InstancedMesh(tuft.geometry, tuft.material, mats.length); mats.forEach((m4, k) => im.setMatrixAt(k, m4)); im.computeBoundingSphere(); im.name = '院落杂草'; root.add(im);
+  }
+
   // ---- 杏黄寺墙：前墙骑在山门上（墙头插进山门两山 1 米（门洞端头的小件会和山墙内外皮碰成同面，插深一点藏进殿里）） ----
   if (!FD) { const W = S.wall, gate = halls.find((h) => Math.abs(h.s - W.s0) < 0.5);
     const ring: P2[] = [F.toW(W.s0, -W.u), F.toW(W.s1, -W.u), F.toW(W.s1, W.u), F.toW(W.s0, W.u), F.toW(W.s0, -W.u)];
     const half = gate ? gate.hall.width / 2 + (gate.hall.veranda ?? 0) - (W.inset ?? 1.0) : 2; /* 墙头插进山门多深：各寺山门不同，插的地方要避开山门里面的墙（上天竺 1.3） */
     const WG = (x: number, z: number) => Math.min(G(x, z), G(x + 2, z), G(x - 2, z), G(x, z + 2), G(x, z - 2));
-    const wl = createGardenWall({ path: ring, height: 3.4, thick: 0.45, color: W.color, aged: 0.4, gates: [{ a: F.toW(W.s0, half), b: F.toW(W.s0, -half) }], footAtMin: true }, WG);
+    const wl = createGardenWall({ path: ring, height: 3.4, thick: 0.45, color: W.color, aged: 0.4, gates: [{ a: F.toW(W.s0, half), b: F.toW(W.s0, -half), opening: !!gate }] /* 山门殿当门：墙只断开，不另做门头（门头山面会从山门山墙里戳出来） */, footAtMin: true }, WG);
     wl.name = '寺墙'; root.add(wl); }
 
   // ---- 经幢、香炉、石座、树 ----
@@ -242,7 +342,7 @@ export function createTianzhu(S: TzSpec, H: (x: number, z: number) => number, la
   for (const [t, s, u, up] of S.notes ?? []) { const [x, z] = F.toW(s, u); label?.(t, x, G(x, z) + up, z); }
 
   root.traverse((o) => { if (o instanceof THREE.Mesh) { o.castShadow = true; o.receiveShadow = true; } });
-  root.userData.ground = G; root.userData.waters = waters;
+  root.userData.ground = G; root.userData.waters = waters; root.userData.grade = tzGround(S, H).stat;
   return root;
 }
 
@@ -264,7 +364,7 @@ export const TZ_XIA: TzSpec = {
   ],
   waters: [{ name: '葛洪川', s0: -13.2, s1: -9.6, u0: -34, u1: 34, bridge: true }],
   wall: { s0: 0, s1: 85, u: 22, color: '#d6a449' },
-  path: { s0: -24, s1: 82, w: 3 },
+  path: { s0: -24.3, s1: 82, w: 2 }, yard: true, // 12-05 用户："下天竺前面的那条石头路要和天竺路相交""只要延伸到天竺路就好"——门前路收在香道中线（s≈−24）下面，不伸出香道
   pillars: [[29, -4.5]],
   trees: [[31, 9.5, 'big', 1.7], [-20, 14, 'broad', 1.2], [-21, -18, 'big', 1.3], [10, 9, 'mid', 0.9], [10, -9, 'mid', 0.9], [92, 8, 'tall', 1.2], [95, -12, 'big', 1.3], [50, 28, 'tall', 1.1], [20, -30, 'broad', 1.1], [70, -28, 'tall', 1.2]],
   notes: [['三生石（寺后莲花峰坡上，约 180 米）', 120, -60, 26]],
@@ -286,14 +386,18 @@ export const TZ_ZHONG: TzSpec = {
   waters: [{ name: '金莲池', s0: 19, s1: 26, u0: -7.5, u1: 7.5, bridge: true }],
   wall: { s0: 0, s1: 100, u: 25, color: '#d6a449' },
   path: { s0: -46, s1: 98, w: 3 }, // 12-05：门前石板路往南接到天竺香道（寺门离香道约 28 米）
+  // 12-05 新方案（用户："中天竺为什么这么陡……我去过没有这么大的落差"→"西边可以抬高一点点，墙外用缓缓的坡，估计25米还是不够"）：DEM 在楼、树密的地方扣不干净、夸大了坡；
+  // 整座寺一个缓坡平面（山门 62.5、每米升 2.5%，后殿约 64.7），西条只高 0.8 米，墙外 45 米缓坡接回
+  plane: { y0: 62.5, slope: 0.025, westU: -12, westUp: 0.8, R: 45 },
   censers: [[33.5, 0]], plinthStones: [[34, 5.2], [34, -5.2]],
   trees: [[-8, 10, 'big', 1.4], [-9, -11, 'broad', 1.3], [40, 13, 'mid', 1.0], [40, -13, 'mid', 1.0], [104, 10, 'tall', 1.3], [108, -14, 'big', 1.3], [60, 32, 'tall', 1.2], [30, -33, 'broad', 1.2], [-14, 30, 'big', 1.2]],
 };
 
 /** 上天竺法喜寺：同治三年（1864）复旧观。山门（"法喜寺"）→ 门前广场（大树一对、经幢，照 1926）→ 天王殿 → 圆通大殿（重檐、高石台石栏，照 1920）→ 第二殿（"慈航普渡"，照 1908–1911）→ 大悲阁（两层，Fitch） */
 export const TZ_SHANG: TzSpec = {
-  // 12-05 核对：OSM 今天进寺是东门 (−5376, 3536)，寺里最大的两座殿在东门正西偏北 (−5520, 3474)、(−5588, 3436)，地面从东门往西一路升（101 → 130 米）——中轴从东门往西北偏西爬，原来设的朝北不对
-  name: '上天竺法喜寺', origin: [-5382, 3535], dir: norm(-0.904, -0.427),
+  // 12-05 核对（用户给今天地图）：寺里两条长路从西北斜到东南，殿夹在中间排成一列，中轴西北—东南、山门在东南头；OSM 大殿 (−5491, 3524)、(−5520, 3474)、(−5552, 3417)、(−5585, 3353) 都在这条线上。
+  // 东门 (−5376, 3536) 只是从梅灵北路拐进来的入口，进门沿寺南边的路往西走到东南头山门（上一轮误改成从东门往西爬，已改回）
+  name: '上天竺法喜寺', origin: [-5497, 3548], dir: norm(-0.406, -0.914),
   halls: [
     { name: '山门', s: 0, stepW: 3.6, hall: { width: 12, depth: 7, bays: 3, storeys: 1, storey1: 4.8, roofOver: 1.1, roofHeight: 2.8, lift: 0.9, front: 'lattice', back: 'lattice', frontBays: ['wall', 'gate', 'wall'], backBays: ['wall', 'gate', 'wall'], wallColor: yellow, plaque: '法喜寺', aged: 0.4, agedSeed: 81 } },
     { name: '天王殿', s: 75, stepW: 5, hall: { width: 25, depth: 12, bays: 5, storeys: 1, storey1: 5.6, roofOver: 1.4, roofHeight: 4.4, lift: 1.0, front: 'lattice', back: 'lattice', frontBays: ['wall', 'kanchuang', 'gate', 'kanchuang', 'wall'], backBays: ['wall', 'wall', 'gate', 'wall', 'wall'], wallColor: yellow, aged: 0.4, agedSeed: 83 } },
