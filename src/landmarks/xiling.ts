@@ -145,6 +145,11 @@ function terraceWalls(grp: THREE.Group, H: HFn, L: number, M: XilingStone) {
   edge(T.x0, T.z0, T.x1, T.z0, 0, -1, L + 0.15, 1.05); // 北
   edge(T.x0, T.z0, T.x0, T.z1, -1, 0, L + 0.14, 0.3); // 西（两头伸进南北石磡里，顶面低 1 厘米不叠面）
   edge(T.x1, T.z0, T.x1, T.z1, 1, 0, L + 0.14, 0.3); // 东
+  { // 台面铺石板（用户："仰贤亭、宝印山房的台子，铺上石板，淡灰色"）：0.08 厘米厚的一整块，顶面高出台面 6 厘米，四边伸进石磡压顶下
+    const pv = new THREE.MeshStandardMaterial({ map: stoneSlabTexture(13), color: '#d6d4cf', roughness: 0.92, userData: { envScale: 0.3 } });
+    const w = T.x1 - T.x0 + 0.1, d = T.z1 - T.z0 + 0.1, m = new THREE.Mesh(meterUV(new THREE.BoxGeometry(w, 0.08, d), 4), pv);
+    m.position.set((T.x0 + T.x1) / 2, L + 0.02, (T.z0 + T.z1) / 2); m.receiveShadow = true; m.name = '山腰台地石板地'; grp.add(m);
+  }
   // 前面一道条石台阶下到坡上（对着两座房子中间），两边石栏板
   slabStairs(grp, M, H, -1113, T.z1 + 1.1, 1.8, L + 0.15, true);
 }
