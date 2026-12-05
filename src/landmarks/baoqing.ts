@@ -141,7 +141,7 @@ export function createBaoqing(G: (x: number, z: number) => number, site?: { leve
   const brick = new THREE.MeshStandardMaterial({ map: bandBrick(false), roughness: 0.92, userData: { envScale: 0.25 } });
   const brickD = new THREE.MeshStandardMaterial({ map: bandBrick(true), roughness: 0.92, userData: { envScale: 0.25 } });
   const trim = new THREE.MeshStandardMaterial({ color: '#c98d68', roughness: 0.9, userData: { envScale: 0.25 } }); // 柱头、柱础、拱圈：浅橙砖
-  const yellow = new THREE.MeshStandardMaterial({ color: '#d8bf7a', roughness: 0.95, userData: { envScale: 0.3 } }); // 东西墙刷黄
+  const yellow = new THREE.MeshStandardMaterial({ color: '#d2a443', roughness: 0.95, userData: { envScale: 0.3 } }); // 东西墙刷黄（照片：偏深的土黄）
   const stone = (() => { const t = stoneSlabTexture(31); t.wrapS = t.wrapT = THREE.RepeatWrapping; return new THREE.MeshStandardMaterial({ map: t, color: '#a9a39a', roughness: 0.95, userData: { envScale: 0.2 } }); })();
   const wood = new THREE.MeshStandardMaterial({ color: '#3d2a20', roughness: 0.8, userData: { envScale: 0.25 } }); // 深色木框
   const glass = new THREE.MeshStandardMaterial({ color: '#2b3236', roughness: 0.3, metalness: 0.1, userData: { envScale: 0.6 } });
@@ -157,11 +157,30 @@ export function createBaoqing(G: (x: number, z: number) => number, site?: { leve
   add(meterUV(new THREE.BoxGeometry(W + 0.6, ph, D + 0.6), 2), stone, 0, -ph / 2, 0);
   // ---- 墙体：后墙、两山（黄）、廊后墙（菱形点缀）；墙脚插进台基 12 厘米，墙顶错开藏进檐口 ----
   add(meterUV(new THREE.BoxGeometry(W - 0.06, HT + 0.06, 0.4), 2), brick, 0, (HT - 0.18) / 2, -D / 2 + 0.23);
-  for (const sx of [-1, 1]) add(new THREE.BoxGeometry(0.4, HT + 0.12, D - 0.45), yellow, sx * (W / 2 - 0.2), (HT - 0.12) / 2, -0.225);
+  // 两山黄墙只到廊后墙（12-04 用户侧面照片：外廊两头是红青砖拱券，不是黄墙）；墙脚一道黑色勒脚、二层楼板处一道细腰线
+  const yz0 = -D / 2, yz1 = fz + 0.15, ylen = yz1 - yz0, yzc = (yz0 + yz1) / 2;
+  for (const sx of [-1, 1]) {
+    add(new THREE.BoxGeometry(0.4, HT + 0.12, ylen), yellow, sx * (W / 2 - 0.2), (HT - 0.12) / 2, yzc);
+    add(new THREE.BoxGeometry(0.06, 0.5, ylen - 0.1), new THREE.MeshStandardMaterial({ color: '#2a2a28', roughness: 0.9 }), sx * (W / 2 + 0.03), 0.13, yzc - 0.05); // 黑勒脚
+    add(new THREE.BoxGeometry(0.1, 0.12, ylen - 0.16), new THREE.MeshStandardMaterial({ color: '#bb9036', roughness: 0.95, userData: { envScale: 0.3 } }), sx * (W / 2 + 0.05), H1 + 0.02, yzc - 0.08); // 腰线
+  }
+  // 外廊两头：两层红青砖拱券（一跨），拱顶和正面拱顶齐平；拱圈浅色砖券、柱头；二层券下铁栏杆
+  { const ez0 = fz + 0.05, ez1 = az - 0.15, ew = ez1 - ez0, /* 两头插进廊后墙、拱券墙 10 厘米 */ ep = 0.3, er = (ew - 2 * ep) / 2;
+    for (const sx of [-1, 1]) {
+      const eg = new THREE.Group(); eg.position.set(sx * (W / 2 - 0.12), 0, (ez0 + ez1) / 2); /* 外皮比正面拱券墙端头再出 6 厘米、内皮比黄墙内皮缩 6 厘米 */ eg.rotation.y = sx * Math.PI / 2; grp.add(eg);
+      for (const [y0, hh, top] of [[0, H1 + 0.13, sp1 + rr], [H1, H2 - 0.16, sp2 + rr]] as const) {
+        const spE = top - er, wm = new THREE.Mesh(meterUV(arcadeWall(ew, hh, 1, ep, spE, 0.44, y0 ? 0.09 : 0.18), 2), brick); wm.position.set(y0 ? 0.06 : 0, y0, y0 ? 0.06 : 0); /* 上下两层端头前后、外皮里外各错开 6 厘米 */ eg.add(wm);
+        const ring = new THREE.Mesh(archRing(er, 0.16, 0.07), trim); ring.position.set(y0 ? 0.06 : 0, y0 + spE, y0 ? 0.28 : 0.22); eg.add(ring);
+        for (const s2 of [-1, 1]) { const cap = new THREE.Mesh(new THREE.BoxGeometry(ep, 0.18, 0.56), trim); cap.position.set(s2 * (ew / 2 - ep / 2 - 0.05), y0 + spE - 0.09, 0.02); eg.add(cap); }
+        if (y0) { const rl = new THREE.Mesh(new THREE.BoxGeometry(er * 2 - 0.04, 0.07, 0.1), wood); rl.position.set(0, y0 + 1.15, -0.02); eg.add(rl);
+          for (let k = 0; k < 6; k++) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.82, 0.022), iron); b.position.set(-er + 0.15 + k * (er * 2 - 0.3) / 5, y0 + 0.72, -0.02); eg.add(b); } }
+      }
+    }
+  }
   add(meterUV(new THREE.BoxGeometry(W - 0.82, HT + 0.04, 0.3), 2), brickD, 0, (HT - 0.2) / 2, fz);
   // ---- 南面两层拱券墙（八方柱七圆券），红青横条 ----
   add(meterUV(arcadeWall(W + 0.08, H1, n, pier, sp1, 0.5, 0.12), 2), brick, 0, 0, az);
-  add(meterUV(arcadeWall(W + 0.04, H2 - 0.1, n, pier, sp2, 0.48), 2), brick, 0, H1, az);
+  add(meterUV(arcadeWall(W + 0.04, H2 - 0.1, n, pier, sp2, 0.48, 0.08), 2), brick, 0, H1, az);
   // 柱础、柱头（外挑）、拱圈（外凸浅色砖券），两层
   for (const [y0, sp] of [[0, sp1], [H1, sp2]] as const) {
     for (let i = 0; i <= n; i++) {
@@ -172,7 +191,7 @@ export function createBaoqing(G: (x: number, z: number) => number, site?: { leve
     for (let i = 0; i < n; i++) { const ring = new THREE.Mesh(archRing(rr, 0.2, 0.08), trim); ring.position.set(bayX(i), y0 + sp, az + 0.25); grp.add(ring); }
   }
   // 腰线（二层楼板处一道凸砖带）
-  add(new THREE.BoxGeometry(W + 0.2, 0.22, 0.74), trim, 0, H1 + 0.04, az + 0.02);
+  add(new THREE.BoxGeometry(W - 0.04, 0.22, 0.74), trim, 0, H1 + 0.04, az + 0.02); /* 两头藏进外廊端头拱券墙 */
   add(meterUV(new THREE.BoxGeometry(W - 0.84, 0.25, V - 0.4), 2), stone, 0, H1 - 0.205, (fz + az) / 2 + 0.03); // 二层廊楼板
   // ---- 铁艺栏杆：一二层券洞下半（一层正中开门那间没有）----
   for (const [y0, skip] of [[0, 3], [H1, -1]] as const) for (let i = 0; i < n; i++) {
@@ -200,19 +219,20 @@ export function createBaoqing(G: (x: number, z: number) => number, site?: { leve
   }
   // ---- 两山、后墙开窗（12-04 用户："侧面也开些窗户，背面也开些窗户！"）：每层一排木框窗，石窗台、砖窗楣；
   //      原点在墙外皮，局部 +z 朝外；玻璃、竖框、横档、窗台、窗楣前后各错开 5 厘米以上 ----
-  const win = (x: number, z: number, ry: number, y: number, ww: number, wh: number) => {
+  const win = (x: number, z: number, ry: number, y: number, ww: number, wh: number, plain = false) => {
     const w = new THREE.Group(); w.position.set(x, y, z); w.rotation.y = ry; grp.add(w);
     const put = (g: THREE.BufferGeometry, m: THREE.Material, px: number, py: number, pz: number) => { const o = new THREE.Mesh(g, m); o.position.set(px, py, pz); w.add(o); };
     put(new THREE.BoxGeometry(ww, wh, 0.02), glass, 0, 0, 0.07);
     for (const fx of [-ww / 2, 0, ww / 2]) put(new THREE.BoxGeometry(0.08, wh + 0.06, 0.05), wood, fx, 0, 0.14);
     for (const fy of [-wh / 2, wh * 0.2, wh / 2]) put(new THREE.BoxGeometry(ww, 0.07, 0.05), wood, 0, fy, 0.22);
+    if (plain) return; // 两山黄墙上的窗：照片里没有窗台窗楣，只是深色木窗
     put(new THREE.BoxGeometry(ww + 0.3, 0.1, 0.3), trim, 0, -wh / 2 - 0.1, 0.15); // 窗台
     put(new THREE.BoxGeometry(ww + 0.36, 0.2, 0.36), trim, 0, wh / 2 + 0.14, 0.18); // 窗楣
   };
   for (const [y0, hh] of [[0, H1], [H1, H2]] as const) {
     const wh = hh * 0.46, wy = y0 + hh * 0.46;
     for (let i = 0; i < n; i++) win(bayX(i), -D / 2 + 0.03, Math.PI, wy, 1.1, wh); // 后墙：七开间对齐正面
-    for (const sx of [-1, 1]) for (const z of [-3.9, -0.9, 2.1]) win(sx * W / 2, z, sx * Math.PI / 2, wy, 1.1, wh); // 两山：三扇
+    for (const sx of [-1, 1]) for (const z of [-4.0, 1.0]) win(sx * W / 2, z, sx * Math.PI / 2, wy + (y0 ? 0.1 : 0), 1.05, wh, true); // 两山：每层两扇（照片），前一扇离外廊约 2.5 米、后一扇离后墙约 2 米
   }
   // ---- 檐口：厚重的砖叠涩线脚（三层一层比一层挑出）----
   add(new THREE.BoxGeometry(W + 0.24, 0.22, D + 0.24), cornice, 0, HT + 0.03, 0);

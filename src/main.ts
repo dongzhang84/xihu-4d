@@ -41,6 +41,7 @@ import { placeYuewang } from './landmarks/yuewangPlace';
 import { placeYulou } from './landmarks/yulouPlace';
 import { placeFanghe } from './landmarks/fanghePlace';
 import { placeJianpao } from './landmarks/jianpaoPlace';
+import { placeBaoqing } from './landmarks/baoqingPlace';
 import { placeGushanPark } from './landmarks/gushanParkPlace';
 import { placeGushanRoad } from './landmarks/gushanRoadPlace';
 import { createFengxiaoqing, fxqGround, FXQ } from './landmarks/fengxiaoqing';
@@ -1970,6 +1971,10 @@ async function build() {
   const jianpao = query.has('nojp') ? new THREE.Group() : placeJianpao(terrain, [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])], water.calmMaterial());
   scene.add(jianpao);
   tmark('坚匏别墅');
+  // 抱青别墅（北山街 38–40 号，1907 年建；2026-12-04 用户审过设计稿 design/baoqing.html 设计稿 7）：楼和门前整平到路面高，四周 18 米缓坡接回（baoqingPlace.ts）。?nobq 调试对照
+  const baoqing = query.has('nobq') ? new THREE.Group() : placeBaoqing(terrain, [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])]);
+  scene.add(baoqing);
+  tmark('抱青别墅');
   // 孤山路（环孤山一圈的石板游步道，约 1915；2026-12-04 用户审过设计稿 design/gushanroad.html v4："画在3D大图上，并入main"）：
   // 西泠桥东南头 → 南岸经俞楼、孤山公园 → 东岸接白堤；北岸小径经放鹤亭、九曲桥 → 接白堤（gushanRoadPlace.ts）。?nogr 调试对照
   // 冯小青墓（孤山北麓，约 1915；2026-12-04 用户审过设计稿 design/fengxiaoqing.html："加到3D里"）：离北岸小径十几米，和孤山路共用一块局部地面（先路、再挖池削亭基）。?nofxq 调试对照
@@ -2155,6 +2160,9 @@ async function build() {
     // 坚匏别墅：湖上东南往西北看门楼、园子和山上主楼（2026-12-04）
     { name: '坚匏别墅', x: -216, z: -160, radius: 60,
       view: { position: V(-170, 45, -40), target: V(-216, 22, -160) } },
+    // 抱青别墅：北里湖上东南往西北看南立面、山墙（2026-12-04）
+    { name: '抱青别墅', x: -557.6, z: 112, radius: 40,
+      view: { position: V(-530, 9, 150), target: V(-557, 7, 112) } },
     { name: '灵隐寺', x: -4840, z: 2010, radius: 160,
       // 寺前路东南高处往西北看整个地基（台地、台阶、溪、寺前路）；俯视用 ?cam=-4835,420,2005,-4835,0,2004.9
       view: { position: V(-4700, 135, 2200), target: V(-4842, 60, 2000) } },
