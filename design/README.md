@@ -40,7 +40,7 @@
 | 保俶塔边的楼和亭（约 1915） | [baochu.html](baochu.html) | 已入库（2026-12-04，保俶塔 v6） | — | [保俶塔](../docs/research/保俶塔.md) |
 | 于谦墓（约 1915） | [yuqian.html](yuqian.html) | 设计稿 2 已审；主地图 v1（2026-12-04） | — | [于谦墓](../docs/research/于谦墓.md) |
 | 西泠印社早期四座（约 1915） | [xiling.html](xiling.html) | 设计稿 7 已审；主地图 v2（2026-12-04，背面、山墙开窗，题襟馆抬高） | — | [西泠印社](../docs/research/西泠印社.md) |
-| 抱朴道院（葛岭，1915–1919 大修后） | [baopu.html](baopu.html) | 设计稿 3 待审（2026-12-05） | — | [景点卡](../docs/research/抱朴道院.md) |
+| 抱朴道院（葛岭，1915–1919 大修后） | [baopu.html](baopu.html) | 设计稿 3；主场景打地基待审（2026-12-05） | — | [景点卡](../docs/research/抱朴道院.md) |
 | 孤云草舍（今新新饭店西楼，1912） | [guyun.html](guyun.html) | 设计稿 3，已进主场景（2026-12-05） | — | [景点卡](../docs/research/孤云草舍.md) |
 | 抱青别墅（1907） | [baoqing.html](baoqing.html) | 设计稿 8，已进主场景（2026-12-04） | — | [景点卡](../docs/research/抱青别墅.md) |
 | 坚匏别墅（小刘庄、小莲庄，约 1915） | [jianpao.html](jianpao.html) | 设计稿 5 已审；主地图 v2（2026-12-04） | — | [景点卡](../docs/research/坚匏别墅.md) |
@@ -288,7 +288,9 @@
 
 ## 抱朴道院（葛岭，1915–1919 大修后）
 
-页面 [baopu.html](baopu.html)（`?view=bird|gate|temple|court|chuyang|lake`），状态：**设计稿 3 待审**（2026-12-05，不进主场景）。景点卡 [docs/research/抱朴道院.md](../docs/research/抱朴道院.md)。
+页面 [baopu.html](baopu.html)（`?view=bird|gate|temple|court|chuyang|lake`），状态：**设计稿 3；主场景第一步打地基待审**（2026-12-05，`baopuPlace.ts`）。景点卡 [docs/research/抱朴道院.md](../docs/research/抱朴道院.md)。
+
+主场景地基（最新）：用户："开始在main 3D打地基，我看一下"。主地图里只放地基：石板路、山门条石台基、六亭和院内五座房的块石台基、顺坡石阶、初阳台石台、玉清宫台基；地形不改，道院和路边的随机树清掉。房子、亭、墙等用户看过地基再放。[全景](抱朴道院/主场景-地基-1.jpg)、[道院](抱朴道院/主场景-地基-2.jpg)
 
 v3（最新）：用户："院子里多加一些树"。院墙里离房子台基 2 米、离院墙 1.8 米以外撒了 16 棵（樟、松、桂混搭，大小不一）。其余同 v2。
 
