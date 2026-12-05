@@ -6,11 +6,11 @@
  * item：label 是按钮上写的字；go 是 landmarks 里的名字（省略就等于 label）；view 是不对应景点的单独机位（如双峰插云）。
  */
 export interface TabItem { label: string; go?: string; view?: { position: [number, number, number]; target: [number, number, number] } }
-export interface TabGroup { name: string; items: TabItem[] }
+export interface TabGroup { name: string; items: TabItem[]; noFly?: boolean } // noFly：组里景点很分散，点组只展开、镜头不动
 
 export const TAB_GROUPS: TabGroup[] = [
   { name: '全景', items: [] },
-  { name: '西湖十景', items: [
+  { name: '西湖十景', noFly: true, items: [
     { label: '苏堤春晓', go: '苏堤' },
     { label: '曲院风荷' },
     { label: '平湖秋月' },
@@ -23,16 +23,16 @@ export const TAB_GROUPS: TabGroup[] = [
     { label: '南屏晚钟', go: '净慈寺' },
     { label: '三潭印月' },
   ] },
-  { name: '名园', items: [
+  { name: '北山·孤山', items: ['断桥', '白堤', '锦带桥', '平湖秋月', '西泠桥', '保俶塔', '岳王庙', '曲院风荷'].map((label) => ({ label })) },
+  { name: '西岸', items: ['郭庄', '刘庄', '苏堤', '玉带桥', '花港观鱼', '蒋庄'].map((label) => ({ label })) },
+  { name: '湖中', items: ['小瀛洲', '湖心亭'].map((label) => ({ label })) },
+  { name: '南山', items: ['雷峰塔', '白云庵', '净慈寺'].map((label) => ({ label })) },
+  { name: '名园', noFly: true, items: [
     { label: '刘庄（水竹居）', go: '刘庄' },
     { label: '郭庄（宋庄）', go: '郭庄' },
     { label: '蒋庄（小万柳堂）', go: '蒋庄' },
     { label: '漪园（白云庵）', go: '白云庵' },
   ] },
-  { name: '北山·孤山', items: ['断桥', '白堤', '锦带桥', '平湖秋月', '西泠桥', '保俶塔', '岳王庙', '曲院风荷'].map((label) => ({ label })) },
-  { name: '西岸', items: ['郭庄', '刘庄', '苏堤', '玉带桥', '花港观鱼', '蒋庄'].map((label) => ({ label })) },
-  { name: '湖中', items: ['三潭印月', '湖心亭'].map((label) => ({ label })) },
-  { name: '南山', items: ['雷峰塔', '白云庵', '净慈寺'].map((label) => ({ label })) },
   { name: '东岸·城', items: ['柳浪闻莺', '钱王祠', '杭州城'].map((label) => ({ label })) },
-  { name: '湖外', items: ['灵隐寺', '六和塔', '钱塘江'].map((label) => ({ label })) },
+  { name: '湖外', noFly: true, items: ['灵隐寺', '六和塔', '钱塘江'].map((label) => ({ label })) },
 ];

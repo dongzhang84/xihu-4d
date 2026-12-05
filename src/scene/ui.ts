@@ -56,7 +56,7 @@ export function createTabBar(entries: TabEntry[]): { setActive(name: string | nu
 }
 
 /** 两级景点栏：groups 第一行，点组展开第二行；items 的 key 是到达后报回来的名字（景点名或单独机位的 label） */
-export interface GroupedTab { name: string; items: { label: string; key: string }[] }
+export interface GroupedTab { name: string; noFly?: boolean; items: { label: string; key: string }[] }
 export function createGroupedTabBar(groups: GroupedTab[], on: { group(g: GroupedTab): void; item(g: GroupedTab, key: string, label: string): void }): { setActive(key: string | null): void } {
   const st = document.createElement('style');
   st.textContent = CSS;

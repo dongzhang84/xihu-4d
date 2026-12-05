@@ -2052,7 +2052,7 @@ async function build() {
       view: { position: V(-2550, 90, 7820), target: V(600, -3, 6150) } },
     { name: '六和塔', x: LIUHE.x, z: LIUHE.z, radius: 90,
       // 江滩东南往西北看（同 Lockhart、二我轩老照片的方向）
-      view: { position: V(LIUHE.x + 160, 3, LIUHE.z + 260), target: V(LIUHE.x, liuheY + 22, LIUHE.z) } },
+      view: { position: V(LIUHE.x + 62, Math.max(3, terrain.heightAt(LIUHE.x + 62, LIUHE.z + 100) + 2), LIUHE.z + 100), target: V(LIUHE.x, liuheY + 26, LIUHE.z) } }, // 12-04 用户："六和塔的tab离开六和塔太远"，拉近到塔占画面大半
     { name: '白云庵', x: byP.x0 + 15, z: byP.z0 + 25, radius: 70,
       // 布里斯托 Ar01-026 的方向：湖上看门楼、码头、沿水花窗长墙
       view: { position: V(byP.x0 - 42, 2.5, byP.z0 + 14), target: V(byP.x0 + 4, 4, byP.z0 + 18) } },
@@ -2090,8 +2090,11 @@ async function build() {
       return { name: '白堤', x: mx, z: mz, radius: 30, view: { position: V(mx + px * 230, 28, mz + pz * 230), target: V(mx, 4, mz - 40) } };
     })(),
     // 三潭印月（小瀛洲）：从岛西南湖上斜着往东北看整座岛，前面是三座石塔和我心相印亭
-    { name: '三潭印月', x: -630, z: 2200, radius: 180,
+    { name: '小瀛洲', x: -630, z: 2200, radius: 180,
       view: { position: V(-760, 70, 2470), target: V(-625, 0, 2215) } },
+    // 三潭印月：湖面上低处看三座石塔（塔 2.3 米高，三塔中心约 −699, 2382），背后是小瀛洲（2026-12-04 用户："三潭印月指向三个石塔"）
+    { name: '三潭印月', x: -699, z: 2382, radius: 45,
+      view: { position: V(-718, 1.7, 2425), target: V(-700, 1.4, 2385) } }, // 近处一座塔（−714, 2416）在画面里，另两座在后面
     // 花港观鱼：从小园西南角往东北看御碑亭，和二我轩 1911 那张差不多的方向（背后是西里湖）
     { name: '花港观鱼', x: -940, z: 2958, radius: 45,
       view: { position: V(-966, 12, 2988), target: V(-934, 5, 2954) } },
@@ -2136,11 +2139,12 @@ async function build() {
     const l = landmarks.find((x) => x.name === name);
     if (l) nav.flyTo(l.view.position, l.view.target, l.name);
   };
-  const tabGroups: GroupedTab[] = TAB_GROUPS.map((g) => ({ name: g.name, items: g.items.filter((i) => i.view || landmarks.some((l) => l.name === (i.go ?? i.label))).map((i) => ({ label: i.label, key: i.view ? i.label : (i.go ?? i.label) })) }));
+  const tabGroups: GroupedTab[] = TAB_GROUPS.map((g) => ({ name: g.name, noFly: g.noFly, items: g.items.filter((i) => i.view || landmarks.some((l) => l.name === (i.go ?? i.label))).map((i) => ({ label: i.label, key: i.view ? i.label : (i.go ?? i.label) })) }));
   const tabViews = new Map(TAB_GROUPS.flatMap((g) => g.items.filter((i) => i.view).map((i) => [i.label, i.view!] as const)));
   const tabs = createGroupedTabBar(tabGroups, {
     group(g) {
       if (!g.items.length) return goTo(g.name);
+      if (g.noFly) return; // 分散的组（西湖十景、名园、湖外）只展开，不飞（12-04 用户："湖外的tab指向哪里啊？有点诡异"）
       // 组总览：组里各景点的中心，往东南上空退开，看得到整组
       const pts = g.items.map((i) => { const l = landmarks.find((x) => x.name === i.key); if (l) return [l.x, l.z, l.radius] as const; const v = tabViews.get(i.key)!; return [v.target[0], v.target[2], 300] as const; });
       const cx = pts.reduce((s2, p) => s2 + p[0], 0) / pts.length, cz = pts.reduce((s2, p) => s2 + p[1], 0) / pts.length;
