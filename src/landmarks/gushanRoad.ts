@@ -16,7 +16,7 @@ import xilingqiao from '../../data/features/xilingqiao.json';
  * 路面高度：经过俞楼、孤山公园、放鹤亭整平过的地方取它们的地面；其余取地形下包络再顺一顺；两头钉在西泠桥、九曲桥桥面、白堤堤面的高度。
  * 路两边接回原地形按高差放坡，不陡于 1:6（12-04 用户：要缓缓，不要挖山）。
  */
-export interface GushanRoad { name: string; w: number; p: THREE.Vector2[]; y: number[]; s: number[]; wv: number[] }
+export interface GushanRoad { name: string; w: number; p: THREE.Vector2[]; y: number[]; s: number[]; wv: number[]; bl: number[] }
 export function gushanRoadModel(H: (x: number, z: number) => number, baidiAll: [number, number][]) {
   // ---- 三处已有的景点：各自的整平地面 ----
   const PD = parkData as unknown as YueData & GushanParkData, YD = yulouData as unknown as YueData & YulouData;
@@ -48,6 +48,7 @@ export function gushanRoadModel(H: (x: number, z: number) => number, baidiAll: [
   const UNDER = 2; // 路往桥面底下伸 2 米：桥面端头不露缝
   zA[0] += zAd[0] * UNDER; zA[1] += zAd[1] * UNDER; zE[0] -= zEd[0] * UNDER; zE[1] -= zEd[1] * UNDER;
   const STUB = 6;
+  const BLEND = 4; // 路两边接回的最小宽度（米）
   // 白堤（同主地图 createCauseway：堤面宽 8、高 0.8，中间 0.7 米条石小径；西端多铺 8 米伸进孤山）。孤山路两头在堤上接进这条小径（12-04 用户：从断的地方连到白堤，smooth 相连）
   const bdTail = baidiAll.filter((p) => p[0] < -400);
   // （白堤西端伸进孤山的堤头不用：路在白堤出地面处对接）
@@ -114,7 +115,10 @@ export function gushanRoadModel(H: (x: number, z: number) => number, baidiAll: [
     y = y.map((v, i) => (base[i][1] ? base[i][0] : Math.max(0.7, v)));
     // 上白堤的最后 14 米路宽收到堤上条石小径的宽度（2.5 / 1.5 → 0.7），顺着接进去
     const tot = s[N - 1], wv = s.map((d) => (taper ? P.w + (BD_PATH_W - P.w) * THREE.MathUtils.smoothstep(d, tot - 14, tot) : P.w));
-    return { name: P.name, w: P.w, p, y, s, wv };
+    // 放坡宽度按路在这一点挖（垫）了多深定：不陡于 1:6，最少 4 米、最多 24 米（搜索半径 28 米以内，过了不会一刀切回）。
+    // 12-04 修：原来按每个地形点和路面的高差算，路沿山坡走时坡上的点高差大、放坡宽到几十米，整片坡被往下拉，到 28 米搜索半径外又跳回原地形，切出陡坎
+    const g0 = p.map((q) => siteGround(q.x, q.y)[0]), bl = y.map((v, i) => Math.min(24, Math.max(BLEND, 6 * Math.abs(g0[i] - v))));
+    return { name: P.name, w: P.w, p, y, s, wv, bl };
   });
   // 最近的路点：4 米一格的哈希
   const HC = 4, hash = new Map<string, [number, number][]>();
@@ -126,7 +130,6 @@ export function gushanRoadModel(H: (x: number, z: number) => number, baidiAll: [
     }
     return best;
   };
-  const BLEND = 4; // 路两边接回的宽度（米）
   const ground = (x: number, z: number) => {
     const [g] = siteGround(x, z), n = nearest(x, z);
     if (!n) return g;
@@ -134,7 +137,7 @@ export function gushanRoadModel(H: (x: number, z: number) => number, baidiAll: [
     if (d <= half) return ry;
     const capped = g; // 原来路边 20 米内削土包（坡 35%、20 米处一刀切回原地形），切出陡坎 → 去掉（12-04 用户：明显挖山的痕迹）
     // 接回原地形的宽度按高差放坡：不陡于 1:6（挖深 4 米就放 24 米），不切出陡坎（12-04 用户：要缓缓，不要挖山）
-    const bl = Math.max(BLEND, 6 * Math.abs(capped - ry));
+    const bl = r.bl[i];
     if (d >= half + bl) return capped;
     return ry + (capped - ry) * THREE.MathUtils.smoothstep(d, half, half + bl);
   };
