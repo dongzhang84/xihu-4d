@@ -31,7 +31,7 @@ function bigSlabTexture(): THREE.CanvasTexture {
     }
     y += rh;
   }
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(1 / 2.5, 1 / 3); t.anisotropy = 8;
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(1 / 2.5, 1 / 3); t.offset.set(0.5, 0); t.anisotropy = 8; // 路带 u 从 −1.25 到 1.25：挪半张，让一张贴图正好从路左边铺到右边（12-05 用户：路中间一道左右分界线）
   return t;
 }
 
@@ -40,17 +40,21 @@ export function createTianzhuRoad(G: (x: number, z: number) => number, w = 2.5):
   // 12-05 用户："找到这三个台阶了吗？去掉"——香道全程贴地铺大石板，不出踏步（原来坡度 > 12% 改踏步，白块突兀）
   const m = new THREE.Mesh(pavedRibbon(TZ_ROAD, w, G, 0.07, 0).surface, new THREE.MeshStandardMaterial({ map: bigSlabTexture(), color: '#ffffff', roughness: 0.95, side: THREE.DoubleSide, userData: { envScale: 0.25 } }));
   m.name = '香道石板路'; m.receiveShadow = true; grp.add(m);
-  // 杂草（"当年维护的很少"）：路两边一溜成丛，石缝里零星几簇；高 0.25–0.6 米，固定种子
+  // 杂草（"当年维护的很少"）：路面石缝里、路边都有，固定种子
   { let sd = 97; const r = () => { sd = (sd * 16807) % 2147483647; return sd / 2147483647; };
     const proto = createGrassTufts({ box: { x0: 0, x1: 1, z0: 0, z1: 1 }, count: 1, weight: () => 1, height: () => 0 });
     const mats: THREE.Matrix4[] = [], q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
     for (let i = 0; i + 1 < TZ_ROAD.length; i++) {
       const [ax, az] = TZ_ROAD[i], [bx, bz] = TZ_ROAD[i + 1], L = Math.hypot(bx - ax, bz - az), nx = -(bz - az) / L, nz = (bx - ax) / L;
-      for (let t = 0; t < L; t += 0.45 + r() * 1.0) {
-        const edge = r() < 0.85, side = r() < 0.5 ? -1 : 1, off = edge ? side * (w / 2 - 0.1 + r() * 0.5) : (r() - 0.5) * (w - 0.6);
-        if (!edge && r() > 0.25) continue; // 石缝里稀一点
-        const x = ax + ((bx - ax) * t) / L + nx * off, z = az + ((bz - az) * t) / L + nz * off, y = G(x, z) + (Math.abs(off) < w / 2 ? 0.06 : -0.02), s = (edge ? 0.3 : 0.18) + r() * (edge ? 0.35 : 0.15);
-        mats.push(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), q.setFromAxisAngle(up, r() * Math.PI * 2), new THREE.Vector3(s, s * (0.8 + r() * 0.7), s)));
+      // 12-05 用户："草为什么就长在石路两边？很多时候直接长在石路上"——六成长在路面石缝里（零星的、成小片的都有），四成在路边；路草矮（0.15–0.4 米）
+      for (let t = 0; t < L; t += 0.4 + r() * 0.9) {
+        const onRoad = r() < 0.6, n = onRoad && r() < 0.2 ? 3 + Math.floor(r() * 4) : 1; // 两成成小片
+        const off0 = onRoad ? (r() - 0.5) * (w - 0.3) : (r() < 0.5 ? -1 : 1) * (w / 2 + r() * 0.5);
+        for (let k = 0; k < n; k++) {
+          const off = off0 + (k ? (r() - 0.5) * 0.6 : 0), tt = t + (k ? (r() - 0.5) * 0.6 : 0);
+          const x = ax + ((bx - ax) * tt) / L + nx * off, z = az + ((bz - az) * tt) / L + nz * off, y = G(x, z) + (Math.abs(off) < w / 2 ? 0.06 : -0.02), s = onRoad ? 0.15 + r() * 0.2 : 0.25 + r() * 0.15;
+          mats.push(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), q.setFromAxisAngle(up, r() * Math.PI * 2), new THREE.Vector3(s, s * (0.8 + r() * 0.6), s)));
+        }
       }
     }
     const im = new THREE.InstancedMesh(proto.geometry, proto.material, mats.length); mats.forEach((m4, k) => im.setMatrixAt(k, m4)); im.computeBoundingSphere(); im.name = '香道杂草'; grp.add(im); }
