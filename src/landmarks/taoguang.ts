@@ -30,8 +30,8 @@ export const tgWorld = (s: number, t: number): [number, number] => [TG_O.x - s, 
 interface Pad { name: string; s0: number; s1: number; t0: number; t1: number }
 export const TG_PADS: Pad[] = [
   { name: '寺门台', s0: -1.5, s1: 5, t0: -6, t1: 6 },
-  { name: '大殿台', s0: 12, s1: 22, t0: -8.5, t1: 7 },
-  { name: '金莲池院', s0: 13, s1: 22, t0: -19.3, t1: -10.8 }, // 南边台帮离大殿台北边台帮 0.1 米
+  { name: '大殿台', s0: 12.7, s1: 22, t0: -8.5, t1: 7 }, // 前沿往里收 0.7：寺门到大殿 5 米高差要 8.5 米长的石阶
+  { name: '金莲池院', s0: 13, s1: 22, t0: -21.3, t1: -12.8 }, // 和大殿台之间留 4.3 米（两边台帮各 1.1 米），中间走上观海楼的石阶
   { name: '僧房台', s0: 14, s1: 21, t0: 9.6, t1: 19.6 }, // 北边台帮离大殿台南边台帮 > 0.1 米（不叠面）
   { name: '观海楼台', s0: 33, s1: 42, t0: -8.5, t1: 7 },
   { name: '炼丹台', s0: 55, s1: 61, t0: -3, t1: 3 },
@@ -90,13 +90,16 @@ function stepRibbon(pts: [number, number][], w: number, Y: HFn, Gr: HFn): { top:
   const gl = (i: number) => { const [nx, nz] = nrm(i), [x, z] = P[i]; return Math.min(Gr(x, z), Gr(x + nx * w / 2, z + nz * w / 2), Gr(x - nx * w / 2, z - nz * w / 2)); };
   // 分级：从下往上
   const treads: { a: number; b: number; y: number; lo: number }[] = [];
-  // 踏面别和台帮墙顶（台面 + 0.05）、压顶（+0.15）、铺地（+0.04）同高：差 2.5 厘米以内就抬到它上面 3 厘米
-  const adj = (v: number) => { for (const f of STEP_AVOID) if (Math.abs(v - f) < 0.025) return f + 0.03; return v; };
+  // 踏面别和台帮墙顶（台面 + 0.05）、压顶（+0.15）、铺地（+0.04）同高：差 2.5 厘米以内就让到它下面 3 厘米（让不了才抬到上面）
+  const adj = (v: number, prev = -Infinity) => { for (const f of STEP_AVOID) if (Math.abs(v - f) < 0.025) return f - 0.03 > prev + 0.1 ? f - 0.03 : f + 0.03; return v; };
+  // 每一点至少多高：先取路面 + 3 厘米，再从上往下推一遍（每米最多降 0.5，比石阶最陡 0.19/0.3 缓得多）——石阶要提前开始爬，才不会到台帮跟前还差一截
+  const NEED = P.map((_, i) => gw(i) + 0.03);
+  for (let i = P.length - 2; i >= 0; i--) NEED[i] = Math.max(NEED[i], NEED[i + 1] - 0.05);
   let a = 0, y = adj(gw(0) + 0.05), lo = gl(0);
   for (let i = 1; i < P.length; i++) {
-    const len = (i - a) * 0.1, need = gw(i) + 0.03;
+    const len = (i - a) * 0.1, need = NEED[i];
     lo = Math.min(lo, gl(i));
-    if (need > y && len >= 0.29) { treads.push({ a, b: i, y, lo }); y = adj(Math.min(need + 0.04, y + 0.17)); a = i; lo = gl(i); }
+    if (need > y && len >= 0.29) { treads.push({ a, b: i, y, lo }); y = adj(Math.min(need + 0.04, y + 0.19), y); a = i; lo = gl(i); }
   }
   treads.push({ a, b: P.length - 1, y, lo });
   const pos: number[] = [], uv: number[] = [], spos: number[] = [], suv: number[] = [];
@@ -110,8 +113,9 @@ function stepRibbon(pts: [number, number][], w: number, Y: HFn, Gr: HFn): { top:
     for (let i = t.a; i < t.b; i++) quad([side(i, -1, t.y), side(i, 1, t.y), side(i + 1, 1, t.y), side(i + 1, -1, t.y)], [[-w / 2, dAt[i]], [w / 2, dAt[i]], [w / 2, dAt[i + 1]], [-w / 2, dAt[i + 1]]]);
     // 踢面：这一级前沿，从上一级面（第一级从底）到这一级面
     const yPrev = k > 0 ? treads[k - 1].y : bot;
-    quad([side(t.a, 1, yPrev), side(t.a, -1, yPrev), side(t.a, -1, t.y), side(t.a, 1, t.y)], [[w / 2, yPrev], [-w / 2, yPrev], [-w / 2, t.y], [w / 2, t.y]]);
-    if (k > 0 && treads[k - 1].y > t.y) quad([side(t.a, -1, t.y), side(t.a, 1, t.y), side(t.a, 1, treads[k - 1].y), side(t.a, -1, treads[k - 1].y)], [[0, 0], [1, 0], [1, 1], [0, 1]]);
+    // 朝路的下方（往回）：逆时针要从 -1 侧起（原来顺序反了，踢面被背面剔除，看着只剩一片片踏板）
+    quad([side(t.a, -1, yPrev), side(t.a, 1, yPrev), side(t.a, 1, t.y), side(t.a, -1, t.y)], [[-w / 2, yPrev], [w / 2, yPrev], [w / 2, t.y], [-w / 2, t.y]]);
+    if (k > 0 && treads[k - 1].y > t.y) quad([side(t.a, 1, t.y), side(t.a, -1, t.y), side(t.a, -1, treads[k - 1].y), side(t.a, 1, treads[k - 1].y)], [[0, 0], [1, 0], [1, 1], [0, 1]]);
     // 两侧：从埋深到踏面
     for (let i = t.a; i < t.b; i++) for (const sg of [-1, 1]) {
       const p = [side(i, sg, bot), side(i + 1, sg, bot), side(i + 1, sg, t.y), side(i, sg, t.y)];
@@ -258,7 +262,7 @@ export function createTaoguang(H: HFn, G: HFn, label?: Label): THREE.Group {
   { // 大殿（供韬光禅师；白居易题其堂"法安" [文献]，1915 年叫什么殿没查到）
     const P = pad('大殿台'), f = P.L + 0.55; plinth(18, 0, 8.6, 11.8, f, P.L - 0.4, '大殿台基');
     place(createHall({ width: 10.6, depth: 7.4, bays: 3, storeys: 1, storey1: 4.0, roofOver: 1.1, roofHeight: 2.6, lift: 0.45, front: 'window', back: 'wall', frontBays: ['kanchuang', 'geshan', 'kanchuang'], plaque: '法安堂', aged: 0.35, agedSeed: 71 }), 18, 0, f, '大殿（法安堂）');
-    stepsTo(root, M, Y, [[...tgWorld(13.6, 0)], [...tgWorld(12.6, 0)]], 2.2, slab); // 殿前一小段阶沿踏步
+    stepsTo(root, M, Y, [[...tgWorld(13.65, 0)], [...tgWorld(13.0, 0)]], 2.2, slab); // 殿前一小段阶沿踏步
   }
   { // 观海楼：两层，底层吕纯阳殿，楼上望钱塘江
     const P = pad('观海楼台'), f = P.L + 0.55; plinth(38, 0, 8.4, 12.4, f, P.L - 0.4, '观海楼台基');
@@ -270,14 +274,14 @@ export function createTaoguang(H: HFn, G: HFn, label?: Label): THREE.Group {
     place(createHall({ width: 8.6, depth: 5.6, bays: 3, storeys: 1, storey1: 3.2, roofOver: 0.9, roofHeight: 1.9, lift: 0.25, front: 'window', back: 'wall', plainFront: ['win', 'door', 'win'], plainBack: ['wall', 'wall', 'wall'], aged: 0.5, agedSeed: 73 }), 17.5, 14.6, f, '僧房');
   }
   { // 金莲池小院：石栏方池（韬光"引水种金莲"），旁边一口小井（烹茗井 [推测]）
-    const P = pad('金莲池院'), [x, z] = tgWorld(17.5, -14.5);
+    const P = pad('金莲池院'), [x, z] = tgWorld(17.5, -16.5);
     root.add(Object.assign(stonePool(M, x, z, 4.2, 3.0, P.L - 0.2, P.L + 0.55, true), { name: '金莲池' }));
-    const [wx, wz] = tgWorld(20.5, -17.6), well = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.6, 0.6, 16, 1, true), M.slab); well.position.set(wx, P.L + 0.36, wz); well.name = '烹茗井'; root.add(well);
+    const [wx, wz] = tgWorld(20.5, -19.6), well = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.6, 0.6, 16, 1, true), M.slab); well.position.set(wx, P.L + 0.36, wz); well.name = '烹茗井'; root.add(well);
     const wt = new THREE.Mesh(new THREE.CircleGeometry(0.5, 16).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#141a18', roughness: 0.1 })); wt.position.set(wx, P.L + 0.35, wz); root.add(wt);
     // 院子北边、西边一道白粉矮墙（院墙），东边开敞对着坡
     const wm = new THREE.MeshStandardMaterial({ map: agedWallTexture(77, 0.8, 0.2), color: '#e0dbcf', roughness: 0.96 });
     // 北墙到转角里沿收住，西墙通长、高出 4 厘米（转角不叠面）
-    for (const [s0, t0, s1, t1, h] of [[13.3, -19.0, 21.55, -19.0, 1.56], [21.7, -19.15, 21.7, -11.1, 1.6]] as const) {
+    for (const [s0, t0, s1, t1, h] of [[13.3, -21.0, 21.55, -21.0, 1.56], [21.7, -21.15, 21.7, -13.1, 1.6]] as const) {
       const [xa, za] = tgWorld(s0, t0), [xb, zb] = tgWorld(s1, t1), len = Math.hypot(xb - xa, zb - za);
       const m = new THREE.Mesh(wallUV(new THREE.BoxGeometry(xa === xb ? 0.3 : len, h, xa === xb ? len : 0.3).toNonIndexed(), 0, h), wm); m.position.set((xa + xb) / 2, P.L + 0.06 + h / 2, (za + zb) / 2); m.castShadow = true; m.name = '金莲池院墙'; root.add(m);
     }
@@ -294,11 +298,11 @@ export function createTaoguang(H: HFn, G: HFn, label?: Label): THREE.Group {
 
   // ---- 石阶 ----
   stepsTo(root, M, Y, TG_PATH, 1.7, slab, '韬光径（条石石阶）');
-  stepsTo(root, M, Y, [tgWorld(4.4, 0), tgWorld(12.6, 0)], 2.0, slab, '寺门到大殿石阶');
-  stepsTo(root, M, Y, [tgWorld(12.6, -6.4), tgWorld(16, -8.3), tgWorld(19, -9.8), tgWorld(20.4, -11.4)], 1.3, slab, '去金莲池院石阶'); // 从大殿台东北角斜着上
+  stepsTo(root, M, Y, [tgWorld(3.95, 0), tgWorld(13.3, 0)], 2.0, slab, '寺门到大殿石阶');
+  stepsTo(root, M, Y, [tgWorld(14.6, -6.9), tgWorld(14.6, -14.2)], 1.3, slab, '去金莲池院石阶'); // 从大殿台北边直着上
   stepsTo(root, M, Y, [tgWorld(5.2, 4), tgWorld(10, 7.5), tgWorld(14.6, 10.3)], 1.3, slab, '去僧房石阶');
-  stepsTo(root, M, Y, [tgWorld(16, -7.6), tgWorld(22.5, -9.4), tgWorld(28, -10.4), tgWorld(33.8, -7.6)], 1.4, slab, '大殿北边上观海楼石阶');
-  stepsTo(root, M, Y, [tgWorld(41.5, -7.8), tgWorld(46, -11), tgWorld(52, -8), tgWorld(55.8, -2.4)], 1.2, slab, '上炼丹台石阶');
+  stepsTo(root, M, Y, [tgWorld(16.6, -7.0), tgWorld(19.6, -10.65), tgWorld(29.6, -10.65), tgWorld(33.8, -7.4)], 1.4, slab, '大殿北边上观海楼石阶'); // 走大殿台和金莲池院之间的空当
+  stepsTo(root, M, Y, [tgWorld(41.5, -7.8), tgWorld(44.5, -12), tgWorld(52.5, -13.5), tgWorld(51, -8), tgWorld(55.6, -2.0)], 1.2, slab, '上炼丹台石阶'); // 12 米高差，折一道（26 米长）
   stepsTo(root, M, Y, [tgWorld(60.6, 1), tgWorld(64, 0.5), tgWorld(68.5, -1.5), tgWorld(71.4, -0.6)], 1.0, slab, '去丹崖宝洞石阶');
 
   // ---- 竹子、树 ----
@@ -306,7 +310,7 @@ export function createTaoguang(H: HFn, G: HFn, label?: Label): THREE.Group {
 
   if (label) {
     const lb = (t: string, s: number, tt: number, dy: number) => { const [x, z] = tgWorld(s, tt); label(t, x, G(x, z) + dy, z); };
-    lb('寺门', 1.6, 0, 8); lb('大殿（法安堂）', 18, 0, 9); lb('金莲池', 17.5, -14.5, 4); lb('僧房', 17.5, 14.6, 7); lb('观海楼（吕纯阳殿）', 38, 0, 13);
+    lb('寺门', 1.6, 0, 8); lb('大殿（法安堂）', 18, 0, 9); lb('金莲池', 17.5, -16.5, 4); lb('僧房', 17.5, 14.6, 7); lb('观海楼（吕纯阳殿）', 38, 0, 13);
     lb('炼丹台、观海亭', 58, 0, 7); lb('潜龙池', 66, 3.5, 3); lb('丹崖宝洞', 72, 0, 8); lb('韬光径', -60, 0, 4);
   }
   return root;

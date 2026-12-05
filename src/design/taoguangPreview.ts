@@ -29,9 +29,9 @@ const X0 = -5440, X1 = -5090, Z0 = 1680, Z1 = 2000, CX = (X0 + X1) / 2, CZ = (Z0
 }
 const site = createTaoguang(H, G, (t, x, y, z) => label(t, x, y, z, 2.2)); scene.add(site);
 installCoplanar(site);
-(window as unknown as { __tg: unknown }).__tg = { site, G }; // 调试：查石阶悬空
 labels.visible = query.get('labels') === '1' || (query.get('labels') !== '0' && ['bird', 'top', null].includes(query.get('view')) && !query.get('cam'));
 const L = tgLevels(H);
+(window as unknown as { __tg: unknown }).__tg = { site, G, L }; // 调试：查石阶悬空、各台面高
 const W = (s: number, t: number, y: number) => { const [x, z] = tgWorld(s, t); return V(x, y, z); };
 const g = (s: number, t: number) => G(...tgWorld(s, t));
 light(W(30, 0, L[4]), 120);
@@ -42,7 +42,7 @@ views({
   lou: [W(34.3, -2.5, L[4] + 6.6), W(-400, 60, L[0] - 25)], // 观海楼楼上往东南远看
   side: [W(14, 85, L[1] + 52), W(36, 0, L[3])], // 南边竹梢上方看层层台地
   yard: [W(12.8, 4.5, L[1] + 1.7), W(40, -2, L[4] + 6)], // 大殿前往上看观海楼
-  pool: [W(23.5, -9.5, L[2] + 5.5), W(16.5, -15, L[2])], // 金莲池
+  pool: [W(23.5, -11.5, L[2] + 5.5), W(16.5, -17, L[2])], // 金莲池
   path: [V(-5212, G(-5212, 1805.5) + 1.8, 1805.5), V(-5262, G(-5262, 1794) + 5, 1794)], // 韬光径半路往上看
 }, 'photo');
 run(() => {});
