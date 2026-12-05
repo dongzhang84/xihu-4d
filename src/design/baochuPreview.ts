@@ -86,7 +86,7 @@ for (const b of S.buildings) {
   const [x, z] = W(...b.c);
   let o: THREE.Group, top: number;
   if (b.type === 'arcade') { const p = b.params as unknown as ArcadeVillaParams; o = createArcadeVilla(p); o.position.set(x, b.pad + (p.plinth ?? 0.6), z); top = p.storey1 + p.storey2 + (p.roofHeight ?? 3) + 2; }
-  else { const p = b.params as unknown as GableHouseParams; o = createGableHouse(p); o.position.set(x, b.pad + (p.base ?? 0.4), z); top = p.wallHeight + p.roofHeight + 2; }
+  else { const p = b.params as unknown as GableHouseParams; o = createGableHouse(p, new THREE.MeshStandardMaterial({ color: '#8f8b80', roughness: 0.95, userData: { envScale: 0.3 } })); /* 必须传台基材质，不传就不做台基、房子悬空 0.4 米（12-04 用户截图） */ o.position.set(x, b.pad + (p.base ?? 0.4), z); top = p.wallHeight + p.roofHeight + 2; }
   o.rotation.y = b.rot; o.name = b.name; siteGrp.add(o);
   label(b.name, x, b.pad + top + 2, z, 2.4);
 }
