@@ -270,6 +270,11 @@ export function createYueFoundation(D: YueData, M: YueMats, G: ReturnType<typeof
       for (let k = 0; k < n; k++) {
         const s0 = k / n, s1 = (k + 1) / n, mu = a + (c - a) * (s0 + s1) / 2, mv = b + (d - b) * (s0 + s1) / 2;
         if (w.gates?.some(([[ga, gb], [gc, gd]]) => mu >= Math.min(ga, gc) - 0.01 && mu <= Math.max(ga, gc) + 0.01 && mv >= Math.min(gb, gd) - 0.01 && mv <= Math.max(gb, gd) + 0.01)) continue;
+        { // 门洞两边 1 米（门垛和墙身断头）也不铺墙基：门垛自己砌到地下，墙基端面和门垛端面会叠（叠面，2026-12-04）
+          const p0u = a + (c - a) * s0, p0v = b + (d - b) * s0, p1u = a + (c - a) * s1, p1v = b + (d - b) * s1;
+          const nearGate = w.gates?.some(([[ga, gb], [gc, gd]]) => { const gm = [(ga + gc) / 2, (gb + gd) / 2], hw = Math.hypot(gc - ga, gd - gb) / 2 + 1.0; return Math.hypot(p0u - gm[0], p0v - gm[1]) < hw || Math.hypot(p1u - gm[0], p1v - gm[1]) < hw; });
+          if (nearGate) continue;
+        }
         const gs = [G.ground(mu, mv), G.ground(mu + 0.5, mv), G.ground(mu - 0.5, mv), G.ground(mu, mv + 0.5), G.ground(mu, mv - 0.5), G.ground(a + (c - a) * s0, b + (d - b) * s0), G.ground(a + (c - a) * s1, b + (d - b) * s1)];
         const y = Math.max(...gs.slice(0, 5)), yLow = Math.min(...gs); // 底面伸到最低点：墙横穿下切的坡（孤山公园后墙接台阶）时墙基不悬空、不和墙面贴着闪（2026-12-04 用户截图）
         // 顶面顺坡：两头各取端点四周最高的地面 + 0.5，前后段在端点上同高，接成一条斜线（原来每米一个平顶方块，沿山坡成一级级锯齿，2026-12-04 文澜阁用户：上山的地方到处都是台阶）
@@ -309,7 +314,7 @@ export function createYueFoundation(D: YueData, M: YueMats, G: ReturnType<typeof
     const sgn = s.dir.startsWith('+') ? 1 : -1, along = s.dir.endsWith('u');
     void i;
     for (let k = 0; k < n; k++) { // 第 k 级（从高往低数），沿 dir 从高处那头排到低处那头，下面实心埋 0.3
-      const top = s.to - k * rise, h = top - s.from + 0.3, off = sgn * (-run / 2 + (k + 0.5) * 0.32);
+      const top = s.to - k * rise + 0.03, h = top - s.from + 0.3, off = sgn * (-run / 2 + (k + 0.5) * 0.32); // 高出 3 厘米：顶上一级伸进上一级台地的那一截不和地面同高（叠面，2026-12-04）
       const g = along ? new THREE.BoxGeometry(0.32, h, s.w) : new THREE.BoxGeometry(s.w, h, 0.32);
       steps.push(g.translate(along ? s.c[0] + off : s.c[0], s.from - 0.3 + h / 2, along ? s.c[1] : s.c[1] + off));
     }

@@ -48,7 +48,7 @@ const H = (x: number, z: number) => {
 const baidi = ((await (await fetch(`${import.meta.env.BASE_URL}data/geo.json`)).json()) as { baidi: [number, number][] }).baidi;
 const RM = gushanRoadModel(H, baidi);
 const D = data as unknown as YueData & WenlanData, F = yueFrame(D);
-const G = yueGround(D, (u, v) => RM.ground(...F.toWorld(u, v))); // 孤山路改过的地面上再做文澜阁的台地
+const G = yueGround(D, (u, v) => H(...F.toWorld(u, v))); // 同主地图：文澜阁按原地形做台地，孤山路按文澜阁的地面接（gushanRoad.ts 的 sites 里有文澜阁）
 const PD = parkData as unknown as YueData & GushanParkData, PF = yueFrame(PD), PG = yueGround(PD, (u, v) => H(...PF.toWorld(u, v)));
 /** 本页地面（文澜阁坐标）：孤山公园整平过的地方取公园地面，其余取文澜阁地面 */
 const ground = (u: number, v: number) => {
