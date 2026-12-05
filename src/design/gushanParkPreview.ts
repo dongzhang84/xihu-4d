@@ -67,7 +67,20 @@ const mats = yueMaterials();
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = pm.map!.colorSpace;
   pm.map = t; pm.color.set('#c6c8c8'); pm.needsUpdate = true;
 }
-{ const found = createYueFoundation(D, mats, G); stoneRetainingWalls(found); scene.add(found); }
+{
+  const found = createYueFoundation(D, mats, G); stoneRetainingWalls(found);
+  // 地面铺石用淡灰色，台基顶面保持原来的灰（12-04 用户：台子上的铺石不变，地面的铺石用淡灰色）
+  const pm = mats.paving as THREE.MeshStandardMaterial, src = pm.map!.image as HTMLCanvasElement;
+  const lc = document.createElement('canvas'); lc.width = src.width; lc.height = src.height;
+  const lg = lc.getContext('2d')!; lg.drawImage(src, 0, 0);
+  const li = lg.getImageData(0, 0, lc.width, lc.height), q = li.data;
+  for (let i = 0; i < q.length; i += 4) for (let k = 0; k < 3; k++) q[i + k] = 150 + q[i + k] * 0.42; // 提亮、压低反差：淡灰
+  lg.putImageData(li, 0, 0);
+  const lt = new THREE.CanvasTexture(lc); lt.wrapS = lt.wrapT = THREE.RepeatWrapping; lt.colorSpace = pm.map!.colorSpace;
+  const light = pm.clone(); light.map = lt; light.color.set('#e4e6e6');
+  found.traverse((o) => { if (o instanceof THREE.Mesh && o.name.startsWith('铺地·') && o.material === mats.paving) o.material = light; });
+  scene.add(found);
+}
 if (query.get('step') !== '1') scene.add(createGushanPark(D as YueData & GushanParkData, mats, G)); // ?step=1 只看地基
 
 // 水：西湖（湖面 y = 0，孤山路南边）、院里小池和六一泉池（各自水位）
