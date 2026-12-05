@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createHall } from '../generators/hall';
 import { agedWallTexture, wallUV, gableCap } from '../generators/gardenWall';
 import { tileTexture } from '../generators/pavilion';
@@ -239,24 +239,83 @@ function stonePool(M: XilingStone, cx: number, cz: number, sx: number, sz: numbe
 }
 
 /** 丹崖：一面灰岩石壁（几块变形大石拼成），正中一个黑洞口 */
+/**
+ * 丹崖宝洞（2026-12-05 用户："这个山洞太假了吧"——原来是岩石前草地上立一块黑色半椭圆片）。改成：
+ * - 岩壁：一面朝东的微红石壁（"丹崖"），沿 t 长 18 米、正中高约 7 米、两头收到地面；面上起伏 0.5 米上下；壁顶往后（往西）斜着接回山坡，埋进地里。
+ * - 洞口开在岩壁正中脚下：轮廓不规则的拱（宽约 2.3、高约 2.5），岩面自己往里凹进 3.4 米，越深越暗，洞口一圈石唇；洞底贴着山坡往里抬（不挖地形）。
+ * - 两头几块散石，接住岩壁和山坡。
+ */
 function cliffWithCave(G: HFn, s: number, t: number): THREE.Group {
   const g = new THREE.Group(); g.name = '丹崖宝洞';
-  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, color: '#6b6359', roughness: 0.97 });
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, color: '#7a6e64', roughness: 0.96, side: THREE.FrontSide }); // 顶点色乘一层偏红的深灰（原来直接用顶点色，发白）
+  const nz = (a: number, b: number, k = 0) => 0.5 * Math.sin(a * 0.9 + b * 0.35 + k) + 0.3 * Math.sin(a * 2.3 - b * 1.1 + 2 * k) + 0.18 * Math.sin(a * 5.1 + b * 3.7 + 3 * k);
+  const rockCol = (a: number, b: number, dark = 1) => { const st = 0.07 * Math.sin(a * 8.3 + 0.6 * Math.sin(b * 1.7)), v = (0.5 + 0.16 * nz(a * 1.7, b * 1.3, 4) + st - 0.06 * Math.max(0, Math.sin(a * 2.9 - b * 0.4))) * dark, lich = Math.max(0, nz(a * 0.8, b * 0.9, 7) - 0.45) * 0.25; return [v * (1.04 - lich), v * (0.9 + lich * 0.6), v * (0.8 - lich * 0.2)]; }; // 微红，竖向水痕、暗斑、少许青苔
+  const sF = s + 1.5, Hmax = 7, T = 9; // 岩壁前沿（本地 s）、正中高、半长
+  const hAt = (tt: number) => Hmax * Math.pow(Math.max(0, 1 - (tt / T) ** 2), 0.35) * (0.86 + 0.1 * Math.sin(tt * 1.3) + 0.06 * Math.sin(tt * 3.1 + 1));
+  const W = (ss: number, tt: number, y: number) => { const [x, z] = tgWorld(ss, t + tt); return new THREE.Vector3(x, y, z); };
+  const base = (tt: number) => { let lo = Infinity; for (const ds of [-0.5, 0, 0.5, 1]) { const [x, z] = tgWorld(sF + ds, t + tt); lo = Math.min(lo, G(x, z)); } return lo; };
+  const pos: number[] = [], col: number[] = [], shd: number[] = [];
+  const tri = (A: THREE.Vector3, B: THREE.Vector3, C: THREE.Vector3, ca: number[], cb: number[], cc: number[], outward: THREE.Vector3) => {
+    const n = new THREE.Vector3().subVectors(B, A).cross(new THREE.Vector3().subVectors(C, A));
+    const [P1, P2, c1, c2] = n.dot(outward) >= 0 ? [B, C, cb, cc] : [C, B, cc, cb];
+    pos.push(A.x, A.y, A.z, P1.x, P1.y, P1.z, P2.x, P2.y, P2.z); col.push(...ca, ...c1, ...c2); shd.push(1, 1, 1);
+  };
+  const east = (() => { const [x0, z0] = tgWorld(0, 0), [x1, z1] = tgWorld(-1, 0); return new THREE.Vector3(x1 - x0, 0, z1 - z0).normalize(); })(); // 朝东（s 减小）
+  // 岩壁正面：t、v（离地高，按 0.25 米一格；顶边跟着 hAt），面往外（东）起伏，往上微微后仰。
+  // 洞不在岩壁上挖洞、另接隧洞（那样接缝处总有缝和尖片），而是岩面自己往里凹进去：
+  // 洞口是不规则的拱（半宽约 1.15、拱顶离地约 3），口内岩面往里退，洞口一圈斜着收进去（轮廓往里 45% 处才到底），最深 3.4 米，越深越暗；
+  // 洞口外一圈往外鼓 0.18 米做石唇。往里退的点不许钻到地面下：退到地面高出它 5 厘米为止，于是洞底就是一层贴着山坡往里抬的暗色岩面（不挖地形）。
+  const dT = 0.12, nT = Math.round(2 * T / dT), nV = 72;
+  const recess = (tt: number, v: number) => {
+    const dv = v - 1.1, ang = Math.atan2(dv, tt), rw = 1 + 0.08 * Math.sin(3 * ang + 1) + 0.04 * Math.sin(7 * ang + 2);
+    const e = Math.pow(Math.pow(Math.abs(tt) / 1.15, 2.4) + Math.pow(Math.abs(dv) / 1.9, 2.4), 1 / 2.4) / rw;
+    return { e, D: (() => { const u = Math.min(1, Math.max(0, (1 - e) / 0.45)); return 3.4 * u * u * (3 - 2 * u); })(), lip: e >= 1 && e < 1.4 ? 0.18 * Math.sin(Math.PI * (e - 1) / 0.4) : 0 };
+  };
+  const face = (i: number, j: number) => {
+    const tt = -T + i * dT, h = hAt(tt), v = -0.5 + (h + 0.5) * j / nV, b0 = base(tt), y = b0 + v, rc = recess(tt, v);
+    const flat = Math.min(1, Math.max(0, (rc.e - 1.3) / 0.8)), sFace = sF - (0.45 * nz(tt, v) + 0.25 * Math.sin(v * 0.8 + tt * 0.4)) * flat + 0.12 * v - rc.lip;
+    let D = rc.D;
+    for (let it = 0; it < 40 && D > 0; it++) { const [x, z] = tgWorld(sFace + D, t + tt); if (y >= G(x, z) + 0.05) break; D = Math.max(0, D - 0.1); }
+    const inside = Math.min(1, Math.max(0, (1.02 - rc.e) / 0.3)), dark = 1 - 0.95 * Math.max(Math.pow(Math.min(1, D / 1.3), 0.7), 0.85 * inside); // 洞口轮廓里面都暗（洞底贴坡往里抬，退得浅也要暗），轮廓才读得出来
+    return { p: W(sFace + D, tt, y), v, tt, c: rockCol(tt, v), e: rc.e, k: dark };
+  };
+  // 绕序全壁统一：按一块平的格子（远离洞口）定，凹进去的侧壁跟着网格拓扑走，自然朝洞里
+  const flip = (() => { const i = 4, j = 10, a = face(i, j), b = face(i + 1, j), c = face(i + 1, j + 1); return new THREE.Vector3().subVectors(b.p, a.p).cross(new THREE.Vector3().subVectors(c.p, a.p)).dot(east) < 0; })();
+  for (let i = 0; i < nT; i++) for (let j = 0; j < nV; j++) {
+    const a = face(i, j), b = face(i + 1, j), c = face(i + 1, j + 1), d = face(i, j + 1);
+    const q = flip ? [a, c, b, a, d, c] : [a, b, c, a, c, d];
+    for (const r of q) { pos.push(r.p.x, r.p.y, r.p.z); col.push(...r.c); shd.push(r.k); }
+  }
+  // 壁顶往后斜着接回山坡（每米降 0.35，往后 14 米，末端埋到地下）
+  const back = (i: number, k: number) => {
+    const top = face(i, nV), tt = top.tt; if (k === 0) return { p: top.p, tt, k };
+    const [x, z] = tgWorld(sF + 0.12 * top.v + k, t + tt), gy = G(x, z);
+    const y = k === 14 ? gy - 0.6 : Math.max(top.p.y - k * 0.35 + 0.15 * nz(tt * 1.3, k), gy + 0.1); // 末一排埋进地里
+    return { p: new THREE.Vector3(x, y, z), tt, k };
+  };
+  for (let i = 0; i < nT; i++) for (let k = 0; k < 14; k++) {
+    const a = back(i, k), b = back(i + 1, k), c = back(i + 1, k + 1), d = back(i, k + 1);
+    tri(a.p, b.p, c.p, rockCol(a.tt, 9 + a.k), rockCol(b.tt, 9 + b.k), rockCol(c.tt, 9 + c.k), new THREE.Vector3(0, 1, 0)); tri(a.p, c.p, d.p, rockCol(a.tt, 9 + a.k), rockCol(c.tt, 9 + c.k), rockCol(d.tt, 9 + d.k), new THREE.Vector3(0, 1, 0));
+  }
+  let geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); geo.setAttribute('shade', new THREE.Float32BufferAttribute(shd, 1));
+  geo = mergeVertices(geo, 1e-3); geo.computeVertexNormals(); // 合并顶点算平滑法线（原来一块块三角面）
+  // 洞里暗：每个顶点一个 shade（0–1），在光照算完以后乘上去——太阳照不进洞；顶点之间平滑过渡，洞口轮廓没有锯齿
+  const wallMat = mat.clone();
+  wallMat.onBeforeCompile = (sh) => {
+    sh.vertexShader = 'attribute float shade;\nvarying float vShade;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vShade = shade;');
+    sh.fragmentShader = 'varying float vShade;\n' + sh.fragmentShader.replace('#include <dithering_fragment>', '#include <dithering_fragment>\n  gl_FragColor.rgb *= vShade;');
+  };
+  wallMat.customProgramCacheKey = () => 'tg-cave-shade';
+  const wall = new THREE.Mesh(geo, wallMat); wall.castShadow = wall.receiveShadow = true; wall.name = '丹崖（岩壁）'; g.add(wall);
+  // 两头散石
   let sd = 11; const r = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
   const geos: THREE.BufferGeometry[] = [];
-  for (let k = 0; k < 9; k++) {
-    const ss = s + 1.5 + r() * 4, tt = t - 9 + k * 2.2 + r(), [x, z] = tgWorld(ss, tt), geo = new THREE.IcosahedronGeometry(1, 3), p = geo.getAttribute('position'), col: number[] = [];
-    const sx = 2 + r() * 1.5, sy = 3 + r() * 3, sz = 1.6 + r() * 1.2, ph = r() * 9;
-    for (let i = 0; i < p.count; i++) { const X = p.getX(i), Y = p.getY(i), Z = p.getZ(i), n = 1 + 0.18 * Math.sin(X * 3 + ph) * Math.cos(Z * 2.6 + ph) + 0.08 * Math.sin(Y * 9 + X * 4); p.setXYZ(i, X * sx * n, Math.max(Y, -0.4) * sy * n, Z * sz * n); const v = 0.6 + 0.25 * Math.sin(X * 6 + Y * 4 + ph) - (Y < 0 ? 0.15 : 0); col.push(v * 1.02, v * 0.92, v * 0.84); } // 微红（"丹崖"）
-    geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); geo.deleteAttribute('uv');
-    geo.rotateY(r() * 6).translate(x, G(x, z) - 0.5, z); geo.computeVertexNormals(); geos.push(geo);
+  for (const [ss, tt, sc] of [[sF + 0.5, -T - 0.8, 1.4], [sF + 1.8, -T + 0.6, 1.0], [sF + 0.4, T + 0.6, 1.3], [sF + 2.0, T - 0.8, 0.9], [sF - 1.2, -T + 2.2, 0.6], [sF - 1.0, T - 2.5, 0.7]] as const) {
+    const [x, z] = tgWorld(ss, tt), rg = new THREE.IcosahedronGeometry(1, 2), p = rg.getAttribute('position'), c: number[] = [], ph = r() * 9;
+    for (let i = 0; i < p.count; i++) { const X = p.getX(i), Y = p.getY(i), Z = p.getZ(i), n = 1 + 0.2 * Math.sin(X * 3 + ph) * Math.cos(Z * 2.6 + ph); p.setXYZ(i, X * 1.5 * sc * n, Math.max(Y, -0.3) * 1.1 * sc * n, Z * 1.2 * sc * n); c.push(...rockCol(X * 3, Y * 3 + ph, 0.95)); }
+    rg.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); rg.deleteAttribute('uv'); rg.deleteAttribute('normal'); rg.rotateY(r() * 6).translate(x, G(x, z) - 0.3, z); rg.computeVertexNormals(); geos.push(rg.toNonIndexed());
   }
-  const rock = new THREE.Mesh(mergeGeometries(geos), mat); rock.castShadow = rock.receiveShadow = true; g.add(rock);
-  { // 洞口：岩壁前一块黑色半椭圆（略往外凸的壳），朝东
-    const [x, z] = tgWorld(s + 0.6, t), y = G(x, z);
-    const sh = new THREE.Shape(); sh.moveTo(-0.9, 0); sh.lineTo(-0.9, 1.1); sh.absellipse(0, 1.1, 0.9, 0.9, Math.PI, 0, true, 0); sh.lineTo(0.9, 0); sh.closePath();
-    const m = new THREE.Mesh(new THREE.ShapeGeometry(sh, 16).rotateY(Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#0c0b0a' })); m.position.set(x, y - 0.1, z); g.add(m);
-  }
+  const rocks = new THREE.Mesh(mergeGeometries(geos), mat); rocks.castShadow = rocks.receiveShadow = true; rocks.name = '丹崖散石'; g.add(rocks);
   return g;
 }
 
