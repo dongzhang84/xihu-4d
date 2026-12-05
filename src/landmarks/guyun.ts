@@ -224,8 +224,8 @@ export function createGuyun(G: (x: number, z: number) => number, site?: { level:
     add(new THREE.CircleGeometry(0.3, 20), glass, 0, y0 + 1.45, tz + fd + 0.02);
     add(new THREE.BoxGeometry(0.6, 0.04, 0.04), red, 0, y0 + 1.45, tz + fd + 0.09); add(new THREE.BoxGeometry(0.04, 0.6, 0.04), red, 0, y0 + 1.45, tz + fd + 0.15);
     const sur = add(new THREE.TorusGeometry(0.48, 0.05, 8, 24), trimM, 0, y0 + 1.45, tz + fd + 0.02); void sur; }
-  // ---- 树：门前两棵悬铃木、屋后两棵樟树 ----
-  for (const [u, v, kind] of [[-12.5, D / 2 + 5, 'tall'], [12.5, D / 2 + 5, 'tall'], [-13, -12, 'big'], [12, -13, 'broad']] as const) { const [x, z] = toW(u, v); root.add(treeAt(kind, Math.round(u * 5 + v), 1, x, z, G(x, z))); }
+  // ---- 树（12-05 用户：不要太对称）：门前东边一棵、西边偏前一棵悬铃木，西侧一棵樟树，屋后东北一棵 ----
+  for (const [u, v, kind] of [[-14.5, D / 2 + 8.5, 'tall'], [10.8, D / 2 + 4.2, 'tall'], [-15.5, -3.5, 'broad'], [9, -14.5, 'big']] as const) { const [x, z] = toW(u, v); root.add(treeAt(kind, Math.round(u * 5 + v), 1, x, z, G(x, z))); }
   root.traverse((o) => { if (o instanceof THREE.Mesh) { o.castShadow = true; o.receiveShadow = true; } });
   root.userData.kind = '房屋';
   return root;
