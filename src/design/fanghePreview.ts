@@ -95,7 +95,7 @@ const VIEWS: Record<string, [THREE.Vector3, THREE.Vector3]> = {
   bird: [V(P.x + 45, 40, P.z - 55), V(P.x - 2, 4, P.z + 12)],
   top: [V(P.x, 120, P.z + 10.01), V(P.x, 0, P.z + 10)],
   photo: [V(P.x - 4, FG.top - 0.3, P.z - 20), V(P.x, FG.top + 4, P.z)], // 1931 照片：亭正面略偏西
-  zig: [V(-760, 14, 520), V(-760, 0.5, 556)], // 九曲桥：湖上往南看
+  zig: [V(-768, 16, 515), V(-770, 0.5, 552)], // 九曲桥：湖上往南看
   lake: [V(P.x + 20, 3, P.z - 70), V(P.x, 6, P.z + 10)],
   tomb: [V(T.x + 9, padY + 4.5, T.z - 13), V(T.x, padY + 1, T.z)],
 };

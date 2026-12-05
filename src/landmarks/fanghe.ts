@@ -12,24 +12,27 @@ import { SHAPES } from '../generators/tree';
  * 坐标是主地图世界坐标（断桥原点，x 东 z 南）；groundAt 给自然地形高。
  */
 export const FANGHE = {
-  pav: { x: -800, z: 566, w: 9.6, d: 6.4, plinth: 1.8 }, // 亭心、面阔（东西）、进深（南北）、台高（湖那面）。1937 图推出约 z 552，主地图那里还是水（岸线约 z 557），往南挪到岸上 [推测]
+  pav: { x: -800, z: 569.5, w: 9.6, d: 6.4, plinth: 1.8 }, /* 12-04 用户：台阶和湖水要有间距（以后环孤山石径）→ 再往南挪，台阶脚到岸留约 4 米平地 */ // 亭心、面阔（东西）、进深（南北）、台高（湖那面）。1937 图推出约 z 552，主地图那里还是水（岸线约 z 557），往南挪到岸上 [推测]
   tomb: { x: -805, z: 580, r: 2.1 },
   crane: { x: -793, z: 576 }, // 鹤冢：墓东边 [推测]
   bay: { x: -700, z: 548 }, // 亭东边那个湖湾（今天曲桥的位置，约）
   // 九曲桥：今天孤山后山路在亭东北贴着岸走的那一段（OSM way 62124956：(−812.8, 561.8) → (−707.6, 555.8)），往湖里推 4 米，折成 9 段（12-04 用户给的地图）
-  zig: { a: [-812, 558] as [number, number], b: [-706, 551] as [number, number], segs: 9, amp: 3.2, off: 7, deck: 0.55 },
+  // 12-04 用户："是陆地上一个长的桥，曲折四次，然后一个直长的桥回到岸边，要 smooth 进入陆地"（照今天的地图）：
+  // 岸上 A 起，往东折四次（五段短桥），到湖里 C，再一段直长桥往东北回到岸上 E；两头桥面顺坡落地
+  zig: { a: [-786, 557] as [number, number], c: [-757, 545] as [number, number], e: [-724, 549] as [number, number], folds: 4, amp: 3.0, deck: 0.55 }, /* 起点在亭前平地东头，不压台阶 */
+  path: { z0: 556.5, z1: 561.5, y: 0.6 }, // 亭前台阶脚到湖岸之间留一条平地（以后环孤山石径甬道）
 };
 
 /**
  * 设计地面：亭台一块削到台面下（台只在湖那面露出 1.1 米，照 1931 照片），墓台削平一块；四周 3 米顺坡接回。
  * H 是自然地形。主地图放的时候也用这个。
  */
-/** 九曲桥的折线（世界坐标）：A、B 之间按 segs 段左右交替偏 amp，整体往湖里（北，−z）推 off */
+/** 九曲桥的折线（世界坐标）：A → C 之间折 folds 次（folds + 1 段，左右交替偏 amp），C → E 一段直桥 */
 export function zigPoints(): [number, number][] {
-  const Z = FANGHE.zig, [ax, az] = Z.a, [bx, bz] = Z.b, L = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / L, uz = (bz - az) / L;
-  const pts: [number, number][] = [];
-  for (let i = 0; i <= Z.segs; i++) { const t = i / Z.segs, side = i === 0 || i === Z.segs ? 0 : (i % 2 ? 1 : -1) * Z.amp, off = i === 0 || i === Z.segs ? 0 : Z.off;
-    pts.push([ax + (bx - ax) * t + uz * (side + off), az + (bz - az) * t - ux * (side + off)]); } // (uz, −ux) 是 A→B 的左手法向，A 在西、B 在东时朝北（湖）
+  const Z = FANGHE.zig, [ax, az] = Z.a, [cx, cz] = Z.c, L = Math.hypot(cx - ax, cz - az), ux = (cx - ax) / L, uz = (cz - az) / L, n = Z.folds + 1;
+  const pts: [number, number][] = [[ax, az]];
+  for (let i = 1; i < n; i++) { const t = i / n, side = (i % 2 ? 1 : -1) * Z.amp; pts.push([ax + (cx - ax) * t + uz * side, az + (cz - az) * t - ux * side]); }
+  pts.push([cx, cz], [Z.e[0], Z.e[1]]);
   return pts;
 }
 function zigDist(x: number, z: number): { d: number; t: number } {
@@ -41,7 +44,7 @@ function zigDist(x: number, z: number): { d: number; t: number } {
 
 export function fangheGround(H: (x: number, z: number) => number): { ground: (x: number, z: number) => number; top: number; padY: number } {
   const P = FANGHE.pav, T = FANGHE.tomb;
-  const top = H(P.x, P.z - P.d / 2 - 3) + P.plinth; // 台面：前面（北）地面 + 1.1
+  const top = FANGHE.path.y + P.plinth; // 台面：前面石径平地 + 1.8
   const padY = Math.max(H(T.x, T.z - 3), top + 1.0);
   const cut = (h: number, x: number, z: number, cx: number, cz: number, hw: number, hd: number, y: number) => {
     const d = Math.hypot(Math.max(0, Math.abs(x - cx) - hw), Math.max(0, Math.abs(z - cz) - hd));
@@ -54,7 +57,11 @@ export function fangheGround(H: (x: number, z: number) => number): { ground: (x:
     h = cut(h, x, z, T.x, T.z - 0.6, 3.2, 4.2, padY - 0.05);
     // 九曲桥底下是水：桥线（两头 8 米除外）两边 3.5 米内挖到水下，再往外 4 米顺坡接回
     const d = zigDist(x, z);
-    if (d.t > 0.08 && d.t < 0.92) { const t = THREE.MathUtils.smoothstep(d.d, 4.5, 9); h = Math.min(h, -0.8 + (h + 0.8) * t); }
+    const w = Math.min(THREE.MathUtils.smoothstep(d.t, 0.05, 0.14), 1 - THREE.MathUtils.smoothstep(d.t, 0.9, 0.97)); // 两头不挖（桥头落在岸上）
+    if (w > 0 && z < FANGHE.path.z0 - 0.5) { const t = THREE.MathUtils.smoothstep(d.d, 3.0, 7); h = Math.min(h, h + (-0.8 - h) * w * (1 - t)); } // 只挖石径平地以北（湖那边），不挖到台阶脚
+    const S = FANGHE.path; // 亭前一条平地（石径位置）：x 在亭两边各 14 米内，压平到 0.6（低处垫起、高处削平，顺坡接回）
+    const ex = Math.max(0, Math.abs(x - P.x) - 14), ez = Math.max(0, S.z0 - z, z - S.z1), dd = Math.hypot(ex, ez);
+    if (dd < 3 && h > -0.3) h = h + (S.y - h) * (1 - THREE.MathUtils.smoothstep(dd, 0, 3));
     return h;
   };
   return { ground, top, padY };
@@ -122,7 +129,8 @@ export function createFanghe(c: FangheCtx): THREE.Group {
   grp.add(railing([x0, fz], [P.x - gap, fz], floor, m.stone), railing([P.x + gap, fz], [x1, fz], floor, m.stone));
   grp.add(railing([x0, fz], [x0, P.z + PD / 2 - 0.6], floor, m.stone, false), railing([x1, fz], [x1, P.z + PD / 2 - 0.6], floor, m.stone, false));
   { // 台阶：北面正中下到湖边路（stairsGeo 往 +z 走下去，转 180° 朝北）
-    const lo = G(P.x, P.z - PD / 2 - 3), st = stairsGeo(2.4, floor, lo, 0.32, 0.16, 0.5);
+    /* 台阶脚按脚下实际地面（宽度两头和中间取最低）定，再往下埋 0.8：不悬空（12-04 用户：楼梯和地面有 gap） */
+    const run0 = (Math.ceil((floor - 0.6) / 0.16) - 1) * 0.32, fz0 = P.z - PD / 2 - 0.1 - run0, lo = Math.min(...[-1.2, 0, 1.2].map((dx) => G(P.x + dx, fz0))), st = stairsGeo(2.4, floor, lo, 0.32, 0.16, 0.8);
     const s = new THREE.Mesh(st.geo, m.stone); s.rotation.y = Math.PI; s.position.set(P.x, 0, P.z - PD / 2 - 0.1); grp.add(s);
   }
   // ---- 亭：重檐歇山长方形敞亭（下檐一圈外柱 = 外廊，上檐压内圈柱）----
@@ -171,8 +179,9 @@ export function createFanghe(c: FangheCtx): THREE.Group {
       const ya = i === 0 ? Math.max(y, G(ax, az) + 0.1) : y, yb = i + 1 === pts.length - 1 ? Math.max(y, G(bx, bz) + 0.1) : y; // 两头接岸
       const deck = new THREE.Mesh(meterUV(new THREE.BoxGeometry(1.8, 0.22, L + 0.02 * (i % 2)), 3), m.slab); /* 相邻两段长度差 2 厘米，拐角重叠处端面不同面（Z01） */
       deck.position.set(mx, (ya + yb) / 2 - 0.11 + (i % 2) * 0.02, mz); deck.rotation.set(Math.atan2(ya - yb, L) * 0, ang, 0); deck.rotateX(-Math.atan2(yb - ya, L)); g2.add(deck);
-      for (const sx of [-1, 1]) { const r = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.42, Math.max(0.5, L - 0.5)), m.stone); r.position.set(mx + Math.cos(ang) * sx * 0.82, (ya + yb) / 2 + 0.21 + (i % 2) * 0.05, mz - Math.sin(ang) * sx * 0.82); /* 相邻段栏顶差 5 厘米，拐角处不同面 */ r.rotation.y = ang; g2.add(r); }
+      for (const sx of [-1, 1]) { const r = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.42, Math.max(0.5, L - 0.5)), m.stone); r.position.set(mx + Math.cos(ang) * sx * 0.78, (ya + yb) / 2 + 0.21 + (i % 2) * 0.05, mz - Math.sin(ang) * sx * 0.78); /* 相邻段栏顶差 5 厘米，拐角处不同面 */ r.rotation.y = ang; g2.add(r); }
       if (i > 0) { const pr = new THREE.Mesh(new THREE.BoxGeometry(1.5, y + 1.6, 1.5), m.stone); pr.position.set(ax, (y - 0.25 - 1.6) / 2, az); g2.add(pr); } // 拐角墩，顶在桥面下 3 厘米
+      if (L > 12) for (let k = 1; k < Math.floor(L / 6); k++) { const t = k / Math.floor(L / 6); if (G(ax + (bx - ax) * t, az + (bz - az) * t) > y - 0.3) continue; const pr = new THREE.Mesh(new THREE.BoxGeometry(1.4, y + 1.6, 0.5), m.stone); pr.position.set(ax + (bx - ax) * t, (y - 0.25 - 1.6) / 2, az + (bz - az) * t); pr.rotation.y = ang; g2.add(pr); } // 长直桥中间每 6 米一个墩（岸上不放）
     }
     grp.add(g2);
   }
