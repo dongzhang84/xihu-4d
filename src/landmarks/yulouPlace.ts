@@ -41,6 +41,7 @@ export function placeYulou(D: YueData & YulouData, terrain: { mesh: THREE.Mesh; 
   // 范围：削低范围 + 过渡、各台地 + 垫坡 6 米，再往外 2 米，换到世界坐标取外框，对齐到主地形格线
   const corners: [number, number][] = [];
   for (const L of D.lowers ?? []) { const [a, b, c, d] = L.rect, m = L.blend + 2; corners.push([a - m, b - m], [c + m, b - m], [c + m, d + m], [a - m, d + m]); }
+  for (const S of D.slopeCaps ?? []) { const [a, b, c, d] = S.rect, m = S.blend + 2; corners.push([a - m, b - m], [c + m, b - m], [c + m, d + m], [a - m, d + m]); }
   for (const t of D.terraces) { const [a, b, c, d] = t.rect, m = 8; corners.push([a - m, b - m], [c + m, b - m], [c + m, d + m], [a - m, d + m]); }
   let X0 = Infinity, X1 = -Infinity, Z0 = Infinity, Z1 = -Infinity;
   for (const [u, v] of corners) { const [x, z] = F.toWorld(u, v); X0 = Math.min(X0, x); X1 = Math.max(X1, x); Z0 = Math.min(Z0, z); Z1 = Math.max(Z1, z); }

@@ -20,6 +20,10 @@ export interface YueData {
   cap?: { u0: number; v1: number; y0: number; v0: number; slope: number };
   /** 整片往下削（郭庄：园子和门前的路），rect 里不高于 y，外面 blend 米内过渡 */
   lowers?: { rect: Rect; y: number; blend: number }[];
+  /** 斜着封顶（俞楼楼后的山坡，孤山地形含树冠）：rect 里 y ≤ y0 + slope·max(0, v0 − v)（往 −v 越走越高），外面 blend 米内过渡 */
+  slopeCaps?: { rect: Rect; y0: number; v0: number; slope: number; blend: number }[];
+  /** 上山的坡道：沿 path 宽 w 的带子里地面是从 from 到 to 的均匀斜坡（挖高垫低），两侧 blend 米内接回原地形。台阶铺在上面（俞楼上山石阶，12-04 用户："应该是在山上开出的台阶"） */
+  ramps?: { path: [number, number][]; w: number; from: number; to: number; blend: number }[];
   walls: { name: string; kind: 'white' | 'rubble'; h: number; path: [number, number][]; gates?: [[number, number], [number, number]][] }[];
   bases: { name: string; c: [number, number]; w: number; d: number; h: number }[];
   tombs: { name: string; c: [number, number]; r: number; baseH: number }[];
@@ -65,12 +69,27 @@ const smooth = (t: number) => { t = Math.min(1, Math.max(0, t)); return t * t * 
  * 庙那一块（u > 70）地形数据冒到 13–28 米：今天的大殿、古樟没扣干净 [推测]，削成从北山路缓缓往北升的坡（每米 0.09）。
  * 台地里取台地标高（后列的盖前列的），池子里取池底。台地外：比台地低的地方 6 米内垫平过渡；比台地高的地方不动，砌挡土墙（yueFoundation）。
  */
+/** (u, v) 到坡道中线的距离 d、投影处的坡面高 h */
+export function rampAt(R: NonNullable<YueData['ramps']>[number], u: number, v: number) {
+  const P = R.path; let total = 0; const L: number[] = [];
+  for (let i = 0; i < P.length - 1; i++) { L.push(Math.hypot(P[i + 1][0] - P[i][0], P[i + 1][1] - P[i][1])); total += L[i]; }
+  let best = Infinity, s = 0, acc = 0;
+  for (let i = 0; i < P.length - 1; i++) {
+    const [a, b] = P[i], [c, e] = P[i + 1], t = Math.max(0, Math.min(1, ((u - a) * (c - a) + (v - b) * (e - b)) / (L[i] * L[i] || 1e-9)));
+    const d = Math.hypot(u - a - t * (c - a), v - b - t * (e - b));
+    if (d < best) { best = d; s = acc + t * L[i]; }
+    acc += L[i];
+  }
+  return { d: best, h: R.from + ((R.to - R.from) * s) / (total || 1), s, total };
+}
+
 export function yueGround(D: YueData, dem: (u: number, v: number) => number) {
   const B = 6;
   const base = (u: number, v: number) => {
     let y = dem(u, v);
     if (D.cap) { const C = D.cap, f = smooth((u - C.u0) / 10) * (1 - smooth((v - C.v1) / 12)); y = y * (1 - f) + Math.min(y, C.y0 + C.slope * Math.max(0, -v - C.v0)) * f; }
     for (const L of D.lowers ?? []) { const w = smooth(1 - rectDist(L.rect, u, v) / L.blend); if (w > 0) y = y * (1 - w) + Math.min(y, L.y) * w; }
+    for (const S of D.slopeCaps ?? []) { const w = smooth(1 - rectDist(S.rect, u, v) / S.blend); if (w > 0) y = y * (1 - w) + Math.min(y, S.y0 + S.slope * Math.max(0, S.v0 - v)) * w; }
     return y;
   };
   const terraceAt = (u: number, v: number) => { let t: Terr | null = null; for (const q of D.terraces) if (inTerr(q, u, v)) t = q; return t; };
@@ -78,6 +97,11 @@ export function yueGround(D: YueData, dem: (u: number, v: number) => number) {
     for (const p of D.pools) if (inPool(p, u, v)) return p.bottom;
     const t = terraceAt(u, v); if (t) return t.y;
     const b = base(u, v);
+    for (const R of D.ramps ?? []) { // 坡道：带子里取斜坡高，两侧过渡
+      const r = rampAt(R, u, v);
+      if (r.d <= R.w / 2) return r.h;
+      if (r.d < R.w / 2 + R.blend) { const w = smooth((r.d - R.w / 2) / R.blend); return r.h * (1 - w) + b * w; }
+    }
     // 挖方一侧：台地边外 0.35 米以内还算台地，陡坎落在挡土墙里（墙从边里 0.2 到边外 0.9，地形网格 0.5 米）
     for (const q of D.terraces) if (b > q.y && terrDist(q, u, v) < 0.35) return q.y;
     let best = b, bw = 0;

@@ -12,7 +12,7 @@ import { barkMaterial, createLeafMaterial } from '../scene/vegetation';
 import { rotY } from './yuewangBuildings';
 import { pathTexture } from './jingciTemple';
 import { createStonePath } from '../generators/stonePath';
-import type { YueData, YueMats, yueGround } from './yuewang';
+import { rampAt, type YueData, type YueMats, type yueGround } from './yuewang';
 
 /**
  * 俞楼（今俞曲园纪念馆），约 1915（2026-12-04 设计稿，design/yulou.html，独立页面，不进主地图）。考据 docs/research/俞楼.md，数据 data/features/yulou.json。
@@ -75,18 +75,17 @@ export function createYulou(D: YueData & YulouData, M: YueMats, G: ReturnType<ty
   // ---- 楼后长廊（楼台面上 0.1 起） ----
   { const c = D.corridor, y = G.ground(c.path[0][0], c.path[0][1]); const cor = createCorridor({ path: c.path, width: 2.0, height: 2.6, roofHeight: 0.9 }); cor.position.y = y + 0.1; cor.name = c.name; grp.add(cor); }
 
-  // ---- 上山石阶：每级一样高（不过 0.16）、一级接一级，下面实心埋进土里，两边一道垂带石。
-  // 12-04 用户："前面的石头台阶太诡异了"——原来每级是顺着坡面摆的一块薄石板，彼此分开，像一排刀片 ----
+  // ---- 上山石阶：开在坡里（地基的坡道把这条带子挖高垫低成均匀斜坡，见 data 的 ramps），每级一样高、一级接一级，
+  // 踏面高出坡面不到一级、下面只埋浅浅一截，两边垂带石比踏面高 0.12。
+  // 12-04 用户：第一版每级顺坡摆一块薄石板（一排三角），第二版架在坡上、下面一道陡墙（像悬崖），都不对 ----
   {
-    const P = D.hillSteps.path, W = D.hillSteps.w, seg: { a: [number, number]; b: [number, number]; L: number }[] = [];
-    for (let i = 0; i < P.length - 1; i++) seg.push({ a: P[i], b: P[i + 1], L: Math.hypot(P[i + 1][0] - P[i][0], P[i + 1][1] - P[i][1]) });
-    const total = seg.reduce((s0, q) => s0 + q.L, 0);
-    const at = (d: number) => { for (const q of seg) { if (d <= q.L) { const t = d / q.L; return { u: q.a[0] + (q.b[0] - q.a[0]) * t, v: q.a[1] + (q.b[1] - q.a[1]) * t, ang: Math.atan2(q.b[0] - q.a[0], q.b[1] - q.a[1]) }; } d -= q.L; } const q = seg[seg.length - 1]; return { u: q.b[0], v: q.b[1], ang: Math.atan2(q.b[0] - q.a[0], q.b[1] - q.a[1]) }; };
-    const y0 = G.ground(P[0][0], P[0][1]), y1 = G.ground(P[P.length - 1][0], P[P.length - 1][1]);
-    const n = Math.max(1, Math.ceil((y1 - y0) / 0.16)), run = total / n, rise = (y1 - y0) / n;
+    const R = D.ramps![0], W = D.hillSteps.w, total = rampAt(R, R.path[0][0], R.path[0][1]).total;
+    const n = Math.max(1, Math.ceil((R.to - R.from) / 0.16)), run = total / n, rise = (R.to - R.from) / n;
+    const seg = R.path.slice(0, -1).map((p, i) => ({ a: p, b: R.path[i + 1], L: Math.hypot(R.path[i + 1][0] - p[0], R.path[i + 1][1] - p[1]) }));
+    const at = (dd: number) => { for (const q of seg) { if (dd <= q.L) { const t = dd / q.L; return { u: q.a[0] + (q.b[0] - q.a[0]) * t, v: q.a[1] + (q.b[1] - q.a[1]) * t, ang: Math.atan2(q.b[0] - q.a[0], q.b[1] - q.a[1]) }; } dd -= q.L; } const q = seg[seg.length - 1]; return { u: q.b[0], v: q.b[1], ang: Math.atan2(q.b[0] - q.a[0], q.b[1] - q.a[1]) }; };
     const parts: THREE.BufferGeometry[] = [], cheeks: THREE.BufferGeometry[] = [];
     for (let k = 0; k < n; k++) {
-      const p = at((k + 0.5) * run), top = Math.max(y0 + (k + 1) * rise, G.ground(p.u, p.v) + 0.06), bot = Math.min(G.ground(p.u, p.v), top) - 0.6;
+      const p = at((k + 0.5) * run), top = R.from + (k + 1) * rise, bot = R.from + k * rise - 0.35;
       parts.push(new THREE.BoxGeometry(W, top - bot, run + 0.02).translate(0, (top + bot) / 2, 0).rotateY(p.ang).translate(p.u, 0, p.v));
       for (const side of [-1, 1]) cheeks.push(new THREE.BoxGeometry(0.28, top + 0.12 - bot, run + 0.02).translate(side * (W / 2 + 0.14), (top + 0.12 + bot) / 2, 0).rotateY(p.ang).translate(p.u, 0, p.v));
     }
