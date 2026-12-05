@@ -287,9 +287,9 @@ export function createStelePavilion(
     const theta = seg / 2 + k * seg;
     const pts: THREE.Vector3[] = [];
     for (let m = 0; m <= 24; m++) {
-      const { p: q } = roofPoint(n, roofA * 1.0, p.roofHeight, eaveY + 0.12, m / 24, theta);
-      q.x *= 1 + 0.04 * (m / 24);
-      q.z *= 1 + 0.04 * (m / 24);
+      // 2026-12-05 用户："屋檐，细长的棍和瓦片之间有gap"：原来管心抬 0.12（管半径 0.09，底下空 3 厘米）、末端往外多推 4%（翼角探出瓦面）。
+      // 改成管心只抬 0.06（管底压进瓦 3 厘米），全程沿瓦面走、不外推，到翼角正好停在瓦面末端
+      const { p: q } = roofPoint(n, roofA * 1.0, p.roofHeight, eaveY + 0.06, Math.min(m / 24, 0.995), theta);
       pts.push(q);
     }
     ridgeParts.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 32, 0.09, 6, false));

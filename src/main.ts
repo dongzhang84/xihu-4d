@@ -44,6 +44,7 @@ import { placeJianpao } from './landmarks/jianpaoPlace';
 import { placeBaoqing } from './landmarks/baoqingPlace';
 import { placeGuyun } from './landmarks/guyunPlace';
 import { placeBaopu } from './landmarks/baopuPlace';
+import { BAOPU_ROCKS } from './landmarks/baopu';
 import { placeGushanPark, type ParkNeighbor } from './landmarks/gushanParkPlace';
 import { createWenlange, wenlangeRocks, type WenlanData } from './landmarks/wenlange';
 import wenlanData from '../data/features/wenlange.json';
@@ -250,7 +251,7 @@ async function build() {
   const guoRocks = guozhuangRocks(guozhuangData as unknown as GuoData & { pools: { name: string; rect: number[] }[] }).map((r) => [r.h, r.seed] as [number, number]);
   const yuRocks = yulouRocks(yulouData);
   const wlRocks = wenlangeRocks(wenlanData as unknown as WenlanData);
-  prebuildTaihu([...santanRocks, ...huagangRocks, ...jiangRocks, ...liulangRocks, ...guoRocks, ...yuRocks, ...wlRocks]);
+  prebuildTaihu([...santanRocks, ...huagangRocks, ...jiangRocks, ...liulangRocks, ...guoRocks, ...yuRocks, ...wlRocks, ...BAOPU_ROCKS]);
   setMaxAnisotropy(renderer.capabilities.getMaxAnisotropy());
   // 后面要用的贴图、数据一开始就同时发出请求（12-03 加载优化：原来一批下完再下一批，石径贴图还在生成断桥以后才开始下），下面照原来的顺序 await
   const preStone = Promise.all([
@@ -1999,8 +2000,9 @@ async function build() {
   const guyun = query.has('nogy') ? new THREE.Group() : placeGuyun(terrain, [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])]);
   scene.add(guyun);
   tmark('孤云草舍');
-  // 抱朴道院（葛岭，1915–1919 大修后；2026-12-05 第一步只打地基，用户："开始在main 3D打地基，我看一下"）：地形不挖，台基顺坡砌（baopuPlace.ts）。?nobp 调试对照
-  const baopu = query.has('nobp') ? new THREE.Group() : placeBaopu(terrain, [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])]);
+  // 抱朴道院（葛岭，1915–1919 大修后；2026-12-05 先打地基、再上房子，用户："可以在上面造房子了"）：地形不挖，台基顺坡砌（baopuPlace.ts）。?nobp 调试对照，?bpbase 只看地基
+  if (!query.has('nobp') && !query.has('bpbase')) await prebuildTaihu(BAOPU_ROCKS);
+  const baopu = query.has('nobp') ? new THREE.Group() : placeBaopu(terrain, [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])], query.has('bpbase'));
   scene.add(baopu);
   tmark('抱朴道院');
   // 孤山路（环孤山一圈的石板游步道，约 1915；2026-12-04 用户审过设计稿 design/gushanroad.html v4："画在3D大图上，并入main"）：
@@ -2201,8 +2203,8 @@ async function build() {
       // 寺前路东南高处往西北看整个地基（台地、台阶、溪、寺前路）；俯视用 ?cam=-4835,420,2005,-4835,0,2004.9
       view: { position: V(-4700, 135, 2200), target: V(-4842, 60, 2000) } },
     { name: '韬光寺', x: -5335, z: 1793, radius: 60,
-      // 12-05：寺门东边坡上往西看，一层层台地、寺门、大殿、观海楼，后面炼丹台
-      view: { position: V(-5266, 186, 1826), target: V(-5333, 158, 1793) } },
+      // 12-05 用户给的角度："韬光寺tag应该进入这个角度"：韬光径上正对寺门往西看，竹林里的石阶、寺门台、"韜光"匾，门后大殿（老照片方向，稍高一点）
+      view: { position: V(-5289, 150.9, 1795), target: V(-5306, 148.4, 1795) } },
     { name: '于谦墓', x: -1960, z: 3195, radius: 45,
       // 12-04 并入：墓道东南上方往西看墓门、碑亭和墓台（老照片方向，抬高一些）
       view: { position: V(-1922, 26, 3186), target: V(-1966, 20.5, 3199) } },
