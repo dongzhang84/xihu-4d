@@ -86,10 +86,11 @@ export function tzGround(S: TzSpec, H: (x: number, z: number) => number) {
     const prof0 = (s: number) => { const t = Math.max(0, Math.min(prof.length - 1.001, s - base)), i = Math.floor(t); return prof[i] + (prof[i + 1] - prof[i]) * (t - i); };
     // 每座殿 + 殿前 5 米整平成一块（高 = 殿中心处的坡面高），边上 4 米缓过渡：殿前台阶只要几级，殿与殿之间的坡交给中轴踏步（12-05 上天竺：大悲阁前坡太陡，台阶追坡 29 米伸进第二殿，踩坑 G22）
     const flats = S.halls.map((h) => { const D = h.hall.depth + 2 * (h.hall.veranda ?? 0) + 2 * (h.pad ?? 0.8); return { a: h.s - D / 2 - 5, b: h.s + D / 2 + 1, y: prof0(h.s) }; });
-    const target = (s: number) => { let y = prof0(s); for (const f of flats) { const k = 1 - sm(Math.max(f.a - s, s - f.b, 0) / 4); if (k > 0) y = y + (f.y - y) * k; } return y; };
-    grade = (x: number, z: number) => { const n = H(x, z), [s, u] = F.toL(x, z), sc = Math.max(S0, Math.min(S1, s)), d = Math.hypot(Math.max(0, Math.abs(u) - U), Math.max(0, S0 - s, s - S1)); if (d >= P.R) return n; return n + (target(sc) - n) * (1 - sm(d / P.R)); };
+    // 殿前平地只在寺墙里起作用：墙外 6 米内平滑取消，墙外山坡只用顺山势的平滑坡面（12-05 用户："院落外的山上的阶梯应该去掉，山上不要有阶梯"）
+    const target = (s: number, u: number) => { let y = prof0(s); const wIn = 1 - sm((Math.abs(u) - (S.wall.u - 1)) / 6) * (s > S1 - 2 || s < S0 + 2 ? 1 : 1); const inS = 1 - sm(Math.max(S0 - s, s - (S.wall.s1 - 1), 0) / 6); const kIn = Math.min(wIn, inS); if (kIn <= 0) return y; for (const f of flats) { const k = (1 - sm(Math.max(f.a - s, s - f.b, 0) / 4)) * kIn; if (k > 0) y = y + (f.y - y) * k; } return y; };
+    grade = (x: number, z: number) => { const n = H(x, z), [s, u] = F.toL(x, z), sc = Math.max(S0 - P.R, Math.min(S1 + P.R, s)), d = Math.hypot(Math.max(0, Math.abs(u) - U), Math.max(0, S0 - s, s - S1)); if (d >= P.R) return n; return n + (target(sc, u) - n) * (1 - sm(d / P.R)); };
     for (let s = S0; s <= S1; s += 2) for (let u = -U; u <= U; u += 2) { const [x, z] = F.toW(s, u), dd = grade(x, z) - H(x, z); stat.cut = Math.max(stat.cut, -dd); stat.fill = Math.max(stat.fill, dd); }
-    stat.levels = [target(0), target(75), target(138), target(176), target(212)];
+    stat.levels = [target(0, 0), target(75, 0), target(138, 0), target(176, 0), target(212, 0)];
   } else if (S.plane) {
     const P = S.plane, U = S.wall.u + 2, S0 = -8, /* 12-05：整平只到寺门前 8 米，门前接香道那段路不整平（原来整平到路头，墙外成一道突兀的台坎） */ S1 = S.wall.s1 + 2, sm = (t: number) => { const k = Math.max(0, Math.min(1, t)); return k * k * (3 - 2 * k); };
     const target = (s: number, u: number) => P.y0 + P.slope * s + (P.westU !== undefined ? (P.westUp ?? 0) * (1 - sm((u - (P.westU - 2)) / 4)) : 0);
