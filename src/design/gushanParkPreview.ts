@@ -74,10 +74,10 @@ const mats = yueMaterials();
   const lc = document.createElement('canvas'); lc.width = src.width; lc.height = src.height;
   const lg = lc.getContext('2d')!; lg.drawImage(src, 0, 0);
   const li = lg.getImageData(0, 0, lc.width, lc.height), q = li.data;
-  for (let i = 0; i < q.length; i += 4) for (let k = 0; k < 3; k++) q[i + k] = 150 + q[i + k] * 0.42; // 提亮、压低反差：淡灰
+  for (let i = 0; i < q.length; i += 4) for (let k = 0; k < 3; k++) q[i + k] = 128 + q[i + k] * 0.5; // 提亮、压低反差：淡灰（12-04 用户：太淡了，稍微深一点点）
   lg.putImageData(li, 0, 0);
   const lt = new THREE.CanvasTexture(lc); lt.wrapS = lt.wrapT = THREE.RepeatWrapping; lt.colorSpace = pm.map!.colorSpace;
-  const light = pm.clone(); light.map = lt; light.color.set('#e4e6e6');
+  const light = pm.clone(); light.map = lt; light.color.set('#d6d8d8');
   found.traverse((o) => { if (o instanceof THREE.Mesh && o.name.startsWith('铺地·') && o.material === mats.paving) o.material = light; });
   scene.add(found);
 }
