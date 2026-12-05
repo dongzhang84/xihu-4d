@@ -40,6 +40,7 @@ import { coplanarCheck } from './design/coplanarCheck';
 import { placeYuewang } from './landmarks/yuewangPlace';
 import { placeYulou } from './landmarks/yulouPlace';
 import { placeFanghe } from './landmarks/fanghePlace';
+import { placeJianpao } from './landmarks/jianpaoPlace';
 import { placeGushanPark } from './landmarks/gushanParkPlace';
 import { placeGushanRoad } from './landmarks/gushanRoadPlace';
 import gushanParkData from '../data/features/gushanpark.json';
@@ -1959,6 +1960,10 @@ async function build() {
   const fanghe = query.has('nofh') ? new THREE.Group() : placeFanghe(terrain, vegGroup);
   scene.add(fanghe);
   tmark('放鹤亭');
+  // 坚匏别墅（小刘庄、小莲庄，宝石山南麓，约 1915；2026-12-04 用户审过设计稿 design/jianpao.html）：不挖山，房子坐顺坡台基（jianpaoPlace.ts）。?nojp 调试对照
+  const jianpao = query.has('nojp') ? new THREE.Group() : placeJianpao(terrain, vegGroup, water.calmMaterial());
+  scene.add(jianpao);
+  tmark('坚匏别墅');
   // 孤山路（环孤山一圈的石板游步道，约 1915；2026-12-04 用户审过设计稿 design/gushanroad.html v4："画在3D大图上，并入main"）：
   // 西泠桥东南头 → 南岸经俞楼、孤山公园 → 东岸接白堤；北岸小径经放鹤亭、九曲桥 → 接白堤（gushanRoadPlace.ts）。?nogr 调试对照
   if (!query.has('nogr')) scene.add(placeGushanRoad(terrain, vegGroup, dem0, geo.baidi, [yulou, gushanPark, fanghe]));
@@ -2130,6 +2135,9 @@ async function build() {
     // 放鹤亭：北里湖上东北往西南看亭、九曲桥和后面的林和靖墓（2026-12-04）
     { name: '放鹤亭', x: -790, z: 560, radius: 45,
       view: { position: V(-748, 16, 512), target: V(-795, 3, 566) } },
+    // 坚匏别墅：湖上东南往西北看门楼、园子和山上主楼（2026-12-04）
+    { name: '坚匏别墅', x: -216, z: -160, radius: 60,
+      view: { position: V(-170, 45, -40), target: V(-216, 22, -160) } },
     { name: '灵隐寺', x: -4840, z: 2010, radius: 160,
       // 寺前路东南高处往西北看整个地基（台地、台阶、溪、寺前路）；俯视用 ?cam=-4835,420,2005,-4835,0,2004.9
       view: { position: V(-4700, 135, 2200), target: V(-4842, 60, 2000) } },

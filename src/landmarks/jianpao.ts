@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { createHall } from '../generators/hall';
 import { createCorridor } from '../generators/corridor';
 import { createGardenWall, wallUV } from '../generators/gardenWall';
-import { rubbleTexture, stoneSlabTexture, stairsGeo, treeAt, meterUV } from './siteKit';
+import { rubbleTexture, stoneSlabTexture, treeAt, meterUV } from './siteKit';
 
 /**
  * 坚匏别墅（小刘庄、小莲庄；宝石山南麓，今北山街 29–32 号），约 1915。2026-12-04 设计稿，单独页面 design/jianpao.html，不进主地图。
@@ -75,12 +75,11 @@ export function createJianpao(G: (x: number, z: number) => number): THREE.Group 
   // ---- 大门楼（今存，照 12-04 用户给的今天照片）：高出两侧围墙的一段白粉墙（宽 6、高 6 米），顶上深色砖雕门头（两道额枋线脚 + 瓦檐、两头起翘），
   //      石匾"堅匏別墅"（从右往左），窄高门洞（1.3 × 2.5 米）配黄褐石门框；门后一条夹道（两侧高墙）顺坡往北上 ----
   const FW = 6.0, FH = 6.0, FT = 0.6, DW = 1.3, DH = 2.5;
-  const padW = FW + 0.6, padD = 3.2, [glo, ghi] = span(G, gx, zf + 0.6, padW, padD), padTop = ghi + 0.1; // 门台：门楼脚下一块条石台（不挖山，低的一侧乱石砌高）
-  { const b = new THREE.Mesh(new THREE.BoxGeometry(padW, padTop - glo + 0.5, padD), m.rubble); b.position.set(gx, (padTop + glo - 0.5) / 2 - 0.1, zf + 0.6); wallUV(b.geometry, -1.6, 2.5); grp.add(b);
-    const c = new THREE.Mesh(meterUV(new THREE.BoxGeometry(padW + 0.1, 0.2, padD + 0.1), 3), m.slab); c.position.set(gx, padTop - 0.04, zf + 0.6); grp.add(c);
-    /* 台阶一直往下走到踏面贴地为止（12-04 用户："第一级台阶还是太高，再往下几个台阶"）：每级跨 0.32、落 0.15，算到这一级踏面不高过脚下地面 0.1 */
-    const z0s = zf + 0.6 + padD / 2; let lo = padTop; for (let k = 1; k < 60; k++) { const gk = Math.min(...[-1.0, 0, 1.0].map((dx) => G(gx + dx, z0s + k * 0.32))); const yk = padTop + 0.06 - k * 0.15; if (yk <= gk + 0.1) { lo = Math.min(gk, yk); break; } lo = yk; }
-    if (padTop - lo > 0.2) { const st = stairsGeo(2.0, padTop + 0.06, lo, 0.32, 0.15, 1.0); const sm = new THREE.Mesh(meterUV(st.geo, 2), m.step); sm.position.set(gx, 0, zf + 0.6 + padD / 2 + 0.05); grp.add(sm); } }
+  // 门台：只在门楼墙外（南）一条 1.4 米深的条石台，台面 = 门楼墙脚最高地面 + 0.1（不挖山，外侧乱石砌高）；
+  // 门前只做两三级贴着坡面的石阶（12-04 用户："楼梯又太多了，而且悬空了"——门前坡和台阶一样陡，一整段台阶落不了地；照片里门前也只有一两级）
+  const padW = FW + 0.6, padD = FT + 0.5, padZ = zf + 0.1, /* 只垫在门楼墙脚下（比墙厚每边多 0.25），门槛贴门口地面 */ [glo, ghi] = span(G, gx, padZ, padW, padD), padTop = ghi + 0.1;
+  { const b = new THREE.Mesh(new THREE.BoxGeometry(padW, padTop - glo + 0.6, padD), m.rubble); b.position.set(gx, (padTop + glo - 0.6) / 2 - 0.1, padZ); wallUV(b.geometry, -1.6, 2.5); grp.add(b);
+    const c = new THREE.Mesh(meterUV(new THREE.BoxGeometry(padW + 0.1, 0.2, padD + 0.1), 3), m.slab); c.position.set(gx, padTop - 0.04, padZ); grp.add(c); }
   const y0 = padTop + 0.06;
   const white = new THREE.MeshStandardMaterial({ color: '#e4e1d8', roughness: 0.95, userData: { envScale: 0.3 } });
   const dark = new THREE.MeshStandardMaterial({ color: '#3b3a36', roughness: 0.9, userData: { envScale: 0.2 } });
@@ -114,6 +113,7 @@ export function createJianpao(G: (x: number, z: number) => number): THREE.Group 
   for (const sx of [-1, 1]) grp.add(createGardenWall({ path: [[gx + sx * (DW / 2 + 0.45), zf - FT / 2 + 0.1], [gx + sx * (DW / 2 + 0.45), laneEnd]], height: 4.5, thick: 0.3, seed: 47 + sx, aged: 0.7, footAtMin: true }, G));
   // ---- 夹道里的石阶 + 出夹道到主楼的石阶：顺坡 ----
   slopeSteps([[gx, zf - FT / 2 - 0.05], [gx, laneEnd - 0.5]], 1.5);
+  slopeSteps([[gx, padZ + padD / 2 + 0.03], [gx, padZ + padD / 2 + 2.2]], 2.0); // 门前几级，踏面贴坡，从门槛往下
   slopeSteps(J.stair);
   // ---- 小池：石驳岸围起来，水面 = 池里最高地面 + 0.15（不往下挖，低的一侧驳岸砌高）----
   const P = J.pond, [plo, phi] = span(G, (P.x0 + P.x1) / 2, (P.z0 + P.z1) / 2, P.x1 - P.x0, P.z0 - P.z1), water = phi + 0.15;
