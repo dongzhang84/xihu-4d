@@ -4,6 +4,7 @@ import { createHall } from '../generators/hall';
 import { agedWallTexture, wallUV, gableCap } from '../generators/gardenWall';
 import { tileTexture } from '../generators/pavilion';
 import { buildSpeciesTree, speciesLeafTexture, bambooCulmTexture, type Species } from '../generators/speciesTree';
+const SPECIES_NAME: Record<Species, string> = { pine: '马尾松', kuzhu: '苦槠', sweetgum: '枫香', camphor: '樟树', bamboo: '毛竹' };
 import { barkMaterial, createLeafMaterial } from '../scene/vegetation';
 import { stoneSlabTexture, meterUV } from './siteKit';
 import { xilingStone, rubbleWall, type XilingStone } from './xiling';
@@ -330,7 +331,10 @@ function bambooCulm(seed: number, h: number): { culm: THREE.BufferGeometry; leav
   return { culm, leaves: mergeGeometries(cards) };
 }
 
-/** 毛竹林沿韬光径两边和寺四周山坡（约 4 平方米一根）；寺里几棵大树（樟、枫香、苦槠），上坡马尾松 */
+/** 寺边山坳里的几小片竹子（本地 s、t、半径） */
+const BAMBOO_PATCHES: [number, number, number][] = [[-6, 16, 7], [-6, -15, 6], [14, 28, 7]];
+
+/** 毛竹：寺门前那段石阶两边、寺边几小片（约 4 平方米一根）；寺里几棵大树（樟、枫香、苦槠）；山坡上稀疏的马尾松、苦槠（民国初年西湖群山多荒坡灌丛，乔木稀疏，以马尾松为主，见 docs/research/山上的树.md） */
 function vegetation(root: THREE.Group, H: HFn, G: HFn) {
   const culmTex = bambooCulmTexture(); culmTex.wrapS = culmTex.wrapT = THREE.RepeatWrapping;
   const culmMat = new THREE.MeshStandardMaterial({ map: culmTex, color: '#a3ad8c', roughness: 0.6 }), bLeaf = createLeafMaterial('#c9d4b4', speciesLeafTexture('bamboo'));
@@ -342,9 +346,13 @@ function vegetation(root: THREE.Group, H: HFn, G: HFn) {
     const px = x + r() * 2, pz = z + r() * 2;
     if (clearAt(px, pz)) continue;
     let dPath = 1e9; for (let i = 0; i < TG_PATH.length - 1; i++) { const [ax, az] = TG_PATH[i], [bx, bz] = TG_PATH[i + 1], vx = bx - ax, vz = bz - az, u = Math.max(0, Math.min(1, ((px - ax) * vx + (pz - az) * vz) / (vx * vx + vz * vz))); dPath = Math.min(dPath, Math.hypot(px - ax - u * vx, pz - az - u * vz)); }
-    const dTemple = Math.hypot(px - (TG_O.x - 35), pz - TG_O.z);
-    if (dPath > 35 && dTemple > 70) continue;
-    if (r() < 0.05) continue;
+    // 2026-12-04 用户："这么多竹子的吗"。有依据的只有寺门前那段（照片、"行穷修竹见山门"），山上别处是稀疏的马尾松、杂树：
+    // 竹林只留寺门前最后约 65 米石阶两边 10 米内，另外寺边山坳里几小片
+    const nearGate = dPath < 10 && px < -5240 && px > -5304;
+    const [ls, lt] = [TG_O.x - px, pz - TG_O.z];
+    const patch = BAMBOO_PATCHES.some(([cs, ct, rr]) => Math.hypot(ls - cs, lt - ct) < rr);
+    if (!nearGate && !patch) continue;
+    if (r() < 0.08) continue;
     spots[Math.floor(r() * VAR)].push([px, G(px, pz) - 0.2, pz, r() * 6.28, 0.9 + r() * 0.2]);
   }
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
@@ -357,6 +365,27 @@ function vegetation(root: THREE.Group, H: HFn, G: HFn) {
     }
   });
   const bark = barkMaterial(), leaf: Partial<Record<Species, THREE.MeshStandardMaterial>> = {};
+  { // 山坡上稀疏的树：大约 15 米一格、一半的格子有一棵，七成马尾松、三成苦槠；竹林、寺里、石阶边不种
+    const V: { kind: Species; g: { trunk: THREE.BufferGeometry; leaves: THREE.BufferGeometry }; at: [number, number, number, number, number][] }[] = [];
+    for (const kind of ['pine', 'pine', 'pine', 'kuzhu', 'kuzhu'] as Species[]) V.push({ kind, g: buildSpeciesTree(kind, 8100 + V.length * 53, { height: kind === 'pine' ? 9 + V.length * 1.5 : 8 + V.length }), at: [] });
+    let sd2 = 913; const r2 = () => ((sd2 = (sd2 * 16807) % 2147483647) / 2147483647);
+    for (let x = -5440; x < -5100; x += 15) for (let z = 1690; z < 1995; z += 15) {
+      if (r2() < 0.5) continue;
+      const px = x + r2() * 15, pz = z + r2() * 15, ls = TG_O.x - px, lt = pz - TG_O.z;
+      if (clearAt(px, pz) || BAMBOO_PATCHES.some(([cs, ct, rr]) => Math.hypot(ls - cs, lt - ct) < rr + 3)) continue;
+      let dPath = 1e9; for (let i = 0; i < TG_PATH.length - 1; i++) { const [ax, az] = TG_PATH[i], [bx, bz] = TG_PATH[i + 1], vx = bx - ax, vz = bz - az, u = Math.max(0, Math.min(1, ((px - ax) * vx + (pz - az) * vz) / (vx * vx + vz * vz))); dPath = Math.min(dPath, Math.hypot(px - ax - u * vx, pz - az - u * vz)); }
+      if (dPath < 4 || (dPath < 12 && px < -5240 && px > -5304)) continue;
+      V[r2() < 0.7 ? Math.floor(r2() * 3) : 3 + Math.floor(r2() * 2)].at.push([px, G(px, pz) - 0.2, pz, r2() * 6.28, 0.8 + r2() * 0.4]);
+    }
+    for (const v of V) {
+      if (!v.at.length) continue; leaf[v.kind] ??= createLeafMaterial(0xffffff, speciesLeafTexture(v.kind));
+      for (const [geo, mat] of [[v.g.trunk, bark], [v.g.leaves, leaf[v.kind]!]] as const) {
+        const im = new THREE.InstancedMesh(geo, mat, v.at.length); im.castShadow = true; im.name = `山坡${SPECIES_NAME[v.kind]}`;
+        v.at.forEach(([x, y, z, a2, sc], j) => { q.setFromAxisAngle(up, a2); m4.compose(new THREE.Vector3(x, y, z), q, new THREE.Vector3(sc, sc, sc)); im.setMatrixAt(j, m4); });
+        root.add(im);
+      }
+    }
+  }
   const TR: [Species, number, number, number][] = [ // 本地 s、t、高
     ['camphor', 8, -10, 14], ['camphor', 27, 11, 13], ['sweetgum', -6, -8, 18], ['sweetgum', 28, -14, 17], ['kuzhu', 47, 9, 12], ['kuzhu', 25, 20, 12],
     ['camphor', 50, -13, 13], ['pine', 66, -9, 15], ['pine', 76, 10, 14], ['pine', 84, -4, 16], ['sweetgum', -14, 7, 16], ['kuzhu', 9, 19, 11],
