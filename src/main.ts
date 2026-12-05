@@ -45,7 +45,7 @@ import { placeBaoqing } from './landmarks/baoqingPlace';
 import { placeGuyun } from './landmarks/guyunPlace';
 import { placeBaopu } from './landmarks/baopuPlace';
 import { placeTianzhu, placeTianzhuRoad } from './landmarks/tianzhuPlace';
-import { TZ_XIA } from './landmarks/tianzhu';
+import { TZ_XIA, TZ_ZHONG } from './landmarks/tianzhu';
 import { BAOPU_ROCKS } from './landmarks/baopu';
 import { placeGushanPark, type ParkNeighbor } from './landmarks/gushanParkPlace';
 import { createWenlange, wenlangeRocks, type WenlanData } from './landmarks/wenlange';
@@ -2026,8 +2026,9 @@ async function build() {
   // 地形不挖，台基顺坡砌；下天竺门前葛洪川、中天竺金莲池铺 0.5 米局部地面压出水床、反光水（tianzhuPlace.ts）；香道贴地、陡处踏步（tianzhuRoad.ts）。?notz 调试对照
   if (!query.has('notz')) {
     const vg = [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])], wopt = { normals, sunDir: atmo.sunDir, color: WATER, layer: TZ_REFLECT, create: createCanalWater };
-    const road = placeTianzhuRoad(terrain, vg); // 先铺香道（贴原地面）：寺门前溪那一段铺局部地面时会把主地形压下去，后铺的路会沉到局部地面下面（12-05 用户："下天竺前的天竺路为什么断了"）
-    const tzs = [TZ_XIA].map((S) => placeTianzhu(S, terrain, vg, wopt, { foundation: query.has('xtzbase') })); // 主地图只放下天竺 + 香道（中、上天竺只在设计页）。12-05 用户："下面开始在下天竺地基上按照建模的盖房子"——放全套，?xtzbase 只看地基
+    const tzs = [placeTianzhu(TZ_XIA, terrain, vg, wopt, { foundation: query.has('xtzbase') }),
+      placeTianzhu(TZ_ZHONG, terrain, vg, wopt, { foundation: true })]; // 12-05 用户："中天竺，开始在3D main上面画地基"——先只放地基
+    const road = placeTianzhuRoad(terrain, vg, (x, z) => { for (const t of tzs) { const y = t.groundAt(x, z); if (y !== null) return y; } return null; }); // 寺的局部地面范围里按局部地面贴（主地形已压下，G25） // 主地图只放下天竺 + 香道（中、上天竺只在设计页）。12-05 用户："下面开始在下天竺地基上按照建模的盖房子"——放全套，?xtzbase 只看地基
     scene.add(road, ...tzs.flatMap((t) => [t.group, ...t.waterMeshes]));
     for (const o of [atmo.sky, terrain.mesh, vegGroup, ...tzs.map((t) => t.group)]) o.traverse((c) => c.layers.enable(TZ_REFLECT));
     water.hideInReflection.push(...tzs.flatMap((t) => t.waterMeshes));
@@ -2221,6 +2222,8 @@ async function build() {
     // 抱青别墅：北里湖上东南往西北看南立面、山墙（2026-12-04）
     // 抱朴道院：葛岭南坡上空东南往西北看山门、石板路、道院、初阳台（2026-12-05 打地基）
     // 下天竺：寺前东南高处往西北看（2026-12-05 打地基）
+    { name: '中天竺', x: -4770, z: 2740, radius: 70,
+      view: { position: V(-4700, 110, 2880), target: V(-4770, 66, 2760) } },
     { name: '天竺香道', x: -4800, z: 2800, radius: 400,
       view: { position: V(-4300, 420, 3300), target: V(-4850, 60, 2700) } },
     { name: '下天竺', x: -4470, z: 2380, radius: 70,
