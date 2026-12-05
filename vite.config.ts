@@ -28,7 +28,7 @@ export default defineConfig({
         baochu: fileURLToPath(new URL('./design/baochu.html', import.meta.url)), // 保俶塔边的楼和亭设计稿（2026-12-04，v1 待审，不进主场景）
         yulou: fileURLToPath(new URL('./design/yulou.html', import.meta.url)), // 俞楼（今俞曲园纪念馆）设计稿（2026-12-04，v1，已进主地图）
         gushanpark: fileURLToPath(new URL('./design/gushanpark.html', import.meta.url)), // 孤山公园和日月光華牌坊设计稿（2026-12-04，v1，已进主地图）
-        gushanroad: fileURLToPath(new URL('./design/gushanroad.html', import.meta.url)), // 孤山路设计稿（2026-12-04，v1 待审，不进主场景）
+        gushanroad: fileURLToPath(new URL('./design/gushanroad.html', import.meta.url)), // 孤山路设计稿（2026-12-04，v4，已进主地图）
         liuzhuang: fileURLToPath(new URL('./design/liuzhuang.html', import.meta.url)), // 刘庄（水竹居）设计稿（2026-12-04，待审）
         lingyin: fileURLToPath(new URL('./design/lingyin.html', import.meta.url)), // 灵隐寺设计稿（2026-12-04，先地基后建筑，待审）
         liuhe: fileURLToPath(new URL('./design/liuhe.html', import.meta.url)), // 六和塔样板（2026-12-03，待审，还没进主场景）

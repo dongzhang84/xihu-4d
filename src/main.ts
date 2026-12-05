@@ -41,6 +41,7 @@ import { placeYuewang } from './landmarks/yuewangPlace';
 import { placeYulou } from './landmarks/yulouPlace';
 import { placeFanghe } from './landmarks/fanghePlace';
 import { placeGushanPark } from './landmarks/gushanParkPlace';
+import { placeGushanRoad } from './landmarks/gushanRoadPlace';
 import gushanParkData from '../data/features/gushanpark.json';
 import type { GushanParkData } from './landmarks/gushanPark';
 import { placeBaochuSurround, type BaochuSite } from './landmarks/baochuPlace';
@@ -1904,6 +1905,8 @@ async function build() {
   // ?nogz：调试对照（不放郭庄、不动地形）
   await prebuildTaihu(guoRocks);
   tmark('等后台太湖石（郭庄）');
+  // 孤山路要按各景点整平以前的地形算路面（同设计稿）：先存一份主地形顶点高度
+  const dem0 = Float32Array.from({ length: (terrain.mesh.geometry.getAttribute('position') as THREE.BufferAttribute).count }, (_, k) => (terrain.mesh.geometry.getAttribute('position') as THREE.BufferAttribute).getY(k));
   const guozhuang = query.has('nogz') ? new THREE.Group() : placeGuozhuang(guozhuangData as unknown as YueData & GuoData, terrain, vegGroup);
   scene.add(guozhuang);
   // 灵隐寺地基（2026-12-04 lingyin 分支，用户："先在 3D 大图上画好灵隐寺的地基，正确找对位置和尺寸"；设计页 design/lingyin.html?mode=foundation 同一套、同一份 data/features/lingyin.json）：
@@ -1951,6 +1954,10 @@ async function build() {
   const fanghe = query.has('nofh') ? new THREE.Group() : placeFanghe(terrain, vegGroup);
   scene.add(fanghe);
   tmark('放鹤亭');
+  // 孤山路（环孤山一圈的石板游步道，约 1915；2026-12-04 用户审过设计稿 design/gushanroad.html v4："画在3D大图上，并入main"）：
+  // 西泠桥东南头 → 南岸经俞楼、孤山公园 → 东岸接白堤；北岸小径经放鹤亭、九曲桥 → 接白堤（gushanRoadPlace.ts）。?nogr 调试对照
+  if (!query.has('nogr')) scene.add(placeGushanRoad(terrain, vegGroup, dem0, geo.baidi, [yulou, gushanPark, fanghe]));
+  tmark('孤山路');
   // 净慈寺（2026-12-03 用户审过设计稿 design/jingci.html 后入库；data/features/jingcisi.json 的 design）：本地原点 = 北墙正中，
   // 路面高度取门前广场北边的地形；寺院范围里的地形压到各级台面以下（carveTerrainForTemple）
   const jcD = (jingcisi as unknown as { design: JingciDesign & { origin: [number, number] } }).design;
