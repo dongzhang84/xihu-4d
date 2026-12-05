@@ -34,7 +34,7 @@ function steleTexture(text: string): THREE.CanvasTexture {
 }
 
 /** 一尊石像（本地：原点在地面、面朝 +z），返回几何 */
-function statueGeo(kind: YueTombData['statues'][number]['kind']): THREE.BufferGeometry {
+export function statueGeo(kind: YueTombData['statues'][number]['kind']): THREE.BufferGeometry {
   const P: THREE.BufferGeometry[] = [];
   const cyl = (rt: number, rb: number, h: number, x: number, y: number, z: number, seg = 12) => P.push(new THREE.CylinderGeometry(rt, rb, h, seg).translate(x, y + h / 2, z));
   const box = (w: number, h: number, d: number, x: number, y: number, z: number) => P.push(new THREE.BoxGeometry(w, h, d).translate(x, y + h / 2, z));
