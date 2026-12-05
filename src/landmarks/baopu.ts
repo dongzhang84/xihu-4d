@@ -224,6 +224,18 @@ export function createBaopu(G: (x: number, z: number) => number, label?: (t: str
     label?.('玉清宫', yx, yhi + 7, yz);
   }
 
+  // ---- 院子里的树（12-05 用户："院子里多加一些树"）：院墙里面、离房子台基 2 米以外，固定种子撒点，樟、松、桂（形状混搭） ----
+  { const inPoly = (x: number, z: number) => { let c = false; const P = BP.compound; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [xi, zi] = P[i], [xj, zj] = P[j]; if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c = !c; } return c; };
+    const nearBld = (x: number, z: number) => BLD.some((b) => { const dx = x - b.cx, dz = z - b.cz, u = dx * Math.cos(b.a) + dz * Math.sin(b.a), v = -dx * Math.sin(b.a) + dz * Math.cos(b.a); return Math.abs(u) < b.l1 / 2 + 2.2 && Math.abs(v) < b.l2 / 2 + 3.5; });
+    let sd = 41; const r = () => { sd = (sd * 9301 + 49297) % 233280; return sd / 233280; };
+    const kinds = ['broad', 'tall', 'big', 'broad', 'tall'] as const, placed: P2[] = [];
+    for (let k = 0; k < 400 && placed.length < 16; k++) {
+      const x = -880 + r() * 90, z = -180 + r() * 70;
+      if (!inPoly(x, z) || nearBld(x, z) || placed.some(([px, pz]) => Math.hypot(px - x, pz - z) < 5.5)) continue;
+      { const ring = offsetLine(BP.compound, 1.5) as P2[]; let dmin = 1e9; for (let i = 0; i + 1 < ring.length; i++) { const [x0, z0] = BP.compound[i], [x1, z1] = BP.compound[i + 1], dx = x1 - x0, dz = z1 - z0, t = Math.max(0, Math.min(1, ((x - x0) * dx + (z - z0) * dz) / (dx * dx + dz * dz))); dmin = Math.min(dmin, Math.hypot(x0 + dx * t - x, z0 + dz * t - z)); } void ring; if (dmin < 1.8) continue; } // 离院墙 1.8 米以上
+      placed.push([x, z]); root.add(treeAt(kinds[placed.length % kinds.length], 100 + k, 0.75 + r() * 0.4, x, z, G(x, z)));
+    } }
+
   // ---- 树（1918 甘博照片：葛岭坡上树少）：道院边几棵松、樟 ----
   for (const [x, z, k, sd] of [[-872, -170, 'tall', 3], [-795, -160, 'broad', 5], [-812, -110, 'big', 7], [-880, -128, 'tall', 9], [-700, -40, 'broad', 11], [-660, 40, 'tall', 13], [-940, -50, 'tall', 15]] as const) root.add(treeAt(k, sd, 1, x, z, G(x, z)));
   root.traverse((o) => { if (o instanceof THREE.Mesh) { o.castShadow = true; o.receiveShadow = true; } });
