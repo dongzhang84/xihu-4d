@@ -118,7 +118,7 @@ export function xilingStone(): XilingStone {
   };
 }
 /** 块石墙 + 条石压顶：墙体顶到 top − 0.1（藏在压顶里），压顶 0.2 厚、每边出 5 厘米 */
-function rubbleWall(grp: THREE.Group, M: XilingStone, cx: number, cz: number, sx: number, sz: number, top: number, bot: number, name: string) {
+export function rubbleWall(grp: THREE.Group, M: XilingStone, cx: number, cz: number, sx: number, sz: number, top: number, bot: number, name: string) {
   const w = new THREE.Mesh(meterUV(new THREE.BoxGeometry(sx, top - 0.1 - bot, sz), 3), M.rubble);
   w.position.set(cx, (top - 0.1 + bot) / 2, cz); w.castShadow = w.receiveShadow = true; w.name = name; grp.add(w);
   const c = new THREE.Mesh(meterUV(new THREE.BoxGeometry(sx + 0.1, 0.2, sz + 0.1), 2), M.slab);
