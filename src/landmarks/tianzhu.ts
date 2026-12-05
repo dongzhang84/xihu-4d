@@ -1,0 +1,315 @@
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { createHall, type HallParams } from '../generators/hall';
+import { createGableHouse } from '../generators/gableHouse';
+import { createGardenWall, wallUV } from '../generators/gardenWall';
+import { pavedRibbon } from '../generators/paving';
+import { treeAt, slopeSteps, meterUV } from './siteKit';
+import { xilingStone, rubbleWall } from './xiling';
+import { pathTexture } from './jingciTemple';
+import { dharani } from './lingyin';
+
+/**
+ * 三天竺（上天竺法喜寺、中天竺法净寺、下天竺法镜寺）约 1915 年，设计稿（2026-12-05，用户睡前："调研那个时代的三个天竺……然后建模三个天竺"）。
+ * 调研 docs/research/上天竺.md、中天竺.md、下天竺.md。只做设计页，不进主地图。
+ *
+ * 山寺中轴一套写法（三座寺共用，数据在下面 TZ_XIA / TZ_ZHONG / TZ_SHANG）：
+ * - 本地坐标：原点山门中心，s 沿中轴往里（上坡），u 横向。世界坐标断桥原点、x 东 z 南。
+ * - **地形一点不挖**（CLAUDE.md 规则 16）：每座殿、房的台面按台基下最高的地面 + 0.3，下坡一侧块石台基（`rubbleWall`）砌高；台阶一律 `slopeSteps`（逐级从地面砌起，`blocked` 不穿别的台基）。
+ * - 中轴甬道：缓处条石路带贴地（`pavedRibbon`）；坡度 > 10% 的一段改成顺坡踏步（`rampSteps`，每级按这一级上沿的地面定高，从地面下 0.3 砌起，不悬空）。
+ * - 水（下天竺门前葛洪川、中天竺金莲池）：块石池岸 + 2.2 米压沿，水面用西湖同一套反光水（设计页 `createCanalWater`）；池里地形压到水下（只压水里，不算挖山）。
+ * - 杏黄寺墙围中轴，前墙骑在山门上；配房白墙硬山（做旧）。
+ */
+type P2 = [number, number];
+type TreeKind = 'big' | 'tall' | 'broad' | 'mid' | 'young';
+export interface TzHall { name: string; s: number; hall: HallParams; pad?: number; stepW?: number; rail?: boolean; label?: string }
+export interface TzHouse { name: string; s: number; u: number; w: number; d: number; wallH?: number; front?: 'row' | 'door' | 'doorWindows'; label?: boolean }
+export interface TzWater { name: string; s0: number; s1: number; u0: number; u1: number; bridge?: boolean }
+export interface TzSpec {
+  name: string;
+  /** 山门中心（世界）、中轴往里的方向（单位向量） */
+  origin: P2; dir: P2;
+  halls: TzHall[]; houses: TzHouse[]; waters: TzWater[];
+  /** 院墙：前墙在 s0（骑山门）、后墙 s1、两侧 ±u */
+  wall: { s0: number; s1: number; u: number; color: string; inset?: number };
+  /** 甬道从 s0（门外）铺到 s1，宽 w */
+  path: { s0: number; s1: number; w: number };
+  trees: [number, number, TreeKind, number][];
+  pillars?: P2[]; censers?: P2[]; plinthStones?: P2[];
+  notes?: [string, number, number, number][]; // 名字牌：字、s、u、离地高
+}
+
+const sstep = (t: number) => { const k = Math.max(0, Math.min(1, t)); return k * k * (3 - 2 * k); }; void sstep;
+
+/** 本地 ↔ 世界 */
+export function tzFrame(S: TzSpec) {
+  const [ox, oz] = S.origin, [fx, fz] = S.dir, rx = -fz, rz = fx; // r = f 转 90°
+  return {
+    toW: (s: number, u: number): P2 => [ox + fx * s + rx * u, oz + fz * s + rz * u],
+    toL: (x: number, z: number): P2 => { const dx = x - ox, dz = z - oz; return [dx * fx + dz * fz, dx * rx + dz * rz]; },
+    /** 正面朝向 −f（朝山门）的 rotation.y */
+    faceGate: Math.atan2(-fx, -fz),
+    rot: (dx: number, dz: number) => Math.atan2(dx, dz),
+    f: [fx, fz] as P2, r: [rx, rz] as P2,
+  };
+}
+
+const COPING = 2.2; // 池岸压沿宽
+/** 水体：水面高（内圈外 0.3 米一圈最低的地面 − 0.7）；地面函数（水里和压沿下 1 米压到水下 0.6） */
+export function tzGround(S: TzSpec, H: (x: number, z: number) => number) {
+  const F = tzFrame(S);
+  const waters = S.waters.map((w) => {
+    let lo = 1e9; for (let s = w.s0 - 0.3; s <= w.s1 + 0.3; s += 0.5) for (const u of [w.u0 - 0.3, w.u1 + 0.3]) lo = Math.min(lo, H(...F.toW(s, u)));
+    for (let u = w.u0 - 0.3; u <= w.u1 + 0.3; u += 0.5) for (const s of [w.s0 - 0.3, w.s1 + 0.3]) lo = Math.min(lo, H(...F.toW(s, u)));
+    const y = lo - 0.7; const c = [F.toW(w.s0, w.u0), F.toW(w.s1, w.u0), F.toW(w.s1, w.u1), F.toW(w.s0, w.u1)];
+    const tris = [c[0], c[1], c[2], c[0], c[2], c[3]].flatMap(([x, z]) => [x, y, z]);
+    return { ...w, y, tris };
+  });
+  const ground = (x: number, z: number) => {
+    const n = H(x, z); if (!waters.length) return n; const [s, u] = F.toL(x, z);
+    for (const w of waters) if (s > w.s0 - 1 && s < w.s1 + 1 && u > w.u0 - 1 && u < w.u1 + 1) return Math.min(n, w.y - 0.6);
+    return n;
+  };
+  return { ground, waters };
+}
+
+/** 台基石栏（望柱 + 栏板 + 扶手），沿折线；折点和每 2.2 米一根望柱，栏板端面藏进柱里。望柱底埋 3 厘米 */
+function stoneRail(lines: P2[][], y: number): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [], posts = new Map<string, P2>();
+  for (const L of lines) for (let i = 0; i + 1 < L.length; i++) {
+    const [ax, az] = L[i], [bx, bz] = L[i + 1], len = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.round(len / 2.2)), ang = Math.atan2(bz - az, bx - ax);
+    for (let k = 0; k <= n; k++) { const x = ax + ((bx - ax) * k) / n, z = az + ((bz - az) * k) / n; posts.set(`${x.toFixed(2)},${z.toFixed(2)}`, [x, z]); }
+    for (let k = 0; k < n; k++) { const t = (k + 0.5) / n, x = ax + (bx - ax) * t, z = az + (bz - az) * t, l = len / n - 0.24;
+      parts.push(new THREE.BoxGeometry(l, 0.62, 0.14).rotateY(-ang).translate(x, y + 0.42, z), new THREE.BoxGeometry(l, 0.1, 0.2).rotateY(-ang).translate(x, y + 0.82, z)); }
+  }
+  for (const [x, z] of posts.values()) parts.push(new THREE.BoxGeometry(0.24, 1.08, 0.24).translate(x, y + 0.51, z), new THREE.BoxGeometry(0.3, 0.12, 0.3).translate(x, y + 1.11, z));
+  return mergeGeometries(parts.map((q) => { q.deleteAttribute('uv'); return q.toNonIndexed(); }))!;
+}
+
+/** 铜香炉（多层亭式，照中天竺 1920 照片；灵隐殿前香炉同款加高） */
+function censer(): THREE.Mesh {
+  const bronze = new THREE.MeshStandardMaterial({ color: '#3b342a', roughness: 0.55, metalness: 0.6 });
+  const cg = [new THREE.BoxGeometry(1.4, 0.3, 1.4).translate(0, 0.15, 0), new THREE.CylinderGeometry(0.55, 0.45, 0.8, 16).translate(0, 0.7, 0), new THREE.CylinderGeometry(0.5, 0.62, 0.25, 16).translate(0, 1.22, 0),
+    new THREE.CylinderGeometry(0.32, 0.5, 0.5, 6).translate(0, 1.6, 0), new THREE.ConeGeometry(0.62, 0.4, 6).translate(0, 2.05, 0), new THREE.CylinderGeometry(0.26, 0.3, 0.45, 6).translate(0, 2.47, 0), new THREE.ConeGeometry(0.5, 0.5, 6).translate(0, 2.92, 0), new THREE.SphereGeometry(0.12, 8, 6).translate(0, 3.25, 0)];
+  for (const sg of [-1, 1]) cg.push(new THREE.BoxGeometry(0.08, 0.45, 0.3).translate(sg * 0.62, 1.25, 0));
+  return new THREE.Mesh(mergeGeometries(cg.map((q) => { q.deleteAttribute('uv'); return q.toNonIndexed(); })), bronze);
+}
+
+/**
+ * 顺坡踏步路（新构件，2026-12-05 上天竺：大殿到后殿 35 米爬 8 米）：沿 P 线（世界坐标折线）每级 tread = rise / 坡度（0.3–0.9 米），
+ * 每级顶面 = 这一级上沿（高的一头）的地面 + 0.04，从这一级下面最低的地面 − 0.3 砌起——不悬空、不埋。返回合成的几何。
+ */
+export function rampSteps(a: P2, b: P2, w: number, G: (x: number, z: number) => number, rise = 0.15): THREE.BufferGeometry | null {
+  const L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 0.5) return null;
+  const ux = (b[0] - a[0]) / L, uz = (b[1] - a[1]) / L, px = -uz, pz = ux;
+  const at = (t: number, o: number): P2 => [a[0] + ux * t + px * o, a[1] + uz * t + pz * o];
+  const gAt = (t: number) => Math.max(G(...at(t, -w / 2)), G(...at(t, 0)), G(...at(t, w / 2)));
+  const slope = Math.abs(gAt(L) - gAt(0)) / L, tread = Math.max(0.3, Math.min(0.9, rise / Math.max(slope, 1e-3)));
+  const n = Math.max(1, Math.round(L / tread)), parts: THREE.BufferGeometry[] = [], ang = Math.atan2(ux, uz);
+  for (let k = 0; k < n; k++) {
+    const t0 = (k * L) / n, t1 = ((k + 1) * L) / n, top = Math.max(gAt(t0), gAt(t1)) + 0.04 + (k % 2) * 0.002; // 相邻两级顶面错开 2 毫米以上（同高的两级不叠面）
+    let lo = 1e9; for (const t of [t0, (t0 + t1) / 2, t1]) for (const o of [-w / 2, 0, w / 2]) lo = Math.min(lo, G(...at(t, o)));
+    const bx = new THREE.BoxGeometry(w, top - lo + 0.3, t1 - t0); bx.translate(0, (top + lo - 0.3) / 2, (t0 + t1) / 2); bx.rotateY(ang); bx.translate(a[0], 0, a[1]);
+    parts.push(meterUV(bx, 2).toNonIndexed());
+  }
+  return mergeGeometries(parts);
+}
+
+/** opt.foundation：只打地基（主地图第一步，2026-12-05 用户："下天竺还不错，你先去大图上把下天竺的地基打一下"）——块石台基、石阶、溪岸压沿、石板桥、甬道踏步；不放殿、房、墙、经幢、树 */
+export function createTianzhu(S: TzSpec, H: (x: number, z: number) => number, label?: (t: string, x: number, y: number, z: number) => void, opt: { foundation?: boolean } = {}): THREE.Group {
+  const FD = !!opt.foundation;
+  const F = tzFrame(S), { ground: G, waters } = tzGround(S, H);
+  const root = new THREE.Group(); root.name = S.name;
+  const M = xilingStone();
+  const pmat = new THREE.MeshStandardMaterial({ map: pathTexture(), color: '#bdb39f', roughness: 0.95, side: THREE.DoubleSide });
+  const stone = new THREE.MeshStandardMaterial({ color: '#8f8a7f', roughness: 0.95, userData: { envScale: 0.3 } });
+  const rubbleMap = ((M.rubble as THREE.MeshStandardMaterial).map as THREE.Texture);
+  /** 局部（中心 cx,cz，转角 th，宽 w × 深 d）范围内地面最低、最高 */
+  const lohi = (cx: number, cz: number, th: number, w: number, d: number): [number, number] => { let lo = 1e9, hi = -1e9; const c = Math.cos(th), s = Math.sin(th); for (let i = 0; i <= 6; i++) for (let j = 0; j <= 6; j++) { const u = (i / 6 - 0.5) * w, v = (j / 6 - 0.5) * d, y = G(cx + u * c + v * s, cz - u * s + v * c); lo = Math.min(lo, y); hi = Math.max(hi, y); } return [lo, hi]; };
+  // 占地（世界转向矩形）：台阶不许穿
+  type Rect = { cx: number; cz: number; th: number; hw: number; hd: number; self: string };
+  const taken: Rect[] = [];
+  const inRect = (r: Rect, x: number, z: number) => { const dx = x - r.cx, dz = z - r.cz, c = Math.cos(r.th), s = Math.sin(r.th), u = dx * c - dz * s, v = dx * s + dz * c; return Math.abs(u) < r.hw && Math.abs(v) < r.hd; };
+
+  // ---- 殿：块石台基（台面按上坡）+ 殿 + 前后台阶 ----
+  const halls = [...S.halls].sort((a, b) => a.s - b.s);
+  const dims = halls.map((h) => { const ver = h.hall.veranda ?? 0, pad = h.pad ?? 0.8; return { PW: h.hall.width + 2 * ver + 2 * pad, PD: h.hall.depth + 2 * ver + 2 * pad }; });
+  halls.forEach((h, i) => { const [cx, cz] = F.toW(h.s, 0); taken.push({ cx, cz, th: F.faceGate, hw: dims[i].PW / 2 + 0.2, hd: dims[i].PD / 2 + 0.2, self: h.name }); });
+  S.houses.forEach((o) => { const [cx, cz] = F.toW(o.s, o.u), th = F.rot(-Math.sign(o.u) * F.r[0], -Math.sign(o.u) * F.r[1]); taken.push({ cx, cz, th, hw: o.w / 2 + 0.7, hd: o.d / 2 + 0.7, self: o.name }); });
+  const feet: { front: number; back: number }[] = [];
+  halls.forEach((h, i) => {
+    const { PW, PD } = dims[i], [cx, cz] = F.toW(h.s, 0), th = F.faceGate;
+    const [lo, hi] = lohi(cx, cz, th, PW, PD), floor = hi + 0.3;
+    const g = new THREE.Group(); g.name = h.name; g.position.set(cx, 0, cz); g.rotation.y = th; root.add(g);
+    rubbleWall(g, M, 0, 0, PW, PD, floor, lo - 0.5, `${h.name}台基`);
+    if (!FD) { const hall = createHall(h.hall); hall.position.y = floor + 0.02; g.add(hall); }
+    const toW = (u: number, v: number): P2 => [cx + u * Math.cos(th) + v * Math.sin(th), cz - u * Math.sin(th) + v * Math.cos(th)];
+    const Gl = (u: number, v: number) => G(...toW(u, v)), blocked = (u: number, v: number) => { const [x, z] = toW(u, v); return taken.some((r) => r.self !== h.name && inRect(r, x, z)); };
+    const w = h.stepW ?? Math.min(6, h.hall.width * 0.4);
+    const foot = { front: h.s - PD / 2, back: h.s + PD / 2 };
+    for (const sg of [1, -1] as const) { // +1 正面（朝山门），−1 背面
+      const st = slopeSteps(w, floor - 0.02, 0, Gl, 0.16, 0.32, { start: [0, sg * (PD / 2 - 0.02)], dir: [0, sg], landingEvery: 14, landing: 1.2, blocked });
+      if (!st) continue;
+      const m = new THREE.Mesh(st, M.slab); m.name = `${h.name}${sg > 0 ? '前' : '后'}石阶`; g.add(m);
+      st.computeBoundingBox(); const bb = st.boundingBox!;
+      if (sg > 0) foot.front = h.s - bb.max.z; else foot.back = h.s - bb.min.z;
+      const [sx, sz] = toW((bb.min.x + bb.max.x) / 2, (bb.min.z + bb.max.z) / 2); taken.push({ cx: sx, cz: sz, th, hw: (bb.max.x - bb.min.x) / 2 + 0.3, hd: (bb.max.z - bb.min.z) / 2 + 0.3, self: `${h.name}阶` });
+    }
+    feet.push(foot);
+    if (h.rail) { // 台基石栏：正面、两侧，台阶口断开（照上天竺大殿 1920 照片）
+      const e = 0.35, hw = PW / 2 - e, fz = PD / 2 - e, bz = -PD / 2 + e, gap = w / 2 + 0.35;
+      const rl = stoneRail([[[-gap, fz], [-hw, fz], [-hw, bz]], [[gap, fz], [hw, fz], [hw, bz]]], floor - 0.03);
+      const m = new THREE.Mesh(rl, M.plain); m.name = `${h.name}台基石栏`; g.add(m);
+    }
+    label?.(h.label ?? h.name, cx, floor + (h.hall.storey1 + (h.hall.storey2 ?? 0) + h.hall.roofHeight) + 4, cz);
+  });
+
+  // ---- 配房、小店：块石台基 + 白墙硬山（做旧），正面朝中轴 ----
+  S.houses.forEach((o, k) => {
+    const [cx, cz] = F.toW(o.s, o.u), th = F.rot(-Math.sign(o.u) * F.r[0], -Math.sign(o.u) * F.r[1]);
+    const [lo, hi] = lohi(cx, cz, th, o.w + 1, o.d + 1), floor = hi + 0.3;
+    const g = new THREE.Group(); g.name = o.name; g.position.set(cx, 0, cz); g.rotation.y = th; root.add(g);
+    rubbleWall(g, M, 0, 0, o.w + 1, o.d + 1, floor, lo - 0.4, `${o.name}台基`);
+    const hs = createGableHouse({ width: o.w, depth: o.d, wallHeight: o.wallH ?? 3.6, roofHeight: 1.9, front: o.front ?? 'row', doors: Math.max(1, Math.round(o.w / 10)), back: 'wall', base: 0, sink: 0, aged: 0.6, agedSeed: 30 + k, wallColor: '#d4ccb8' });
+    if (!FD) { hs.position.y = floor + 0.02; g.add(hs); }
+    const toW = (u: number, v: number): P2 => [cx + u * Math.cos(th) + v * Math.sin(th), cz - u * Math.sin(th) + v * Math.cos(th)];
+    const st = slopeSteps(1.8, floor - 0.05, 0, (u, v) => G(...toW(u, v)), 0.16, 0.32, { start: [0, (o.d + 1) / 2 - 0.02], dir: [0, 1], blocked: (u, v) => { const [x, z] = toW(u, v); return taken.some((r) => r.self !== o.name && inRect(r, x, z)); } });
+    if (st) { const m = new THREE.Mesh(st, M.slab); m.name = `${o.name}石阶`; g.add(m); }
+    if (o.label !== false) label?.(o.name, cx, floor + 7, cz);
+  });
+
+  // ---- 水：块石池岸（内圈立面）+ 压沿（2.2 米宽一圈，顺地面）+ 石板桥 ----
+  for (const w of waters) {
+    const ring = (e: number): P2[] => { const out: P2[] = []; const C: P2[] = [[w.s0 - e, w.u0 - e], [w.s1 + e, w.u0 - e], [w.s1 + e, w.u1 + e], [w.s0 - e, w.u1 + e]];
+      for (let i = 0; i < 4; i++) { const [a0, a1] = C[i], [b0, b1] = C[(i + 1) % 4], n = Math.max(1, Math.ceil(Math.hypot(b0 - a0, b1 - a1))); for (let k = 0; k < n; k++) out.push(F.toW(a0 + ((b0 - a0) * k) / n, a1 + ((b1 - a1) * k) / n)); }
+      out.push(out[0]); return out; };
+    const I = ring(0), O = ring(COPING), bot = w.y - 0.9, pos: number[] = [], top: number[] = [];
+    const yi = I.map(([x, z]) => H(x, z) + 0.08), yo = O.map(([x, z]) => H(x, z) + 0.08);
+    for (let i = 0; i + 1 < I.length; i++) {
+      const a = I[i], b = I[i + 1], c = O[i + 1], d = O[i];
+      pos.push(a[0], bot, a[1], b[0], bot, b[1], b[0], yi[i + 1], b[1], a[0], bot, a[1], b[0], yi[i + 1], b[1], a[0], yi[i], a[1]); // 池岸立面
+      top.push(a[0], yi[i], a[1], b[0], yi[i + 1], b[1], c[0], yo[i + 1], c[1], a[0], yi[i], a[1], c[0], yo[i + 1], c[1], d[0], yo[i], d[1]); // 压沿
+      top.push(d[0], yo[i], d[1], c[0], yo[i + 1], c[1], c[0], yo[i + 1] - 0.3, c[1], d[0], yo[i], d[1], c[0], yo[i + 1] - 0.3, c[1], d[0], yo[i] - 0.3, d[1]); // 压沿外口
+    }
+    const g1 = new THREE.BufferGeometry(); g1.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g1.computeVertexNormals(); wallUV(g1, bot, 3);
+    root.add(Object.assign(new THREE.Mesh(g1, new THREE.MeshStandardMaterial({ map: rubbleMap, color: '#8f897d', roughness: 0.97, side: THREE.DoubleSide })), { name: `${w.name}池岸` }));
+    const g2 = new THREE.BufferGeometry(); g2.setAttribute('position', new THREE.Float32BufferAttribute(top, 3)); g2.computeVertexNormals();
+    { const p = g2.getAttribute('position'), uv = new Float32Array(p.count * 2); for (let k = 0; k < p.count; k++) { uv[k * 2] = p.getX(k) / 2; uv[k * 2 + 1] = p.getZ(k) / 2 + p.getY(k) / 2; } g2.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); }
+    root.add(Object.assign(new THREE.Mesh(g2, new THREE.MeshStandardMaterial({ map: ((M.slab as THREE.MeshStandardMaterial).map as THREE.Texture), color: '#a9a397', roughness: 0.95, side: THREE.DoubleSide })), { name: `${w.name}压沿` }));
+    if (w.bridge && w.u0 < 0 && w.u1 > 0) { // 中轴上的石板桥：两头搭在压沿上
+      const e0 = F.toW(w.s0 - COPING - 0.2, 0), e1 = F.toW(w.s1 + COPING + 0.2, 0), ty = Math.max(H(...e0), H(...e1)) + 0.33, L = w.s1 - w.s0 + 2 * COPING + 0.4, [mx, mz] = F.toW((w.s0 + w.s1) / 2, 0);
+      const b = new THREE.Mesh(meterUV(new THREE.BoxGeometry(3.0, 0.4, L), 2), M.slab); b.position.set(mx, ty - 0.2, mz); b.rotation.y = F.rot(F.f[0], F.f[1]); b.name = `${w.name}石板桥`; root.add(b);
+      for (const sg of [-1, 1]) { const q = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.45, L - 0.4), stone); q.position.set(mx + F.r[0] * sg * 1.3, ty + 0.2, mz + F.r[1] * sg * 1.3); q.rotation.y = b.rotation.y; q.name = `${w.name}桥栏`; root.add(q); }
+    }
+    label?.(w.name, ...((): [number, number, number] => { const [x, z] = F.toW((w.s0 + w.s1) / 2, w.u1 - 3); return [x, w.y + 5, z]; })());
+  }
+
+  // ---- 中轴甬道：殿与殿之间，缓处路带贴地、陡处顺坡踏步；水上断开（走桥） ----
+  { const cuts: [number, number][] = [];
+    feet.forEach((f) => cuts.push([f.front, f.back]));
+    for (const w of waters) if (w.u0 < 2 && w.u1 > -2) cuts.push([w.s0 - COPING - 0.3, w.s1 + COPING + 0.3]);
+    cuts.sort((a, b) => a[0] - b[0]);
+    const segs: [number, number][] = []; let cur = S.path.s0;
+    for (const [a, b] of cuts) { if (a - 0.1 > cur + 0.6) segs.push([cur, a - 0.1]); cur = Math.max(cur, b + 0.1); }
+    if (S.path.s1 > cur + 0.6) segs.push([cur, S.path.s1]);
+    const ribbons: THREE.BufferGeometry[] = [], ramps: THREE.BufferGeometry[] = [];
+    for (const [a, b] of segs) {
+      // 按 4 米一小段看坡：连续的缓段铺路带，陡段（> 10%）做踏步
+      const n = Math.max(1, Math.round((b - a) / 4)), L = (b - a) / n; let runStart = a, runSteep: boolean | null = null;
+      const flush = (s0: number, s1: number, steep: boolean) => { if (s1 - s0 < 0.3) return; if (steep) { const r = rampSteps(F.toW(s0, 0), F.toW(s1, 0), S.path.w, G); if (r) ramps.push(r); } else ribbons.push(pavedRibbon([F.toW(s0, 0), F.toW(s1, 0)], S.path.w, G, 0.07, 0).surface); };
+      for (let k = 0; k < n; k++) { const s0 = a + k * L, s1 = s0 + L, steep = Math.abs(G(...F.toW(s1, 0)) - G(...F.toW(s0, 0))) / L > 0.1;
+        if (runSteep === null) runSteep = steep; else if (steep !== runSteep) { flush(runStart, s0 - (runSteep ? 0 : 0.05), runSteep); runStart = s0 + (runSteep ? 0.05 : 0); runSteep = steep; } }
+      flush(runStart, b, !!runSteep);
+    }
+    if (ribbons.length) root.add(Object.assign(new THREE.Mesh(mergeGeometries(ribbons.map((q) => (q.index ? q.toNonIndexed() : q))), pmat), { name: '中轴甬道' }));
+    if (ramps.length) root.add(Object.assign(new THREE.Mesh(mergeGeometries(ramps), M.slab), { name: '中轴顺坡踏步' })); }
+
+  // ---- 杏黄寺墙：前墙骑在山门上（墙头插进山门两山 1 米（门洞端头的小件会和山墙内外皮碰成同面，插深一点藏进殿里）） ----
+  if (!FD) { const W = S.wall, gate = halls.find((h) => Math.abs(h.s - W.s0) < 0.5);
+    const ring: P2[] = [F.toW(W.s0, -W.u), F.toW(W.s1, -W.u), F.toW(W.s1, W.u), F.toW(W.s0, W.u), F.toW(W.s0, -W.u)];
+    const half = gate ? gate.hall.width / 2 + (gate.hall.veranda ?? 0) - (W.inset ?? 1.0) : 2; /* 墙头插进山门多深：各寺山门不同，插的地方要避开山门里面的墙（上天竺 1.3） */
+    const WG = (x: number, z: number) => Math.min(G(x, z), G(x + 2, z), G(x - 2, z), G(x, z + 2), G(x, z - 2));
+    const wl = createGardenWall({ path: ring, height: 3.4, thick: 0.45, color: W.color, aged: 0.4, gates: [{ a: F.toW(W.s0, half), b: F.toW(W.s0, -half) }], footAtMin: true }, WG);
+    wl.name = '寺墙'; root.add(wl); }
+
+  // ---- 经幢、香炉、石座、树 ----
+  const pst = new THREE.MeshStandardMaterial({ color: '#6a665d', roughness: 0.95, userData: { envScale: 0.3 } });
+  if (!FD) for (const [s, u] of S.pillars ?? []) { const [x, z] = F.toW(s, u), t = dharani(5.2, pst); t.scale.setScalar(0.62); t.position.set(x, G(x, z) - 0.05, z); t.name = '经幢'; root.add(t); }
+  if (!FD) for (const [s, u] of S.censers ?? []) { const [x, z] = F.toW(s, u), c = censer(); c.position.set(x, G(x, z) - 0.05, z); c.name = '铜香炉'; root.add(c); }
+  if (!FD) for (const [s, u] of S.plinthStones ?? []) { const [x, z] = F.toW(s, u), b = new THREE.Mesh(meterUV(new THREE.BoxGeometry(1.4, 1.9, 1.4), 2), M.slab); b.position.set(x, G(x, z) + 0.7, z); b.rotation.y = F.faceGate; b.name = '方石座'; root.add(b);
+    const cap = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.22, 1.7), pst); cap.position.set(x, G(x, z) + 1.76, z); cap.rotation.y = F.faceGate; cap.name = '方石座顶'; root.add(cap); }
+  if (!FD) S.trees.forEach(([s, u, k, sc], i) => { const [x, z] = F.toW(s, u); root.add(treeAt(k, 400 + i * 7, sc, x, z, G(x, z))); });
+  for (const [t, s, u, up] of S.notes ?? []) { const [x, z] = F.toW(s, u); label?.(t, x, G(x, z) + up, z); }
+
+  root.traverse((o) => { if (o instanceof THREE.Mesh) { o.castShadow = true; o.receiveShadow = true; } });
+  root.userData.ground = G; root.userData.waters = waters;
+  return root;
+}
+
+// ======================= 三座寺的数据 =======================
+const yellow = '#c9a050';
+const norm = (x: number, z: number): P2 => { const l = Math.hypot(x, z); return [x / l, z / l]; };
+
+/** 下天竺法镜寺：光绪八年（1882）重建后的中等寺。门前葛洪川 + 石板桥；天王殿（兼山门）→ 正殿（单檐歇山、殿前经幢、古树，照二我轩「三天竺」）→ 后殿 */
+export const TZ_XIA: TzSpec = {
+  name: '下天竺法镜寺', origin: [-4486, 2423], dir: norm(-0.661, -0.751),
+  halls: [
+    { name: '天王殿', label: '天王殿（山门）', s: 0, stepW: 4, hall: { width: 17, depth: 9, bays: 5, storeys: 1, storey1: 4.6, roofOver: 1.1, roofHeight: 3.0, lift: 0.85, front: 'lattice', back: 'lattice', frontBays: ['wall', 'kanchuang', 'gate', 'kanchuang', 'wall'], backBays: ['wall', 'wall', 'gate', 'wall', 'wall'], wallColor: yellow, plaque: '法鏡寺', aged: 0.4, agedSeed: 61 } },
+    { name: '正殿', label: '正殿（圆通殿）', s: 40, stepW: 5, hall: { width: 19, depth: 13, bays: 5, storeys: 1, storey1: 5.4, roofOver: 1.3, roofHeight: 4.2, lift: 1.0, front: 'lattice', back: 'wall', frontBays: ['kanchuang', 'geshan', 'geshan', 'geshan', 'kanchuang'], backBays: ['wall', 'wall', 'geshan', 'wall', 'wall'], wallColor: yellow, aged: 0.4, agedSeed: 63 } },
+    { name: '后殿', s: 74, stepW: 3.6, hall: { width: 14, depth: 9, bays: 3, storeys: 1, storey1: 4.4, roofOver: 1.0, roofHeight: 3.0, lift: 0.8, front: 'lattice', back: 'wall', frontBays: ['kanchuang', 'geshan', 'kanchuang'], backBays: ['wall', 'wall', 'wall'], wallColor: yellow, aged: 0.45, agedSeed: 65 } },
+  ],
+  houses: [
+    { name: '东配房', s: 22, u: 16, w: 12, d: 7 }, { name: '西配房', s: 22, u: -16, w: 12, d: 7 },
+    { name: '伽蓝殿', s: 58, u: 15, w: 10, d: 7, front: 'doorWindows' }, { name: '祖师殿', s: 58, u: -15, w: 10, d: 7, front: 'doorWindows' },
+  ],
+  waters: [{ name: '葛洪川', s0: -13.2, s1: -9.6, u0: -34, u1: 34, bridge: true }],
+  wall: { s0: 0, s1: 85, u: 22, color: '#d6a449' },
+  path: { s0: -24, s1: 82, w: 3 },
+  pillars: [[29, -4.5]],
+  trees: [[31, 9.5, 'big', 1.7], [-20, 14, 'broad', 1.2], [-21, -18, 'big', 1.3], [10, 9, 'mid', 0.9], [10, -9, 'mid', 0.9], [92, 8, 'tall', 1.2], [95, -12, 'big', 1.3], [50, 28, 'tall', 1.1], [20, -30, 'broad', 1.1], [70, -28, 'tall', 1.2]],
+  notes: [['三生石（寺后莲花峰坡上，约 180 米）', 120, -60, 26]],
+};
+// 中天竺：2026-12-05 用户（"我们还有usage，你再建模一下中天竺"）；上天竺 2026-12-05 用户："再做上天竺建模吧"。
+const plank = '#5b4636'; // 前殿正面竖拼木板壁（照 1911，深褐）[推测色]
+/** 中天竺法净寺：光绪十八年（1892）重修。前殿（木板壁、拱门，照 1911）→ 金莲池 → 大殿（重檐、前廊敞开、殿前铜香炉和两座方石座，照 1920）→ 后殿 */
+export const TZ_ZHONG: TzSpec = {
+  name: '中天竺法净寺', origin: [-4777, 2790], dir: norm(0.196, -0.981),
+  halls: [
+    { name: '前殿', label: '前殿（天王殿）', s: 0, stepW: 4, hall: { width: 17, depth: 9, bays: 5, storeys: 1, storey1: 4.8, roofOver: 1.1, roofHeight: 2.6, lift: 0.6, front: 'lattice', back: 'lattice', frontBays: ['wall', 'kanchuang', 'gate', 'kanchuang', 'wall'], backBays: ['wall', 'wall', 'gate', 'wall', 'wall'], wallColor: plank, plaque: '法淨寺', aged: 0.35, agedSeed: 71 } },
+    { name: '大殿', s: 52, stepW: 5, hall: { width: 17, depth: 13, bays: 5, storeys: 2, storey1: 5.2, storey2: 2.6, upperInset: 1.6, skirtOver: 1.5, veranda: 2.4, roofOver: 1.5, roofHeight: 3.8, lift: 1.0, front: 'lattice', back: 'wall', frontBays: ['kanchuang', 'geshan', 'geshan', 'geshan', 'kanchuang'], backBays: ['wall', 'wall', 'geshan', 'wall', 'wall'], wallColor: yellow, woodColor: '#6b5f52', aged: 0.4, agedSeed: 73 } },
+    { name: '后殿', s: 88, stepW: 4, hall: { width: 16, depth: 10, bays: 5, storeys: 1, storey1: 4.6, roofOver: 1.1, roofHeight: 3.2, lift: 0.85, front: 'lattice', back: 'wall', frontBays: ['kanchuang', 'geshan', 'geshan', 'geshan', 'kanchuang'], backBays: ['wall', 'wall', 'wall', 'wall', 'wall'], wallColor: yellow, aged: 0.45, agedSeed: 75 } },
+  ],
+  houses: [
+    { name: '地藏殿', s: 25, u: 18, w: 14, d: 7, front: 'doorWindows' }, { name: '摩利支天殿', s: 25, u: -18, w: 14, d: 7, front: 'doorWindows' },
+    { name: '东配房', s: 70, u: 18, w: 13, d: 7 }, { name: '西配房', s: 70, u: -18, w: 13, d: 7 },
+  ],
+  waters: [{ name: '金莲池', s0: 19, s1: 26, u0: -7.5, u1: 7.5, bridge: true }],
+  wall: { s0: 0, s1: 100, u: 25, color: '#d6a449' },
+  path: { s0: -16, s1: 98, w: 3 },
+  censers: [[33.5, 0]], plinthStones: [[34, 5.2], [34, -5.2]],
+  trees: [[-8, 10, 'big', 1.4], [-9, -11, 'broad', 1.3], [40, 13, 'mid', 1.0], [40, -13, 'mid', 1.0], [104, 10, 'tall', 1.3], [108, -14, 'big', 1.3], [60, 32, 'tall', 1.2], [30, -33, 'broad', 1.2], [-14, 30, 'big', 1.2]],
+};
+
+/** 上天竺法喜寺：同治三年（1864）复旧观。山门（"法喜寺"）→ 门前广场（大树一对、经幢，照 1926）→ 天王殿 → 圆通大殿（重檐、高石台石栏，照 1920）→ 第二殿（"慈航普渡"，照 1908–1911）→ 大悲阁（两层，Fitch） */
+export const TZ_SHANG: TzSpec = {
+  name: '上天竺法喜寺', origin: [-5497, 3548], dir: norm(-0.406, -0.914),
+  halls: [
+    { name: '山门', s: 0, stepW: 3.6, hall: { width: 12, depth: 7, bays: 3, storeys: 1, storey1: 4.8, roofOver: 1.1, roofHeight: 2.8, lift: 0.9, front: 'lattice', back: 'lattice', frontBays: ['wall', 'gate', 'wall'], backBays: ['wall', 'gate', 'wall'], wallColor: yellow, plaque: '法喜寺', aged: 0.4, agedSeed: 81 } },
+    { name: '天王殿', s: 75, stepW: 5, hall: { width: 25, depth: 12, bays: 5, storeys: 1, storey1: 5.6, roofOver: 1.4, roofHeight: 4.4, lift: 1.0, front: 'lattice', back: 'lattice', frontBays: ['wall', 'kanchuang', 'gate', 'kanchuang', 'wall'], backBays: ['wall', 'wall', 'gate', 'wall', 'wall'], wallColor: yellow, aged: 0.4, agedSeed: 83 } },
+    { name: '圆通大殿', label: '圆通大殿（重檐、石台石栏）', s: 138, stepW: 7, rail: true, pad: 1.4, hall: { width: 24, depth: 18, bays: 5, storeys: 2, storey1: 6.4, storey2: 3.4, upperInset: 2.0, skirtOver: 1.7, roofOver: 1.7, roofHeight: 4.4, lift: 1.1, front: 'lattice', back: 'wall', frontBays: ['kanchuang', 'geshan', 'geshan', 'geshan', 'kanchuang'], backBays: ['wall', 'wall', 'geshan', 'wall', 'wall'], wallColor: yellow, aged: 0.35, agedSeed: 85 } },
+    { name: '第二殿', label: '第二殿（慈航普渡）', s: 176, stepW: 5, hall: { width: 23, depth: 13, bays: 7, storeys: 1, storey1: 5.2, roofOver: 1.4, roofHeight: 4.0, lift: 1.0, front: 'lattice', back: 'wall', frontBays: ['kanchuang', 'geshan', 'geshan', 'geshan', 'geshan', 'geshan', 'kanchuang'], backBays: ['wall', 'wall', 'wall', 'geshan', 'wall', 'wall', 'wall'], wallColor: yellow, plaque: '慈航普渡', aged: 0.4, agedSeed: 87 } },
+    { name: '大悲阁', label: '大悲阁（两层）', s: 212, stepW: 4, hall: { width: 20, depth: 12, bays: 5, storeys: 2, storey1: 4.8, storey2: 3.8, upperInset: 1.0, skirtOver: 1.3, roofOver: 1.4, roofHeight: 3.4, lift: 0.95, front: 'lattice', back: 'wall', frontBays: ['kanchuang', 'geshan', 'geshan', 'geshan', 'kanchuang'], backBays: ['wall', 'wall', 'wall', 'wall', 'wall'], wallColor: yellow, aged: 0.4, agedSeed: 89 } },
+  ],
+  houses: [
+    { name: '香烛店', s: 30, u: 13, w: 8, d: 5, wallH: 3.0, front: 'door' }, { name: '茶点店', s: 30, u: -13, w: 8, d: 5, wallH: 3.0, front: 'door' },
+    { name: '东配房', s: 104, u: 21, w: 24, d: 8 }, { name: '西配房', s: 104, u: -21, w: 24, d: 8 },
+    { name: '客堂', s: 160, u: 21, w: 18, d: 8 }, { name: '斋堂', s: 160, u: -21, w: 18, d: 8 },
+    { name: '白云堂', s: 200, u: 21, w: 13, d: 8, front: 'doorWindows' },
+  ],
+  waters: [],
+  wall: { s0: 0, s1: 226, u: 28, color: '#d6a449', inset: 1.3 },
+  path: { s0: -14, s1: 222, w: 3.4 },
+  pillars: [[60, 7.5]],
+  trees: [[62, 10, 'big', 1.6], [62, -10, 'big', 1.6], [12, 9, 'broad', 1.0], [12, -9, 'broad', 1.0], [-10, 14, 'big', 1.3], [-12, -16, 'tall', 1.3], [122, 13, 'mid', 1.0], [122, -13, 'mid', 1.0], [195, -14, 'tall', 1.0], [232, 6, 'tall', 1.3], [236, -18, 'big', 1.4], [150, 38, 'tall', 1.2], [90, -40, 'broad', 1.3]],
+  notes: [['肃仪亭、御书楼位置不明，没做', 190, -40, 22]],
+};

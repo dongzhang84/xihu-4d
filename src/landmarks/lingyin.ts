@@ -112,7 +112,7 @@ function stoneTower(sides: number, tiers: number, H: number, r0: number, mat: TH
   return g;
 }
 /** 经幢：八面石幢，基座 + 幢身几段 + 宝盖 + 顶 */
-function dharani(H: number, mat: THREE.Material, baseOnly = false): THREE.Group {
+export function dharani(H: number, mat: THREE.Material, baseOnly = false): THREE.Group {
   const g = new THREE.Group(), parts: THREE.BufferGeometry[] = [];
   const cyl = (rt: number, rb: number, h: number, y: number) => parts.push(new THREE.CylinderGeometry(rt, rb, h, 8).translate(0, y + h / 2, 0).toNonIndexed());
   cyl(0.95, 1.05, 0.35, 0); cyl(0.7, 0.8, 0.5, 0.35); cyl(0.85, 0.7, 0.2, 0.85); // 基座
