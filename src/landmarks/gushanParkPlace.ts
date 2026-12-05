@@ -26,6 +26,7 @@ export function placeGushanPark(D: YueData & GushanParkData, terrain: { mesh: TH
   /** 世界坐标的地面：邻院台地里（往外 1 米）取邻院地面，邻院改过、公园没改的地方也取邻院，其余取公园 */
   const worldGround = (x: number, z: number) => {
     const [u, v] = F.toLocal(x, z), pg = G.ground(u, v), d0 = sample(x, z, pa, 1);
+    if (Math.abs(u) < 13.2 && v < -12.6 && v > -87.6) return pg; // 公园院墙里面一律公园地面（邻院台地往外 1 米的余量不伸进来；2026-12-05 图书馆台地铺到公园西墙脚）
     for (const n of NB) {
       const [nu, nv] = n.F.toLocal(x, z), ng = n.G.ground(nu, nv);
       if (Math.abs(ng - d0) < 0.05) continue;
@@ -36,7 +37,7 @@ export function placeGushanPark(D: YueData & GushanParkData, terrain: { mesh: TH
   };
 
   // 院子范围（院墙、六一泉院、凉亭台）：随机树在这里面和外面 2 米以内的清掉
-  const polys: [number, number][][] = [...D.terraces.map(terrPoly), [[-32.5, -88], [32.5, -88], [32.5, -12], [-32.5, -12]]]; // 台地 + 院墙一圈
+  const polys: [number, number][][] = [...D.terraces.map(terrPoly), [[-13.7, -88], [13.7, -88], [13.7, -12], [-13.7, -12]]]; // 台地 + 院墙一圈
   const inP = (P: [number, number][], u: number, v: number) => {
     let c = false;
     for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [ui, vi] = P[i], [uj, vj] = P[j]; if ((vi > v) !== (vj > v) && u < ((uj - ui) * (v - vi)) / (vj - vi) + ui) c = !c; }

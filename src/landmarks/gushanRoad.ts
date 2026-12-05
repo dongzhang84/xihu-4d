@@ -7,6 +7,7 @@ import { pathTexture } from './jingciTemple';
 import parkData from '../../data/features/gushanpark.json';
 import yulouData from '../../data/features/yulou.json';
 import wenlanData from '../../data/features/wenlange.json';
+import zjlibData from '../../data/features/zjlib.json';
 import roadData from '../../data/features/gushanroad.json';
 import xilingqiao from '../../data/features/xilingqiao.json';
 
@@ -22,7 +23,8 @@ export function gushanRoadModel(H: (x: number, z: number) => number, baidiAll: [
   // ---- 三处已有的景点：各自的整平地面 ----
   const PD = parkData as unknown as YueData & GushanParkData, YD = yulouData as unknown as YueData & YulouData;
   const WD = wenlanData as unknown as YueData; // 文澜阁：门前接孤山路，路面要取它的地面（2026-12-04 进主地图）
-  const sites = [PD, YD, WD].map((D) => { const F = yueFrame(D); return { D, F, G: yueGround(D, (u, v) => H(...F.toWorld(u, v))) }; });
+  const ZD = zjlibData as unknown as YueData; // 浙江图书馆孤山馆舍：门前接孤山路（2026-12-05 主地图先打地基）
+  const sites = [PD, YD, WD, ZD].map((D) => { const F = yueFrame(D); return { D, F, G: yueGround(D, (u, v) => H(...F.toWorld(u, v))) }; });
   const FG = fangheGround(H);
   /** 景点整平以后的地面（世界坐标）；flag：这里有没有被景点改过 */
   const siteGround = (x: number, z: number): [number, boolean] => {
