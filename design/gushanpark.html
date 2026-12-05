@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>孤山公园设计稿 · 西湖 4D</title>
+    <style>
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #c9d3d8; }
+      canvas { display: block; }
+      #hud { position: fixed; left: 12px; bottom: 10px; font: 12px/1.5 system-ui, sans-serif; color: #2b3338; opacity: .8; pointer-events: none; }
+      #views { position: fixed; left: 12px; top: 10px; font: 13px system-ui, sans-serif; }
+      #views a { display: inline-block; margin-right: 6px; padding: 3px 8px; border-radius: 3px; background: rgba(30,34,36,.55); color: #f2efe6; text-decoration: none; }
+    </style>
+  </head>
+  <body>
+    <div id="views"></div>
+    <div id="hud">孤山公园（清行宫遗址，约 1915）和“日月光華”牌坊设计稿 v1：湖边御码头上的四柱三间三楼木牌坊、公园门屋（铁栅栏、“公园”匾）、白墙拱门、石狮、甬道、垂花门、奏事殿遗址 · 待审，不进主场景 · ?view=bird|top|lake|side|gate|court|ruin · ?step=1 只看地基 · ?labels=0|1</div>
+    <script type="module" src="/src/design/gushanParkPreview.ts"></script>
+  </body>
+</html>
