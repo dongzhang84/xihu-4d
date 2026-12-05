@@ -198,6 +198,22 @@ export function createBaoqing(G: (x: number, z: number) => number, site?: { leve
       add(new THREE.BoxGeometry(dw, 0.45, 0.02), glass, x, y0 + 0.1 + dh + 0.32, fz + 0.26); // 横亮子（比门玻璃靠前 6 厘米）
     }
   }
+  // ---- 两山、后墙开窗（12-04 用户："侧面也开些窗户，背面也开些窗户！"）：每层一排木框窗，石窗台、砖窗楣；
+  //      原点在墙外皮，局部 +z 朝外；玻璃、竖框、横档、窗台、窗楣前后各错开 5 厘米以上 ----
+  const win = (x: number, z: number, ry: number, y: number, ww: number, wh: number) => {
+    const w = new THREE.Group(); w.position.set(x, y, z); w.rotation.y = ry; grp.add(w);
+    const put = (g: THREE.BufferGeometry, m: THREE.Material, px: number, py: number, pz: number) => { const o = new THREE.Mesh(g, m); o.position.set(px, py, pz); w.add(o); };
+    put(new THREE.BoxGeometry(ww, wh, 0.02), glass, 0, 0, 0.07);
+    for (const fx of [-ww / 2, 0, ww / 2]) put(new THREE.BoxGeometry(0.08, wh + 0.06, 0.05), wood, fx, 0, 0.14);
+    for (const fy of [-wh / 2, wh * 0.2, wh / 2]) put(new THREE.BoxGeometry(ww, 0.07, 0.05), wood, 0, fy, 0.22);
+    put(new THREE.BoxGeometry(ww + 0.3, 0.1, 0.3), trim, 0, -wh / 2 - 0.1, 0.15); // 窗台
+    put(new THREE.BoxGeometry(ww + 0.36, 0.2, 0.36), trim, 0, wh / 2 + 0.14, 0.18); // 窗楣
+  };
+  for (const [y0, hh] of [[0, H1], [H1, H2]] as const) {
+    const wh = hh * 0.46, wy = y0 + hh * 0.46;
+    for (let i = 0; i < n; i++) win(bayX(i), -D / 2 + 0.03, Math.PI, wy, 1.1, wh); // 后墙：七开间对齐正面
+    for (const sx of [-1, 1]) for (const z of [-3.9, -0.9, 2.1]) win(sx * W / 2, z, sx * Math.PI / 2, wy, 1.1, wh); // 两山：三扇
+  }
   // ---- 檐口：厚重的砖叠涩线脚（三层一层比一层挑出）----
   add(new THREE.BoxGeometry(W + 0.24, 0.22, D + 0.24), cornice, 0, HT + 0.03, 0);
   add(new THREE.BoxGeometry(W + 0.44, 0.2, D + 0.44), trim, 0, HT + 0.24, 0);
