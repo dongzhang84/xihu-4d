@@ -90,7 +90,7 @@ const bdTip: [number, number] = [bdB[0] + bdDir[0] * 8, bdB[1] + bdDir[1] * 8];
 const BD_TOP = 0.8, BD_PATH_W = 0.7;
 // 白堤在孤山东头钻进地里的那一段（从堤头往东到出地面的点 (−570, 724.5)，再往东地形低于堤面）
 const bdOutI = bdTail.findIndex((p) => p[0] === -570 && p[1] === 724.5);
-const bdOut = bdTail[bdOutI], bdLand = bdTail.slice(bdOutI, bdTail.length); // 东 → 西
+const bdLand = bdTail.slice(bdOutI, bdTail.length); // 东 → 西（第一点是白堤出地面处）
 const bdNE = unit(bdTail[bdOutI], bdTail[bdOutI - 1]); // 出地面后往东北（断桥方向）
 const fixEnds = (name: string, pts: [number, number][]): [number, number][] => {
   const q = pts.slice();
@@ -101,9 +101,14 @@ const fixEnds = (name: string, pts: [number, number][]): [number, number][] => {
   }
   if (name.startsWith('北段东')) q.splice(0, 1, [zE[0], zE[1]], [zE[0] + zEd[0] * STUB, zE[1] + zEd[1] * STUB]); // 顺最后一段直桥的方向出桥头
   // 南段：孤山东头白堤埋在地里（地形 4–5 米、堤面 0.8），大地图上这一百米没有路 → 顺白堤原线位沿东岸铺到白堤出地面的地方，再顺堤往东北走 6 米收进堤上石径
-  if (name.startsWith('南段')) q.splice(q.length - 1, 1, ...bdLand.slice().reverse(), [bdOut[0] + bdNE[0] * STUB, bdOut[1] + bdNE[1] * STUB]);
+  if (name.startsWith('南段')) q.splice(q.length - 1, 1, ...bdLand.slice().reverse()); // 到白堤出地面处 bdOut 为止，头对头接上，不往堤上伸（12-04 用户：对接就可以了，不要覆盖白堤）
   // 北段东：从西北沿东岸下来，最后顺堤向（东北）在堤上收进石径
-  if (name.startsWith('北段东')) { const [ex, ez] = bdTail[bdTail.length - 6]; q.splice(q.length - 1, 1, [ex - bdNE[0] * STUB, ez - bdNE[1] * STUB], [ex, ez]); }
+  // 北段东：最后 5 米正对堤上石径的侧边走过去，停在石径边上（离中线 0.45 米），不沿着石径走
+  if (name.startsWith('北段东')) {
+    const C = bdTail[bdTail.length - 5], prev = q[q.length - 2]; let n = [bdNE[1], -bdNE[0]];
+    if ((prev[0] - C[0]) * n[0] + (prev[1] - C[1]) * n[1] < 0) n = [-n[0], -n[1]]; // 朝小径来的那一侧
+    q.splice(q.length - 1, 1, [C[0] + n[0] * 5, C[1] + n[1] * 5], [C[0] + n[0] * 0.45, C[1] + n[1] * 0.45]);
+  }
   return q;
 };
 /** Chaikin 割角 4 遍：拐角变圆弧，两头点不动、头尾一段方向不变（桥头顺接） */
@@ -134,10 +139,10 @@ const roads: Road[] = (roadData.paths as unknown as { name: string; w: number; p
   const base = p.map((q) => siteGround(q.x, q.y)), N = p.length;
   if (P0.name.startsWith('南段') || P0.name.startsWith('北段西')) base[0] = [xFootY, true]; // 桥头钉在桥面末端高度，往后松弛接顺
   if (P0.name.startsWith('北段西')) base[N - 1] = [zDeckY, true]; // 九曲桥西头：和桥面齐平
-  const onBaidi = P0.name.startsWith('南段') || P0.name.startsWith('北段东');
+  const onBaidi = P0.name.startsWith('南段') || P0.name.startsWith('北段东'), taper = P0.name.startsWith('南段'); // 南段收窄到石径宽、头对头接；北段从侧边接，不收
   // 走在露出地面的白堤堤面上的那几米（离堤中线 4.6 米内、原地形低于堤面）：路面顶 0.92，比堤上条石（顶 0.86–0.885）高 3 厘米，不被堤面盖住、也不贴着闪
   const bdDist = (x: number, z: number) => { let d = 1e9; for (let i = 0; i + 1 < bdTail.length; i++) { const [ax, az] = bdTail[i], [bx, bz] = bdTail[i + 1], dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz))); d = Math.min(d, Math.hypot(ax + dx * t - x, az + dz * t - z)); } return d; };
-  if (onBaidi) p.forEach((q, i) => { if (bdDist(q.x, q.y) < 4.6 && H(q.x, q.y) < BD_TOP + 0.3) base[i] = [BD_TOP + 0.06, true]; });
+  if (onBaidi) p.forEach((q, i) => { if (bdDist(q.x, q.y) < 4.6 && H(q.x, q.y) < BD_TOP + 0.3) base[i] = [BD_TOP + 0.03, true]; }); // 路面顶 0.89：高过堤面草地、和堤上条石（0.86–0.885）齐平对接
   if (P0.name.startsWith('北段东')) base[0] = [zDeckY, true]; // 九曲桥东头
   // 下包络（±4 米最低）再平均（±8 米），景点里固定取景点地面，其余松弛几十遍接顺
   const env = base.map((_, i) => Math.min(...base.slice(Math.max(0, i - 4), i + 5).map((b) => b[0])));
@@ -145,7 +150,7 @@ const roads: Road[] = (roadData.paths as unknown as { name: string; w: number; p
   for (let it = 0; it < 60; it++) y = y.map((v, i) => (base[i][1] ? base[i][0] : i === 0 || i === N - 1 ? v : (y[i - 1] + v * 2 + y[i + 1]) / 4));
   y = y.map((v, i) => (base[i][1] ? base[i][0] : Math.max(0.7, v)));
   // 上白堤的最后 14 米路宽收到堤上条石小径的宽度（2.5 / 1.5 → 0.7），顺着接进去
-  const tot = s[N - 1], wv = s.map((d) => (onBaidi ? P.w + (BD_PATH_W - P.w) * THREE.MathUtils.smoothstep(d, tot - 14, tot) : P.w));
+  const tot = s[N - 1], wv = s.map((d) => (taper ? P.w + (BD_PATH_W - P.w) * THREE.MathUtils.smoothstep(d, tot - 14, tot) : P.w));
   return { name: P.name, w: P.w, p, y, s, wv };
 });
 // 最近的路点：4 米一格的哈希
@@ -153,7 +158,7 @@ const HC = 4, hash = new Map<string, [number, number][]>();
 roads.forEach((r, ri) => r.p.forEach((q, i) => { const k = `${Math.floor(q.x / HC)},${Math.floor(q.y / HC)}`; (hash.get(k) ?? hash.set(k, []).get(k)!).push([ri, i]); }));
 const nearest = (x: number, z: number): [number, Road, number] | null => {
   let best: [number, Road, number] | null = null; const ci = Math.floor(x / HC), cj = Math.floor(z / HC);
-  for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) for (const [ri, i] of hash.get(`${ci + a},${cj + b}`) ?? []) {
+  for (let a = -7; a <= 7; a++) for (let b = -7; b <= 7; b++) for (const [ri, i] of hash.get(`${ci + a},${cj + b}`) ?? []) {
     const q = roads[ri].p[i], d = Math.hypot(q.x - x, q.y - z); if (!best || d < best[0]) best = [d, roads[ri], i];
   }
   return best;
@@ -164,11 +169,11 @@ const ground = (x: number, z: number) => {
   if (!n) return g;
   const [d, r, i] = n, half = r.wv[i] / 2 + 0.4, ry = r.y[i] - 0.04;
   if (d <= half) return ry;
-  // 路边 20 米内的地形不高过路面 + 0.3 + 坡 35%（孤山地形含树冠：沿湖那一侧鼓起的土包比路还高，路像在沟里）；景点整平过的地方不动
-  const [, flagged] = siteGround(x, z);
-  const capped = flagged || d > half + 20 ? g : Math.min(g, ry + 0.3 + 0.35 * (d - half));
-  if (d >= half + BLEND) return capped;
-  return ry + (capped - ry) * THREE.MathUtils.smoothstep(d, half, half + BLEND);
+  const capped = g; // 原来路边 20 米内削土包（坡 35%、20 米处一刀切回原地形），切出陡坎 → 去掉（12-04 用户：明显挖山的痕迹）
+  // 接回原地形的宽度按高差放坡：不陡于 1:6（挖深 4 米就放 24 米），不切出陡坎（12-04 用户：要缓缓，不要挖山）
+  const bl = Math.max(BLEND, 6 * Math.abs(capped - ry));
+  if (d >= half + bl) return capped;
+  return ry + (capped - ry) * THREE.MathUtils.smoothstep(d, half, half + bl);
 };
 
 // ---- 地形：x −1320…−500、z 520…1000，1 米一格 ----
