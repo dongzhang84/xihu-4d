@@ -1,10 +1,8 @@
 import * as THREE from 'three';
 import { createHall } from '../generators/hall';
-import { createGableHouse } from '../generators/gableHouse';
 import { createCorridor } from '../generators/corridor';
 import { createGardenWall, wallUV } from '../generators/gardenWall';
 import { rubbleTexture, stoneSlabTexture, treeAt, meterUV } from './siteKit';
-import { pavedRibbon } from '../generators/paving';
 
 /**
  * 坚匏别墅（小刘庄、小莲庄；宝石山南麓，今北山街 29–32 号），约 1915。2026-12-04 设计稿，单独页面 design/jianpao.html，不进主地图。
@@ -13,7 +11,7 @@ import { pavedRibbon } from '../generators/paving';
  * 世界坐标（断桥原点，x 东 z 南，湖在南）。北山街 1915 年是一条沿湖窄石板路（docs/research/北山街.md）。
  */
 export const JP = {
-  x0: -245, x1: -168, z0: -103, z1: -206, // 园界（南边贴北山街，北边到坚匏主楼后）
+  x0: -245, x1: -168, z0: -103, z1: -210, // 园界（南边临湖，北边到坚匏主楼后 10 米）
   road: { z: -100, w: 3.0 }, // 1915 年的北山街：3 米石板路，贴地走
   gate: { x: -191, z: -103 },
   pond: { x0: -240, x1: -226, z0: -130, z1: -141 }, // 小池：坡最缓的地方，石驳岸砌起来，水面按池底最高处定（不往下挖）
@@ -72,22 +70,17 @@ export function createJianpao(G: (x: number, z: number) => number): THREE.Group 
   const J = JP;
   // ---- 园墙：沿坡走（墙脚取两侧最低地面），南面正中门楼 ----
   const gx = J.gate.x, zf = J.z0;
-  grp.add(createGardenWall({ path: [[J.x0, J.z1], [J.x0, zf], [gx - 2.6, zf]], height: 3.2, seed: 41, aged: 0.6, footAtMin: true }, G));
-  grp.add(createGardenWall({ path: [[gx + 2.6, zf], [J.x1, zf], [J.x1, J.z1]], height: 3.2, seed: 42, aged: 0.6, footAtMin: true }, G));
-  { // 大门楼（今存）：硬山门屋，正对北山街；台基顺坡
-    const top = plinth(gx, zf, 6.2, 4.8);
-    const gh = createGableHouse({ width: 5.6, depth: 4.2, wallHeight: 4.0, roofHeight: 2.2, front: 'door', back: 'door', aged: 0.5, agedSeed: 43, base: 0.35 }, m.stone);
-    gh.rotation.y = Math.PI / 2; gh.position.set(gx, top, zf); grp.add(gh); /* 构件的门开在长边，转 90° 朝南对路 */
-  }
+  grp.add(createGardenWall({ path: [[J.x1, zf], [J.x0, zf], [J.x0, J.z1], [J.x1, J.z1], [J.x1, zf]], height: 3.2, seed: 41, aged: 0.6, footAtMin: true,
+    gates: [{ a: [gx + 1.5, zf], b: [gx - 1.5, zf] }] }, G)); /* 一整圈闭合（北面沿主楼后山）；南面正中开门，用园墙构件的门头（门洞 + 门头瓦檐 + 门扇），墙和门连成一体不留缝（12-04 用户：围墙背后没有围上，大门和围墙有 gap） */
   // ---- 门楼到主楼：顺坡石阶 ----
   slopeSteps(J.stair);
   // ---- 小池：石驳岸围起来，水面 = 池里最高地面 + 0.15（不往下挖，低的一侧驳岸砌高）----
   const P = J.pond, [plo, phi] = span(G, (P.x0 + P.x1) / 2, (P.z0 + P.z1) / 2, P.x1 - P.x0, P.z0 - P.z1), water = phi + 0.15;
   {
-    const t = 0.5, cx = (P.x0 + P.x1) / 2, cz = (P.z0 + P.z1) / 2, W = P.x1 - P.x0, D = P.z0 - P.z1, top = water + 0.35;
+    const t = 0.5, cx = (P.x0 + P.x1) / 2, cz = (P.z0 + P.z1) / 2, W = P.x1 - P.x0, D = P.z0 - P.z1, top = water + 0.2;
     const edge = (x: number, z: number, w: number, d: number, dy = 0) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, top - plo + 0.5, d), m.rubble); b.position.set(x, (top + plo - 0.5) / 2 + dy, z); wallUV(b.geometry, -1.6, 2.5); grp.add(b); };
     edge(cx, P.z0 + t / 2, W + 2 * t, t); edge(cx, P.z1 - t / 2, W + 2 * t, t); edge(P.x0 - t / 2, cz, t, D - 0.02, -0.06); edge(P.x1 + t / 2, cz, t, D - 0.02, -0.06);
-    const bottom = new THREE.Mesh(new THREE.BoxGeometry(W, 0.3, D), m.rubble); bottom.position.set(cx, water - 0.9, cz); grp.add(bottom); // 池底（水下，盖住地形）
+    const bottom = new THREE.Mesh(new THREE.BoxGeometry(W, 0.3, D), new THREE.MeshStandardMaterial({ color: '#7d7a62', roughness: 1 })); bottom.position.set(cx, water - 0.75, cz); grp.add(bottom); // 池底（水下，浅黄褐泥，透上来不发黑）
   }
   grp.userData.pond = { x0: P.x0, x1: P.x1, z0: P.z0, z1: P.z1, water }; // 设计页 / 主场景放水面用
   // ---- 桂花厅、方亭、主楼、小楼：都坐在顺坡台基上 ----
@@ -116,8 +109,6 @@ export function createJianpao(G: (x: number, z: number) => number): THREE.Group 
     const c = createCorridor({ path: [[-L / 2, 0], [L / 2, 0]], width: 2.2, height: 2.8, roofHeight: 1.2, bay: 3 });
     c.position.set(cx, top, cz); c.rotation.y = -Math.atan2(bz - az, bx - ax); grp.add(c);
   }
-  // ---- 门前 1915 年的北山街：3 米石板路，每段贴地 ----
-  { const pts: [number, number][] = []; for (let x = J.x0 - 30; x <= J.x1 + 30; x += 1) pts.push([x, J.road.z]); const rb = pavedRibbon(pts, J.road.w, G, 0.06, 0); grp.add(new THREE.Mesh(rb.surface, m.slab)); } // 一条连续路带贴地走
   // ---- 花木：桂花、樟、松（都种在自然地面上）----
   {
     let s = 11; const r = () => { s = (s * 9301 + 49297) % 233280; return s / 233280; };

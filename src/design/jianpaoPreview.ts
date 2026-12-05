@@ -57,7 +57,7 @@ installCoplanar(jp); // 叠面检查 window.__coplanar()
 const normals = await new THREE.TextureLoader().loadAsync(`${import.meta.env.BASE_URL}textures/waternormals.jpg`);
 const water = createWater({ width: 1200, depth: 1000, normals, sunDir: atmo.sunDir, waterColor: new THREE.Color('#3b4a42') });
 water.mesh.position.set((X0 + X1) / 2, 0, (Z0 + Z1) / 2 + 400); scene.add(water.mesh); /* 湖在南 */
-const PD = jp.userData.pond as { x0: number; x1: number; z0: number; z1: number; water: number }, pondW = createWater({ width: PD.x1 - PD.x0, depth: PD.z0 - PD.z1, normals, sunDir: atmo.sunDir, waterColor: new THREE.Color('#3b4a42') });
+const PD = jp.userData.pond as { x0: number; x1: number; z0: number; z1: number; water: number }, pondW = createWater({ width: PD.x1 - PD.x0, depth: PD.z0 - PD.z1, normals, sunDir: atmo.sunDir, waterColor: new THREE.Color('#5f7d76') }); /* 小池水色调浅：围在驳岸里只照到墙和地，原色发黑（12-04 用户） */
 pondW.mesh.position.set((PD.x0 + PD.x1) / 2, PD.water, (PD.z0 + PD.z1) / 2); scene.add(pondW.mesh);
 
 const labels = new THREE.Group(); scene.add(labels);
@@ -74,7 +74,7 @@ const label = (text: string, x: number, y: number, z: number) => {
 };
 const MX = (JP.x0 + JP.x1) / 2;
 label('大门楼', JP.gate.x, ground(JP.gate.x, JP.gate.z) + 9, JP.gate.z); label('小池', (PD.x0 + PD.x1) / 2, PD.water + 3, (PD.z0 + PD.z1) / 2); label('桂花厅', JP.gui.x, ground(JP.gui.x, JP.gui.z) + 9, JP.gui.z);
-label('回廊', JP.corridor[1][0], ground(JP.corridor[1][0], JP.corridor[1][1]) + 6, JP.corridor[1][1]); label('坚匏主楼', JP.main.x, ground(JP.main.x, JP.main.z) + 15, JP.main.z); label('北山街（窄石板路）', MX, ground(MX, JP.road.z) + 3, JP.road.z); label('宝石山', MX, 60, -250);
+label('回廊', JP.corridor[1][0], ground(JP.corridor[1][0], JP.corridor[1][1]) + 6, JP.corridor[1][1]); label('坚匏主楼', JP.main.x, ground(JP.main.x, JP.main.z) + 15, JP.main.z); label('宝石山', MX, 60, -250);
 labels.visible = query.get('labels') === '1' || (query.get('labels') !== '0' && ['bird', 'top', null].includes(query.get('view')) && !query.get('cam'));
 
 const center = new THREE.Vector3(MX, 25, -155);
@@ -96,8 +96,8 @@ const gy = (x: number, z: number) => ground(x, z);
 const VIEWS: Record<string, [THREE.Vector3, THREE.Vector3]> = {
   bird: [V(MX + 80, 75, -40), V(MX, 20, -160)],
   top: [V(MX, 200, -154.99), V(MX, 0, -155)],
-  gate: [V(JP.gate.x + 9, gy(JP.gate.x + 9, JP.road.z) + 1.7, JP.road.z + 1), V(JP.gate.x, gy(JP.gate.x, JP.gate.z) + 3, JP.gate.z)],
-  pond: [V(JP.pond.x1 + 9, gy(JP.pond.x1 + 9, JP.pond.z0 + 5) + 4, JP.pond.z0 + 5), V(JP.gui.x - 6, gy(JP.gui.x, JP.gui.z) + 2, JP.gui.z)],
+  gate: [V(JP.gate.x + 6, gy(JP.gate.x + 6, JP.gate.z + 9) + 1.7, JP.gate.z + 9), V(JP.gate.x, gy(JP.gate.x, JP.gate.z) + 2, JP.gate.z)],
+  pond: [V(JP.pond.x1 + 8, gy(JP.pond.x1 + 8, JP.pond.z0 + 6) + 5, JP.pond.z0 + 6), V((JP.pond.x0 + JP.pond.x1) / 2, PD.water, (JP.pond.z0 + JP.pond.z1) / 2 - 2)], // 东南坡上看小池，后面桂花厅
   main: [V(JP.main.x + 12, gy(JP.main.x + 12, -165) + 3, -165), V(JP.main.x, gy(JP.main.x, JP.main.z) + 5, JP.main.z)],
   lake: [V(MX + 20, 4, 60), V(MX, 20, -150)],
 };
