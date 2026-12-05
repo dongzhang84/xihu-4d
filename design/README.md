@@ -35,7 +35,6 @@
 | 灵隐寺（约 1915） | [lingyin.html](lingyin.html) | 已进主场景（2026-12-04 合入 main，v1） | — | [景点卡](../docs/research/灵隐寺.md) |
 | 刘庄（水竹居，1915） | [liuzhuang.html](liuzhuang.html) | 已进主场景（2026-12-04 合入 main，v1） | — | [景点卡](../docs/research/刘庄.md) |
 | 保俶塔边的楼和亭（约 1915） | [baochu.html](baochu.html) | 已入库（2026-12-04，保俶塔 v6） | — | [保俶塔](../docs/research/保俶塔.md) |
-| 西泠印社早期四座（约 1915） | [xiling.html](xiling.html) | 设计稿 7 已审，已进主地图（2026-12-04） | — | [西泠印社](../docs/research/西泠印社.md) |
 | 于谦墓（约 1915） | [yuqian.html](yuqian.html) | 设计稿 2 待审（2026-12-04） | — | [于谦墓](../docs/research/于谦墓.md) |
 | 西泠印社早期四座（约 1915） | [xiling.html](xiling.html) | v8：背面、山墙开窗，题襟馆抬高（2026-12-04，已进主地图） | — | [西泠印社](../docs/research/西泠印社.md) |
 | 坚匏别墅（小刘庄、小莲庄，约 1915） | [jianpao.html](jianpao.html) | 设计稿 3 待审（2026-12-04） | — | [景点卡](../docs/research/坚匏别墅.md) |
