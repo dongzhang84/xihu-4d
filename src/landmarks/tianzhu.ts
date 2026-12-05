@@ -31,7 +31,7 @@ export interface TzSpec {
   origin: P2; dir: P2;
   halls: TzHall[]; houses: TzHouse[]; waters: TzWater[];
   /** 院墙：前墙在 s0（骑山门）、后墙 s1、两侧 ±u */
-  wall: { s0: number; s1: number; u: number; color: string };
+  wall: { s0: number; s1: number; u: number; color: string; inset?: number };
   /** 甬道从 s0（门外）铺到 s1，宽 w */
   path: { s0: number; s1: number; w: number };
   trees: [number, number, TreeKind, number][];
@@ -225,7 +225,7 @@ export function createTianzhu(S: TzSpec, H: (x: number, z: number) => number, la
   // ---- 杏黄寺墙：前墙骑在山门上（墙头插进山门两山 1 米（门洞端头的小件会和山墙内外皮碰成同面，插深一点藏进殿里）） ----
   { const W = S.wall, gate = halls.find((h) => Math.abs(h.s - W.s0) < 0.5);
     const ring: P2[] = [F.toW(W.s0, -W.u), F.toW(W.s1, -W.u), F.toW(W.s1, W.u), F.toW(W.s0, W.u), F.toW(W.s0, -W.u)];
-    const half = gate ? gate.hall.width / 2 + (gate.hall.veranda ?? 0) - 1.0 : 2;
+    const half = gate ? gate.hall.width / 2 + (gate.hall.veranda ?? 0) - (W.inset ?? 1.0) : 2; /* 墙头插进山门多深：各寺山门不同，插的地方要避开山门里面的墙（上天竺 1.3） */
     const WG = (x: number, z: number) => Math.min(G(x, z), G(x + 2, z), G(x - 2, z), G(x, z + 2), G(x, z - 2));
     const wl = createGardenWall({ path: ring, height: 3.4, thick: 0.45, color: W.color, aged: 0.4, gates: [{ a: F.toW(W.s0, half), b: F.toW(W.s0, -half) }], footAtMin: true }, WG);
     wl.name = '寺墙'; root.add(wl); }
@@ -267,7 +267,7 @@ export const TZ_XIA: TzSpec = {
   trees: [[31, 9.5, 'big', 1.7], [-20, 14, 'broad', 1.2], [-21, -18, 'big', 1.3], [10, 9, 'mid', 0.9], [10, -9, 'mid', 0.9], [92, 8, 'tall', 1.2], [95, -12, 'big', 1.3], [50, 28, 'tall', 1.1], [20, -30, 'broad', 1.1], [70, -28, 'tall', 1.2]],
   notes: [['三生石（寺后莲花峰坡上，约 180 米）', 120, -60, 26]],
 };
-// 中天竺：2026-12-05 用户（"我们还有usage，你再建模一下中天竺"）；上天竺只调研、没建模（数据草稿在 git 历史外的临时目录，见景点卡）。
+// 中天竺：2026-12-05 用户（"我们还有usage，你再建模一下中天竺"）；上天竺 2026-12-05 用户："再做上天竺建模吧"。
 const plank = '#5b4636'; // 前殿正面竖拼木板壁（照 1911，深褐）[推测色]
 /** 中天竺法净寺：光绪十八年（1892）重修。前殿（木板壁、拱门，照 1911）→ 金莲池 → 大殿（重檐、前廊敞开、殿前铜香炉和两座方石座，照 1920）→ 后殿 */
 export const TZ_ZHONG: TzSpec = {
@@ -288,4 +288,26 @@ export const TZ_ZHONG: TzSpec = {
   trees: [[-8, 10, 'big', 1.4], [-9, -11, 'broad', 1.3], [40, 13, 'mid', 1.0], [40, -13, 'mid', 1.0], [104, 10, 'tall', 1.3], [108, -14, 'big', 1.3], [60, 32, 'tall', 1.2], [30, -33, 'broad', 1.2], [-14, 30, 'big', 1.2]],
 };
 
-
+/** 上天竺法喜寺：同治三年（1864）复旧观。山门（"法喜寺"）→ 门前广场（大树一对、经幢，照 1926）→ 天王殿 → 圆通大殿（重檐、高石台石栏，照 1920）→ 第二殿（"慈航普渡"，照 1908–1911）→ 大悲阁（两层，Fitch） */
+export const TZ_SHANG: TzSpec = {
+  name: '上天竺法喜寺', origin: [-5497, 3548], dir: norm(-0.406, -0.914),
+  halls: [
+    { name: '山门', s: 0, stepW: 3.6, hall: { width: 12, depth: 7, bays: 3, storeys: 1, storey1: 4.8, roofOver: 1.1, roofHeight: 2.8, lift: 0.9, front: 'lattice', back: 'lattice', frontBays: ['wall', 'gate', 'wall'], backBays: ['wall', 'gate', 'wall'], wallColor: yellow, plaque: '法喜寺', aged: 0.4, agedSeed: 81 } },
+    { name: '天王殿', s: 75, stepW: 5, hall: { width: 25, depth: 12, bays: 5, storeys: 1, storey1: 5.6, roofOver: 1.4, roofHeight: 4.4, lift: 1.0, front: 'lattice', back: 'lattice', frontBays: ['wall', 'kanchuang', 'gate', 'kanchuang', 'wall'], backBays: ['wall', 'wall', 'gate', 'wall', 'wall'], wallColor: yellow, aged: 0.4, agedSeed: 83 } },
+    { name: '圆通大殿', label: '圆通大殿（重檐、石台石栏）', s: 138, stepW: 7, rail: true, pad: 1.4, hall: { width: 24, depth: 18, bays: 5, storeys: 2, storey1: 6.4, storey2: 3.4, upperInset: 2.0, skirtOver: 1.7, roofOver: 1.7, roofHeight: 4.4, lift: 1.1, front: 'lattice', back: 'wall', frontBays: ['kanchuang', 'geshan', 'geshan', 'geshan', 'kanchuang'], backBays: ['wall', 'wall', 'geshan', 'wall', 'wall'], wallColor: yellow, aged: 0.35, agedSeed: 85 } },
+    { name: '第二殿', label: '第二殿（慈航普渡）', s: 176, stepW: 5, hall: { width: 23, depth: 13, bays: 7, storeys: 1, storey1: 5.2, roofOver: 1.4, roofHeight: 4.0, lift: 1.0, front: 'lattice', back: 'wall', frontBays: ['kanchuang', 'geshan', 'geshan', 'geshan', 'geshan', 'geshan', 'kanchuang'], backBays: ['wall', 'wall', 'wall', 'geshan', 'wall', 'wall', 'wall'], wallColor: yellow, plaque: '慈航普渡', aged: 0.4, agedSeed: 87 } },
+    { name: '大悲阁', label: '大悲阁（两层）', s: 212, stepW: 4, hall: { width: 20, depth: 12, bays: 5, storeys: 2, storey1: 4.8, storey2: 3.8, upperInset: 1.0, skirtOver: 1.3, roofOver: 1.4, roofHeight: 3.4, lift: 0.95, front: 'lattice', back: 'wall', frontBays: ['kanchuang', 'geshan', 'geshan', 'geshan', 'kanchuang'], backBays: ['wall', 'wall', 'wall', 'wall', 'wall'], wallColor: yellow, aged: 0.4, agedSeed: 89 } },
+  ],
+  houses: [
+    { name: '香烛店', s: 30, u: 13, w: 8, d: 5, wallH: 3.0, front: 'door' }, { name: '茶点店', s: 30, u: -13, w: 8, d: 5, wallH: 3.0, front: 'door' },
+    { name: '东配房', s: 104, u: 21, w: 24, d: 8 }, { name: '西配房', s: 104, u: -21, w: 24, d: 8 },
+    { name: '客堂', s: 160, u: 21, w: 18, d: 8 }, { name: '斋堂', s: 160, u: -21, w: 18, d: 8 },
+    { name: '白云堂', s: 200, u: 21, w: 13, d: 8, front: 'doorWindows' },
+  ],
+  waters: [],
+  wall: { s0: 0, s1: 226, u: 28, color: '#d6a449', inset: 1.3 },
+  path: { s0: -14, s1: 222, w: 3.4 },
+  pillars: [[60, 7.5]],
+  trees: [[62, 10, 'big', 1.6], [62, -10, 'big', 1.6], [12, 9, 'broad', 1.0], [12, -9, 'broad', 1.0], [-10, 14, 'big', 1.3], [-12, -16, 'tall', 1.3], [122, 13, 'mid', 1.0], [122, -13, 'mid', 1.0], [195, -14, 'tall', 1.0], [232, 6, 'tall', 1.3], [236, -18, 'big', 1.4], [150, 38, 'tall', 1.2], [90, -40, 'broad', 1.3]],
+  notes: [['肃仪亭、御书楼位置不明，没做', 190, -40, 22]],
+};
