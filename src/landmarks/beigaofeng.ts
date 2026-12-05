@@ -1,6 +1,6 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createHall } from '../generators/hall';
-import { createLeifengRuin } from '../generators/brickPagoda';
 import { agedWallTexture, wallUV } from '../generators/gardenWall';
 import { buildSpeciesTree, speciesLeafTexture, type Species } from '../generators/speciesTree';
 import { barkMaterial, createLeafMaterial } from '../scene/vegetation';
@@ -12,7 +12,10 @@ import { xilingStone, rubbleWall } from './xiling';
  * 有依据的只有两样：峰顶一座供五显的小庙（明清叫华光庙，今灵顺寺；张岱"上有华光庙，以祀五圣"），和唐代七层砖塔的残塔
  * （乾隆《西湖志纂》"止存三层"，Fitch 1922 "now in ruins"，1916 年图上塔旁一座小房子）。
  * - 残塔：放在峰顶最高处（模型地形 (−5263, 1448) 约 304 米；OSM 峰顶点 (−5283, 1444) 313 米，模型地形扣了树冠、顶上圆钝）。
- *   八角形灰砖塔芯，剩两层多（底层 4.5、二层 3.6、上面残一截 2.4 米），顶上残堆长草和小灌木；底下一圈八角毛石台。形状照雷峰塔残芯的做法，尺寸小得多 [推测]。
+ *   设计稿 2（用户："应该是白颜色的，你找找华严经幢那样的，唐朝不可能做这么大的雷峰塔，在北高峰"）：改成白石小塔的残段，
+ *   照杭州吴越的白石塔做（闸口白塔：八面九级仿木楼阁式石塔，通高 14.4 米；灵隐寺大殿前一对八角九层石塔，约 11 米）：
+ *   须弥座上剩三层，底下两层完整（塔身、角柱、隔面一个拱门龛、出檐、平座），第三层塔身断成参差的一截，顶上长草和一丛小灌木；
+ *   檐角缺了几处。底下一圈八角毛石台。剩几层、尺寸都是推测（乾隆《西湖志纂》"止存三层"）。
  * - 华光庙：放在今天灵顺寺大殿的位置（OSM way 676045761 中心 (−5199, 1444)），往南挪到山脊顶 (−5200, 1462) 一带最平的地方。
  *   今天的寺沿山脊铺了 200 米长，1915 年是"小庙"，只做一进：南边山门（三间，白墙正中拱门，匾"華光廟"）、院子、北边正殿（三开间单檐，匾"華光殿"）、
  *   东西两间小厢房，四周白粉院墙 [推测：布局、尺寸、匾]。坐北朝南。
@@ -99,9 +102,8 @@ export function createBeigaofeng(H: HFn, G: HFn, label?: Label): THREE.Group {
 
   // ---- 残塔 ----
   {
-    const ly = bgfTaLevel(H);
-    const ta = createLeifengRuin({ baseRadius: 3.6, storeys: [4.5, 3.6, 2.4], taper: [1, 0.93, 0.87], undercut: 0, crown: 1.6, platform: { acrossFlats: 8, height: 0.5 }, brickColor: '#433e37', holeScale: 0.42 });
-    ta.position.set(BGF_TA.x, ly - 0.45, BGF_TA.z); ta.rotation.y = 0.3; ta.name = '高峰塔（残塔）';
+    const ly = bgfTaLevel(H), ta = whiteStoneRuin(M.rubble);
+    ta.position.set(BGF_TA.x, ly + 0.36, BGF_TA.z); // 塔台高出峰顶最高处 0.3 米（只垫不挖） ta.rotation.y = 0.3; ta.name = '高峰塔（残塔）';
     root.add(ta);
   }
 
@@ -122,7 +124,106 @@ export function createBeigaofeng(H: HFn, G: HFn, label?: Label): THREE.Group {
   }
 
   if (label) {
-    label('华光庙（今灵顺寺）', cx, L + 9, P.z0 + 5); label('高峰塔（残塔）', BGF_TA.x, bgfTaLevel(H) + 14, BGF_TA.z);
+    label('华光庙（今灵顺寺）', cx, L + 9, P.z0 + 5); label('高峰塔（残塔）', BGF_TA.x, bgfTaLevel(H) + 10, BGF_TA.z);
   }
   return root;
+}
+
+/**
+ * 白石小塔的残段（北高峰塔，设计稿 2）。原点在塔台顶面中心。八角，角朝 0°、45°……
+ * 轮廓用一圈圈"环"（每个角各自的高、半径）连成侧面：没有叠在一起的盖面（不叠面）。
+ */
+function whiteStoneRuin(rubble: THREE.Material): THREE.Group {
+  const g = new THREE.Group(), N = 8;
+  let sd = 31; const rnd = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+  const stone = new THREE.MeshStandardMaterial({ map: whiteStoneTexture(), color: '#d6d1c4', roughness: 0.93, userData: { envScale: 0.3 } });
+  type Ring = { y: number[]; r: number[] };
+  const ring = (y: number, r: number, jit = 0): Ring => ({ y: Array(N).fill(y), r: Array.from({ length: N }, () => r * (1 + jit * (rnd() * 2 - 1))) });
+  const pt = (R: Ring, k: number) => { const a = (k % N) * Math.PI * 2 / N; return new THREE.Vector3(R.r[k % N] * Math.cos(a), R.y[k % N], R.r[k % N] * Math.sin(a)); };
+  const pos: number[] = [], uv: number[] = [];
+  const side = (A: Ring, B: Ring) => {
+    for (let k = 0; k < N; k++) {
+      const a0 = pt(A, k), a1 = pt(A, k + 1), b0 = pt(B, k), b1 = pt(B, k + 1), w = a0.distanceTo(a1);
+      for (const [P, u, v] of [[a0, 0, a0.y], [b1, w, b1.y], [a1, w, a1.y], [a0, 0, a0.y], [b0, 0, b0.y], [b1, w, b1.y]] as const) { pos.push(P.x, P.y, P.z); uv.push(u + k * 1.3, v); }
+    }
+  };
+  // 轮廓（自下而上）：须弥座 → 三层（塔身、檐下叠涩、檐口、檐面、平座）→ 第三层断口
+  const rings: Ring[] = [];
+  const push = (y: number, r: number, jit = 0) => rings.push(ring(y, r, jit));
+  push(-0.05, 1.5); push(0.28, 1.5); push(0.28, 1.2); push(0.72, 1.14); push(0.72, 1.38); push(0.95, 1.38); // 须弥座
+  let y = 0.95, r = 1.08;
+  const bodyH = [1.65, 1.45, 1.3], doors: { y: number; h: number; r: number }[] = [];
+  for (let i = 0; i < 3; i++) {
+    push(y, r); doors.push({ y, h: bodyH[i], r });
+    if (i === 2) { // 断口：塔身断在 40%–100% 之间，角上参差
+      const top: Ring = { y: Array.from({ length: N }, () => y + bodyH[i] * (0.4 + rnd() * 0.6)), r: Array(N).fill(r * 0.98) };
+      rings.push(top); break;
+    }
+    y += bodyH[i]; push(y, r * 0.98);
+    push(y + 0.12, r * 1.22); // 檐下叠涩
+    const chip = (k: number) => (i === 1 && (k === 2 || k === 3 || k === 6)) || (i === 0 && k === 5) ? 0.72 : 1; // 檐角缺了几处
+    rings.push({ y: Array(N).fill(y + 0.22), r: Array.from({ length: N }, (_, k) => r * 1.62 * chip(k)) }); // 檐口下沿
+    rings.push({ y: Array(N).fill(y + 0.32), r: Array.from({ length: N }, (_, k) => r * 1.62 * chip(k)) }); // 檐口上沿
+    push(y + 0.66, r * 1.02); // 檐面收到平座
+    push(y + 0.66, r * 1.12); push(y + 0.8, r * 1.12); // 平座
+    y += 0.8; r *= 0.9;
+  }
+  for (let i = 0; i < rings.length - 1; i++) side(rings[i], rings[i + 1]);
+  { // 断口顶：从参差的边往中间塌下去（中心比最低的角再低 0.25），坑坑洼洼
+    const T = rings[rings.length - 1], lo = Math.min(...T.y) - 0.25, c = new THREE.Vector3(0, lo, 0);
+    for (let k = 0; k < N; k++) { const a = pt(T, k), b = pt(T, k + 1), m = new THREE.Vector3((a.x + b.x) * 0.35, (a.y + b.y) / 2 - 0.1 - rnd() * 0.2, (a.z + b.z) * 0.35);
+      for (const P of [a, m, b, c, b, m]) { pos.push(P.x, P.y, P.z); uv.push(P.x, P.z); } }
+  }
+  let geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.computeVertexNormals();
+  // 绕序：侧面按上面的顺序是朝外的（检查一块）；不对就整个翻
+  { const p = geo.getAttribute('position'), n = geo.getAttribute('normal'); const i = 6 * 2; if (p.getX(i) * n.getX(i) + p.getZ(i) * n.getZ(i) < 0) { const a = pos.slice(); for (let t = 0; t < a.length; t += 9) for (let q = 0; q < 3; q++) [a[t + 3 + q], a[t + 6 + q]] = [a[t + 6 + q], a[t + 3 + q]];
+      const u = uv.slice(); for (let t = 0; t < u.length; t += 6) for (let q = 0; q < 2; q++) [u[t + 2 + q], u[t + 4 + q]] = [u[t + 4 + q], u[t + 2 + q]];
+      geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(a, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(u, 2)); geo.computeVertexNormals(); } }
+  const body = new THREE.Mesh(geo, stone); body.castShadow = body.receiveShadow = true; body.name = '塔身（白石）'; g.add(body);
+  // 角柱：每层八根细倚柱，凸出塔身 4 厘米
+  const cols: THREE.BufferGeometry[] = [];
+  doors.slice(0, 2).forEach((d) => { for (let k = 0; k < N; k++) { const a = k * Math.PI * 2 / N; cols.push(new THREE.BoxGeometry(0.14, d.h - 0.04, 0.14).rotateY(-a).translate((d.r + 0.0) * Math.cos(a), d.y + d.h / 2, (d.r + 0.0) * Math.sin(a))); } });
+  { const d = doors[2]; for (let k = 0; k < N; k++) { const a = k * Math.PI * 2 / N, h = d.h * (0.35 + 0.3 * ((k * 5) % 3) / 2); cols.push(new THREE.BoxGeometry(0.14, h, 0.14).rotateY(-a).translate(d.r * Math.cos(a), d.y + h / 2, d.r * Math.sin(a))); } }
+  const cm = new THREE.Mesh(mergeGeometriesSafe(cols), stone); cm.castShadow = true; cm.name = '角柱'; g.add(cm);
+  // 拱门龛：隔一面一个（底层朝四正面），石框凸出 5 厘米，里面深色
+  const frames: THREE.BufferGeometry[] = [], holes: THREE.BufferGeometry[] = [];
+  doors.slice(0, 2).forEach((d, i) => {
+    for (let k = 0; k < N; k += 2) {
+      const a = (k + 0.5) * Math.PI * 2 / N, apo = d.r * Math.cos(Math.PI / N), w = i === 0 ? 0.62 : 0.5, h = d.h * (i === 0 ? 0.62 : 0.55), yb = d.y + (d.h - h) * 0.45;
+      const sh = new THREE.Shape(); sh.moveTo(-w / 2, 0); sh.lineTo(-w / 2, h - w / 2); sh.absarc(0, h - w / 2, w / 2, Math.PI, 0, true); sh.lineTo(w / 2, 0); sh.closePath();
+      const fr = new THREE.Shape(); const W = w + 0.16; fr.moveTo(-W / 2, -0.04); fr.lineTo(-W / 2, h - w / 2); fr.absarc(0, h - w / 2, W / 2, Math.PI, 0, true); fr.lineTo(W / 2, -0.04); fr.closePath(); fr.holes.push(sh);
+      const place = (geo2: THREE.BufferGeometry, out: number) => geo2.rotateY(Math.PI / 2 - a).translate((apo + out) * Math.cos(a), yb, (apo + out) * Math.sin(a));
+      frames.push(place(new THREE.ExtrudeGeometry(fr, { depth: 0.06, bevelEnabled: false }).translate(0, 0, -0.01), 0));
+      holes.push(place(new THREE.ShapeGeometry(sh), 0.012));
+    }
+  });
+  const fm = new THREE.Mesh(mergeGeometriesSafe(frames), stone); fm.castShadow = true; fm.name = '拱门龛石框'; g.add(fm);
+  const hm = new THREE.Mesh(mergeGeometriesSafe(holes), new THREE.MeshStandardMaterial({ color: '#1d1b18', roughness: 1 })); hm.name = '拱门龛'; g.add(hm);
+  // 塔台：八角毛石台，顶面就是原点
+  const plat = new THREE.Mesh(meterUV(new THREE.CylinderGeometry(2.6, 2.75, 3.4, 8, 1).translate(0, -1.7 - 0.06, 0), 3), rubble); plat.rotation.y = Math.PI / 8; plat.castShadow = plat.receiveShadow = true; plat.name = '塔台'; g.add(plat);
+  // 断口上的草和一丛小灌木
+  const T = rings[rings.length - 1], tops = Math.min(...T.y);
+  { const tg = buildSpeciesTree('kuzhu', 4242, { height: 1.8 }), lm = createLeafMaterial(0xffffff, speciesLeafTexture('kuzhu')), sg = new THREE.Group(); sg.add(new THREE.Mesh(tg.trunk, barkMaterial()), new THREE.Mesh(tg.leaves, lm)); sg.position.set(0.2, tops - 0.3, -0.1); sg.name = '断口上的小灌木'; g.add(sg); }
+  const grass: THREE.BufferGeometry[] = [];
+  for (let k = 0; k < 40; k++) { const a = rnd() * Math.PI * 2, rr = 0.2 + rnd() * 0.65, hh = 0.25 + rnd() * 0.35; grass.push(new THREE.ConeGeometry(0.05, hh, 3).translate(rr * Math.cos(a), tops - 0.2 + hh / 2 + rnd() * 0.15, rr * Math.sin(a))); }
+  const gm = new THREE.Mesh(mergeGeometriesSafe(grass), new THREE.MeshStandardMaterial({ color: '#6f7d48', roughness: 1 })); gm.name = '断口上的草'; g.add(gm);
+  return g;
+}
+
+function mergeGeometriesSafe(list: THREE.BufferGeometry[]): THREE.BufferGeometry {
+  const norm = list.map((q) => { const n = q.index ? q.toNonIndexed() : q; for (const k of Object.keys(n.attributes)) if (!['position', 'normal', 'uv'].includes(k)) n.deleteAttribute(k); if (!n.getAttribute('uv')) n.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(n.getAttribute('position').count * 2), 2)); if (!n.getAttribute('normal')) n.computeVertexNormals(); return n; });
+  return mergeGeometries(norm)!;
+}
+
+/** 白石贴图：灰白石块（一皮约 0.35 米），竖向雨痕发灰，零星青苔、黑斑。一张 2 米 */
+function whiteStoneTexture(): THREE.CanvasTexture {
+  const S = 512, c = document.createElement('canvas'); c.width = c.height = S; const x = c.getContext('2d')!;
+  let sd = 5; const r = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+  x.fillStyle = '#ddd8cc'; x.fillRect(0, 0, S, S);
+  const row = S / (2 / 0.35);
+  for (let y = 0; y < S; y += row) { let u = -r() * 60; while (u < S) { const w = 60 + r() * 70, v = 205 + r() * 30; x.fillStyle = `rgb(${v},${v - 4},${v - 12})`; x.fillRect(u + 2, y + 2, w - 4, row - 4); u += w; } }
+  x.strokeStyle = 'rgba(90,85,75,0.5)'; x.lineWidth = 2; for (let y = 0; y < S; y += row) { x.beginPath(); x.moveTo(0, y); x.lineTo(S, y); x.stroke(); }
+  for (let k = 0; k < 50; k++) { const u = r() * S, w = 3 + r() * 16, y0 = r() * S * 0.5, gr = x.createLinearGradient(0, y0, 0, y0 + S * (0.2 + r() * 0.5)); gr.addColorStop(0, 'rgba(60,58,52,0.22)'); gr.addColorStop(1, 'rgba(60,58,52,0)'); x.fillStyle = gr; x.fillRect(u, y0, w, S); }
+  for (let k = 0; k < 90; k++) { x.fillStyle = r() < 0.5 ? `rgba(95,110,70,${0.15 + r() * 0.2})` : `rgba(40,38,34,${0.1 + r() * 0.15})`; x.beginPath(); x.ellipse(r() * S, r() * S, 3 + r() * 14, 2 + r() * 8, r() * 3, 0, Math.PI * 2); x.fill(); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(0.5, 0.5); return t;
 }
