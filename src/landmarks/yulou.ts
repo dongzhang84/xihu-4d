@@ -12,7 +12,7 @@ import { barkMaterial, createLeafMaterial } from '../scene/vegetation';
 import { rotY } from './yuewangBuildings';
 import { pathTexture } from './jingciTemple';
 import { createStonePath } from '../generators/stonePath';
-import { rampAt, type YueData, type YueMats, type yueGround } from './yuewang';
+import type { YueData, YueMats, yueGround } from './yuewang';
 
 /**
  * 俞楼（今俞曲园纪念馆），约 1915（2026-12-04 设计稿，design/yulou.html，独立页面，不进主地图）。考据 docs/research/俞楼.md，数据 data/features/yulou.json。
@@ -75,22 +75,58 @@ export function createYulou(D: YueData & YulouData, M: YueMats, G: ReturnType<ty
   // ---- 楼后长廊（楼台面上 0.1 起） ----
   { const c = D.corridor, y = G.ground(c.path[0][0], c.path[0][1]); const cor = createCorridor({ path: c.path, width: 2.0, height: 2.6, roofHeight: 0.9 }); cor.position.y = y + 0.1; cor.name = c.name; grp.add(cor); }
 
-  // ---- 上山石阶：开在坡里（地基的坡道把这条带子挖高垫低成均匀斜坡，见 data 的 ramps），每级一样高、一级接一级，
-  // 踏面高出坡面不到一级、下面只埋浅浅一截，两边垂带石比踏面高 0.12。
-  // 12-04 用户：第一版每级顺坡摆一块薄石板（一排三角），第二版架在坡上、下面一道陡墙（像悬崖），都不对 ----
+  // ---- 上山石阶：顺原来的山坡砌（12-04 用户定方案二：地形不削、台阶重做，不要断掉的台阶、不要草渗进来）。
+  // - 每级踏面高 = 这一级占地（连两边垂带）里山坡最高处 + 5 厘米，且不低于下一级：草不会从踏面冒出来，一级比一级高。
+  // - 每级底 = 占地里山坡最低处下 0.35 米：不悬空。前后紧挨、各多出 1 厘米：不留缝。
+  // - 两边垂带是一整条连续的斜条石（逐级的分界点连成折线），顶面比两边台阶和山坡都高 12 厘米，挡住台阶两侧的锯齿和草。
+  // 前几版：顺坡摆薄石板（一排三角）、拉直线架在坡上（下面一道陡墙）、挖坡道（两边陡坎），用户都否了 ----
   {
-    const R = D.ramps![0], W = D.hillSteps.w, total = rampAt(R, R.path[0][0], R.path[0][1]).total;
-    const n = Math.max(1, Math.ceil((R.to - R.from) / 0.16)), run = total / n, rise = (R.to - R.from) / n;
-    const seg = R.path.slice(0, -1).map((p, i) => ({ a: p, b: R.path[i + 1], L: Math.hypot(R.path[i + 1][0] - p[0], R.path[i + 1][1] - p[1]) }));
-    const at = (dd: number) => { for (const q of seg) { if (dd <= q.L) { const t = dd / q.L; return { u: q.a[0] + (q.b[0] - q.a[0]) * t, v: q.a[1] + (q.b[1] - q.a[1]) * t, ang: Math.atan2(q.b[0] - q.a[0], q.b[1] - q.a[1]) }; } dd -= q.L; } const q = seg[seg.length - 1]; return { u: q.b[0], v: q.b[1], ang: Math.atan2(q.b[0] - q.a[0], q.b[1] - q.a[1]) }; };
-    const parts: THREE.BufferGeometry[] = [], cheeks: THREE.BufferGeometry[] = [];
+    const P = D.hillSteps.path, W = D.hillSteps.w, CW = 0.28;
+    const seg = P.slice(0, -1).map((p, i) => ({ a: p, b: P[i + 1], L: Math.hypot(P[i + 1][0] - p[0], P[i + 1][1] - p[1]) }));
+    const total = seg.reduce((t, q) => t + q.L, 0);
+    const at = (dd: number) => {
+      for (const q of seg) { if (dd <= q.L + 1e-9) { const t = dd / q.L, dx = (q.b[0] - q.a[0]) / q.L, dz = (q.b[1] - q.a[1]) / q.L; return { u: q.a[0] + (q.b[0] - q.a[0]) * t, v: q.a[1] + (q.b[1] - q.a[1]) * t, dx, dz }; } dd -= q.L; }
+      const q = seg[seg.length - 1]; return { u: q.b[0], v: q.b[1], dx: (q.b[0] - q.a[0]) / q.L, dz: (q.b[1] - q.a[1]) / q.L };
+    };
+    const g = (u: number, v: number) => G.ground(u, v);
+    const yEnd = Math.max(g(P[P.length - 1][0], P[P.length - 1][1]), G.terraceAt(P[P.length - 1][0] - (at(total).dx) * 0.6, P[P.length - 1][1] - (at(total).dz) * 0.6)?.y ?? 0);
+    const n = Math.max(1, Math.ceil((yEnd - g(P[0][0], P[0][1])) / 0.15)), run = total / n;
+    // 每级占地里（连垂带）取 5 × 7 个点的地面高：最高、最低
+    const span = (d0: number, d1: number) => {
+      let hi = -Infinity, lo = Infinity;
+      for (let i = 0; i <= 4; i++) { const p = at(d0 + ((d1 - d0) * i) / 4); for (let j = -3; j <= 3; j++) { const o = ((W / 2 + CW) * j) / 3, y = g(p.u - p.dz * o, p.v + p.dx * o); hi = Math.max(hi, y); lo = Math.min(lo, y); } }
+      return { hi, lo };
+    };
+    const tops: number[] = [], bots: number[] = [];
+    for (let k = 0; k < n; k++) { const sp = span(k * run, (k + 1) * run); tops.push(Math.max(sp.hi + 0.05, k ? tops[k - 1] + 0.02 : -Infinity)); bots.push(sp.lo - 0.35); }
+    tops[n - 1] = Math.max(tops[n - 1], yEnd + 0.05); // 最后一级接上平台（平台铺地面高 + 5 厘米以内）
+    const parts: THREE.BufferGeometry[] = [];
     for (let k = 0; k < n; k++) {
-      const p = at((k + 0.5) * run), top = R.from + (k + 1) * rise, bot = R.from + k * rise - 0.35;
-      parts.push(new THREE.BoxGeometry(W, top - bot, run + 0.02).translate(0, (top + bot) / 2, 0).rotateY(p.ang).translate(p.u, 0, p.v));
-      for (const side of [-1, 1]) cheeks.push(new THREE.BoxGeometry(0.28, top + 0.12 - bot, run + 0.02).translate(side * (W / 2 + 0.14), (top + 0.12 + bot) / 2, 0).rotateY(p.ang).translate(p.u, 0, p.v));
+      const p = at((k + 0.5) * run), ang = Math.atan2(p.dx, p.dz);
+      parts.push(new THREE.BoxGeometry(W, tops[k] - bots[k], run + 0.02).translate(0, (tops[k] + bots[k]) / 2, 0).rotateY(ang).translate(p.u, 0, p.v));
     }
     const m = new THREE.Mesh(mergeGeometries(parts), M.stone); m.name = '上山石阶'; grp.add(m);
-    const c = new THREE.Mesh(mergeGeometries(cheeks), M.rubble); c.name = '石阶垂带'; grp.add(c);
+    // 垂带：分界点 k = 0..n，顶 = 两边相邻台阶较高者和垂带下山坡最高处 + 0.12，底 = 最低处 − 0.5；每边一条连续的长条（顶面、内外两侧、两头封口）
+    const pos: number[] = [], idx: number[] = [];
+    for (const side of [-1, 1]) {
+      const base = pos.length / 3;
+      for (let k = 0; k <= n; k++) {
+        const d0 = Math.max(0, k * run - run / 2), d1 = Math.min(total, k * run + run / 2), p = at(k * run), sp = span(d0, d1);
+        const top = Math.max(tops[Math.min(n - 1, k)], k ? tops[k - 1] : -Infinity, sp.hi) + 0.12, bot = sp.lo - 0.5;
+        for (const o of [W / 2, W / 2 + CW]) { const u = p.u - p.dz * o * side, v = p.v + p.dx * o * side; pos.push(u, top, v, u, bot, v); }
+      }
+      // 每个分界点 4 个顶点：0 内上、1 内下、2 外上、3 外下
+      for (let k = 0; k < n; k++) {
+        const a = base + k * 4, b = a + 4, quad = (p0: number, p1: number, p2: number, p3: number) => idx.push(p0, p1, p2, p0, p2, p3);
+        quad(a, b, b + 2, a + 2); quad(a + 2, b + 2, b + 3, a + 3); quad(a + 1, b + 1, b, a); // 顶、外侧、内侧（绕向下面统一按双面处理）
+      }
+      const e0 = base, e1 = base + n * 4;
+      idx.push(e0, e0 + 2, e0 + 3, e0, e0 + 3, e0 + 1, e1, e1 + 1, e1 + 3, e1, e1 + 3, e1 + 2); // 两头封口
+    }
+    const cg0 = new THREE.BufferGeometry(); cg0.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); cg0.setIndex(idx);
+    const cg = cg0.toNonIndexed(); cg.computeVertexNormals(); // 每个面单独法线（顶面、侧面分明）
+    const cheekMat = (M.rubble as THREE.MeshStandardMaterial).clone(); cheekMat.side = THREE.DoubleSide;
+    const c = new THREE.Mesh(cg, cheekMat); c.name = '石阶垂带'; grp.add(c);
   }
 
   // ---- 亭：半山凉亭、六一泉亭（方亭） ----
