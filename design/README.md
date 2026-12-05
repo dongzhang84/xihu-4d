@@ -49,7 +49,7 @@
 | 坚匏别墅（小刘庄、小莲庄，约 1915） | [jianpao.html](jianpao.html) | 设计稿 9 版；主地图 v3（2026-12-04） | — | [景点卡](../docs/research/坚匏别墅.md) |
 | 放鹤亭、林和靖墓（约 1915） | [fanghe.html](fanghe.html) | 设计稿 8 版；主地图 v1（2026-12-04） | — | [景点卡](../docs/research/放鹤亭.md) |
 | 韬光寺（约 1915） | [taoguang.html](taoguang.html) | 设计稿 7 版（7 是主地图地基）；主地图 v2（2026-12-05） | — | [韬光寺](../docs/research/韬光寺.md) |
-| 北高峰顶：华光庙、高峰塔残塔（约 1915） | [beigaofeng.html](beigaofeng.html) | 设计稿 3，待审（2026-12-05） | — | [北高峰](../docs/research/北高峰.md) |
+| 北高峰顶：华光庙、高峰塔残塔（约 1915） | [beigaofeng.html](beigaofeng.html) | 设计稿 3，用户审过（2026-12-05），已并入 main | — | [北高峰](../docs/research/北高峰.md) |
 
 杭州城房屋样板（原根目录 `showcase.html`）、石牌坊样板 2026-12-03 从根目录挪进这里。
 
@@ -672,7 +672,7 @@ v2（最新）：孤山西头、六一泉西、孤山路北。院子连门前孤
 
 ## 北高峰顶：华光庙、高峰塔残塔（约 1915）
 
-页面 [beigaofeng.html](beigaofeng.html)（`?view=bird|top|gate|yard|ta|lake|side`），状态：**设计稿 3，待审**（2026-12-05，beigaofeng 分支）。
+页面 [beigaofeng.html](beigaofeng.html)（`?view=bird|top|gate|yard|ta|lake|side`），状态：**设计稿 3，用户审过**（2026-12-05："可以，并入main和design"），已并入 main；主地图还没放。
 
 设计稿 3（最新）：用户："那个寺庙，围墙和山门永远有gap，这个你能记录一下吗，永远是每次的buge。另外围墙上应该有瓦片？" 院墙原来是四段各自摆的方块墙，南墙两段停在山门山墙外，中间一道缝，墙顶也没瓦。改成一条折线的 `createGardenWall`（白粉墙 + 两坡小青瓦墙帽）：从山门西山墙起，西、北、东绕一圈回到山门东山墙，墙线走山门进深正中，两头各伸进山门山墙 0.1 米。从门外正面、东西两头墙外、墙内、斜上方各截一张，接缝处都没缝。记进踩坑清单 G25。
 
