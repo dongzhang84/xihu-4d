@@ -12,6 +12,8 @@ import { prebuildTaihu } from '../generators/taihuStone';
 import { createFanghe, fangheGround, zigPoints } from '../landmarks/fanghe';
 import { createArchBridge, headingToRotationY } from '../generators/archBridge';
 import xilingqiao from '../../data/features/xilingqiao.json';
+import { createCauseway } from '../scene/causeway';
+import { loadTiled } from '../scene/textures';
 import { pathTexture } from '../landmarks/jingciTemple';
 import parkData from '../../data/features/gushanpark.json';
 import yulouData from '../../data/features/yulou.json';
@@ -80,6 +82,16 @@ const zDeckY = (bStart?.landing[1] ?? 1.15) - 0.09; // 路面顶比桥面低 3 �
 const UNDER = 2; // 路往桥面底下伸 2 米：桥面端头不露缝
 zA[0] += zAd[0] * UNDER; zA[1] += zAd[1] * UNDER; zE[0] -= zEd[0] * UNDER; zE[1] -= zEd[1] * UNDER;
 const STUB = 6;
+// 白堤（同主地图 createCauseway：堤面宽 8、高 0.8，中间 0.7 米条石小径；西端多铺 8 米伸进孤山）。孤山路两头在堤上接进这条小径（12-04 用户：从断的地方连到白堤，smooth 相连）
+const baidiAll = ((await (await fetch(`${import.meta.env.BASE_URL}data/geo.json`)).json()) as { baidi: [number, number][] }).baidi;
+const bdTail = baidiAll.filter((p) => p[0] < -400);
+const bdA = bdTail[bdTail.length - 2], bdB = bdTail[bdTail.length - 1], bdDir = unit(bdA, bdB); // 往孤山（西北）
+const bdTip: [number, number] = [bdB[0] + bdDir[0] * 8, bdB[1] + bdDir[1] * 8];
+const BD_TOP = 0.8, BD_PATH_W = 0.7;
+// 白堤在孤山东头钻进地里的那一段（从堤头往东到出地面的点 (−570, 724.5)，再往东地形低于堤面）
+const bdOutI = bdTail.findIndex((p) => p[0] === -570 && p[1] === 724.5);
+const bdOut = bdTail[bdOutI], bdLand = bdTail.slice(bdOutI, bdTail.length); // 东 → 西
+const bdNE = unit(bdTail[bdOutI], bdTail[bdOutI - 1]); // 出地面后往东北（断桥方向）
 const fixEnds = (name: string, pts: [number, number][]): [number, number][] => {
   const q = pts.slice();
   if (name.startsWith('南段')) q.splice(0, 2, xEnd, [xEnd[0] + xAx[0] * STUB, xEnd[1] + xAx[1] * STUB]); // 西泠桥头 → 顺桥 6 米 → 接今天线位（去掉原来贴桥的两点）
@@ -88,6 +100,10 @@ const fixEnds = (name: string, pts: [number, number][]): [number, number][] => {
     q.splice(q.length - 1, 1, [zA[0] - zAd[0] * STUB, zA[1] - zAd[1] * STUB], [zA[0], zA[1]]); // 顺九曲桥第一段的方向进桥头
   }
   if (name.startsWith('北段东')) q.splice(0, 1, [zE[0], zE[1]], [zE[0] + zEd[0] * STUB, zE[1] + zEd[1] * STUB]); // 顺最后一段直桥的方向出桥头
+  // 南段：孤山东头白堤埋在地里（地形 4–5 米、堤面 0.8），大地图上这一百米没有路 → 顺白堤原线位沿东岸铺到白堤出地面的地方，再顺堤往东北走 6 米收进堤上石径
+  if (name.startsWith('南段')) q.splice(q.length - 1, 1, ...bdLand.slice().reverse(), [bdOut[0] + bdNE[0] * STUB, bdOut[1] + bdNE[1] * STUB]);
+  // 北段东：从西北沿东岸下来，最后顺堤向（东北）在堤上收进石径
+  if (name.startsWith('北段东')) { const [ex, ez] = bdTail[bdTail.length - 6]; q.splice(q.length - 1, 1, [ex - bdNE[0] * STUB, ez - bdNE[1] * STUB], [ex, ez]); }
   return q;
 };
 /** Chaikin 割角 4 遍：拐角变圆弧，两头点不动、头尾一段方向不变（桥头顺接） */
@@ -106,7 +122,7 @@ const chaikin = (pts: [number, number][], n = 4): [number, number][] => {
 };
 
 // ---- 路：按 1 米重采样，算路面高度 ----
-interface Road { name: string; w: number; p: THREE.Vector2[]; y: number[]; s: number[] }
+interface Road { name: string; w: number; p: THREE.Vector2[]; y: number[]; s: number[]; wv: number[] }
 const roads: Road[] = (roadData.paths as unknown as { name: string; w: number; pts: [number, number][] }[]).map((P0) => {
   const P = { ...P0, pts: chaikin(fixEnds(P0.name, P0.pts)) };
   const p: THREE.Vector2[] = [], s: number[] = [];
@@ -118,13 +134,19 @@ const roads: Road[] = (roadData.paths as unknown as { name: string; w: number; p
   const base = p.map((q) => siteGround(q.x, q.y)), N = p.length;
   if (P0.name.startsWith('南段') || P0.name.startsWith('北段西')) base[0] = [xFootY, true]; // 桥头钉在桥面末端高度，往后松弛接顺
   if (P0.name.startsWith('北段西')) base[N - 1] = [zDeckY, true]; // 九曲桥西头：和桥面齐平
+  const onBaidi = P0.name.startsWith('南段') || P0.name.startsWith('北段东');
+  // 走在露出地面的白堤堤面上的那几米（离堤中线 4.6 米内、原地形低于堤面）：路面顶 0.92，比堤上条石（顶 0.86–0.885）高 3 厘米，不被堤面盖住、也不贴着闪
+  const bdDist = (x: number, z: number) => { let d = 1e9; for (let i = 0; i + 1 < bdTail.length; i++) { const [ax, az] = bdTail[i], [bx, bz] = bdTail[i + 1], dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz))); d = Math.min(d, Math.hypot(ax + dx * t - x, az + dz * t - z)); } return d; };
+  if (onBaidi) p.forEach((q, i) => { if (bdDist(q.x, q.y) < 4.6 && H(q.x, q.y) < BD_TOP + 0.3) base[i] = [BD_TOP + 0.06, true]; });
   if (P0.name.startsWith('北段东')) base[0] = [zDeckY, true]; // 九曲桥东头
   // 下包络（±4 米最低）再平均（±8 米），景点里固定取景点地面，其余松弛几十遍接顺
   const env = base.map((_, i) => Math.min(...base.slice(Math.max(0, i - 4), i + 5).map((b) => b[0])));
   let y = env.map((_, i) => { const w = env.slice(Math.max(0, i - 8), i + 9); return w.reduce((t, v) => t + v, 0) / w.length; });
   for (let it = 0; it < 60; it++) y = y.map((v, i) => (base[i][1] ? base[i][0] : i === 0 || i === N - 1 ? v : (y[i - 1] + v * 2 + y[i + 1]) / 4));
   y = y.map((v, i) => (base[i][1] ? base[i][0] : Math.max(0.7, v)));
-  return { name: P.name, w: P.w, p, y, s };
+  // 上白堤的最后 14 米路宽收到堤上条石小径的宽度（2.5 / 1.5 → 0.7），顺着接进去
+  const tot = s[N - 1], wv = s.map((d) => (onBaidi ? P.w + (BD_PATH_W - P.w) * THREE.MathUtils.smoothstep(d, tot - 14, tot) : P.w));
+  return { name: P.name, w: P.w, p, y, s, wv };
 });
 // 最近的路点：4 米一格的哈希
 const HC = 4, hash = new Map<string, [number, number][]>();
@@ -140,7 +162,7 @@ const BLEND = 4; // 路两边接回的宽度（米）
 const ground = (x: number, z: number) => {
   const [g] = siteGround(x, z), n = nearest(x, z);
   if (!n) return g;
-  const [d, r, i] = n, half = r.w / 2 + 0.4, ry = r.y[i] - 0.04;
+  const [d, r, i] = n, half = r.wv[i] / 2 + 0.4, ry = r.y[i] - 0.04;
   if (d <= half) return ry;
   // 路边 20 米内的地形不高过路面 + 0.3 + 坡 35%（孤山地形含树冠：沿湖那一侧鼓起的土包比路还高，路像在沟里）；景点整平过的地方不动
   const [, flagged] = siteGround(x, z);
@@ -173,7 +195,7 @@ const X0 = -1320, X1 = -500, Z0 = 520, Z1 = 1000;
     const top: number[] = [], uv: number[] = [], idx: number[] = [], side: number[] = [], sidx: number[] = [], N = r.p.length;
     for (let i = 0; i < N; i++) {
       const a = r.p[Math.max(0, i - 1)], b = r.p[Math.min(N - 1, i + 1)], t = b.clone().sub(a).normalize(), nx = -t.y, nz = t.x, y = r.y[i] + 0.06;
-      for (const sg of [-1, 1]) { const x = r.p[i].x + nx * sg * r.w / 2, z = r.p[i].y + nz * sg * r.w / 2; top.push(x, y, z); uv.push(sg < 0 ? 0 : 1, r.s[i] / r.w); side.push(x, y, z, x, y - 0.4, z); }
+      for (const sg of [-1, 1]) { const x = r.p[i].x + nx * sg * r.wv[i] / 2, z = r.p[i].y + nz * sg * r.wv[i] / 2; top.push(x, y, z); uv.push(sg < 0 ? 0 : 1, r.s[i] / r.w); side.push(x, y, z, x, y - 0.4, z); }
       if (i < N - 1) {
         const k = 2 * i; idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); // 朝上
         for (const o of [0, 2]) { const q = 4 * i + o; sidx.push(q, q + 1, q + 4, q + 4, q + 1, q + 5); }
@@ -208,6 +230,13 @@ const X0 = -1320, X1 = -500, Z0 = 520, Z1 = 1000;
 }
 
 if (query.has('debug')) for (const [x, z] of [zA, zE, xEnd]) { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 12), new THREE.MeshBasicMaterial({ color: 'red' })); m.position.set(x, 6, z); scene.add(m); } // 桥头标记
+{ // 白堤西段（主地图同款）
+  const [grass, dirt, dirtNormal, worn, revetment, revetmentNormal, slab] = await Promise.all([
+    loadTiled('textures/ground/grass.jpg', 1), loadTiled('textures/ground/path.jpg', 1), loadTiled('textures/ground/path_nor.jpg', 1, false), loadTiled('textures/ground/path_worn.jpg', 1),
+    loadTiled('textures/ground/revetment.jpg', 2.5), loadTiled('textures/ground/revetment_nor.jpg', 2.5, false), loadTiled('textures/stone/deck.jpg', 2.5)]);
+  const cw = createCauseway({ tex: { grass, dirt, dirtNormal, worn, revetment, revetmentNormal, slab }, line: [...bdTail, bdTip], topWidth: 8, bottomWidth: 12, height: BD_TOP, gaps: [] });
+  cw.name = '白堤'; scene.add(cw);
+}
 // 湖（y = 0）
 const normals = await new THREE.TextureLoader().loadAsync(`${import.meta.env.BASE_URL}textures/waternormals.jpg`);
 const water = createWater({ width: 1400, depth: 1000, normals, sunDir: atmo.sunDir, waterColor: new THREE.Color('#3b4a42') });
