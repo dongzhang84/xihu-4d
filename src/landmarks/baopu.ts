@@ -108,6 +108,31 @@ export function baopuNear(x: number, z: number): boolean {
   return PAVS.some((pv) => { const path = pv.on === 'lower' ? BP.lower : BP.upper, { p, d } = along(path, pv.t); return Math.hypot(x - (p[0] - d[1] * pv.side * 4.2), z - (p[1] + d[0] * pv.side * 4.2)) < 5; });
 }
 
+/** 门前湖石假山五块（高、种子）：主地图要先 prebuildTaihu（P05） */
+export const BAOPU_ROCKS: [number, number][] = [[4.2, 3], [6.0, 11], [7.2, 5], [5.4, 17], [3.6, 23]];
+const BAOPU_ROCK_U = [-5, -2.5, 0.2, 3, 5.4];
+
+/** 旧石头（初阳台石亭的柱、台、栏）：灰黄石面，风化斑、苔痕、往下流的雨渍。2 米一张 */
+function oldStoneMat(): THREE.MeshStandardMaterial {
+  const S = 512, c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d')!; let sd = 71; const r = () => { sd = (sd * 9301 + 49297) % 233280; return sd / 233280; };
+  g.fillStyle = '#878276'; g.fillRect(0, 0, S, S);
+  for (let k = 0; k < 9000; k++) { const v = 100 + r() * 55; g.fillStyle = `rgba(${v},${v - 4},${v - 12},0.35)`; g.fillRect(r() * S, r() * S, 2 + r() * 3, 2 + r() * 3); } // 石粒
+  for (let k = 0; k < 40; k++) { const x = r() * S, y = r() * S, rr = 15 + r() * 60, gr = g.createRadialGradient(x, y, 0, x, y, rr); gr.addColorStop(0, `rgba(${60 + r() * 30},${62 + r() * 30},${48},${0.25 + r() * 0.25})`); gr.addColorStop(1, 'rgba(60,62,48,0)'); g.fillStyle = gr; g.fillRect(x - rr, y - rr, 2 * rr, 2 * rr); } // 风化斑、苔
+  for (let k = 0; k < 18; k++) { const x = r() * S, w = 6 + r() * 22, gr = g.createLinearGradient(0, 0, 0, S); gr.addColorStop(0, 'rgba(40,38,32,0.35)'); gr.addColorStop(1, 'rgba(40,38,32,0)'); g.fillStyle = gr; g.fillRect(x, 0, w, S * (0.3 + r() * 0.7)); } // 雨渍
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(0.5, 0.5);
+  return new THREE.MeshStandardMaterial({ map: t, roughness: 0.97, userData: { envScale: 0.25 } });
+}
+/** 碑石：深青灰石，细密石粒（白点黑点）、横向凿痕、边上风化发白 */
+function steleStoneMat(): THREE.MeshStandardMaterial {
+  const S = 256, c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d')!; let sd = 13; const r = () => { sd = (sd * 9301 + 49297) % 233280; return sd / 233280; };
+  g.fillStyle = '#4f524f'; g.fillRect(0, 0, S, S);
+  for (let k = 0; k < 7000; k++) { const v = r() < 0.5 ? 40 + r() * 25 : 95 + r() * 55; g.fillStyle = `rgba(${v},${v + 2},${v},0.55)`; g.fillRect(r() * S, r() * S, 1 + r() * 2, 1 + r() * 2); } // 石粒
+  g.strokeStyle = 'rgba(30,32,30,0.18)'; g.lineWidth = 1; for (let y = 2; y < S; y += 3 + r() * 3) { g.beginPath(); g.moveTo(0, y); g.lineTo(S, y + (r() - 0.5) * 3); g.stroke(); } // 凿痕
+  for (let k = 0; k < 12; k++) { const x = r() * S, y = r() * S, rr = 10 + r() * 40, gr = g.createRadialGradient(x, y, 0, x, y, rr); gr.addColorStop(0, 'rgba(150,150,140,0.22)'); gr.addColorStop(1, 'rgba(150,150,140,0)'); g.fillStyle = gr; g.fillRect(x - rr, y - rr, 2 * rr, 2 * rr); } // 风化发白
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return new THREE.MeshStandardMaterial({ map: t, roughness: 0.85, userData: { envScale: 0.3 } });
+}
+
 const CEN: P2 = [-840, -148]; // 道院中心（院墙外、内判断用）
 
 /** opt.foundation：只打地基（主地图第一步，12-05 用户："开始在main 3D打地基，我看一下"）——石板路、山门条石台基、六亭和房子的块石台基、石阶、初阳台石台、玉清宫台基；不放房子、亭、墙、牌坊、假山、树 */
@@ -184,7 +209,7 @@ export function createBaopu(G: (x: number, z: number) => number, label?: (t: str
       pl.position.set(px, gy, pz); pl.rotation.y = Math.atan2(fx, fz); pl.name = '石牌坊'; root.add(pl); label?.('石牌坊（葛嶺朝暾）', px, gy + 8, pz); }
     // 湖石假山：牌坊外再 5 米，屏风样一排（宽约 12 米）
     { const qx = mx + fx * 12, qz = mz + fz * 12;
-      [[-5, 4.2, 3], [-2.5, 6.0, 11], [0.2, 7.2, 5], [3, 5.4, 17], [5.4, 3.6, 23]].forEach(([u, h, sd]) => { const x = qx + ux * u, z = qz + uz * u, st = createTaihuStone(h, sd); st.position.set(x, G(x, z) - 0.3, z); st.rotation.y = sd; root.add(st); });
+      BAOPU_ROCK_U.map((u, k) => [u, ...BAOPU_ROCKS[k]]).forEach(([u, h, sd]) => { const x = qx + ux * u, z = qz + uz * u, st = createTaihuStone(h, sd); st.position.set(x, G(x, z) - 0.3, z); st.rotation.y = sd; root.add(st); });
       label?.('湖石假山', qx, G(qx, qz) + 9, qz); }
     // 皂荚树：坊西
     { const x = mx + fx * 6 - ux * 7, z = mz + fz * 6 - uz * 7; root.add(treeAt('big', 31, 1.3, x, z, G(x, z))); }
@@ -205,6 +230,10 @@ export function createBaopu(G: (x: number, z: number) => number, label?: (t: str
       m.position.set(cx, gy + 1.45, cz); m.rotation.y = Math.atan2(nx, nz); m.name = '墙上大字'; root.add(m); } }
 
   // ---- 院内房屋：台面按上坡地面 + 0.3，下坡块石台基 ----
+  // 台基、台阶占地（世界坐标的转向矩形）：台阶往下走时不许穿过别人
+  type Rect = { self: number; cx: number; cz: number; a: number; hl: number; hd: number };
+  const inRect = (r: Rect, x: number, z: number) => { const dx = x - r.cx, dz = z - r.cz, u = dx * Math.cos(r.a) + dz * Math.sin(r.a), v = -dx * Math.sin(r.a) + dz * Math.cos(r.a); return Math.abs(u) < r.hl && Math.abs(v) < r.hd; };
+  const taken: Rect[] = BLD.map((b) => ({ self: b.id, cx: b.cx, cz: b.cz, a: b.a, hl: b.l1 / 2 + 0.2, hd: b.l2 / 2 + 0.2 }));
   for (const b of BLD) {
     const c = Math.cos(b.a), s = Math.sin(b.a);
     // 正面：长边的两个法向里朝下坡的那个
@@ -213,14 +242,30 @@ export function createBaopu(G: (x: number, z: number) => number, label?: (t: str
     const g = new THREE.Group(); g.name = b.name; g.position.set(b.cx, 0, b.cz); g.rotation.y = Math.atan2(nf[0], nf[1]); root.add(g);
     rubbleWall(g, M, 0, 0, b.l1, b.l2, floor, lo - 0.4, `${b.name}台基`);
     if (!F) { let h: THREE.Group;
-    if (b.kind === 'main') h = createHall({ width: b.l1 - 1.4, depth: b.l2 - 1.4, bays: 3, storeys: 1, storey1: 4.6, veranda: 1.4, roofOver: 1.0, roofHeight: 2.8, lift: 0.7, front: 'lattice', back: 'wall', woodColor: '#3a2a22' });
-    else if (b.kind === 'lu') h = createHall({ width: b.l1 - 1.4, depth: b.l2 - 1.4, bays: 3, storeys: 2, storey1: 3.6, storey2: 3.2, veranda: 1.2, roofOver: 0.9, roofHeight: 2.2, lift: 0.6, front: 'window', back: 'wall', woodColor: '#3a2a22' });
-    else if (b.kind === 'hall') h = createHall({ width: b.l1 - 1.4, depth: b.l2 - 1.4, bays: 3, storeys: 1, storey1: 3.8, veranda: 1.2, roofOver: 0.9, roofHeight: 2.2, lift: 0.6, front: 'lattice', back: 'wall', woodColor: '#3a2a22' });
-    else h = createHall({ width: b.l1 - 1.4, depth: b.l2 - 1.4, bays: 5, storeys: 1, storey1: 3.6, roofOver: 0.8, roofHeight: 2.2, lift: 0.5, front: 'window', back: 'wall', woodColor: '#3a2a22' }); // 道舍 [推测]
+    if (b.kind === 'main') h = createHall({ width: b.l1 - 1.4, depth: b.l2 - 1.4, bays: 3, storeys: 1, storey1: 4.6, veranda: 1.4, roofOver: 1.0, roofHeight: 2.8, lift: 0.7, front: 'lattice', back: 'wall', woodColor: '#3a2a22', wallColor: '#d8d0bd', aged: 0.75, agedSeed: b.id % 97 });
+    else if (b.kind === 'lu') h = createHall({ width: b.l1 - 1.4, depth: b.l2 - 1.4, bays: 3, storeys: 2, storey1: 3.6, storey2: 3.2, veranda: 1.2, roofOver: 0.9, roofHeight: 2.2, lift: 0.6, front: 'window', back: 'wall', woodColor: '#3a2a22', wallColor: '#d8d0bd', aged: 0.75, agedSeed: b.id % 97 });
+    else if (b.kind === 'hall') h = createHall({ width: b.l1 - 1.4, depth: b.l2 - 1.4, bays: 3, storeys: 1, storey1: 3.8, veranda: 1.2, roofOver: 0.9, roofHeight: 2.2, lift: 0.6, front: 'lattice', back: 'wall', woodColor: '#3a2a22', wallColor: '#d8d0bd', aged: 0.75, agedSeed: b.id % 97 });
+    else h = createHall({ width: b.l1 - 1.4, depth: b.l2 - 1.4, bays: 5, storeys: 1, storey1: 3.6, roofOver: 0.8, roofHeight: 2.2, lift: 0.5, front: 'window', back: 'wall', woodColor: '#3a2a22', wallColor: '#d8d0bd', aged: 0.75, agedSeed: b.id % 97 }); // 道舍 [推测]
     darkenLattice(h); h.position.y = floor + 0.02; g.add(h); }
     // 正面石阶：台面下到门前地面
-    { const th = g.rotation.y, st = slopeSteps(b.kind === 'main' ? 3.0 : 2.2, floor - (b.kind === 'main' ? 0.02 : 0.05), b.l2 / 2 - 0.02, (u, v) => G(b.cx + u * Math.cos(th) + v * Math.sin(th), b.cz - u * Math.sin(th) + v * Math.cos(th)));
-      if (st && b.kind !== 'house') { const m = new THREE.Mesh(st, M.slab); m.name = `${b.name}石阶`; g.add(m); } } // 道舍正面紧贴红梅阁台基，不出台阶
+    // 台阶（12-05 用户："这两个交叉的台阶是什么回事"）：先试正面直下；撞上别的台基或已有台阶，就贴着台基前沿往左、往右侧向下；都撞就不出（景点卡记一笔）。长的每 12 级一个平台
+    if (b.kind !== 'house') {
+      const th = g.rotation.y, toW = (u: number, v: number): P2 => [b.cx + u * Math.cos(th) + v * Math.sin(th), b.cz - u * Math.sin(th) + v * Math.cos(th)];
+      const Gl = (u: number, v: number) => G(...toW(u, v)), blocked = (u: number, v: number) => { const [x, z] = toW(u, v); return taken.some((r) => r.self !== b.id && inRect(r, x, z)); };
+      const w = b.kind === 'main' ? 3.0 : 2.2, top = floor - (b.kind === 'main' ? 0.02 : 0.05), hl = b.l1 / 2, hd = b.l2 / 2;
+      const tries: { start: P2; dir: P2 }[] = [{ start: [0, hd - 0.02], dir: [0, 1] }, { start: [-hl + 0.4 + 0.02, hd + w / 2 + 0.02], dir: [1, 0] }, { start: [hl - 0.4 - 0.02, hd + w / 2 + 0.02], dir: [-1, 0] }];
+      // 侧向：贴台基前沿、从一头起往另一头下（台面边上跨出去就是第一级），两头都试
+      let done = false;
+      for (const t of tries) {
+        const st = slopeSteps(w, top, 0, Gl, 0.16, 0.32, { start: t.start, dir: t.dir, landingEvery: 12, landing: 1.2, blocked });
+        if (!st) continue;
+        const m = new THREE.Mesh(st, M.slab); m.name = `${b.name}石阶`; g.add(m); done = true;
+        st.computeBoundingBox(); const bb = st.boundingBox!, cu = (bb.min.x + bb.max.x) / 2, cv = (bb.min.z + bb.max.z) / 2, [cx, cz] = toW(cu, cv);
+        taken.push({ self: -1, cx, cz, a: -th, hl: (bb.max.x - bb.min.x) / 2 + 0.3, hd: (bb.max.z - bb.min.z) / 2 + 0.3 });
+        break;
+      }
+      if (!done) console.warn(`[抱朴道院] ${b.name} 三个方向的台阶都撞上别的台基/台阶，不出台阶`);
+    } // 道舍正面紧贴红梅阁台基，不出台阶
     label?.(b.name, b.cx, floor + 9, b.cz);
   }
 
@@ -229,10 +274,10 @@ export function createBaopu(G: (x: number, z: number) => number, label?: (t: str
     const g = new THREE.Group(); g.name = '初阳台'; g.position.set(C.x, 0, C.z); root.add(g);
     rubbleWall(g, M, 0, 0, 16, 16, top, lo - 0.4, '初阳台石台');
     if (!F) { const pav = createStelePavilion({ sides: 4, span: 3.8, columnHeight: 3.0, overhang: 1.1, roofHeight: 2.2, baseHeight: 0.7, steps: true, content: 'stele' }, top - 0.2, top,
-      { stone: null as unknown as THREE.Texture, stoneMat: new THREE.MeshStandardMaterial({ color: '#8f8a7f', roughness: 0.95, userData: { envScale: 0.3 } }) });
+      { stone: null as unknown as THREE.Texture, stoneMat: oldStoneMat(), steleMat: steleStoneMat() }); // 12-05 用户：亭子做旧、石碑要有石碑的质感
     pav.rotation.y = Math.PI / 2; pav.name = '初阳台石亭'; g.add(pav); } // 台阶（+x）转向北：文献"台北面外设登亭台阶"
     label?.('初阳台', C.x, top + 8, C.z);
-    const yq = createGableHouse({ width: 10, depth: 6.5, wallHeight: 3.4, roofHeight: 1.9, front: 'doorWindows', base: 0.12, sink: 0.1, aged: 0.5 });
+    const yq = createGableHouse({ width: 10, depth: 6.5, wallHeight: 3.4, roofHeight: 1.9, front: 'doorWindows', base: 0.12, sink: 0.1, aged: 0.8, wallColor: '#c8bfab' });
     const yx = C.x - 16, yz = C.z + 2, [ylo, yhi] = lowestUnder(yx, yz, 0, 11, 7.5), yg = new THREE.Group(); yg.position.set(yx, 0, yz); root.add(yg);
     rubbleWall(yg, M, 0, 0, 11, 7.5, yhi + 0.3, ylo - 0.4, '玉清宫台基'); if (!F) { yq.position.y = yhi + 0.32; yg.add(yq); } yg.name = '玉清宫';
     label?.('玉清宫', yx, yhi + 7, yz);

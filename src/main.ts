@@ -44,10 +44,12 @@ import { placeJianpao } from './landmarks/jianpaoPlace';
 import { placeBaoqing } from './landmarks/baoqingPlace';
 import { placeGuyun } from './landmarks/guyunPlace';
 import { placeBaopu } from './landmarks/baopuPlace';
+import { BAOPU_ROCKS } from './landmarks/baopu';
 import { placeGushanPark, type ParkNeighbor } from './landmarks/gushanParkPlace';
 import { createWenlange, wenlangeRocks, type WenlanData } from './landmarks/wenlange';
 import wenlanData from '../data/features/wenlange.json';
 import zjlibData from '../data/features/zjlib.json';
+import { createZjlib, type ZjlibData } from './landmarks/zjlib';
 import { placeGushanRoad } from './landmarks/gushanRoadPlace';
 import { createFengxiaoqing, fxqGround, FXQ } from './landmarks/fengxiaoqing';
 import gushanParkData from '../data/features/gushanpark.json';
@@ -249,7 +251,7 @@ async function build() {
   const guoRocks = guozhuangRocks(guozhuangData as unknown as GuoData & { pools: { name: string; rect: number[] }[] }).map((r) => [r.h, r.seed] as [number, number]);
   const yuRocks = yulouRocks(yulouData);
   const wlRocks = wenlangeRocks(wenlanData as unknown as WenlanData);
-  prebuildTaihu([...santanRocks, ...huagangRocks, ...jiangRocks, ...liulangRocks, ...guoRocks, ...yuRocks, ...wlRocks]);
+  prebuildTaihu([...santanRocks, ...huagangRocks, ...jiangRocks, ...liulangRocks, ...guoRocks, ...yuRocks, ...wlRocks, ...BAOPU_ROCKS]);
   setMaxAnisotropy(renderer.capabilities.getMaxAnisotropy());
   // 后面要用的贴图、数据一开始就同时发出请求（12-03 加载优化：原来一批下完再下一批，石径贴图还在生成断桥以后才开始下），下面照原来的顺序 await
   const preStone = Promise.all([
@@ -1977,7 +1979,7 @@ async function build() {
   const gushanPark = query.has('nogp') ? new THREE.Group() : placeGushanPark(gushanParkData as unknown as YueData & GushanParkData, terrain, vegGroup, water.calmMaterial(),
     [...(query.has('nowl') ? [] : [{ name: '文澜阁', D: WLD, build: (mats: Parameters<ParkNeighbor['build']>[0], G: Parameters<ParkNeighbor['build']>[1]) => [createWenlange(WLD, mats, G)] }]),
       // 浙江图书馆孤山馆舍（白楼、红楼，约 1915；2026-12-05 用户审过设计稿 design/zjlib.html："先在3D大图上把图书馆的地基打一下"）：先只打地基（台地、挡土墙、铺地、台阶、台基），楼和树后放。?nozj 调试对照
-      ...(query.has('nozj') ? [] : [{ name: '浙江图书馆孤山馆舍（地基）', D: zjlibData as unknown as YueData, build: () => [] }])]);
+      ...(query.has('nozj') ? [] : [{ name: '浙江图书馆孤山馆舍', D: zjlibData as unknown as YueData, build: (mats: Parameters<ParkNeighbor['build']>[0], G: Parameters<ParkNeighbor['build']>[1]) => [createZjlib(zjlibData as unknown as YueData & ZjlibData, mats, G)] }])]); // 12-05 用户审过地基：“在地基上盖楼”
   scene.add(gushanPark);
   (window as unknown as { __gushanCoplanar: () => unknown }).__gushanCoplanar = () => { const hits = coplanarCheck(gushanPark); return { total: hits.reduce((s2, h) => s2 + h.pairs, 0), hits }; }; // 孤山公园 + 文澜阁叠面检查（踩坑 Z01）
   tmark('孤山公园');
@@ -1998,8 +2000,9 @@ async function build() {
   const guyun = query.has('nogy') ? new THREE.Group() : placeGuyun(terrain, [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])]);
   scene.add(guyun);
   tmark('孤云草舍');
-  // 抱朴道院（葛岭，1915–1919 大修后；2026-12-05 第一步只打地基，用户："开始在main 3D打地基，我看一下"）：地形不挖，台基顺坡砌（baopuPlace.ts）。?nobp 调试对照
-  const baopu = query.has('nobp') ? new THREE.Group() : placeBaopu(terrain, [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])]);
+  // 抱朴道院（葛岭，1915–1919 大修后；2026-12-05 先打地基、再上房子，用户："可以在上面造房子了"）：地形不挖，台基顺坡砌（baopuPlace.ts）。?nobp 调试对照，?bpbase 只看地基
+  if (!query.has('nobp') && !query.has('bpbase')) await prebuildTaihu(BAOPU_ROCKS);
+  const baopu = query.has('nobp') ? new THREE.Group() : placeBaopu(terrain, [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])], query.has('bpbase'));
   scene.add(baopu);
   tmark('抱朴道院');
   // 孤山路（环孤山一圈的石板游步道，约 1915；2026-12-04 用户审过设计稿 design/gushanroad.html v4："画在3D大图上，并入main"）：
@@ -2217,6 +2220,9 @@ async function build() {
     { name: '文澜阁', x: -872, z: 885, radius: 50,
       // 孤山路上（大门东南）往北看大门、假山、御座房，坡上文澜阁（同设计稿 bird 的方向，低一点）
       view: { position: V(-805, 45, 950), target: V(-872, 6, 880) } },
+    { name: '浙江图书馆', x: -955, z: 885, radius: 45,
+      // 孤山路上（大门南边）往北看下沉花园、白楼，左边红楼（同民国老照片的方向，高一点）
+      view: { position: V(-935, 22, 960), target: V(-947, 11, 880) } },
     { name: '冯小青墓', x: -964, z: 601, radius: 14,
       // 北岸小径上、池子对面往南看亭（同 1914《西湖风景》照片的方向，抬高一点）
       view: { position: V(-966, 7.5, 588), target: V(-964, 4.5, 603) } },
