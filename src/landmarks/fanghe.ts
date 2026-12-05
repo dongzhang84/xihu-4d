@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import { createHall } from '../generators/hall';
 import { createFlatBridge } from '../generators/flatBridge';
-import { plankTexture } from '../generators/courtyard';
 import { rubbleTexture, stoneSlabTexture, stairsGeo, treeAt, meterUV } from './siteKit';
 import { wallUV } from '../generators/gardenWall';
 import type { TreeShape } from '../generators/tree';
@@ -81,6 +80,16 @@ function grimeTexture(seed = 3): THREE.CanvasTexture {
   for (let i = 0; i < 90; i++) { const x = r() * 256, y = r() * 256, rad = 6 + r() * 26, a = 0.04 + r() * 0.07; const gr = g.createRadialGradient(x, y, 0, x, y, rad); gr.addColorStop(0, `rgba(70,62,50,${a})`); gr.addColorStop(1, 'rgba(70,62,50,0)'); g.fillStyle = gr; g.fillRect(x - rad, y - rad, rad * 2, rad * 2); }
   for (let i = 0; i < 40; i++) { const x = r() * 256, y = r() * 120, h = 40 + r() * 140, w = 1 + r() * 3; g.fillStyle = `rgba(60,55,45,${0.04 + r() * 0.06})`; g.fillRect(x, y, w, h); } // 雨痕
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
+}
+
+/** 浅色木板（12-04 用户："用浅色木色，现在太深了"）：横铺木板，24 块一张、板缝细，底色浅黄褐 */
+function lightPlankTexture(): THREE.CanvasTexture {
+  const W = 512, H = 256, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d')!;
+  let sd = 7; const r = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+  const bw = W / 24;
+  for (let k = 0; k < 24; k++) { const v = 178 + r() * 34; g.fillStyle = `rgb(${v},${Math.round(v * 0.84)},${Math.round(v * 0.64)})`; g.fillRect(k * bw, 0, bw, H); g.fillStyle = 'rgba(70,52,34,0.55)'; g.fillRect(k * bw, 0, 2, H); }
+  for (let k = 0; k < 500; k++) { g.fillStyle = `rgba(90,68,45,${r() * 0.18})`; g.fillRect(r() * W, r() * H, 1, 4 + r() * 20); } // 木纹
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 
 const M = () => {
@@ -179,10 +188,10 @@ export function createFanghe(c: FangheCtx): THREE.Group {
   //      拐角桥面直接折角对接；两头 'land' 平着搭上岸（岸上地面垫到桥面高，见 fangheGround）；不要栏杆 ----
   {
     const Z = FANGHE.zig;
-    // 12-04 用户："把折曲的桥改成木质桥，木板搭出来的。稍微有点矮的栏杆" → 木板桥面（板 0.25 米、横着铺）、木桩墩、0.6 米矮木栏
-    const plank = plankTexture(); plank.wrapT = THREE.RepeatWrapping; plank.repeat.set(1 / 3, 1); // 构件的桥面 uv 按 2 米一张，这张图 24 块板 → 每块约 0.25 米
-    const deckMat = new THREE.MeshStandardMaterial({ map: plank, color: '#c9b9a0', roughness: 0.9, userData: { envScale: 0.15 } });
-    const postMat = new THREE.MeshStandardMaterial({ map: m.grime, color: '#4f3a2a', roughness: 0.95, userData: { envScale: 0.15 } });
+    // 12-04 用户："把折曲的桥改成木质桥，木板搭出来的。稍微有点矮的栏杆"；"用浅色木色，现在太深了" → 木板桥面（板 0.25 米、横着铺）、木桩墩、0.6 米矮木栏
+    const plank = lightPlankTexture(); plank.repeat.set(1 / 3, 1); // 构件的桥面 uv 按 2 米一张，这张图 24 块板 → 每块约 0.25 米
+    const deckMat = new THREE.MeshStandardMaterial({ map: plank, color: '#ffffff', roughness: 0.9, userData: { envScale: 0.15 } });
+    const postMat = new THREE.MeshStandardMaterial({ map: m.grime, color: '#a8865e', roughness: 0.95, userData: { envScale: 0.15 } });
     const br = createFlatBridge({ path: zigPoints(), width: 1.8, deckY: Z.deck, span: 2.4, rail: 'wood', railHeight: 0.6, openEnds: 0.4, ends: { start: 'land', end: 'land' }, onLand: 0.4,
       landAt: (x, z) => { const h = G(x, z); return h > Z.deck - 0.25 ? h : null; } }, { deck: deckMat, pier: postMat });
     br.traverse((o) => { if (o instanceof THREE.Mesh && o.material !== deckMat && o.material !== postMat) o.material = postMat; }); /* 构件的木栏杆是浅灰漆色，换成和桥桩一样的旧木色 */
