@@ -45,6 +45,14 @@ export interface TzSpec {
   terraceU?: number[];
   /** 院落地面（2026-12-05 下天竺，用户："路面要改一改，改成铺石头和泥土混合的院落"）：寺墙里铺泥土夹块石的地面，中轴窄青石板甬道（宽 = path.w），殿前一小片石板，甬道到配殿门口踏步石，墙根草 */
   yard?: boolean;
+  /** 院子青砖铺多宽（半宽，米）；不给 = min(墙半宽 − 5, 12) */
+  brickU?: number;
+  /** 殿只出前台阶、不出后台阶（2026-12-05 上天竺：前一座殿的后台阶挡住后一座殿的前台阶，后两殿上不去） */
+  noBackSteps?: boolean;
+  /** 台地高度整体再降多少（米，正数 = 降；"地势稍微降一下"，削高为主） */
+  terraceDrop?: number;
+  /** 顺山势的缓坡面（2026-12-05 上天竺）：每个 s 处的高 = 这一横排（|u| ≤ 墙半宽）原地形平均，再沿中轴做 smooth 米的滑动平均、降 drop 米；墙外 R 米接回。横向整平、纵向跟山走，不出陡坎 */
+  profile?: { smooth: number; drop: number; R: number };
   /** 整平成一个缓坡平面（2026-12-05 中天竺新方案）：s=0 处高 y0，沿中轴每米升 slope；u < westU 的西条再高 westUp（4 米缓坡过渡）；墙外 R 米平滑接回原地形 */
   plane?: { y0: number; slope: number; westU?: number; westUp?: number; R: number };
   notes?: [string, number, number, number][]; // 名字牌：字、s、u、离地高
@@ -71,8 +79,19 @@ export function tzGround(S: TzSpec, H: (x: number, z: number) => number) {
   const F = tzFrame(S);
   // ---- 整平台地（可选）----
   let grade: ((x: number, z: number) => number) | null = null; const stat = { cut: 0, fill: 0, levels: [] as number[] };
-  if (S.plane) {
-    const P = S.plane, U = S.wall.u + 2, S0 = Math.min(S.path.s0, -8), S1 = S.wall.s1 + 2, sm = (t: number) => { const k = Math.max(0, Math.min(1, t)); return k * k * (3 - 2 * k); };
+  if (S.profile) {
+    const P = S.profile, U = S.wall.u + 2, S0 = Math.min(S.path.s0, -8), S1 = S.wall.s1 + 2, sm = (t: number) => { const k = Math.max(0, Math.min(1, t)); return k * k * (3 - 2 * k); };
+    const row: number[] = []; for (let s = Math.floor(S0) - P.smooth; s <= Math.ceil(S1) + P.smooth; s++) { let sum = 0, n = 0; for (let u = -U; u <= U; u += 2) { sum += H(...F.toW(s, u)); n++; } row.push(sum / n); }
+    const base = Math.floor(S0) - P.smooth, prof: number[] = row.map((_, i) => { let sum = 0, n = 0; for (let k = Math.max(0, i - P.smooth); k <= Math.min(row.length - 1, i + P.smooth); k++) { sum += row[k]; n++; } return sum / n - P.drop; });
+    const prof0 = (s: number) => { const t = Math.max(0, Math.min(prof.length - 1.001, s - base)), i = Math.floor(t); return prof[i] + (prof[i + 1] - prof[i]) * (t - i); };
+    // 每座殿 + 殿前 5 米整平成一块（高 = 殿中心处的坡面高），边上 4 米缓过渡：殿前台阶只要几级，殿与殿之间的坡交给中轴踏步（12-05 上天竺：大悲阁前坡太陡，台阶追坡 29 米伸进第二殿，踩坑 G22）
+    const flats = S.halls.map((h) => { const D = h.hall.depth + 2 * (h.hall.veranda ?? 0) + 2 * (h.pad ?? 0.8); return { a: h.s - D / 2 - 5, b: h.s + D / 2 + 1, y: prof0(h.s) }; });
+    const target = (s: number) => { let y = prof0(s); for (const f of flats) { const k = 1 - sm(Math.max(f.a - s, s - f.b, 0) / 4); if (k > 0) y = y + (f.y - y) * k; } return y; };
+    grade = (x: number, z: number) => { const n = H(x, z), [s, u] = F.toL(x, z), sc = Math.max(S0, Math.min(S1, s)), d = Math.hypot(Math.max(0, Math.abs(u) - U), Math.max(0, S0 - s, s - S1)); if (d >= P.R) return n; return n + (target(sc) - n) * (1 - sm(d / P.R)); };
+    for (let s = S0; s <= S1; s += 2) for (let u = -U; u <= U; u += 2) { const [x, z] = F.toW(s, u), dd = grade(x, z) - H(x, z); stat.cut = Math.max(stat.cut, -dd); stat.fill = Math.max(stat.fill, dd); }
+    stat.levels = [target(0), target(75), target(138), target(176), target(212)];
+  } else if (S.plane) {
+    const P = S.plane, U = S.wall.u + 2, S0 = -8, /* 12-05：整平只到寺门前 8 米，门前接香道那段路不整平（原来整平到路头，墙外成一道突兀的台坎） */ S1 = S.wall.s1 + 2, sm = (t: number) => { const k = Math.max(0, Math.min(1, t)); return k * k * (3 - 2 * k); };
     const target = (s: number, u: number) => P.y0 + P.slope * s + (P.westU !== undefined ? (P.westUp ?? 0) * (1 - sm((u - (P.westU - 2)) / 4)) : 0);
     grade = (x: number, z: number) => { const n = H(x, z), [s, u] = F.toL(x, z), sc = Math.max(S0, Math.min(S1, s)), uc = Math.max(-U, Math.min(U, u)), d = Math.hypot(Math.max(0, Math.abs(u) - U), Math.max(0, S0 - s, s - S1)); if (d >= P.R) return n; return n + (target(sc, uc) - n) * (1 - sm(d / P.R)); };
     for (let s = S0 - P.R; s <= S1 + P.R; s += 2) for (let u = -U - P.R; u <= U + P.R; u += 2) { const [x, z] = F.toW(s, u), dd = grade(x, z) - H(x, z); if (Math.abs(u) <= U && s >= S0 && s <= S1) { stat.cut = Math.max(stat.cut, -dd); stat.fill = Math.max(stat.fill, dd); } }
@@ -81,7 +100,7 @@ export function tzGround(S: TzSpec, H: (x: number, z: number) => number) {
     const S0 = T[0][0], S1 = T[T.length - 1][1];
     const UB = [-U, ...(S.terraceU ?? []), U], uBands = UB.slice(0, -1).map((v, j) => [v, UB[j + 1]] as [number, number]);
     // 每块（s 层 × u 条）原地形平均高
-    const lv = T.map(([a, b]) => uBands.map(([c, d]) => { let sum = 0, n = 0; for (let s = a; s <= b; s += 2) for (let u = c; u <= d; u += 1.5) { sum += H(...F.toW(s, u)); n++; } return sum / n; }));
+    const lv = T.map(([a, b]) => uBands.map(([c, d]) => { let sum = 0, n = 0; for (let s = a; s <= b; s += 2) for (let u = c; u <= d; u += 1.5) { sum += H(...F.toW(s, u)); n++; } return sum / n - (S.terraceDrop ?? 0); }));
     stat.levels = lv.flat();
     // 一维分段权重：落在哪一段权重 1，段与段交界 RAMP 米内平滑过渡
     const wts = (v: number, B: [number, number][]) => { const w = B.map(() => 0); if (v <= B[0][1] - RAMP / 2) { w[0] = 1; return w; }
@@ -209,9 +228,11 @@ export function createTianzhu(S: TzSpec, H: (x: number, z: number) => number, la
     const Gl = (u: number, v: number) => G(...toW(u, v)), blocked = (u: number, v: number) => { const [x, z] = toW(u, v); return taken.some((r) => r.self !== h.name && inRect(r, x, z)); };
     const w = h.stepW ?? Math.min(6, h.hall.width * 0.4);
     const foot = { front: h.s - PD / 2, back: h.s + PD / 2 };
-    for (const sg of [1, -1] as const) { // +1 正面（朝山门），−1 背面
-      const st = slopeSteps(w, floor - 0.02, 0, Gl, 0.16, 0.32, { start: [0, sg * (PD / 2 - 0.02)], dir: [0, sg], landingEvery: 14, landing: 1.2, blocked });
-      if (!st) continue;
+    for (const sg of (S.noBackSteps ? [1] : [1, -1]) as (1 | -1)[]) { // +1 正面（朝山门），−1 背面
+      let st = slopeSteps(w, floor - 0.02, 0, Gl, 0.16, 0.32, { start: [0, sg * (PD / 2 - 0.02)], dir: [0, sg], landingEvery: 14, landing: 1.2, blocked });
+      if (!st && sg > 0) { st = slopeSteps(w, floor - 0.02, 0, Gl, 0.16, 0.32, { start: [0, sg * (PD / 2 - 0.02)], dir: [0, sg], landingEvery: 14, landing: 1.2, blocked: (u, v) => { const [x, z] = toW(u, v); return taken.some((r) => !r.self.endsWith('阶') && r.self !== h.name && inRect(r, x, z)); } }); console.warn(`[三天竺] ${h.name} 正面台阶撞上别的台阶，改成只避房子`); } // 12-05 上天竺：正面台阶一定要有（用户：最后两个殿都没有台阶上去）
+      if (!st) { const free = slopeSteps(w, floor - 0.02, 0, Gl, 0.16, 0.32, { start: [0, sg * (PD / 2 - 0.02)], dir: [0, sg], landingEvery: 14, landing: 1.2 }); let who = ''; if (free) { free.computeBoundingBox(); const bb = free.boundingBox!; for (let v = bb.min.z; v <= bb.max.z; v += 0.3) for (const u of [-w / 2, 0, w / 2]) { const [x, z] = toW(u, v); const r = taken.find((t) => t.self !== h.name && inRect(t, x, z)); if (r && !who) who = `${r.self}@${v.toFixed(1)}`; } }
+        (root.userData.noSteps ??= []).push({ hall: h.name, side: sg, floor: +floor.toFixed(2), front: +Gl(0, sg * (PD / 2 + 0.3)).toFixed(2), freeOk: !!free, who }); continue; }
       const m = new THREE.Mesh(st, M.slab); m.name = `${h.name}${sg > 0 ? '前' : '后'}石阶`; g.add(m);
       st.computeBoundingBox(); const bb = st.boundingBox!;
       if (sg > 0) foot.front = h.s - bb.max.z; else foot.back = h.s - bb.min.z;
@@ -296,7 +317,7 @@ export function createTianzhu(S: TzSpec, H: (x: number, z: number) => number, la
     { const n = yg.getAttribute('normal'); let up = 0; for (let k = 0; k < n.count; k++) up += n.getY(k); if (up < 0) { const ix = yg.getIndex()!; for (let k = 0; k < ix.count; k += 3) { const t = ix.getX(k + 1); ix.setX(k + 1, ix.getX(k + 2)); ix.setX(k + 2, t); } yg.computeVertexNormals(); } }
     root.add(Object.assign(new THREE.Mesh(yg, new THREE.MeshStandardMaterial({ map: yardTexture(), roughness: 1, userData: { envScale: 0.2 } })), { name: '院落地面（泥土夹块石）', receiveShadow: true }));
     // 细砖地（12-05 用户："泥路太多了……多铺一些细的砖头地面（注意是小砖）"）：每两座殿之间的院子中间铺青砖人字纹（离地 5 厘米，夹在泥地 3 厘米和甬道 7 厘米之间），墙根、配殿脚下留泥土夹石
-    { const bz: THREE.BufferGeometry[] = [], uw = Math.min(W.u - 5, 12);
+    { const bz: THREE.BufferGeometry[] = [], uw = S.brickU ?? Math.min(W.u - 5, 12);
       const zones: [number, number][] = []; for (let i = 0; i + 1 < halls.length; i++) zones.push([feet[i].back + 0.6, feet[i + 1].front - 0.6]);
       if (halls.length) zones.push([feet[halls.length - 1].back + 0.6, W.s1 - 4]);
       for (const [a, b] of zones) { if (b - a < 2) continue; const n = Math.ceil((b - a) / 0.5), m = Math.ceil((2 * uw) / 0.5), pp: number[] = [], uu: number[] = [], ii: number[] = [];
@@ -388,7 +409,7 @@ export const TZ_ZHONG: TzSpec = {
   path: { s0: -46, s1: 98, w: 3 }, // 12-05：门前石板路往南接到天竺香道（寺门离香道约 28 米）
   // 12-05 新方案（用户："中天竺为什么这么陡……我去过没有这么大的落差"→"西边可以抬高一点点，墙外用缓缓的坡，估计25米还是不够"）：DEM 在楼、树密的地方扣不干净、夸大了坡；
   // 整座寺一个缓坡平面（山门 62.5、每米升 2.5%，后殿约 64.7），西条只高 0.8 米，墙外 45 米缓坡接回
-  plane: { y0: 62.5, slope: 0.025, westU: -12, westUp: 0.8, R: 45 },
+  plane: { y0: 62.5, slope: 0.025, westU: -12, westUp: 0.8, R: 60 }, yard: true, brickU: 16, // 12-05 用户："中天竺院落外的这个突兀的地势台阶去掉，可以更缓一点。另外院内的泥路和铺砖呢"——墙外 60 米接回；院子铺小青砖、泥土夹石
   censers: [[33.5, 0]], plinthStones: [[34, 5.2], [34, -5.2]],
   trees: [[-8, 10, 'big', 1.4], [-9, -11, 'broad', 1.3], [40, 13, 'mid', 1.0], [40, -13, 'mid', 1.0], [104, 10, 'tall', 1.3], [108, -14, 'big', 1.3], [60, 32, 'tall', 1.2], [30, -33, 'broad', 1.2], [-14, 30, 'big', 1.2]],
 };
@@ -413,7 +434,10 @@ export const TZ_SHANG: TzSpec = {
   ],
   waters: [],
   wall: { s0: 0, s1: 226, u: 28, color: '#d6a449', inset: 1.3 },
-  path: { s0: -14, s1: 222, w: 3.4 },
+  path: { s0: -14, s1: 222, w: 2.4 },
+  // 12-05 用户："上天竺应该细砖和泥路，我是说院内，最好细砖比较多""最后两个殿都没有台阶上去。你把地势稍微降一下下，或者合理铺设台阶"——
+  // 横向整平、纵向顺山势的缓坡面（每横排原地形平均、沿中轴 50 米滑动平均、再降 0.5 米；先试的五层台地层间高差 6–10 米成陡坎，弃用）；殿只出前台阶；院子大半铺小青砖
+  profile: { smooth: 25, drop: 0.5, R: 40 }, noBackSteps: true, yard: true, brickU: 20,
   pillars: [[60, 7.5]],
   trees: [[62, 10, 'big', 1.6], [62, -10, 'big', 1.6], [12, 9, 'broad', 1.0], [12, -9, 'broad', 1.0], [-10, 14, 'big', 1.3], [-12, -16, 'tall', 1.3], [122, 13, 'mid', 1.0], [122, -13, 'mid', 1.0], [195, -14, 'tall', 1.0], [232, 6, 'tall', 1.3], [236, -18, 'big', 1.4], [150, 38, 'tall', 1.2], [90, -40, 'broad', 1.3]],
   notes: [['肃仪亭、御书楼位置不明，没做', 190, -40, 22]],

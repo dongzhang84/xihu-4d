@@ -25,7 +25,7 @@ export async function runTianzhuPage(S: TzSpec, views: Record<string, [number, n
   const site = createTianzhu(S, H, label);
   scene.add(site);
   installCoplanar(site); // 叠面检查 window.__coplanar()
-  (window as unknown as { __grade: unknown }).__grade = site.userData.grade; // 整平挖填统计（cut 最大挖深、fill 最大垫高、levels 各层高）
+  (window as unknown as { __grade: unknown; __noSteps: unknown }).__grade = site.userData.grade; (window as unknown as { __noSteps: unknown }).__noSteps = site.userData.noSteps; // 整平挖填统计（cut 最大挖深、fill 最大垫高、levels 各层高）
   const G = site.userData.ground as (x: number, z: number) => number;
 
   // 地形：寺外扩 90 米的外接框，1 米网格
