@@ -25,20 +25,19 @@
 | 山上的树（五种） | [trees.html](trees.html) | 审过（2026-12-03，样板 2），还没换进主场景 | — | [山上的树](../docs/research/山上的树.md) |
 | 山上种树效果图（现在 / 照老照片） | [hills.html](hills.html) | 效果图 2 待审（2026-12-04），不进主场景 | — | [山上的树](../docs/research/山上的树.md) |
 | 宝石山上的树 | [baoshi.html](baoshi.html) | 已入库（2026-12-04，着色为主 C） | — | [山上的树](../docs/research/山上的树.md) |
-| 柳浪闻莺功德坊（石牌坊样板） | [pailou.html](pailou.html) | 已入库（2026-12-03，柳浪闻莺 v2 待审） | [柳浪闻莺_修改记录](../docs/research/柳浪闻莺_修改记录.md) | [景点卡](../docs/research/柳浪闻莺.md) |
+| 柳浪闻莺功德坊（石牌坊样板） | [pailou.html](pailou.html) | 已入库（2026-12-03，柳浪闻莺 v3） | [柳浪闻莺_修改记录](../docs/research/柳浪闻莺_修改记录.md) | [景点卡](../docs/research/柳浪闻莺.md) |
 | 杭城房屋（杭州城里的十种房子） | [houses.html](houses.html) | 已入库（全城约 21,800 个院落在用，杭州城 v5 起） | [造城记](../docs/造城记.md) | [杭州民居类型卡](../docs/调研/杭州民居类型卡.md) |
 | 杭州城（C 类背景：城墙、河道、街巷、南山路、湖岸） | 直接做在主场景里，没有单独页面（房子见上一行） | 已入库（v25） | [造城记](../docs/造城记.md) | [杭州城](../docs/调研/杭州城.md) |
-| 钱塘江（杭州段） | 直接做在主场景里，没有单独页面 | 已入库（v1，2026-12-03，待审） | — | [景点卡](../docs/research/钱塘江.md) |
-| 六和塔（1915） | [liuhe.html](liuhe.html) | 已入库（v1，2026-12-03，待审） | — | [景点卡](../docs/research/六和塔.md) |
-| 湖心亭、阮公墩（1915） | [huxin.html](huxin.html) | 已入库（v1，2026-12-03，待审） | — | [景点卡](../docs/research/湖心亭.md) |
+| 钱塘江（杭州段） | 直接做在主场景里，没有单独页面 | 已进主场景（v4，2026-12-03） | — | [景点卡](../docs/research/钱塘江.md) |
+| 六和塔（1915） | [liuhe.html](liuhe.html) | 已进主场景（v2，2026-12-03） | — | [景点卡](../docs/research/六和塔.md) |
+| 湖心亭、阮公墩（1915） | [huxin.html](huxin.html) | 已进主场景（v3，2026-12-04） | — | [景点卡](../docs/research/湖心亭.md) |
 | 南屏晚钟碑亭（雷峰塔四周） | 直接做在主场景里，没有单独页面 | 已入库（雷峰塔 v9） | [雷峰塔_修改记录](../docs/research/雷峰塔_修改记录.md) | [雷峰塔](../docs/调研/雷峰塔.md) |
 | 蒋庄（1915 年叫小万柳堂） | [jiangzhuang.html](jiangzhuang.html) | 已进主场景（2026-12-04，v2） | — | [景点卡](../docs/research/蒋庄.md) |
 | 灵隐寺（约 1915） | [lingyin.html](lingyin.html) | 已进主场景（2026-12-04 合入 main，v1） | — | [景点卡](../docs/research/灵隐寺.md) |
 | 刘庄（水竹居，1915） | [liuzhuang.html](liuzhuang.html) | 已进主场景（2026-12-04 合入 main，v1） | — | [景点卡](../docs/research/刘庄.md) |
 | 保俶塔边的楼和亭（约 1915） | [baochu.html](baochu.html) | 已入库（2026-12-04，保俶塔 v6） | — | [保俶塔](../docs/research/保俶塔.md) |
 | 于谦墓（约 1915） | [yuqian.html](yuqian.html) | 设计稿 2 已审，已进主地图（2026-12-04） | — | [于谦墓](../docs/research/于谦墓.md) |
-| 西泠印社早期四座（约 1915） | [xiling.html](xiling.html) | v8：背面、山墙开窗，题襟馆抬高（2026-12-04，已进主地图） | — | [西泠印社](../docs/research/西泠印社.md) |
-| 坚匏别墅（小刘庄、小莲庄，约 1915） | [jianpao.html](jianpao.html) | 设计稿 3 待审（2026-12-04） | — | [景点卡](../docs/research/坚匏别墅.md) |
+| 西泠印社早期四座（约 1915） | [xiling.html](xiling.html) | 设计稿 7 已审，已进主地图；主地图 v2：背面、山墙开窗，题襟馆抬高（2026-12-04） | — | [西泠印社](../docs/research/西泠印社.md) |
 | 坚匏别墅（小刘庄、小莲庄，约 1915） | [jianpao.html](jianpao.html) | 已进主场景（2026-12-04，v1） | — | [景点卡](../docs/research/坚匏别墅.md) |
 | 放鹤亭、林和靖墓（约 1915） | [fanghe.html](fanghe.html) | 已进主场景（2026-12-04，v1） | — | [景点卡](../docs/research/放鹤亭.md) |
 
