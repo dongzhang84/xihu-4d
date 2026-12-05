@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { createHall } from '../generators/hall';
 import { createFlatBridge } from '../generators/flatBridge';
+import { plankTexture } from '../generators/courtyard';
 import { rubbleTexture, stoneSlabTexture, stairsGeo, treeAt, meterUV } from './siteKit';
 import { wallUV } from '../generators/gardenWall';
 import type { TreeShape } from '../generators/tree';
@@ -178,13 +179,18 @@ export function createFanghe(c: FangheCtx): THREE.Group {
   //      拐角桥面直接折角对接；两头 'land' 平着搭上岸（岸上地面垫到桥面高，见 fangheGround）；不要栏杆 ----
   {
     const Z = FANGHE.zig;
-    const br = createFlatBridge({ path: zigPoints(), width: 1.8, deckY: Z.deck, span: 3.0, rail: 'none', ends: { start: 'land', end: 'land' }, onLand: 0.4,
-      landAt: (x, z) => { const h = G(x, z); return h > Z.deck - 0.25 ? h : null; } }, { deck: m.slab, pier: m.stone });
+    // 12-04 用户："把折曲的桥改成木质桥，木板搭出来的。稍微有点矮的栏杆" → 木板桥面（板 0.25 米、横着铺）、木桩墩、0.6 米矮木栏
+    const plank = plankTexture(); plank.wrapT = THREE.RepeatWrapping; plank.repeat.set(1 / 3, 1); // 构件的桥面 uv 按 2 米一张，这张图 24 块板 → 每块约 0.25 米
+    const deckMat = new THREE.MeshStandardMaterial({ map: plank, color: '#c9b9a0', roughness: 0.9, userData: { envScale: 0.15 } });
+    const postMat = new THREE.MeshStandardMaterial({ map: m.grime, color: '#4f3a2a', roughness: 0.95, userData: { envScale: 0.15 } });
+    const br = createFlatBridge({ path: zigPoints(), width: 1.8, deckY: Z.deck, span: 2.4, rail: 'wood', railHeight: 0.6, openEnds: 0.4, ends: { start: 'land', end: 'land' }, onLand: 0.4,
+      landAt: (x, z) => { const h = G(x, z); return h > Z.deck - 0.25 ? h : null; } }, { deck: deckMat, pier: postMat });
+    br.traverse((o) => { if (o instanceof THREE.Mesh && o.material !== deckMat && o.material !== postMat) o.material = postMat; }); /* 构件的木栏杆是浅灰漆色，换成和桥桩一样的旧木色 */
     br.name = '九曲桥'; grp.add(br);
     // 桥头石台：桥面搭上岸的地方，岸线处砌一块条石桥台（顶在桥面下 2 厘米），桥面下不再悬空（12-04 用户："这里建模还是不行"）
     for (const e of (br.userData.ends ?? []) as { kind: string; head?: { x: number; z: number; dx: number; dz: number; hw: number; y: number } }[]) {
       if (e.kind !== 'land' || !e.head) continue;
-      const H0 = e.head, ab = new THREE.Mesh(new THREE.BoxGeometry(H0.hw * 2 + 0.5, H0.y + 1.2, 1.4), m.rubble);
+      const H0 = e.head, ab = new THREE.Mesh(new THREE.BoxGeometry(H0.hw * 2 + 0.5, H0.y + 1.2, 1.4), m.rubble); /* 木桥也用石砌桥台 */
       ab.position.set(H0.x - H0.dx * 0.5, (H0.y - 0.24 - 1.2) / 2, H0.z - H0.dz * 0.5); ab.rotation.y = Math.atan2(H0.dx, H0.dz); wallUV(ab.geometry, -1.6, 2.5); grp.add(ab);
     }
   }
