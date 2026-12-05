@@ -300,7 +300,7 @@ export function createTianzhu(S: TzSpec, H: (x: number, z: number) => number, la
       // 按 4 米一小段看坡：连续的缓段铺路带，陡段（> 10%）做踏步
       const n = Math.max(1, Math.round((b - a) / 4)), L = (b - a) / n; let runStart = a, runSteep: boolean | null = null;
       const flush = (s0: number, s1: number, steep: boolean) => { if (s1 - s0 < 0.3) return; if (steep) { const r = rampSteps(F.toW(s0, 0), F.toW(s1, 0), S.path.w, G); if (r) ramps.push(r); } else ribbons.push(pavedRibbon([F.toW(s0, 0), F.toW(s1, 0)], S.path.w, G, 0.07, 0).surface); };
-      for (let k = 0; k < n; k++) { const s0 = a + k * L, s1 = s0 + L, steep = Math.abs(G(...F.toW(s1, 0)) - G(...F.toW(s0, 0))) / L > 0.1;
+      for (let k = 0; k < n; k++) { const s0 = a + k * L, s1 = s0 + L, steep = s0 >= S.wall.s0 && Math.abs(G(...F.toW(s1, 0)) - G(...F.toW(s0, 0))) / L > 0.1; /* 寺墙外的门前路一律贴地铺，不出踏步（12-05 中天竺：门前路接香道处踏步顶冒出香道） */
         if (runSteep === null) runSteep = steep; else if (steep !== runSteep) { flush(runStart, s0 - (runSteep ? 0 : 0.05), runSteep); runStart = s0 + (runSteep ? 0.05 : 0); runSteep = steep; } }
       flush(runStart, b, !!runSteep);
     }
@@ -406,7 +406,7 @@ export const TZ_ZHONG: TzSpec = {
   ],
   waters: [{ name: '金莲池', s0: 19, s1: 26, u0: -7.5, u1: 7.5, bridge: true }],
   wall: { s0: 0, s1: 100, u: 25, color: '#d6a449' },
-  path: { s0: -46, s1: 98, w: 3 }, // 12-05：门前石板路往南接到天竺香道（寺门离香道约 28 米）
+  path: { s0: -52.4, s1: 98, w: 3 }, // 12-05：门前石板路往南接到天竺香道；中轴线和香道中线交在 s = −52.9（用户："注意中天竺的路和天竺路相连"），收在香道下面
   // 12-05 新方案（用户："中天竺为什么这么陡……我去过没有这么大的落差"→"西边可以抬高一点点，墙外用缓缓的坡，估计25米还是不够"）：DEM 在楼、树密的地方扣不干净、夸大了坡；
   // 整座寺一个缓坡平面（山门 62.5、每米升 2.5%，后殿约 64.7），西条只高 0.8 米，墙外 45 米缓坡接回
   plane: { y0: 62.5, slope: 0.025, westU: -12, westUp: 0.8, R: 60 }, yard: true, brickU: 16, // 12-05 用户："中天竺院落外的这个突兀的地势台阶去掉，可以更缓一点。另外院内的泥路和铺砖呢"——墙外 60 米接回；院子铺小青砖、泥土夹石
