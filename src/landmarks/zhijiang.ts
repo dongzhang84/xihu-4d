@@ -62,70 +62,83 @@ export function stairsDown(H: (x: number, z: number) => number, x0: number, z0: 
 
 const dirs = (rot: number) => ({ ux: Math.cos(rot), uz: -Math.sin(rot), nx: Math.sin(rot), nz: Math.cos(rot) }); // 局部 x（长边）、局部 +z（正面）在世界里的方向
 
-/** 一块场地：中心、朝向、局部矩形 [u0,u1]×[v0,v1]，台面高 top(u, v)；矩形外按 1 : 1.6 的土坡往下收 */
-type Site = { c: [number, number]; rot: number; u0: number; u1: number; v0: number; v1: number; top: (u: number, v: number) => number };
-const SLOPE = 0.62;
-function siteY(st: Site, x: number, z: number): number {
-  const { ux, uz, nx, nz } = dirs(st.rot), dx = x - st.c[0], dz = z - st.c[1], u = dx * ux + dz * uz, v = dx * nx + dz * nz;
-  const cu = Math.max(st.u0, Math.min(st.u1, u)), cv = Math.max(st.v0, Math.min(st.v1, v)), d = Math.hypot(u - cu, v - cv);
-  return st.top(cu, cv) - d * SLOPE;
-}
-/** 场地网格（2 米一格，矩形外伸 margin 米做土坡；土坡低于原地形的部分被地形盖住） */
-function siteMesh(st: Site, margin: number, mat: THREE.Material, prep?: (g: THREE.BufferGeometry) => void): THREE.Mesh {
-  const { ux, uz, nx, nz } = dirs(st.rot), U0 = st.u0 - margin, U1 = st.u1 + margin, V0 = st.v0 - margin, V1 = st.v1 + margin;
-  const nu = Math.ceil((U1 - U0) / 2), nv = Math.ceil((V1 - V0) / 2), pos: number[] = [], uv: number[] = [], idx: number[] = [];
-  for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) { const u = U0 + (i / nu) * (U1 - U0), v = V0 + (j / nv) * (V1 - V0), x = st.c[0] + ux * u + nx * v, z = st.c[1] + uz * u + nz * v; pos.push(x, siteY(st, x, z), z); uv.push(x / 3, z / 3); }
-  for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const a = j * (nu + 1) + i, b = a + 1, c = a + nu + 1, d = c + 1; idx.push(a, c, b, b, c, d); }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
-  if (g.getAttribute('normal').getY(0) < 0) { for (let t = 0; t < idx.length; t += 3) { const q = idx[t + 1]; idx[t + 1] = idx[t + 2]; idx[t + 2] = q; } g.setIndex(idx); g.computeVertexNormals(); }
-  prep?.(g);
-  const m = new THREE.Mesh(g, mat); m.receiveShadow = true; return m;
-}
-
 /**
  * 校园地形修正（2026-12-05 用户同意："开始吧"）：DEM 在慎思堂一带比草坪高十几米（大香樟树冠没扣干净），三栋楼本来在一个平面上。
  * 平台矩形里高于平台的地形压到平台高；矩形外 R 米内由近到远接回原地形（先快后慢：背后紧接着就是山坡）；只往下压，不往上垫。
  * 设计页的地形网格、楼、台阶都用修正后的这个高度。
  */
-export function zhijiangGround(H: (x: number, z: number) => number): (x: number, z: number) => number {
-  const TR = ZJ.terrace, F = ZJ.field, { ux, uz, nx, nz } = dirs(F.rot), R = 32;
+export function zhijiangGround(H: (x: number, z: number) => number, opt: { noStep?: boolean } = {}): (x: number, z: number) => number {
+  // 设计稿 4（用户："两侧不要这么突兀，要缓缓地渐变到山体地势"）：平台不再另铺网格加土坡，直接是地形——
+  // 平台矩形里是平的 T；外面 R 米内按 smoothstep 接回原地形（高的压下来、低的垫上去，两头都没有折角）。
+  // 慎思堂台地高 1.5 米：两侧和背后 8 米 smoothstep 收回；正面一道草坡（坡度和台阶差不多，台阶嵌在坡上）。
+  const TR = ZJ.terrace, F = ZJ.field, f = dirs(F.rot), R = 42;
+  const S0 = ZJ.halls[0], sd = dirs(S0.rot), su0 = -S0.w / 2 - 4, su1 = S0.w / 2 + 4, sv0 = -S0.d / 2 - 6, sv1 = S0.d / 2 + S0.centerProj + 5, STEP = 1.5;
+  const ss = (t: number) => { const c = Math.max(0, Math.min(1, t)); return c * c * (3 - 2 * c); };
   return (x, z) => {
-    const h = H(x, z); if (h <= TR.T) return h;
-    const dx = x - F.c[0], dz = z - F.c[1], u = dx * ux + dz * uz, v = dx * nx + dz * nz;
+    const h = H(x, z);
+    const dx = x - F.c[0], dz = z - F.c[1], u = dx * f.ux + dz * f.uz, v = dx * f.nx + dz * f.nz;
     const d = Math.hypot(Math.max(TR.u0 - u, 0, u - TR.u1), Math.max(TR.v0 - v, 0, v - TR.v1));
-    if (d >= R) return h;
-    const t = d / R, s = 1 - (1 - t) * (1 - t);
-    return TR.T + (h - TR.T) * s;
+    let y = d >= R ? h : TR.T + (h - TR.T) * ss(d / R);
+    if (!opt.noStep) {
+      const ex = x - S0.c[0], ez = z - S0.c[1], a = ex * sd.ux + ez * sd.uz, bb = ex * sd.nx + ez * sd.nz;
+      const side = Math.hypot(Math.max(su0 - a, 0, a - su1), Math.max(sv0 - bb, 0));
+      const front = Math.max(0, bb - sv1);
+      const k = Math.max(0, 1 - ss(side / 8)) * Math.max(0, 1 - front * 0.45 / STEP); // 正面按 0.45 坡度（≈ 台阶 0.16 / 0.34）
+      if (k > 0) y = Math.max(y, TR.T + STEP * k);
+    }
+    return y;
   };
 }
 
-export function createZhijiang(H: (x: number, z: number) => number, opt: { groundMat?: THREE.Material; prepGround?: (g: THREE.BufferGeometry) => void } = {}): THREE.Group {
+export function createZhijiang(H: (x: number, z: number) => number, opt: { groundMat?: THREE.Material; prepGround?: (g: THREE.BufferGeometry) => void; baseGround?: (x: number, z: number) => number } = {}): THREE.Group {
   const grp = new THREE.Group(); grp.name = '之江大学';
   const stoneM = new THREE.MeshStandardMaterial({ color: '#8a8378', roughness: 0.95, userData: { envScale: 0.3 } });
-  const grassTex = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}textures/ground/grass.jpg`); grassTex.colorSpace = THREE.SRGBColorSpace; grassTex.wrapS = grassTex.wrapT = THREE.RepeatWrapping;
-  const bankM = opt.groundMat ?? new THREE.MeshStandardMaterial({ map: grassTex, color: '#b9c98a', roughness: 1 });
-  const dirtTex = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}textures/ground/path.jpg`); dirtTex.colorSpace = THREE.SRGBColorSpace; dirtTex.wrapS = dirtTex.wrapT = THREE.RepeatWrapping;
-  const fieldM = new THREE.MeshStandardMaterial({ map: dirtTex, color: '#cdbfa3', roughness: 1 });
   const range = (cx: number, cz: number, rot: number, u0: number, u1: number, v0: number, v1: number) => { const { ux, uz, nx, nz } = dirs(rot); let lo = Infinity, hi = -Infinity; for (let a = 0; a <= 4; a++) for (let b = 0; b <= 4; b++) { const u = u0 + (u1 - u0) * a / 4, v = v0 + (v1 - v0) * b / 4, h = H(cx + ux * u + nx * v, cz + uz * u + nz * v); lo = Math.min(lo, h); hi = Math.max(hi, h); } return { lo, hi }; };
-  const sites: Site[] = [];
-  const surf = (x: number, z: number, skip?: Site) => { let y = H(x, z); for (const st of sites) if (st !== skip) y = Math.max(y, siteY(st, x, z)); return y; };
-  const TR = ZJ.terrace, T = TR.T, F = ZJ.field;
-  // ---- 校园平台：三栋楼和操场同一个平面（1911 规划图、江上照片、合影；设计稿 3）。高于平台的地形已在 zhijiangGround 里压到平台高，低的一边填土、草坡收回 ----
-  const terrace: Site = { c: F.c, rot: F.rot, u0: TR.u0, u1: TR.u1, v0: TR.v0, v1: TR.v1, top: () => T };
-  sites.push(terrace);
-  // 慎思堂高出平台 1.5 米：一块台地，前面草坡（1 : 1.6）下到操场；背后接压低后又升起来的山坡
-  const S0 = ZJ.halls[0], STEP = 1.5;
-  const step: Site = { c: S0.c, rot: S0.rot, u0: -S0.w / 2 - 4, u1: S0.w / 2 + 4, v0: -S0.d / 2 - 6, v1: S0.d / 2 + S0.centerProj + 5, top: () => T + STEP };
-  sites.push(step);
-  grp.add(Object.assign(siteMesh(terrace, 24, bankM, opt.prepGround), { name: '校园平台' }), Object.assign(siteMesh(step, 6, bankM, opt.prepGround), { name: '慎思堂台地' }));
-  // 操场：平台上一块光土（比平台面高 6 厘米，不同平面）
+  // H 已经是 zhijiangGround 修正过的地面（平台、慎思堂台地都在里面）；Hb 是不带慎思堂台地的（台地前沿台阶往下走用）
+  const TR = ZJ.terrace, T = TR.T, F = ZJ.field, STEP = 1.5;
+  const Hb = opt.baseGround ?? H;
+  const surf = (x: number, z: number) => H(x, z);
+  // 操场（用户："操场可以画的漂亮一点吗"；"操场做出泥土的质感来"）：
+  // 底层 = 泥土照片贴图 + 凹凸贴图（textures/ground/path*），四边渐隐进草地；上层（高 5 厘米）= 一圈颜色深一点的煤渣跑道、淡白灰线、零星草丛，其余透明露出泥土。
+  // 跑道形制 [推测：1910 年代教会大学常见的椭圆跑道]
   {
-    const { ux, uz, nx, nz } = dirs(F.rot), half = F.size / 2, pos: number[] = [], uv: number[] = [], idx: number[] = [], N = 10;
-    for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) { const u = -half + (i / N) * F.size, v = -half + (j / N) * F.size, x = F.c[0] + ux * u + nx * v, z = F.c[1] + uz * u + nz * v; pos.push(x, T + 0.06, z); uv.push(x / 3, z / 3); }
-    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const a2 = j * (N + 1) + i, b2 = a2 + 1, c2 = a2 + N + 1, d2 = c2 + 1; idx.push(a2, c2, b2, b2, c2, d2); }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
-    if (g.getAttribute('normal').getY(0) < 0) { for (let t = 0; t < idx.length; t += 3) { const q = idx[t + 1]; idx[t + 1] = idx[t + 2]; idx[t + 2] = q; } g.setIndex(idx); g.computeVertexNormals(); }
-    grp.add(Object.assign(new THREE.Mesh(g, fieldM), { name: '操场', receiveShadow: true }));
+    const L = 92, Wd = 56, cv = 3, { ux, uz, nx, nz } = dirs(F.rot), cw = 1024, chh = Math.round(1024 * Wd / L), px = cw / L;
+    const canvas = (draw: (g: CanvasRenderingContext2D) => void) => { const c = document.createElement('canvas'); c.width = cw; c.height = chh; draw(c.getContext('2d')!); const t = new THREE.CanvasTexture(c); t.anisotropy = 8; return t; };
+    const fade = (g: CanvasRenderingContext2D) => { // 四边渐隐（destination-in）
+      g.globalCompositeOperation = 'destination-in';
+      for (const [w, h, ax] of [[cw, 0, 0.05], [0, chh, 0.08]] as const) { const gr = g.createLinearGradient(0, 0, w, h); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(ax, 'rgba(0,0,0,1)'); gr.addColorStop(1 - ax, 'rgba(0,0,0,1)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, cw, chh); }
+      g.globalCompositeOperation = 'source-over';
+    };
+    const stadium = (g: CanvasRenderingContext2D, inset: number, fresh = true) => { const r = (Wd - 8) / 2 * px - inset, sl = (L - Wd) * px, x0 = cw / 2 - sl / 2, x1 = cw / 2 + sl / 2, y = chh / 2; if (fresh) g.beginPath(); g.moveTo(x0, y - r); g.lineTo(x1, y - r); g.arc(x1, y, r, -Math.PI / 2, Math.PI / 2); g.lineTo(x0, y + r); g.arc(x0, y, r, Math.PI / 2, Math.PI * 1.5); g.closePath(); };
+    let sd = 7; const rr = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+    const place = (geo: THREE.BufferGeometry, y: number) => geo.rotateX(-Math.PI / 2).rotateY(F.rot).translate(F.c[0] + nx * cv, y, F.c[1] + nz * cv);
+    void ux; void uz;
+    // 底层：泥土
+    const tl = new THREE.TextureLoader(), rep = (t: THREE.Texture, srgb: boolean) => { if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(L / 5, Wd / 5); t.anisotropy = 8; return t; };
+    const dirt = rep(tl.load(`${import.meta.env.BASE_URL}textures/ground/path.jpg`), true), dirtN = rep(tl.load(`${import.meta.env.BASE_URL}textures/ground/path_nor.jpg`), false);
+    const mask = canvas((g) => { // alphaMap 读绿色通道：渐隐画进颜色（乘黑边），不是透明度
+      g.fillStyle = '#fff'; g.fillRect(0, 0, cw, chh);
+      for (let k = 0; k < 40; k++) { const x = rr() * cw, y = rr() * chh, r = (3 + rr() * 8) * px, gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, 'rgba(0,0,0,0.35)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(x - r, y - r, 2 * r, 2 * r); } // 中间零星几块薄处透出草
+      g.globalCompositeOperation = 'multiply';
+      for (const [w, h, ax] of [[cw, 0, 0.07], [0, chh, 0.11]] as const) { const gr = g.createLinearGradient(0, 0, w, h); gr.addColorStop(0, '#000'); gr.addColorStop(ax, '#fff'); gr.addColorStop(1 - ax, '#fff'); gr.addColorStop(1, '#000'); g.fillStyle = gr; g.fillRect(0, 0, cw, chh); }
+      g.globalCompositeOperation = 'source-over';
+    });
+    const base = new THREE.Mesh(place(new THREE.PlaneGeometry(L, Wd), T + 0.06), new THREE.MeshStandardMaterial({ map: dirt, normalMap: dirtN, normalScale: new THREE.Vector2(1.1, 1.1), color: '#e6cc98', alphaMap: mask, transparent: true, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2 }));
+    base.name = '操场泥土'; base.receiveShadow = true; base.renderOrder = 1; grp.add(base);
+    // 上层：跑道、白灰线、草丛
+    const over = canvas((g) => {
+      g.clearRect(0, 0, cw, chh);
+      g.save(); stadium(g, 0); stadium(g, 4.2 * px, false); g.clip('evenodd'); // 只画跑道那一圈（外圈、内圈同一条路径）
+      g.fillStyle = 'rgba(78,70,62,0.42)'; g.fillRect(0, 0, cw, chh); // 煤渣底色
+      for (let k = 0; k < 14000; k++) { const t = rr(); g.fillStyle = `rgba(${55 + t * 35},${48 + t * 30},${42 + t * 25},${0.25 + rr() * 0.3})`; g.fillRect(rr() * cw, rr() * chh, 1 + rr() * 2.5, 1 + rr() * 2.5); } // 煤渣
+      g.restore();
+      g.strokeStyle = 'rgba(228,222,206,0.5)'; g.lineWidth = 2.2; for (const ins of [0.15, 2.1, 4.05]) { stadium(g, ins * px); g.stroke(); }
+      for (let k = 0; k < 900; k++) { const x = rr() * cw, y = rr() * chh; g.fillStyle = `rgba(${70 + rr() * 40},${95 + rr() * 45},${40 + rr() * 25},${0.35 + rr() * 0.3})`; for (let j = 0; j < 5; j++) g.fillRect(x + (rr() - 0.5) * 6, y + (rr() - 0.5) * 6, 1.2, 2.5); } // 零星草丛
+      fade(g);
+    });
+    over.colorSpace = THREE.SRGBColorSpace; over.premultiplyAlpha = true;
+    const top = new THREE.Mesh(place(new THREE.PlaneGeometry(L, Wd), T + 0.11), new THREE.MeshStandardMaterial({ map: over, transparent: true, premultipliedAlpha: true, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -3 }));
+    top.name = '操场跑道'; top.receiveShadow = true; top.renderOrder = 2; grp.add(top);
   }
   // ---- 学堂楼：东斋、西斋直接坐平台上；慎思堂坐台地上 ----
   ZJ.halls.forEach((s) => {
@@ -144,8 +157,8 @@ export function createZhijiang(H: (x: number, z: number) => number, opt: { groun
         const l = new THREE.Group(); l.add(new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.6, 1.3).translate(0, 0.3, 0), lionM), new THREE.Mesh(new THREE.SphereGeometry(0.45, 12, 10).scale(1, 1.25, 1).translate(0, 1.0, 0.12), lionM), new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 8).translate(0, 1.4, 0.4), lionM));
         l.position.set(x, y - 0.05, z); l.rotation.y = s.rot; l.name = '石狮'; l.traverse((q) => { if (q instanceof THREE.Mesh) q.castShadow = true; }); grp.add(l); }
       // 台地前沿正对大门：嵌在草坡里一段台阶，上接台地、下接操场（地面不算台地自己）
-      const e = step.v1;
-      grp.add(stairsDown((x, z) => surf(x, z, step), cx + nx * e, cz + nz * e, nx, nz, ux, uz, T + STEP - 0.06, 5, stoneM, '慎思堂台地下操场台阶'));
+      const e = s.d / 2 + s.centerProj + 5;
+      grp.add(stairsDown(Hb, cx + nx * e, cz + nz * e, nx, nz, ux, uz, T + STEP - 0.06, 5, stoneM, '慎思堂台地下操场台阶'));
     }
   });
   // ---- 坡上住宅：一层地面在门前地面上约 1 米，几级台阶；靠山一边墙埋进坡里 ----
@@ -168,19 +181,26 @@ export function createZhijiang(H: (x: number, z: number) => number, opt: { groun
     o.position.set(cx, y, cz); o.traverse((q) => { if (q instanceof THREE.Mesh) { q.castShadow = q.receiveShadow = true; } }); grp.add(o);
     grp.add(stairsDown(H, cx, cz + 4.5, 0, 1, 1, 0, y - 0.06, 2.4, stoneM, '观象台台阶'));
   }
-  // ---- 树：1919 年山上基本是光的，只在楼边零星几棵小树 ----
+  // ---- 树：1919 年山上基本是光的，树在楼边（慎思堂前没有：合影楼前空地，浙大文章说的两棵大香樟 1915 年照片里看不到）；
+  //      其余楼边、住宅边四成是 10–15 米的中大树、六成 5–8 米小树（用户："树为什么都这么小？某些树能大一点吗"）----
   {
     const bark = barkMaterial(), kinds = ['camphor', 'sweetgum', 'kuzhu'] as const, mats = new Map<string, THREE.Material>();
+    const mat = (k: typeof kinds[number]) => { if (!mats.has(k)) mats.set(k, createLeafMaterial(SPECIES[k].tint, speciesLeafTexture(k))); return mats.get(k)!; };
+    const plant = (kind: typeof kinds[number], seed: number, x: number, z: number, h: number, detail: 'high' | 'low', name: string) => {
+      const { trunk, leaves } = buildSpeciesTree(kind, seed, { height: h, detail });
+      const t = new THREE.Group(); t.add(new THREE.Mesh(trunk, bark), new THREE.Mesh(leaves, mat(kind))); t.position.set(x, surf(x, z) - 0.2, z); t.rotation.y = seed * 0.7; t.name = name;
+      t.traverse((q) => { if (q instanceof THREE.Mesh) q.castShadow = true; }); grp.add(t);
+    };
+    // 慎思堂前不种大树（用户 12-06："事实上没有这两颗树，去掉"，全体合影楼前是空地）
     let sd = 41; const r = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
     const anchors = [...ZJ.halls.map((h) => ({ c: h.c, rr: h.w / 2 + 8 })), ...ZJ.houses.map((h) => ({ c: h.c, rr: h.w / 2 + 6 }))];
-    const blocked = (x: number, z: number) => [...ZJ.halls.map((h) => ({ c: h.c, rr: h.w / 2 + 5 })), ...ZJ.houses.map((h) => ({ c: h.c, rr: h.w / 2 + 3 })), { c: F.c, rr: F.size / 2 * 1.45 }, { c: ZJ.observatory.c, rr: 7 }].some((b) => Math.hypot(x - b.c[0], z - b.c[1]) < b.rr) || H(x, z) < 3;
+    const fieldBox = (x: number, z: number) => { const f = dirs(F.rot), dx = x - F.c[0], dz = z - F.c[1], u = dx * f.ux + dz * f.uz, v = dx * f.nx + dz * f.nz; return Math.abs(u) < 50 && v > -30 && v < 36; };
+    const blocked = (x: number, z: number) => [...ZJ.halls.map((h) => ({ c: h.c, rr: h.w / 2 + 5 })), ...ZJ.houses.map((h) => ({ c: h.c, rr: h.w / 2 + 3 })), { c: ZJ.observatory.c, rr: 7 }].some((b) => Math.hypot(x - b.c[0], z - b.c[1]) < b.rr) || fieldBox(x, z) || H(x, z) < 3;
     let k = 0;
-    for (let tries = 0; tries < 600 && k < 30; tries++) {
-      const an = anchors[Math.floor(r() * anchors.length)], a = r() * Math.PI * 2, d = an.rr + r() * 10, x = an.c[0] + Math.cos(a) * d, z = an.c[1] + Math.sin(a) * d; if (blocked(x, z)) continue;
-      const kind = kinds[Math.floor(r() * kinds.length)]; if (!mats.has(kind)) mats.set(kind, createLeafMaterial(SPECIES[kind].tint, speciesLeafTexture(kind)));
-      const { trunk, leaves } = buildSpeciesTree(kind, 5100 + k * 13, { height: 4 + r() * 4, detail: 'low' }); // 1911 年才盖：小树
-      const t = new THREE.Group(); t.add(new THREE.Mesh(trunk, bark), new THREE.Mesh(leaves, mats.get(kind)!)); t.position.set(x, surf(x, z) - 0.2, z); t.rotation.y = k * 2.1; t.name = `树·${kind}`;
-      t.traverse((q) => { if (q instanceof THREE.Mesh) q.castShadow = true; }); grp.add(t); k++;
+    for (let tries = 0; tries < 800 && k < 40; tries++) {
+      const an = anchors[Math.floor(r() * anchors.length)], a = r() * Math.PI * 2, d = an.rr + r() * 12, x = an.c[0] + Math.cos(a) * d, z = an.c[1] + Math.sin(a) * d; if (blocked(x, z)) continue;
+      const big = r() < 0.4, kind = kinds[Math.floor(r() * kinds.length)];
+      plant(kind, 5100 + k * 13, x, z, big ? 10 + r() * 5 : 5 + r() * 3, big ? 'high' : 'low', `树·${kind}`); k++;
     }
   }
   return grp;

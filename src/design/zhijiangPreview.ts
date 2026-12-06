@@ -49,7 +49,7 @@ const X0 = -2860, X1 = -2200, Z0 = 7020, Z1 = 7760;
   g.computeVertexNormals(); addGroundAttributes(g);
   const land = new THREE.Mesh(g, await previewGroundMaterial()); land.receiveShadow = true; land.name = '地形'; scene.add(land);
 }
-const zj = createZhijiang(H, { groundMat: await previewGroundMaterial(), prepGround: addGroundAttributes }); scene.add(zj); // 平台地、土坡用和地形同一种地面材质
+const zj = createZhijiang(H, { baseGround: zhijiangGround(H0, { noStep: true }) }); scene.add(zj); // 平台、慎思堂台地都在地形里（zhijiangGround）
 const normals = await new THREE.TextureLoader().loadAsync(`${import.meta.env.BASE_URL}textures/waternormals.jpg`);
 const water = createWater({ width: 2400, depth: 1600, normals, sunDir: atmo.sunDir, waterColor: new THREE.Color('#8c8a66') }); // 钱塘江：浑黄偏灰（同主地图）
 water.mesh.position.set(-2400, RIVER, 8100); scene.add(water.mesh);

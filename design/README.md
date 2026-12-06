@@ -52,7 +52,7 @@
 | 北高峰顶：华光庙、高峰塔残塔（约 1915） | [beigaofeng.html](beigaofeng.html) | 设计稿 3 版；主地图 v1（2026-12-05） | — | [北高峰](../docs/research/北高峰.md) |
 | 吴山（城隍山）山上民居、大樟树、山顶小庙（约 1915；城隍庙不建） | [wushan.html](wushan.html) | 设计稿 5 版；主地图 v2（2026-12-05） | — | [吴山](../docs/research/吴山.md) |
 | 三生石（下天竺寺后，约 1915） | [sanshengshi.html](sanshengshi.html) | 设计稿 3 版；主地图 v1（2026-12-05） | — | — |
-| 之江大学（Hangchow Christian College，约 1915） | [zhijiang.html](zhijiang.html) | 设计稿 3，待审（2026-12-05，不进主场景） | — | [之江大学](../docs/research/之江大学.md) |
+| 之江大学（Hangchow Christian College，约 1915） | [zhijiang.html](zhijiang.html) | 设计稿 4，待审（2026-12-06，不进主场景） | — | [之江大学](../docs/research/之江大学.md) |
 | 湖滨公园（一至五公园，约 1915） | [hubinpark.html](hubinpark.html) | 设计稿 6 版；主地图 v2（2026-12-05） | — | — |
 | 新市场木店屋（样板） | [shophouse.html](shophouse.html) | 审过（2026-12-05），湖滨公园路东在用 | — | — |
 | 昭庆寺（大昭庆律寺，钱塘门外，约 1915） | [zhaoqing.html](zhaoqing.html) | 设计稿 4 版（4 是主地图地基）；主地图 v1（2026-12-05） | — | [昭庆寺](../docs/research/昭庆寺.md) |
@@ -847,7 +847,9 @@ v2（最新）：孤山西头、六一泉西、孤山路北。院子连门前孤
 
 ## 之江大学（Hangchow Christian College，约 1915）
 
-页面 [zhijiang.html](zhijiang.html)（`?view=bird|river|lawn|photo|east|west|houses|stairS|stairE|stairW|stairH|top`），状态：**设计稿 3，待审**（2026-12-05，不进主场景）。景点卡 [docs/research/之江大学.md](../docs/research/之江大学.md)。叠面检查 0。
+页面 [zhijiang.html](zhijiang.html)（`?view=bird|river|lawn|photo|east|west|houses|stairS|stairE|stairW|stairH|top`），状态：**设计稿 4，待审**（2026-12-05，不进主场景）。景点卡 [docs/research/之江大学.md](../docs/research/之江大学.md)。叠面检查 0。
+
+设计稿 4（12-06）：用户："操场可以画的漂亮一点吗？""两侧不要这么突兀，要缓缓地渐变到山体地势""树为什么都这么小？""事实上没有这两颗树，去掉。另外操场做出泥土的质感来"。平台和慎思堂台地直接做进地形（`zhijiangGround`：平台外 42 米 smoothstep 接回原坡，高的压、低的垫，没有折角），去掉单独的平台网格和土坡；操场 = 泥土照片贴图 + 凹凸贴图（边缘渐隐）+ 一圈煤渣跑道、白灰线、零星草丛（跑道形制推测）；楼边树四成 10–15 米；慎思堂前不种大树。[操场](之江大学/设计稿-4-操场.jpg)
 
 设计稿 3：用户："这三栋楼怎么都在高台上？？？""背后应该还是山吧""前面是操场啊，然后楼梯怎么回事""你调查一下，这三栋楼是不是在一个平面上？"——查证：1911 规划图围着一个大场地、江上照片三栋排成一排、合影楼前平地、今天还围着草坪 → 同一个平面；DEM 慎思堂一带 53 米、草坪 39、东斋 36.5、西斋 34.7，慎思堂那里是大香樟树冠没扣干净。用户同意压低：`zhijiangGround` 平台矩形里高于 37.5 米的压到 37.5，外面 32 米内先快后慢接回原坡。三栋楼和操场同一平台，慎思堂台地高 1.5 米（门前台阶、石狮、台地前沿台阶下操场），操场光土平地，楼四周不再起土堆。[慎思堂](之江大学/设计稿-3-慎思堂.jpg)、[鸟瞰](之江大学/设计稿-3-bird.jpg)、[江上](之江大学/设计稿-3-江上.jpg)
 
