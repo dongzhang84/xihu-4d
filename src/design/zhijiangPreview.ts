@@ -69,6 +69,7 @@ scene.traverse((o) => {
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 const hall = (n: string) => ZJ.halls.find((h) => h.name === n)!;
 const front = (n: string, d: number, up: number): THREE.Vector3 => { const h = hall(n), nx = Math.sin(h.rot), nz = Math.cos(h.rot), x = h.c[0] + nx * d, z = h.c[1] + nz * d; return V(x, H(x, z) + up, z); };
+const side = (n: string, d: number, a: number, up: number): THREE.Vector3 => { const h = hall(n), nx = Math.sin(h.rot), nz = Math.cos(h.rot), ux = Math.cos(h.rot), uz = -Math.sin(h.rot), x = h.c[0] + nx * d + ux * a, z = h.c[1] + nz * d + uz * a; return V(x, H(x, z) + up, z); };
 const VIEWS: Record<string, [THREE.Vector3, THREE.Vector3]> = {
   bird: [V(-2280, 150, 7640), V(-2500, 40, 7300)],
   river: [V(-2330, RIVER + 4, 7760), V(-2490, 45, 7320)],
@@ -76,6 +77,11 @@ const VIEWS: Record<string, [THREE.Vector3, THREE.Vector3]> = {
   east: [front('东斋', 45, 4), front('东斋', 0, 6)],
   west: [front('西斋', 45, 4), front('西斋', 0, 6)],
   houses: [V(-2540, 95, 7330), V(-2630, 72, 7200)],
+  // 台阶近看（斜侧面，查悬空、和墙之间的缝）
+  stairS: [side('慎思堂', 22, 14, 4), side('慎思堂', 12, 0, 1)],
+  stairE: [side('东斋', 20, 12, 3), side('东斋', 9, 0, 1)],
+  stairW: [side('西斋', 20, 12, 3), side('西斋', 9, 0, 1)],
+  stairH: (() => { const h = ZJ.houses[2], nx = Math.sin(h.rot), nz = Math.cos(h.rot), ux = Math.cos(h.rot), uz = -Math.sin(h.rot), P = (d: number, a: number, up: number) => { const x = h.c[0] + nx * d + ux * a, z = h.c[1] + nz * d + uz * a; return V(x, H(x, z) + up, z); }; return [P(18, 10, 3), P(7, 0, 0)] as [THREE.Vector3, THREE.Vector3]; })(),
   top: [V(-2500, 600, 7320.01), V(-2500, 0, 7320)],
 };
 (window as unknown as { __views: unknown }).__views = VIEWS;

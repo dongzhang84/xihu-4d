@@ -39,6 +39,8 @@ export interface ArcadeVillaParams {
   agedSeed?: number;
   /** 'red'：西式红平瓦、红脊（之江大学住宅）；默认小青瓦 */
   roofTile?: 'red';
+  /** false：不做正面台阶（交给调用方按真实地面做，之江大学 stairsDown）；userData.door 给出门口位置 */
+  steps?: boolean;
 }
 
 const canvas = (w: number, h: number) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return { c, g: c.getContext('2d')! }; };
@@ -121,7 +123,8 @@ export function createArcadeVilla(p: ArcadeVillaParams): THREE.Group {
   // 台基：条石，往下埋 1.5 米
   { const g = new THREE.BoxGeometry(W + 0.8, PL + 1.5, D + 0.8); g.translate(0, -(PL + 1.5) / 2, 0); const m = new THREE.Mesh(g, stone); m.name = '台基'; m.receiveShadow = m.castShadow = true; grp.add(m); }
   // 正面当中台阶（踏步 0.15 高、0.32 深），从台基前沿往外
-  { const k = Math.max(1, Math.round(PL / 0.15)), h = PL / k, sw = n > 0 ? Math.min(3.2, (W - 0.9 * (n + 1)) / n + 0.6) : 2.4, geo: THREE.BufferGeometry[] = [];
+  grp.userData.door = { z: D / 2 + 0.4, width: n > 0 ? Math.min(3.2, (W - 0.9 * (n + 1)) / n + 0.6) : 2.4 };
+  if (p.steps !== false) { const k = Math.max(1, Math.round(PL / 0.15)), h = PL / k, sw = n > 0 ? Math.min(3.2, (W - 0.9 * (n + 1)) / n + 0.6) : 2.4, geo: THREE.BufferGeometry[] = [];
     for (let i = 0; i < k; i++) { const g = new THREE.BoxGeometry(sw, h * (i + 1) + 0.3, 0.32); g.translate(0, -PL + (h * (i + 1) - 0.3) / 2, D / 2 + 0.4 + 0.32 * (k - i - 0.5)); geo.push(g); }
     const m = new THREE.Mesh(mergeGeometries(geo), stone); m.name = '台阶'; m.receiveShadow = m.castShadow = true; grp.add(m); }
 

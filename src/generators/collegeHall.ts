@@ -20,8 +20,10 @@ export interface CollegeHallParams {
   /** 窗间距 */
   bayW?: number;
   pitchDeg?: number;
-  /** 门前台阶要往下走多深（门前地面比一层地面低多少）；默认 plinth */
-  stairDrop?: number;
+  /** 正门柱子：根数、颜色（慎思堂：四根白色多立克柱） */
+  columns?: 2 | 4; columnColor?: string;
+  /** 屋顶：hip 四坡顶；eastern 中式重檐翘角（慎思堂 1911 原样："屋顶原有东方式的两层飞檐角"，1946 才改四坡） */
+  roofStyle?: 'hip' | 'eastern';
   name?: string;
 }
 
@@ -65,9 +67,9 @@ export function redTileTexture(): THREE.CanvasTexture {
 }
 
 /** 四坡顶（屋面，无厚度）：外框 w×d，屋檐在 y0 */
-export function hipRoofGeo(w: number, d: number, y0: number, pitch: number): THREE.BufferGeometry {
-  const hw = w / 2, hd = d / 2, h = Math.min(hw, hd) * Math.tan(pitch), rl = Math.max(0, hw - hd), rd = Math.max(0, hd - hw);
-  const A = [-hw, y0, hd], B = [hw, y0, hd], C = [hw, y0, -hd], D = [-hw, y0, -hd], R1 = [-rl, y0 + h, rd], R2 = [rl, y0 + h, rd], R3 = [rl, y0 + h, -rd], R4 = [-rl, y0 + h, -rd];
+export function hipRoofGeo(w: number, d: number, y0: number, pitch: number, lift = 0): THREE.BufferGeometry {
+  const hw = w / 2, hd = d / 2, h = Math.min(hw, hd) * Math.tan(pitch), rl = Math.max(0, hw - hd), rd = Math.max(0, hd - hw), yc = y0 + lift; // lift：四个檐角往上翘
+  const A = [-hw, yc, hd], B = [hw, yc, hd], C = [hw, yc, -hd], D = [-hw, yc, -hd], R1 = [-rl, y0 + h, rd], R2 = [rl, y0 + h, rd], R3 = [rl, y0 + h, -rd], R4 = [-rl, y0 + h, -rd];
   const pos = [A, B, R2, A, R2, R1, B, C, R3, B, R3, R2, C, D, R4, C, R4, R3, D, A, R1, D, R1, R4].flat();
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   const uv: number[] = []; for (let i = 0; i < pos.length; i += 3) uv.push((pos[i] + pos[i + 2]) / 1.6, pos[i + 1] / 0.5);
@@ -87,7 +89,7 @@ export function createCollegeHall(p: CollegeHallParams): THREE.Group {
   const box = (w: number, h: number, d: number, x: number, y: number, z: number) => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
   // 墙身（往台基里埋 5 厘米）、正中门楼（往墙身里伸 5 厘米；顶比檐口高 0.9，石压顶）
   B.push(meterUV(box(W, H + 0.05, D, 0, (H + 0.05) / 2 - 0.05, 0), 3));
-  const CH = H + 0.9;
+  const EAST = p.roofStyle === 'eastern', CH = EAST ? H : H + 0.9; // 中式顶：门楼不出女儿墙
   B.push(meterUV(box(CW, CH + 0.05, CP + 0.05, 0, (CH + 0.05) / 2 - 0.05, D / 2 + CP / 2 - 0.025), 3));
   // 台基（石）：比墙外皮各出 0.15，往下伸 BASE
   const PB: THREE.BufferGeometry[] = [];
@@ -128,13 +130,26 @@ export function createCollegeHall(p: CollegeHallParams): THREE.Group {
     const sh = new THREE.Shape(); sh.moveTo(-dw / 2, 0); sh.lineTo(dw / 2, 0); sh.lineTo(dw / 2, dh - dw / 2); sh.absarc(0, dh - dw / 2, dw / 2, 0, Math.PI, false); sh.lineTo(-dw / 2, 0);
     G.push(new THREE.ShapeGeometry(sh, 12).translate(0, 0.05, z + 0.2));
     S.push(box(dw + 1.0, dh + 0.6, 0.14, 0, (dh + 0.6) / 2, z + 0.07));
-    for (const sx of [-1, 1]) S.push(new THREE.CylinderGeometry(0.24, 0.27, dh + 0.3, 14).translate(sx * (dw / 2 + 0.9), (dh + 0.3) / 2, z + 0.55), box(0.7, 0.3, 0.7, sx * (dw / 2 + 0.9), dh + 0.45, z + 0.55));
-    S.push(box(dw + 3.4, 0.35, 1.3, 0, dh + 0.78, z + 0.5)); // 门头（柱上横梁）
-    const drop = p.stairDrop ?? PL, ns = Math.ceil(drop / 0.17);
-    for (let k = 0; k < ns; k++) { const top = -k * (drop / ns), bot = -drop - 0.4; S.push(box(dw + 2.6 + k * 0.12, top - bot, 0.34, 0, (top + bot) / 2, z + 1.2 + k * 0.34)); } // 台阶一直下到门前地面（每级实心到底，不悬空）
+    const colM = new THREE.MeshStandardMaterial({ color: p.columnColor ?? '#b3ab9d', roughness: 0.85, userData: { envScale: 0.3 } }), cols: THREE.BufferGeometry[] = [];
+    const cx = (p.columns ?? 2) === 4 ? [-(dw / 2 + 1.9), -(dw / 2 + 0.6), dw / 2 + 0.6, dw / 2 + 1.9] : [-(dw / 2 + 0.9), dw / 2 + 0.9];
+    for (const x of cx) cols.push(new THREE.CylinderGeometry(0.24, 0.28, dh + 0.36, 16).translate(x, (dh + 0.36) / 2 - 0.06, z + 0.6), box(0.66, 0.24, 0.66, x, dh + 0.42, z + 0.6), box(0.7, 0.2, 0.7, x, 0.04, z + 0.6)); // 柱脚伸到台阶平台面（地面下 6 厘米）
+    S.push(box(Math.abs(cx[0]) * 2 + 1.0, 0.4, 1.3, 0, dh + 0.74, z + 0.55)); // 门头（柱上横梁）
+    const cm = new THREE.Mesh(mergeGeometries(cols.map((g) => (g.index ? g.toNonIndexed() : g))), colM); cm.name = '门柱'; cm.castShadow = cm.receiveShadow = true; grp.add(cm);
+    // 门前台阶不在这里做：交给 userData.door，按真实地面逐级做到地面（landmarks/zhijiang.ts stairsDown）
+    grp.userData.door = { z: z + 0.15, width: Math.abs(cx[0]) * 2 + 1.6 };
   }
   // 四坡红瓦顶（檐口上 5 厘米起坡）+ 门楼后面的小坡顶
-  const roof = hipRoofGeo(W + 1.2, D + 1.2, H + 0.1, THREE.MathUtils.degToRad(p.pitchDeg ?? 26));
+  const pitch = THREE.MathUtils.degToRad(p.pitchDeg ?? 26);
+  const roof = EAST ? (() => {
+    // 重檐：下层腰檐（外框 W+2.6 起翘 0.6，往里收到 W-2）+ 一段矮砖墙 + 上层四坡顶（翘角 0.5）[推测：形制按"两层飞檐角"]
+    const ow = W + 2.6, od = D + 2.6, iw = W - 2, id = D - 2, y0 = H + 0.1, y1 = y0 + ((ow - iw) / 2) * Math.tan(THREE.MathUtils.degToRad(24)), lift = 0.6;
+    const o = [[-ow / 2, y0 + lift, od / 2], [ow / 2, y0 + lift, od / 2], [ow / 2, y0 + lift, -od / 2], [-ow / 2, y0 + lift, -od / 2]], i = [[-iw / 2, y1, id / 2], [iw / 2, y1, id / 2], [iw / 2, y1, -id / 2], [-iw / 2, y1, -id / 2]];
+    const pos: number[] = []; for (let k = 0; k < 4; k++) { const k2 = (k + 1) % 4; pos.push(...o[k], ...o[k2], ...i[k2], ...o[k], ...i[k2], ...i[k]); }
+    const sk = new THREE.BufferGeometry(); sk.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); const uv: number[] = []; for (let k = 0; k < pos.length; k += 3) uv.push((pos[k] + pos[k + 2]) / 1.6, pos[k + 1] / 0.5); sk.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); sk.computeVertexNormals();
+    B.push(meterUV(box(iw - 0.4, 1.9, id - 0.4, 0, y1 + 0.95 - 0.3, 0), 3)); // 两层檐之间的矮墙（下端埋进腰檐 0.3）
+    const up = hipRoofGeo(iw + 0.8, id + 0.8, y1 + 1.6, pitch, 0.5);
+    return mergeGeometries([sk, up]);
+  })() : hipRoofGeo(W + 1.2, D + 1.2, H + 0.1, pitch);
   const add = (gs: THREE.BufferGeometry[], m: THREE.Material, nm: string) => { if (!gs.length) return; const mesh = new THREE.Mesh(mergeGeometries(gs.map((g) => (g.index ? g.toNonIndexed() : g))), m); mesh.name = nm; mesh.castShadow = true; mesh.receiveShadow = true; grp.add(mesh); };
   const baseTex = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}textures/stone/wall.jpg`); baseTex.colorSpace = THREE.SRGBColorSpace; baseTex.wrapS = baseTex.wrapT = THREE.RepeatWrapping;
   add(PB, new THREE.MeshStandardMaterial({ map: baseTex, color: '#9a9284', roughness: 0.95, userData: { envScale: 0.3 } }), '石台基');

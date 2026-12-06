@@ -15,7 +15,7 @@ import { barkMaterial, createLeafMaterial } from '../scene/vegetation';
 type HallSpec = { name: string; c: [number, number]; rot: number; w: number; d: number; storeys: 2 | 3; floorH: number; plinth: number; centerW: number; centerProj: number };
 export const ZJ = {
   halls: [
-    { name: '慎思堂', c: [-2502, 7282], rot: 0.693, w: 44, d: 13.5, storeys: 2, floorH: 4.4, plinth: 1.6, centerW: 10, centerProj: 1.4 },
+    { name: '慎思堂', c: [-2502, 7282], rot: 0.693, w: 44, d: 13.5, storeys: 3, floorH: 4.0, plinth: 0.7, centerW: 10, centerProj: 1.4 }, // 浙大文章："红色的三层主楼"，"四根洁白的多立克柱"，"屋顶原有东方式的两层飞檐角"（1946 改四坡）
     { name: '东斋', c: [-2410, 7270], rot: 0.807, w: 38, d: 13, storeys: 3, floorH: 3.7, plinth: 0.7, centerW: 7, centerProj: 0.9 },
     { name: '西斋', c: [-2514, 7396], rot: 0.693, w: 42, d: 12.5, storeys: 3, floorH: 3.7, plinth: 0.7, centerW: 7, centerProj: 0.9 },
   ] as HallSpec[],
@@ -25,8 +25,29 @@ export const ZJ = {
     { name: '灰房', c: [-2560, 7228] as [number, number], rot: 0.7, w: 14, d: 11, color: '#8f8b84', arches: 3 },
   ],
   observatory: { c: [-2690, 7135] as [number, number] }, // 1911 图最西北角 [推测：具体位置、形制]
-  lawn: { c: [-2462, 7325] as [number, number], rot: 0.693, size: 52 },
+  lawn: { c: [-2470.6, 7319.7] as [number, number], rot: 0.693, size: 52 }, // 卫星图量的中心 (-2462, 7325)，挪到慎思堂正前方 49 米（量测误差内），大台阶正对草坪主路
 };
+
+/**
+ * 门前台阶（2026-12-05 用户："你所有的楼梯都做的很差……有悬浮的、有和建筑有空挡的"）：
+ * 从墙面（台基外皮）起先做 1.2 米平台、紧贴台基不留缝；再往外一级一级往下（踏步高 0.16、宽 0.34），
+ * 每一级量脚下地面，踏步顶落到地面上就停；每一级都实心砌到脚下最低地面以下 0.4 米，不悬空。
+ * (x0, z0) 墙面上门的中点，(dx, dz) 往外方向，(ax, az) 沿墙方向，topY 平台顶（比室内地面低 6 厘米，不和台基顶同平面）。
+ */
+export function stairsDown(H: (x: number, z: number) => number, x0: number, z0: number, dx: number, dz: number, ax: number, az: number, topY: number, width: number, mat: THREE.Material, name: string): THREE.Mesh {
+  const gs: THREE.BufferGeometry[] = [], ang = Math.atan2(dx, dz);
+  const lowest = (s0: number, s1: number) => { let lo = Infinity; for (const s of [s0, (s0 + s1) / 2, s1]) for (const a of [-width / 2, 0, width / 2]) lo = Math.min(lo, H(x0 + dx * s + ax * a, z0 + dz * s + az * a)); return lo; };
+  const highest = (s0: number, s1: number) => { let hi = -Infinity; for (const s of [s0, (s0 + s1) / 2, s1]) for (const a of [-width / 2, 0, width / 2]) hi = Math.max(hi, H(x0 + dx * s + ax * a, z0 + dz * s + az * a)); return hi; };
+  const block = (s0: number, s1: number, top: number) => { const bot = lowest(s0, s1) - 0.4, sm = (s0 + s1) / 2; gs.push(new THREE.BoxGeometry(width, top - bot, s1 - s0).translate(0, (top + bot) / 2, 0).rotateY(ang).translate(x0 + dx * sm, 0, z0 + dz * sm)); };
+  block(-0.05, 1.2, topY); // 平台：往台基里伸 5 厘米
+  let s = 1.2, top = topY;
+  for (let k = 0; k < 300; k++) {
+    const next = top - 0.16;
+    if (next <= highest(s, s + 0.34) + 0.02) break; // 这一级已经落到地面：停
+    block(s, s + 0.34, next); s += 0.34; top = next; // 相邻踏步前后面贴着、不重叠（重叠的话两侧面同平面）
+  }
+  const m = new THREE.Mesh(mergeGeometries(gs), mat); m.name = name; m.castShadow = true; m.receiveShadow = true; return m;
+}
 
 const dirs = (rot: number) => ({ ux: Math.cos(rot), uz: -Math.sin(rot), nx: Math.sin(rot), nz: Math.cos(rot) }); // 局部 x（长边）、局部 +z（正面）在世界里的方向
 
@@ -34,21 +55,21 @@ export function createZhijiang(H: (x: number, z: number) => number): THREE.Group
   const grp = new THREE.Group(); grp.name = '之江大学';
   const stoneM = new THREE.MeshStandardMaterial({ color: '#8a8378', roughness: 0.95, userData: { envScale: 0.3 } });
   const range = (cx: number, cz: number, rot: number, w: number, d: number) => { const { ux, uz, nx, nz } = dirs(rot); let lo = Infinity, hi = -Infinity; for (const a of [-1, -0.5, 0, 0.5, 1]) for (const b of [-1, -0.5, 0, 0.5, 1]) { const h = H(cx + ux * a * w / 2 + nx * b * d / 2, cz + uz * a * w / 2 + nz * b * d / 2); lo = Math.min(lo, h); hi = Math.max(hi, h); } return { lo, hi }; };
-  const doors: Record<string, THREE.Vector3> = {};
   // ---- 三栋学堂楼 ----
   for (const s of ZJ.halls) {
     const [cx, cz] = s.c, r = range(cx, cz, s.rot, s.w + 2, s.d + 4), floorY = r.hi + s.plinth;
-    const { nx: fx, nz: fz } = dirs(s.rot), fd = s.d / 2 + s.centerProj + 2.5, gy = H(cx + fx * fd, cz + fz * fd);
-    const g = createCollegeHall({ w: s.w, d: s.d, storeys: s.storeys, floorH: s.floorH, plinth: s.plinth, base: floorY - s.plinth - r.lo + 0.8, centerW: s.centerW, centerProj: s.centerProj, name: s.name, stairDrop: s.name === '慎思堂' ? s.plinth : Math.max(s.plinth, floorY - gy) });
+    const g = createCollegeHall({ w: s.w, d: s.d, storeys: s.storeys, floorH: s.floorH, plinth: s.plinth, base: floorY - s.plinth - r.lo + 0.8, centerW: s.centerW, centerProj: s.centerProj, name: s.name,
+      ...(s.name === '慎思堂' ? { columns: 4 as const, columnColor: '#e9e5dc', roofStyle: 'eastern' as const } : {}) });
     g.position.set(cx, floorY, cz); g.rotation.y = s.rot; grp.add(g);
-    const { nx, nz } = dirs(s.rot), f = s.d / 2 + s.centerProj + 1.2 + Math.ceil(s.plinth / 0.17) * 0.34;
-    doors[s.name] = new THREE.Vector3(cx + nx * f, floorY - s.plinth, cz + nz * f); // 门前台阶脚
+    const { ux, uz, nx, nz } = dirs(s.rot), dz = g.userData.door.z as number;
+    grp.add(stairsDown(H, cx + nx * dz, cz + nz * dz, nx, nz, ux, uz, floorY - 0.06, g.userData.door.width + (s.name === '慎思堂' ? 1.2 : 0), stoneM, `${s.name}门前台阶`));
   }
   // ---- 住宅（红砖 / 灰抹灰两层洋楼，底层拱廊）----
   for (const h of ZJ.houses) {
     const [cx, cz] = h.c, r = range(cx, cz, h.rot, h.w + 2, h.d + 2), floorY = r.hi + 0.5;
-    const v = createArcadeVilla({ width: h.w, depth: h.d, storey1: 3.6, storey2: 3.4, arches: h.arches, loggia: 2.4, plinth: floorY - r.lo + 0.2, wallColor: h.color, roofTile: 'red', aged: 0.25, agedSeed: h.w * 7 });
+    const v = createArcadeVilla({ width: h.w, depth: h.d, storey1: 3.6, storey2: 3.4, arches: h.arches, loggia: 2.4, plinth: floorY - r.lo + 0.2, wallColor: h.color, roofTile: 'red', steps: false, aged: 0.25, agedSeed: h.w * 7 });
     v.position.set(cx, floorY, cz); v.rotation.y = h.rot; v.name = h.name; grp.add(v);
+    { const { ux, uz, nx, nz } = dirs(h.rot), dz = v.userData.door.z as number; grp.add(stairsDown(H, cx + nx * dz, cz + nz * dz, nx, nz, ux, uz, floorY - 0.06, v.userData.door.width, stoneM, `${h.name}门前台阶`)); }
   }
   // ---- 费城观象台（1913，1937 毁）：石砌圆台、两层圆楼、金属圆顶 [推测] ----
   {
@@ -60,6 +81,7 @@ export function createZhijiang(H: (x: number, z: number) => number): THREE.Group
     o.add(Object.assign(new THREE.Mesh(new THREE.CylinderGeometry(3.1, 3.1, 0.3, 24).translate(0, 6.55, 0), stoneM), { name: '檐' }));
     o.add(Object.assign(new THREE.Mesh(new THREE.SphereGeometry(2.7, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2).translate(0, 6.75, 0), dome), { name: '圆顶' }));
     o.position.set(cx, y, cz); o.traverse((q) => { if (q instanceof THREE.Mesh) { q.castShadow = q.receiveShadow = true; } }); grp.add(o);
+    grp.add(stairsDown(H, cx, cz + 4.5, 0, 1, 1, 0, y - 0.06, 2.4, stoneM, '观象台台阶'));
   }
   // ---- 大草坪（顺坡，格子 2 米）+ 当中小圆、四条斜路 ----
   const L = ZJ.lawn, { ux, uz, nx, nz } = dirs(L.rot), half = L.size / 2;
@@ -86,17 +108,6 @@ export function createZhijiang(H: (x: number, z: number) => number): THREE.Group
     for (const [sa, sb] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) { const pts: [number, number][] = []; for (let t = R0 + 0.6; t <= half * 1.38; t += 2) pts.push([sa * t / Math.SQRT2, sb * t / Math.SQRT2]); ps.push(strip(pts, 1.6)); }
     { const pts: [number, number][] = []; for (let t = R0 + 0.6; t <= half; t += 2) pts.push([0, -t]); ps.push(strip(pts, 2.4)); } // 正对慎思堂的主路
     grp.add(Object.assign(new THREE.Mesh(mergeGeometries(ps), pathM), { name: '草坪路', receiveShadow: true }));
-  }
-  // ---- 慎思堂前石阶：从草坪西北边上去到门前台阶脚 ----
-  {
-    const foot = toW(0, -half), top = doors['慎思堂'], y0 = H(foot[0], foot[1]) + 0.21, y1 = top.y;
-    const dx = top.x - foot[0], dz = top.z - foot[1], len = Math.hypot(dx, dz), n = Math.max(1, Math.round((y1 - y0) / 0.16)), run = len / n, ang = Math.atan2(dx, dz);
-    const steps: THREE.BufferGeometry[] = [];
-    for (let k = 0; k < n; k++) {
-      const t = (k + 0.5) / n, x = foot[0] + dx * t, z = foot[1] + dz * t, ty = y0 + (k + 1) * (y1 - y0) / n, bot = Math.min(H(x, z), ty) - 0.6;
-      steps.push(new THREE.BoxGeometry(5, ty - bot, run + 0.02).translate(0, (ty + bot) / 2, 0).rotateY(ang).translate(x, 0, z));
-    }
-    grp.add(Object.assign(new THREE.Mesh(mergeGeometries(steps), stoneM), { name: '慎思堂前石阶', castShadow: true, receiveShadow: true }));
   }
   // ---- 树：樟、枫香、苦槠，散在楼和草坪四周的坡上（避开楼和草坪）----
   {
