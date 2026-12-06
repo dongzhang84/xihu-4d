@@ -17,46 +17,82 @@ export const SSS = {
   face: Math.atan2(1, 0.12), // 正面朝向：东偏南一点（对着上来的路）
   pad: { r: 4 }, // 石前平地半径
   /** 小路：从下天竺西墙外（寺院西南角外）沿坡脚往西，再顺坡爬上来，石前收住 [推测] */
-  path: [[-4506, 2446], [-4535, 2436], [-4572, 2426], [-4612, 2418], [-4650, 2412], [-4680, 2407], [-4700, 2404], [-4711.5, 2402.3]] as P2[],
+  path: [[-4506, 2446], [-4535, 2436], [-4572, 2426], [-4612, 2418], [-4650, 2412], [-4680, 2407], [-4700, 2404], [-4712.8, 2402.2]] as P2[],
   pathW: 1.3,
 };
 
 /** 地面：山上不改地貌（不削平台），石头底部埋进坡里 */
 export function sssGround(H: (x: number, z: number) => number): (x: number, z: number) => number { return H; }
 
-/** 一块石灰岩（飞来峰那种）：方中带圆的块（超椭球）、几道竖向溶沟和横向层理、表面坑洼；顶点色凸处浅灰、沟里深、底部发暗带一点苔绿 */
+// ---- 3D 值噪声（石面用；固定种子） ----
+function hash3(x: number, y: number, z: number, s: number): number { let h = (x * 374761393 + y * 668265263 + z * 2147483647 + s * 1442695041) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967295; }
+function vnoise(x: number, y: number, z: number, s: number): number {
+  const xi = Math.floor(x), yi = Math.floor(y), zi = Math.floor(z), u = x - xi, v = y - yi, w = z - zi;
+  const f = (t: number) => t * t * (3 - 2 * t), U = f(u), V = f(v), W = f(w);
+  const L = (a: number, b: number, t: number) => a + (b - a) * t;
+  const c = (i: number, j: number, k: number) => hash3(xi + i, yi + j, zi + k, s);
+  return L(L(L(c(0, 0, 0), c(1, 0, 0), U), L(c(0, 1, 0), c(1, 1, 0), U), V), L(L(c(0, 0, 1), c(1, 0, 1), U), L(c(0, 1, 1), c(1, 1, 1), U), V), W) * 2 - 1;
+}
+function fbm3(x: number, y: number, z: number, s: number, oct: number): number { let a = 0.5, t = 0; for (let i = 0; i < oct; i++) { t += a * vnoise(x, y, z, s + i * 17); x *= 2.03; y *= 2.03; z *= 2.03; a *= 0.5; } return t; }
+
+/**
+ * 风化石灰岩块（照用户 2026-12-05 给的现场照片）：
+ * 外形 = 方中带圆的块 + 大尺度噪声鼓包（轮廓不规整）；
+ * 横向层：一层层鼓出、层底下缩成深槽，层线被噪声扭得高低起伏（不是一圈圈平环）；
+ * 溶沟和裂缝：竖向窄深沟（脊状噪声取细线）；表面坑洼（中、细两档噪声）。
+ * 顶点色：凹处、槽里、底部暗，凸处浅灰，黄褐水渍顺着往下流，零星青苔、地衣斑。
+ */
 function limestone(w: number, h: number, d: number, seed: number, o: { bands?: number; overhang?: number } = {}): THREE.BufferGeometry {
-  const g = new THREE.IcosahedronGeometry(1, 6), p = g.getAttribute('position'), col: number[] = [];
-  let s = seed; const r = () => ((s = (s * 16807) % 2147483647) / 2147483647);
-  const ph = [r() * 10, r() * 10, r() * 10, r() * 10], lean = (r() - 0.5) * 0.3, taper = 0.25 + r() * 0.2;
-  const sg = (v: number, e: number) => Math.sign(v) * Math.pow(Math.abs(v), e);
-  const cuts: number[][] = [];
-  for (let c = 0; c < 6; c++) { const a = r() * Math.PI * 2, t = (r() - 0.3) * 0.9, n = [Math.cos(a) * Math.cos(t), Math.sin(t), Math.sin(a) * Math.cos(t)]; cuts.push([n[0], n[1], n[2], 0.62 + r() * 0.25]); }
+  const g = new THREE.IcosahedronGeometry(1, o.bands ? 7 : 5), p = g.getAttribute('position'), col: number[] = [];
+  const S = seed, sg = (v: number, e: number) => Math.sign(v) * Math.pow(Math.abs(v), e);
+  const box = o.bands ? 0.45 : 0.6, bands = o.bands ?? 0, sc = Math.max(w, h, d);
   for (let i = 0; i < p.count; i++) {
-    const X0 = p.getX(i), Y0 = p.getY(i), Z0 = p.getZ(i), ang = Math.atan2(Z0, X0);
-    let X = sg(X0, o.bands ? 0.4 : 0.6), Y = sg(Y0, 0.75), Z = sg(Z0, o.bands ? 0.4 : 0.6); // 往方块推：有面有棱（大石更方：正面是一大片竖面）
-    const yy = (Y + 1) / 2; // 0 底 … 1 顶
-    const groove = -0.13 * Math.pow(Math.max(0, Math.sin(ang * 5 + ph[0])), 6) - 0.08 * Math.pow(Math.max(0, Math.sin(ang * 9 + ph[1])), 8); // 竖沟（窄、深）
-    const layer = -0.05 * Math.pow(Math.max(0, Math.sin(Y0 * 9 + ph[2])), 10); // 横向层理
-    const pit = 0.07 * Math.sin(X0 * 6.3 + Y0 * 4.1 + ph[3]) * Math.cos(Z0 * 5.7 - Y0 * 3.3) + 0.035 * Math.sin(X0 * 15 + Z0 * 13 + Y0 * 11);
-    // 横向一层层鼓出、层间凹进（照现场照片：大石正面三四道横向鼓肚），顶上往外挑一道檐
-    let band = 0;
-    if (o.bands) { const t = yy * o.bands + 0.15, fr = t - Math.floor(t); band = 0.26 * Math.pow(Math.sin(Math.PI * fr), 0.5) - 0.18 - 0.12 * Math.pow(1 - fr, 10); } // 一层层：中间鼓、层底下缩成一道深槽
-    const over = o.overhang ? o.overhang * THREE.MathUtils.smoothstep(yy, 0.62, 0.8) * (1 - THREE.MathUtils.smoothstep(yy, 0.9, 1)) : 0;
-    const k = 1 + groove + layer + pit + band + over, tp = 1 - (o.overhang ? 0.1 : taper) * yy * yy; // 往上收一点
-    X *= k * tp; Z *= k * tp;
-    for (const c of o.bands ? [] : cuts) { // 几刀平面削掉：有棱有面（节理面），不是蛋形
-      const dd = X * c[0] + (yy * 2 - 1) * c[1] + Z * c[2] - c[3];
-      if (dd > 0) { X -= c[0] * dd; Z -= c[2] * dd; }
+    const X0 = p.getX(i), Y0 = p.getY(i), Z0 = p.getZ(i);
+    let X = sg(X0, box), Z = sg(Z0, box); const Y = sg(Y0, 0.7);
+    const yy = (Y + 1) / 2, wx = X0 * w / 2, wy = yy * h, wz = Z0 * d / 2; // 大致的米制坐标（噪声按米取，大小石头纹理一样粗细）
+    const big = fbm3(wx * 0.35, wy * 0.35, wz * 0.35, S, 2) * 0.22; // 轮廓鼓包
+    const mid = fbm3(wx * 1.1, wy * 1.1, wz * 1.1, S + 5, 3) * 0.12 + (0.45 - Math.abs(fbm3(wx * 0.8, wy * 0.8, wz * 0.8, S + 7, 3))) * 0.16; // 坑洼 + 脊状（棱是尖的、窝是圆的，照片里那种溶蚀面）
+    const fine = fbm3(wx * 4, wy * 4, wz * 4, S + 9, 2) * 0.025 * (2.4 / sc + 0.6);
+    const rid = 1 - Math.abs(fbm3(wx * 0.5, wy * 0.12, wz * 0.5, S + 13, 3)); // 竖向拉长的脊状噪声 → 细线就是裂缝/溶沟
+    const crack = -0.16 * Math.pow(Math.max(0, rid - 0.86) / 0.14, 2);
+    let band = 0, groove = 0;
+    if (bands) {
+      const t = yy * bands + 0.15 + fbm3(wx * 0.4, 0, wz * 0.4, S + 21, 2) * 0.7, fr = t - Math.floor(t); // 层线高低扭
+      const amp = 0.8 + 0.5 * fbm3(wx * 0.3, wy * 0.3, wz * 0.3, S + 25, 1);
+      band = amp * (0.24 * Math.pow(Math.sin(Math.PI * fr), 0.6) - 0.16);
+      groove = -0.14 * Math.pow(Math.max(0, 1 - fr / 0.12), 2) * amp; // 层底深槽（上一层挑出来）
     }
-    p.setXYZ(i, X * w / 2 + lean * yy * w * 0.5, Math.max(yy, 0.02) * h - 0.05 * h, Z * d / 2);
-    const dark = Math.min(1, -(groove + layer + Math.min(0, band + 0.04)) * 4.5), v = 0.62 + 0.15 * (pit / 0.1) * 0.5 - 0.42 * dark - (yy < 0.15 ? 0.12 : 0) + 0.06 * yy;
-    const moss = yy < 0.25 ? (0.25 - yy) * 1.2 : 0;
-    const stain = Math.max(0, Math.sin(X0 * 3.3 + ph[0]) * Math.sin(Y0 * 2.1 + Z0 * 1.7 + ph[1])) * 0.9; // 黄褐水渍（照片里石面一道道锈黄）
-    col.push(v * (1 - moss * 0.3 + stain * 0.08), v * (1 + moss * 0.05 - stain * 0.02), v * (0.94 - moss * 0.3 - stain * 0.2));
+    const over = o.overhang ? o.overhang * THREE.MathUtils.smoothstep(yy, 0.66, 0.82) * (1 - THREE.MathUtils.smoothstep(yy, 0.9, 1)) : 0;
+    const k = 1 + big + mid + fine + crack + band + groove + over, tp = 1 - (bands ? 0.08 : 0.3) * yy * yy;
+    X *= k * tp; Z *= k * tp;
+    const topR = 1 - 0.25 * THREE.MathUtils.smoothstep(yy, 0.85, 1) * (1 + mid * 3); // 顶面略收圆、不平
+    p.setXYZ(i, X * w / 2 * topR, Math.max(yy, 0.0) * h * (1 + (yy > 0.9 ? big * 0.3 : 0)) - 0.04 * h, Z * d / 2 * topR);
+    // 颜色
+    const rec = Math.min(1, Math.max(0, -(mid * 4 + crack * 5 + groove * 6 + Math.min(0, band) * 3)));
+    let v = 0.62 + mid * 0.8 + fine * 3 - 0.38 * rec - (yy < 0.12 ? 0.12 : 0) + 0.05 * yy;
+    const streak = Math.max(0, fbm3(wx * 1.6, wy * 0.15, wz * 1.6, S + 31, 2)) * 1.4; // 顺着往下流的锈黄水渍
+    const lich = Math.max(0, fbm3(wx * 2.5, wy * 2.5, wz * 2.5, S + 37, 2) - 0.25) * 2; // 地衣斑（发白）
+    const moss = Math.max(0, (yy < 0.3 ? (0.3 - yy) * 2.5 : 0) + (groove < -0.05 ? 0.3 : 0) + fbm3(wx, wy, wz, S + 41, 2) * 0.6 - 0.2);
+    v += lich * 0.08;
+    col.push(v * (1 + streak * 0.1 - moss * 0.18), v * (1 + streak * 0.02 - moss * 0.02), v * (0.97 - streak * 0.22 - moss * 0.3));
   }
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.deleteAttribute('uv'); g.deleteAttribute('normal');
-  const m = mergeVertices(g, 1e-4); m.computeVertexNormals(); // 并点后算光滑法线（不出一块块三角面）
+  const m = mergeVertices(g, 1e-4); m.computeVertexNormals();
+  // 凹处压暗（近似环境光遮蔽）：和邻点几轮平均后的位置比，往里凹的暗、凸出的亮——背光时也看得出石面起伏
+  {
+    const P = m.getAttribute('position'), N = m.getAttribute('normal'), C = m.getAttribute('color'), I = m.getIndex()!, n = P.count;
+    const nb: number[][] = Array.from({ length: n }, () => []);
+    for (let t = 0; t < I.count; t += 3) { const a = I.getX(t), b = I.getX(t + 1), c = I.getX(t + 2); nb[a].push(b, c); nb[b].push(a, c); nb[c].push(a, b); }
+    let cur = Float32Array.from(P.array as ArrayLike<number>);
+    const cav = new Float32Array(n);
+    for (let it = 0; it < 12; it++) {
+      const nx = new Float32Array(cur.length);
+      for (let i = 0; i < n; i++) { let sx = 0, sy = 0, sz = 0; for (const j of nb[i]) { sx += cur[j * 3]; sy += cur[j * 3 + 1]; sz += cur[j * 3 + 2]; } const k = nb[i].length || 1; nx[i * 3] = sx / k; nx[i * 3 + 1] = sy / k; nx[i * 3 + 2] = sz / k; }
+      cur = nx;
+      if (it === 2 || it === 11) for (let i = 0; i < n; i++) cav[i] += ((P.getX(i) - cur[i * 3]) * N.getX(i) + (P.getY(i) - cur[i * 3 + 1]) * N.getY(i) + (P.getZ(i) - cur[i * 3 + 2]) * N.getZ(i)) * (it === 2 ? 14 : 5);
+    }
+    for (let i = 0; i < n; i++) { const f = THREE.MathUtils.clamp(0.72 + cav[i] * 1.6, 0.25, 1.1); C.setXYZ(i, C.getX(i) * f, C.getY(i) * f, C.getZ(i) * f); }
+  }
   return m;
 }
 
@@ -81,14 +117,36 @@ function sealChar(ch: string): THREE.Mesh {
   return new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.36), new THREE.MeshStandardMaterial({ map: t, transparent: true, roughness: 0.9, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 }));
 }
 
+/** 石灰岩材质：顶点色（凹处暗、水渍、苔）× 三向投影的岩面照片（Poly Haven rock_face_03 去色调浅，CC0）——石面有真实的裂纹、溶蚀小坑 */
+export function limestoneMaterial(): THREE.MeshStandardMaterial {
+  const tex = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}textures/stone/limestone.jpg`); tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.anisotropy = 8;
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, color: '#c9c5bb', roughness: 0.95, userData: { envScale: 0.25 } });
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uRock = { value: tex };
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP;\nvarying vec3 vWN;')
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWP = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvWN = normalize(mat3(modelMatrix) * objectNormal);');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uRock;\nvarying vec3 vWP;\nvarying vec3 vWN;')
+      .replace('#include <map_fragment>', `
+        vec3 bw = pow(abs(normalize(vWN)), vec3(4.0)); bw /= (bw.x + bw.y + bw.z);
+        float sc = 0.45; // 一张贴图 2.2 米
+        vec3 tx = texture2D(uRock, vWP.zy * sc).rgb, ty = texture2D(uRock, vWP.xz * sc).rgb, tz = texture2D(uRock, vWP.xy * sc).rgb;
+        vec3 rk = tx * bw.x + ty * bw.y + tz * bw.z;
+        diffuseColor.rgb *= rk * 1.25;`);
+  };
+  m.customProgramCacheKey = () => 'limestoneTri';
+  return m;
+}
+
 export function createSanshengshi(G: (x: number, z: number) => number): THREE.Group {
   const grp = new THREE.Group(); grp.name = '三生石';
   const [cx, cz] = SSS.c, a = SSS.face, fx = Math.sin(a), fz = Math.cos(a), rx = fz, rz = -fx; // f 朝前（路这边），r 朝右
   const at = (f: number, rr: number): P2 => [cx + fx * f + rx * rr, cz + fz * f + rz * rr];
-  const rockMat = new THREE.MeshStandardMaterial({ vertexColors: true, color: '#aaa69b', roughness: 0.97, userData: { envScale: 0.25 } }); // 灰（同飞来峰石，偏浅一点）
+  const rockMat = limestoneMaterial();
   // 一整块大石（约 4.6 米高宽，现场照片 2026-12-05 用户给）+ 左前一小块圆石、右后一块竖石、右前一块矮石
   const rocks: [number, number, number, number, number, number, number][] = [ // [前后, 左右, 宽, 高, 厚, 转, 种子]
     [0, 0, 4.6, 4.6, 3.0, 0.05, 11], [0.6, -2.7, 1.1, 1.5, 1.0, -0.4, 23], [-0.8, 2.9, 2.0, 3.4, 1.8, 0.5, 37], [1.4, 1.2, 1.6, 0.7, 1.2, 0.3, 53],
+    // 周围再加三块小的（用户 12-05："周围再加上两三块小一点的石头"）：左后一块中等、左前一块矮扁、右前一块半埋
+    [-1.4, -3.6, 1.9, 2.0, 1.6, 0.9, 61], [1.9, -1.7, 1.3, 0.6, 1.0, -0.7, 67], [2.3, 3.4, 1.1, 0.8, 0.9, 1.3, 71],
   ];
   const geos: THREE.BufferGeometry[] = [];
   let frontOfMid = 0, midTopY = 0;
@@ -97,7 +155,7 @@ export function createSanshengshi(G: (x: number, z: number) => number): THREE.Gr
     const g = limestone(w, h, d, sd, k === 0 ? { bands: 3.2, overhang: 0.22 } : {}).rotateY(a + rot).translate(x, y, z); geos.push(g);
     if (k === 0) { frontOfMid = d / 2; midTopY = y + h; }
   });
-  grp.add(Object.assign(new THREE.Mesh(mergeGeometries(geos), rockMat), { name: '三生石（三块石灰岩）' }));
+  grp.add(Object.assign(new THREE.Mesh(mergeGeometries(geos), rockMat), { name: '三生石（大石 + 周围小石）' }));
   // 刻字：大石正面上部、挑檐下，横排从右往左（三 生 石），字距 0.42 米；每个字往回打射线找石面，贴面外 3 厘米
   {
     const mid = grp.children[0] as THREE.Mesh, ray = new THREE.Raycaster(); mid.updateMatrixWorld();
@@ -111,7 +169,7 @@ export function createSanshengshi(G: (x: number, z: number) => number): THREE.Gr
   }
   // 藤：石头侧面、背面垂下来几挂（细茎 + 一片片小叶，深绿），正面刻字那块不长
   {
-    const leafMat = new THREE.MeshStandardMaterial({ color: '#3a5a2c', roughness: 0.9, side: THREE.DoubleSide });
+    const leafMat = new THREE.MeshStandardMaterial({ color: '#2c4423', roughness: 0.9, side: THREE.DoubleSide });
     const parts: THREE.BufferGeometry[] = []; let s = 5; const r = () => ((s = (s * 16807) % 2147483647) / 2147483647);
     const mid = grp.children[0] as THREE.Mesh, ray = new THREE.Raycaster();
     for (let cl = 0; cl < 9; cl++) {
@@ -132,7 +190,7 @@ export function createSanshengshi(G: (x: number, z: number) => number): THREE.Gr
   // 小路：泥路（用户："石头前用泥路不用铺石路"）——踩实的土路贴坡，和白堤泥路同一张贴图
   {
     const tex = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}textures/ground/path.jpg`); tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(0.4, 0.4);
-    const mat = new THREE.MeshStandardMaterial({ map: tex, color: '#b5ad9f', roughness: 1, polygonOffset: true, polygonOffsetFactor: -2 });
+    const mat = new THREE.MeshStandardMaterial({ map: tex, color: '#aaa69c', roughness: 1, polygonOffset: true, polygonOffsetFactor: -2 });
     const rib = pavedRibbon(SSS.path, SSS.pathW, G, 0.06, 0);
     grp.add(Object.assign(new THREE.Mesh(rib.surface, mat), { name: '三生石小路（泥路）' }));
   }
