@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createHall } from '../generators/hall';
 import { createGableHouse } from '../generators/gableHouse';
 import { createCourtyard } from '../generators/courtyard';
@@ -7,6 +7,8 @@ import { buildSpeciesTree, speciesLeafTexture, type Species } from '../generator
 import { barkMaterial, createLeafMaterial } from '../scene/vegetation';
 import { meterUV, stairsGeo } from './siteKit';
 import { xilingStone, rubbleWall } from './xiling';
+import { limestoneMaterial } from './sanshengshi';
+import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js';
 
 /**
  * 吴山（城隍山）山上民居（约 1915）设计稿 1（2026-12-05）。考据 docs/research/吴山.md。
@@ -297,25 +299,78 @@ export function createWushan(H: HFn, label?: Label): THREE.Group {
     const side = createGableHouse({ width: 5.2, depth: 4.2, wallHeight: 3.0, roofHeight: 1.4, eave: 0.45, front: 'door', back: 'windows2', pier: false, sideWindows: true, aged: 0.6, agedSeed: 1913 }, M.slab);
     side.position.set(T.x - 8.2, f + 0.15, T.z + 0.6); side.rotation.y = -Math.PI / 2; side.name = '小庙偏屋'; root.add(side);
 
-    // 石灰岩石芽：小庙东边、北边一堆，竖向溶蚀纹，灰色（照灵隐飞来峰石的做法）
-    const rockMat = new THREE.MeshStandardMaterial({ vertexColors: true, color: '#4f4b43', roughness: 0.97 }); // 设计页天光把竖面打得发白发蓝，底色压暗偏暖
+    // 石灰岩石芽（吴山其四：路右边一整片连着的露头，几座尖峰挤在一起，高四五米；石面是一块块平的大斜面、斜裂缝，深灰，背光面近黑）。
+    // 设计稿 5（用户："这些石头按照老照片里石头的质料来精细化"）：原来是光滑灰色圆团。每座峰 = 尖锥里随机点的凸包（平斜面 + 尖顶），
+    // 几座略歪着叠成一片；每个面一个灰度（面与面分得开），底部压暗；岩面照片三向贴图（limestoneMaterial，三生石同一张）
+    const rockMat = limestoneMaterial('#9a958b');
+    const wsNoise = (x: number, y: number, z: number) => { // 简单值噪声，-0.5..0.5，按坐标确定（共享边上的点位移一致）
+      const h3 = (i: number, j: number, k: number) => { let q = (i * 374761393 + j * 668265263 + k * 1442695041) | 0; q = Math.imul(q ^ (q >>> 13), 1274126177); return ((q ^ (q >>> 16)) >>> 0) / 4294967295; };
+      const xi = Math.floor(x), yi = Math.floor(y), zi = Math.floor(z), fx = x - xi, fy = y - yi, fz = z - zi;
+      const u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy), w = fz * fz * (3 - 2 * fz), L = THREE.MathUtils.lerp;
+      return L(L(L(h3(xi, yi, zi), h3(xi + 1, yi, zi), u), L(h3(xi, yi + 1, zi), h3(xi + 1, yi + 1, zi), u), v),
+               L(L(h3(xi, yi, zi + 1), h3(xi + 1, yi, zi + 1), u), L(h3(xi, yi + 1, zi + 1), h3(xi + 1, yi + 1, zi + 1), u), v), w) - 0.5;
+    };
     const rocks: THREE.BufferGeometry[] = [];
-    const spots: [number, number, number][] = [[14, -2, 4.6], [18, 3, 3.8], [12, 6, 2.6], [21, -5, 3.0], [9, -9, 2.2], [16, -9, 2.8], [24, 1, 2.0], [-17, -9, 2.4], [-19, -2, 1.8]];
-    for (const [dx, dz, hgt] of spots) {
-      const x = T.x + dx, z = T.z + dz, geo = new THREE.IcosahedronGeometry(1, 4), p = geo.getAttribute('position'), col: number[] = [];
-      const sx = hgt * (0.7 + r() * 0.5), sz = hgt * (0.6 + r() * 0.5), ph = r() * 10;
-      for (let i = 0; i < p.count; i++) {
-        const X = p.getX(i), Y = p.getY(i), Z = p.getZ(i);
-        const n = 1 + 0.2 * Math.sin(X * 3.1 + ph) * Math.cos(Z * 2.7 + ph) + 0.12 * Math.sin(X * 7.3 + Y * 5.1 + ph) + 0.07 * Math.sin(Y * 15 + X * 3);
-        const peak = Y > 0 ? 1 - 0.35 * (X * X + Z * Z) : 1; // 往上收尖（石芽）
-        p.setXYZ(i, X * sx * n * peak, Math.max(Y, -0.35) * hgt * n, Z * sz * n * peak);
-        const cav = 0.5 + 0.5 * Math.sin(X * 7.3 + Y * 5.1 + ph), c = 0.6 + 0.28 * cav - (Y < 0 ? 0.18 : 0);
-        col.push(c, c * 0.95, c * 0.86);
+    const peakRock = (w: number, h: number, d: number, n: number, lean: number, ry: number): THREE.BufferGeometry => {
+      const pts: THREE.Vector3[] = [];
+      const ax = (r() - 0.5) * w * 0.25, az = (r() - 0.5) * d * 0.25; // 峰尖不在正中
+      pts.push(new THREE.Vector3(ax, h, az), new THREE.Vector3(ax + (r() - 0.5) * 0.5, h * (0.88 + r() * 0.06), az + (r() - 0.5) * 0.5));
+      // 截面按角度不规则（几个瓣），峰身有肩膀：不是规整圆锥
+      const ph = [r() * 6, r() * 6, r() * 6], am = [0.25 + r() * 0.2, 0.15 + r() * 0.15, 0.1 + r() * 0.1];
+      const lobe = (a: number) => 1 + am[0] * Math.sin(2 * a + ph[0]) + am[1] * Math.sin(3 * a + ph[1]) + am[2] * Math.sin(5 * a + ph[2]);
+      const ex = 0.6 + r() * 0.5;
+      for (let k = 0; k < n; k++) {
+        const t = Math.pow(r(), 0.9), a = r() * Math.PI * 2;
+        const shoulder = r() < 0.25 ? 0.25 + r() * 0.25 : 0; // 肩膀：中段往外鼓出一块
+        const rr = (Math.pow(1 - t, ex) + shoulder * Math.sin(Math.PI * t)) * lobe(a) * (0.7 + r() * 0.3);
+        pts.push(new THREE.Vector3(ax * t + Math.cos(a) * w / 2 * rr, t * h, az * t + Math.sin(a) * d / 2 * rr));
       }
-      geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); geo.deleteAttribute('uv');
-      let ly = Infinity; for (let t = 0; t < 8; t++) ly = Math.min(ly, G(x + Math.cos(t) * sx * 0.7, z + Math.sin(t) * sz * 0.7));
-      const sm = mergeVertices(geo); sm.rotateY(r() * 6).translate(x, ly - 0.3, z); sm.computeVertexNormals(); rocks.push(sm); // 合并顶点再算法线：不然一面一面的（自查截图）
-    }
+      for (let k = 0; k < 9; k++) { const a = (k / 9) * Math.PI * 2 + r() * 0.4; pts.push(new THREE.Vector3(Math.cos(a) * w / 2 * lobe(a) * (0.85 + r() * 0.2), -0.6, Math.sin(a) * d / 2 * lobe(a) * (0.85 + r() * 0.2))); }
+      let hull: THREE.BufferGeometry = new ConvexGeometry(pts);
+      hull = hull.index ? hull.toNonIndexed() : hull;
+      hull.rotateZ(lean).rotateY(ry);
+      // 每个大斜面细分到边长 < 0.45 米，沿面法线做粗糙起伏 + 斜向裂缝（刻进去、颜色压黑）；大面走向不变
+      const HP = hull.getAttribute('position'), out: number[] = [], col: number[] = [];
+      const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), N = new THREE.Vector3(), e1 = new THREE.Vector3(), e2 = new THREE.Vector3();
+      const sd = r() * 100;
+      const disp = (v: THREE.Vector3, nrm: THREE.Vector3, tone: number) => {
+        const rough = wsNoise(v.x * 1.7 + sd, v.y * 1.7, v.z * 1.7) * 0.07 + wsNoise(v.x * 5 + sd, v.y * 5, v.z * 5) * 0.025;
+        const rid = 1 - Math.abs(wsNoise(v.x * 0.55 + v.y * 0.35 + sd, v.y * 0.25, v.z * 0.55 - v.y * 0.3)); // 斜向的脊状噪声，细线 = 裂缝
+        const crack = Math.pow(Math.max(0, rid - 0.9) / 0.1, 2);
+        const p2 = v.clone().addScaledVector(nrm, rough - crack * 0.14);
+        const y = (v.y) / h, c = tone * (0.55 + 0.45 * THREE.MathUtils.smoothstep(y, -0.1, 0.45)) * (1 + rough * 2.5) * (1 - 0.65 * crack);
+        out.push(p2.x, p2.y, p2.z); col.push(c, c * 0.99, c * 0.95);
+      };
+      const tri = (a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, nrm: THREE.Vector3, tone: number) => {
+        const lab = a.distanceTo(b), lbc = b.distanceTo(c), lca = c.distanceTo(a), mx = Math.max(lab, lbc, lca);
+        if (mx < 0.45) { disp(a, nrm, tone); disp(b, nrm, tone); disp(c, nrm, tone); return; }
+        // 最长边对分（共享边两边切法一样，不开缝）
+        if (mx === lab) { const m2 = a.clone().lerp(b, 0.5); tri(a, m2, c, nrm, tone); tri(m2, b, c, nrm, tone); }
+        else if (mx === lbc) { const m2 = b.clone().lerp(c, 0.5); tri(a, b, m2, nrm, tone); tri(a, m2, c, nrm, tone); }
+        else { const m2 = c.clone().lerp(a, 0.5); tri(a, b, m2, nrm, tone); tri(m2, b, c, nrm, tone); }
+      };
+      for (let f = 0; f < HP.count; f += 3) {
+        A.fromBufferAttribute(HP, f); B.fromBufferAttribute(HP, f + 1); C.fromBufferAttribute(HP, f + 2);
+        N.crossVectors(e1.subVectors(B, A), e2.subVectors(C, A)).normalize();
+        tri(A.clone(), B.clone(), C.clone(), N.clone(), 0.5 + r() * 0.3); // 每个大面一个底灰度
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(out, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+      g.computeVertexNormals();
+      return g;
+    };
+    // [东偏, 北偏, 宽, 厚, 高, 歪]：东边一大片 7 座峰挤在一起，西边、北边几块矮的（照片左边路旁人坐的那块）
+    const spots: [number, number, number, number, number, number][] = [
+      [15, -2, 7.0, 6.0, 5.2, 0.1], [18, 1.5, 6.0, 5.4, 4.4, -0.08], [12, 2, 5.6, 5.0, 3.4, 0.18], [19.5, -4, 6.0, 5.6, 4.0, -0.14],
+      [15.5, -6, 5.6, 5.0, 3.0, 0.1], [21.5, 0, 4.6, 4.4, 2.8, -0.2], [11.5, -4.5, 4.6, 4.2, 2.2, 0.22],
+      [13, 5, 4.0, 3.6, 1.6, 0.1], [16.5, -2, 9.5, 8.5, 2.6, 0], [15, 3.5, 7.5, 5, 1.9, 0.05], [-17, -9, 2.8, 2.4, 1.3, 0.1], [-19.5, -3, 2.2, 2.0, 0.9, -0.1], [5, -12, 1.8, 1.6, 0.8, 0.05],
+    ];
+    spots.forEach(([dx, dz, w, d, h, lean]) => {
+      const x = T.x + dx, z = T.z + dz;
+      const geo = peakRock(w, h, d, h > 2 ? 22 : 16, lean, r() * 6);
+      let ly = Infinity; for (let t = 0; t < 8; t++) ly = Math.min(ly, G(x + Math.cos(t) * w * 0.45, z + Math.sin(t) * d * 0.45));
+      geo.translate(x, ly, z); rocks.push(geo);
+    });
     const m = new THREE.Mesh(mergeGeometries(rocks), rockMat); m.name = '石灰岩石芽'; m.castShadow = m.receiveShadow = true; root.add(m);
   }
 

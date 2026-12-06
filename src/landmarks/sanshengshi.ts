@@ -118,9 +118,9 @@ function sealChar(ch: string): THREE.Mesh {
 }
 
 /** 石灰岩材质：顶点色（凹处暗、水渍、苔）× 三向投影的岩面照片（Poly Haven rock_face_03 去色调浅，CC0）——石面有真实的裂纹、溶蚀小坑 */
-export function limestoneMaterial(): THREE.MeshStandardMaterial {
+export function limestoneMaterial(color = '#c9c5bb'): THREE.MeshStandardMaterial {
   const tex = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}textures/stone/limestone.jpg`); tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.anisotropy = 8;
-  const m = new THREE.MeshStandardMaterial({ vertexColors: true, color: '#c9c5bb', roughness: 0.95, userData: { envScale: 0.25 } });
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, color, roughness: 0.95, userData: { envScale: 0.25 } }); // color：底色，吴山石芽深一些（2026-12-05）
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uRock = { value: tex };
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP;\nvarying vec3 vWN;')
