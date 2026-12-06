@@ -5,7 +5,7 @@ import { createGableHouse } from '../generators/gableHouse';
 import { createCourtyard } from '../generators/courtyard';
 import { buildSpeciesTree, speciesLeafTexture, type Species } from '../generators/speciesTree';
 import { barkMaterial, createLeafMaterial } from '../scene/vegetation';
-import { meterUV, stairsGeo, stairParapets } from './siteKit';
+import { meterUV, stairsGeo } from './siteKit';
 import { xilingStone, rubbleWall } from './xiling';
 
 /**
@@ -16,8 +16,15 @@ import { xilingStone, rubbleWall } from './xiling';
  * - 吴山其二：一棵巨大的樟树，树下白墙门屋。今天城隍阁入口对面还有一棵 700 多岁的宋樟（"吴山一号古木"），就放在城隍庙旧址北边。
  * - 吴山其四：山顶一座白墙小庙，旁边是大块的灰色石灰岩（吴山是石灰岩，有"十二生肖石"一类石芽）。放在南边那座小山头上 [推测]。
  * 城隍庙（1958 年拆，原址即今城隍阁）没有照片，这一稿不做，旧址留成空地（CHM_RESERVE）。房子的位置、多少、大小都是 [推测]。
- * 地形不挖：每栋房子地面取占地里最高的地面，往下坡的几边毛石台基一直砌到坡底；台基超过 3.5 米的地方不放房子。
+ * 设计稿 1、2 照"山上不改地貌"做：每栋房子地面取占地最高处，下坡几边砌毛石台基，门前接长台阶。
+ * 设计稿 3（用户："你这个做的太吓人了，这个楼梯太长了……它是会把地给刨平，房子是造在平地上、而不是造在斜坡上的"；
+ * 又："我叫你不要挖山啊！你把山挖得一块一块的……尽量给它 smooth 平整啊，整个过渡一下"）：
+ * 每栋房子、樟树小院、小庙底下各整平一块（地面取占地平均高，叫"垫块"），四周 WS_BLEND 米内平滑接回原坡（smoothstep，没有台坎、不砌挡墙）；
+ * 占地里高差超过 2.2 米的陡坡不放房子（留荒草坡，吴山其三前景）。房子只有一道 0.15 米的石阶沿，不再有高台基和门前长台阶。
+ * 整平后的地面 `userData.G`，设计页地形、路、树、石头都用它。
  */
+/** 垫块四周接回原坡的过渡宽度（米） */
+export const WS_BLEND = 14;
 type HFn = (x: number, z: number) => number;
 type Label = (t: string, x: number, y: number, z: number) => void;
 type P2 = [number, number];
@@ -57,35 +64,20 @@ export function createWushan(H: HFn, label?: Label): THREE.Group {
     }
     return out;
   };
-  const pathGeos: THREE.BufferGeometry[] = [], stepGeos: THREE.BufferGeometry[] = [];
-  for (const p of WS_PATHS) {
-    const s = resample(p.pts, 0.5), hw = p.w / 2;
-    for (const q of s) for (let d = -hw - 1; d <= hw + 1; d += 0.5) mark(q.x - q.tz * d, q.z + q.tx * d); // 路两边各让 1 米
-    if (p.name === '下山石阶') {
-      // 一级级：每 0.36 米一级，踏面取这一级里最高的地面 + 0.12，往下 0.5 米埋进地里（不挖）
-      const st = resample(p.pts, 0.36);
-      for (let i = 0; i < st.length - 1; i++) {
-        const a = st[i], b = st[i + 1], cx = (a.x + b.x) / 2, cz = (a.z + b.z) / 2;
-        let top = -Infinity; for (const d of [-hw, 0, hw]) top = Math.max(top, H(a.x - a.tz * d, a.z + a.tx * d), H(b.x - a.tz * d, b.z + a.tx * d));
-        top = Math.round((top + 0.12) / 0.04) * 0.04;
-        const g = new THREE.BoxGeometry(p.w, 0.6, 0.4); g.rotateY(Math.atan2(a.tx, a.tz)); g.translate(cx, top - 0.3, cz); stepGeos.push(g);
-      }
-      continue;
+  for (const p of WS_PATHS) for (const q of resample(p.pts, 0.5)) for (let d = -p.w / 2 - 1; d <= p.w / 2 + 1; d += 0.5) mark(q.x - q.tz * d, q.z + q.tx * d); // 路两边各让 1 米
+
+  // 垫块：房子底下整平的一块（中心、面宽方向 (ax, az)、进深方向 (bx, bz)、半宽、半深、地面高）
+  type Pad = { x: number; z: number; ax: number; az: number; bx: number; bz: number; hw: number; hd: number; f: number; mean: number; gx: number; gz: number; house: boolean; dead?: boolean };
+  const pads: Pad[] = [];
+  const addPad = (x: number, z: number, ax: number, az: number, hw: number, hd: number) => {
+    const bx = -az, bz = ax, na = Math.round(hw * 2), nb = Math.round(hd * 2); let sum = 0, n = 0, sa = 0, sb = 0, saa = 0, sbb = 0;
+    for (let i = -na; i <= na; i++) for (let j = -nb; j <= nb; j++) { // 对称取样（a、b 的和为 0），最小二乘拟合原坡的平面
+      const a = (i / na) * hw, b = (j / nb) * hd, y = H(x + ax * a + bx * b, z + az * a + bz * b); sum += y; n++; sa += a * y; sb += b * y; saa += a * a; sbb += b * b;
     }
-    // 石板路：带子网格，每 0.5 米一排，横向 5 个点，每点贴地 + 0.1
-    const pos: number[] = [], uv: number[] = [], idx: number[] = [];
-    const nW = 5; let along = 0;
-    s.forEach((q, i) => {
-      if (i) along += Math.hypot(q.x - s[i - 1].x, q.z - s[i - 1].z);
-      for (let j = 0; j < nW; j++) { const d = -hw + (p.w * j) / (nW - 1), x = q.x - q.tz * d, z = q.z + q.tx * d; pos.push(x, H(x, z) + 0.1, z); uv.push(d / 2, along / 2); }
-      if (i) for (let j = 0; j < nW - 1; j++) { const a = (i - 1) * nW + j, b = a + nW; idx.push(a, b, a + 1, a + 1, b, b + 1); }
-    });
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
-    g.computeVertexNormals();
-    pathGeos.push(g.toNonIndexed());
-  }
-  { const m = new THREE.Mesh(mergeGeometries(pathGeos), slab); m.name = '石板路'; m.receiveShadow = true; root.add(m); }
-  { const m = new THREE.Mesh(meterUV(mergeGeometries(stepGeos.map((g) => g.toNonIndexed())), 2), M.slab); m.name = '下山石阶'; m.castShadow = m.receiveShadow = true; root.add(m); }
+    const mean = sum / n, ka = sa / saa, kb = sb / sbb;
+    const f = Math.round(mean * 100) / 100;
+    pads.push({ x, z, ax, az, bx, bz, hw, hd, f, mean: f, gx: ka * ax + kb * bx, gz: ka * az + kb * bz, house: false }); return f;
+  };
 
   // 城隍庙旧址、大樟树、小庙一带不放民居
   const reserved = (x: number, z: number) =>
@@ -93,17 +85,17 @@ export function createWushan(H: HFn, label?: Label): THREE.Group {
     Math.hypot(x - WS_CAMPHOR.x, z - WS_CAMPHOR.z) < 13 ||
     Math.hypot(x - WS_TEMPLE.x, z - WS_TEMPLE.z) < 26;
 
+  const afterGrade: (() => void)[] = [];
   const built = new Set<string>(); // 房子、台基、台阶占的格子（台阶伸进路边让出的 1 米可以，伸进别的房子不行）
   {
     // 门屋小院：大樟树西边（在民居之前放，占下的地民居让开），院门朝东对着树（吴山其二：树后一道白墙、一座门屋）
     const cy = createCourtyard({ template: 'T2', seed: 1911, wings: 'left', gateSide: 'front' });
     const W = cy.userData.spec.width as number, D = cy.userData.spec.depth as number;
     const fx = 1, fz = 0, ox = WS_CAMPHOR.x - 8.5, oz = WS_CAMPHOR.z + 1; // 原点：正面墙外皮中点，+z 朝正面 → 转到朝东
-    let hi = -Infinity, lo = Infinity;
-    for (let a = -W / 2 - 0.3; a <= W / 2 + 0.3; a += 0.5) for (let b = -0.3; b <= D + 0.3; b += 0.5) { const px = ox - b, pz = oz + a; const y = H(px, pz); hi = Math.max(hi, y); lo = Math.min(lo, y); }
+    const fC = addPad(ox - D / 2, oz, 0, 1, W / 2 + 1, D / 2 + 1); // 院子底下整平（设计稿 3）
     for (let a = -W / 2 - 2.3; a <= W / 2 + 2.3; a += 0.5) for (let b = -2.3; b <= D + 2.3; b += 0.5) { mark(ox - b, oz + a); built.add(key(ox - b, oz + a)); } // 连同四周 2 米先占下（设计稿 1 先放民居后放小院，压在一栋民居上，用户截图）
-    cy.position.set(ox, hi + 0.05, oz); cy.rotation.y = Math.atan2(fx, fz); cy.name = '樟树下门屋小院'; root.add(cy);
-    if (hi - lo > 0.1) rubbleWall(root, M, ox - D / 2, oz, D + 0.6, W + 0.6, hi + 0.03, lo - 0.4, '门屋小院台基');
+    const padC = pads[pads.length - 1]; void fC; afterGrade.push(() => { cy.position.y = padC.f + 0.05; }); // 垫块高度要等相邻垫块调平之后才定
+    cy.position.set(ox, 0, oz); cy.rotation.y = Math.atan2(fx, fz); cy.name = '樟树下门屋小院'; root.add(cy);
   }
 
   // ---- 民居：硬山白墙黑瓦（构件库 gableHouse），12 种先做好、按位置克隆（共用材质） ----
@@ -123,10 +115,9 @@ export function createWushan(H: HFn, label?: Label): THREE.Group {
     v.g ??= createGableHouse({ width: v.w, depth: v.d, wallHeight: v.h, roofHeight: v.roof, eave: 0.55, front: v.front, doors: 2, back: k % 2 ? 'windows2' : 'wall', pier: false, upperWindows: true, aged: 0.45 + (k % 3) * 0.12, agedSeed: 300 + k });
     return v;
   };
-  const stepGeos2: THREE.BufferGeometry[] = [], parGeos: THREE.BufferGeometry[] = [];
-  const plinthGeos: THREE.BufferGeometry[] = [];
-  const houses: { x: number; z: number }[] = [];
-  /** 放一栋：中心 (x, z)，正面朝 (fx, fz)。地面取占地（含台基外 0.3）最高处，台基砌到最低处下 0.4；放不下返回 false */
+  const sillGeos: THREE.BufferGeometry[] = [];
+  const houses: { x: number; z: number; pad: Pad; fx: number; fz: number; k: number }[] = [];
+  /** 放一栋：中心 (x, z)，正面朝 (fx, fz)。占地里高差超过 2.2 米不放；放得下就记一块垫块（占地四周各宽 1 米、门前宽 1.5 米） */
   const place = (k: number, x: number, z: number, fx: number, fz: number, gapSide = 2.0, gapBack = 2.2) => {
     const v = VARS[k], rx = fz, rz = -fx; // 右手方向（面宽方向）
     const hw = v.w / 2 + 0.3, hd = v.d / 2 + 0.3;
@@ -136,32 +127,12 @@ export function createWushan(H: HFn, label?: Label): THREE.Group {
       if (occ.has(key(px, pz)) || built.has(key(px, pz)) || reserved(px, pz)) return false;
       const y = H(px, pz); hi = Math.max(hi, y); lo = Math.min(lo, y);
     }
-    if (hi - lo > 3.5 || lo < WS_LOWEST) return false;
-    // 门前条石台阶（设计稿 2，用户："有些房屋建在高台上的，你要弄些石头台阶"）：从台基顶下到门前地面，每樘门一道；离地超过 1 米两边加石栏板。
-    // 台阶占的地不能压到别的房子
-    const W2 = (lx: number, lz: number): P2 => [x + rx * lx + fx * lz, z + rz * lx + fz * lz];
-    const floor0 = hi + 0.3, zs = v.d / 2 + 0.3 - 0.02, stairs: { dx: number; lo: number; run: number }[] = [];
-    for (const dx of v.doorsX) {
-      let sl = H(...W2(dx, zs + 0.5)), run = 0;
-      for (let it = 0; it < 3; it++) { run = Math.max(1, Math.ceil((floor0 - 0.02 - sl) / 0.16) - 1) * 0.32; sl = Math.min(...[-0.8, 0, 0.8].flatMap((u) => [0.3, run / 2, run].map((t) => H(...W2(dx + u, zs + t))))); }
-      if (floor0 - 0.02 - sl < 0.22) continue;
-      for (let u = -1.2; u <= 1.2; u += 0.5) for (let t = 0; t <= run + 0.3; t += 0.5) { const c = key(...W2(dx + u, zs + t)); if (built.has(c)) return false; }
-      stairs.push({ dx, lo: sl, run });
-    }
-    for (const st of stairs) for (let u = -1.2; u <= 1.2; u += 0.5) for (let t = 0; t <= st.run + 0.3; t += 0.5) built.add(key(...W2(st.dx + u, zs + t)));
+    if (hi - lo > 1.6 || lo < WS_LOWEST) return false; // 设计稿 3：只放缓的地方（山脊顶），陡坡留荒草（吴山其三前景）
     for (let a = -hw - 0.5; a <= hw + 0.5 + 1e-6; a += 0.5) for (let b = -hd - 0.5; b <= hd + 0.5 + 1e-6; b += 0.5) built.add(key(x + rx * a + fx * b, z + rz * a + fz * b));
-    const th = Math.atan2(fx, fz);
-    for (const st of stairs) {
-      const sg = stairsGeo(1.6, floor0 - 0.02, st.lo, 0.32, 0.16, 0.3);
-      stepGeos2.push(sg.geo.translate(st.dx, 0, zs).rotateY(th).translate(x, 0, z).toNonIndexed());
-      if (floor0 - st.lo > 1) parGeos.push(stairParapets(1.6, floor0 - 0.02, st.lo, sg.run, 0.2, 0.7).translate(st.dx, 0, zs).rotateY(th).translate(x, 0, z));
-    }
     for (let a = -hw - gapSide; a <= hw + gapSide + 1e-6; a += 0.5) for (let b = -hd - gapBack; b <= hd + 0.4 + 1e-6; b += 0.5) mark(x + rx * a + fx * b, z + rz * a + fz * b);
-    const floor = hi + 0.3, g = variant(k).g!.clone();
-    g.position.set(x, floor, z); g.rotation.y = Math.atan2(fx, fz); g.name = `民居 ${houses.length + 1}`; root.add(g);
-    const pb = new THREE.BoxGeometry(v.w + 0.6, floor - 0.02 - (lo - 0.4), v.d + 0.6);
-    pb.rotateY(Math.atan2(fx, fz)); pb.translate(x, (floor - 0.02 + lo - 0.4) / 2, z); plinthGeos.push(pb.toNonIndexed());
-    houses.push({ x, z });
+    // 垫块往门前多伸 0.5 米（门口一片平地），中心随之往前挪 0.25
+    addPad(x + fx * 0.25, z + fz * 0.25, rx, rz, hw + 1, hd + 1.25); const pad = pads[pads.length - 1]; pad.house = true;
+    houses.push({ x, z, pad, fx, fz, k });
     return true;
   };
   // 设计稿 1 第一版沿路排两排，自查一看像兵营：一样的间距、一样的朝向。改成：
@@ -182,20 +153,119 @@ export function createWushan(H: HFn, label?: Label): THREE.Group {
       }
     }
   }
-  const CLUSTERS: [number, number, number][] = [[1300, 2436, 26], [1218, 2470, 18], [1214, 2580, 16], [1278, 2612, 16], [1340, 2412, 18]]; // 团心、个数上限
+  const CLUSTERS: [number, number, number][] = [[1300, 2436, 30], [1272, 2440, 20], [1228, 2468, 22], [1218, 2540, 14], [1222, 2585, 18], [1278, 2612, 16], [1340, 2412, 18]]; // 团心、个数上限
   for (const [cx, cz, n] of CLUSTERS) {
     let put = 0;
-    for (let t = 0; t < n * 12 && put < n; t++) {
+    for (let t = 0; t < n * 40 && put < n; t++) {
       const a = r() * Math.PI * 2, d = Math.sqrt(r()) * 22, x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d;
       const gx = H(x + 2, z) - H(x - 2, z), gz = H(x, z + 2) - H(x, z - 2), L = Math.hypot(gx, gz);
       let ang = L > 0.05 ? Math.atan2(-gx, -gz) : r() * Math.PI * 2; ang = Math.round(ang / (Math.PI / 12)) * (Math.PI / 12); // 正面朝下坡
       if (place(Math.floor(r() * VARS.length), x, z, Math.sin(ang), Math.cos(ang), 2.0, 2.5)) put++;
     }
   }
-  { const m = new THREE.Mesh(meterUV(mergeGeometries(plinthGeos), 3), M.rubble); m.name = '民居台基（毛石）'; m.castShadow = m.receiveShadow = true; root.add(m); }
-  if (stepGeos2.length) { const m = new THREE.Mesh(meterUV(mergeGeometries(stepGeos2.map((g) => { g.deleteAttribute('uv'); g.deleteAttribute('normal'); g.computeVertexNormals(); return g; })), 2), M.slab); m.name = '民居门前台阶'; m.castShadow = m.receiveShadow = true; root.add(m); }
-  if (parGeos.length) { const m = new THREE.Mesh(meterUV(mergeGeometries(parGeos.map((g) => { g.deleteAttribute('normal'); g.computeVertexNormals(); return g; })), 2), M.slab); m.name = '民居台阶栏板'; m.castShadow = m.receiveShadow = true; root.add(m); }
-  root.userData.stairs = stepGeos2.length;
+  // 小庙（吴山其四）连偏屋的垫块：先记下，整平地面要一起算
+  const T = WS_TEMPLE; addPad(T.x - 2.4, T.z + 0.3, 1, 0, 9.4, 5.6); const padT = pads[pads.length - 1];
+
+  // 相邻垫块的高差压到两块之间的坡不超过 35%（挨着、叠着的取同一高度）：不然两块交界一道陡坎（自查：1217, 2455 一带坡度到 5 倍）
+  {
+    const corners = (p: Pad): P2[] => [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, v]) => [p.x + p.ax * u * p.hw + p.bx * v * p.hd, p.z + p.az * u * p.hw + p.bz * v * p.hd]);
+    const distTo = (p: Pad, x: number, z: number) => { const dx = x - p.x, dz = z - p.z; return Math.hypot(Math.max(Math.abs(dx * p.ax + dz * p.az) - p.hw, 0), Math.max(Math.abs(dx * p.bx + dz * p.bz) - p.hd, 0)); };
+    const pairs: [Pad, Pad, number][] = [];
+    for (let i = 0; i < pads.length; i++) for (let j = i + 1; j < pads.length; j++) {
+      const A = pads[i], B = pads[j]; if (Math.hypot(A.x - B.x, A.z - B.z) > Math.hypot(A.hw, A.hd) + Math.hypot(B.hw, B.hd) + WS_BLEND) continue;
+      const gap = Math.min(...corners(A).map(([x, z]) => distTo(B, x, z)), ...corners(B).map(([x, z]) => distTo(A, x, z)));
+      if (gap < WS_BLEND) pairs.push([A, B, gap]);
+    }
+    // 调平后离原地面平均高超过 1.2 米的（被邻居拖着挖、垫得太多），那栋房子不放，剩下的重新调（自查：不剔的话最多挖 5.3 米、垫 5.5 米）
+    for (let round = 0; round < 60; round++) {
+      for (const p of pads) p.f = p.mean;
+      const live = pairs.filter(([A, B]) => !A.dead && !B.dead);
+      for (let it = 0; it < 80; it++) for (const [A, B, gap] of live) {
+        const ex = Math.abs(A.f - B.f) - 0.45 * gap; if (ex <= 0) continue;
+        const s2 = Math.sign(A.f - B.f) * ex / 2; A.f -= s2; B.f += s2;
+      }
+      const worst = pads.filter((p) => !p.dead && p.house && Math.abs(p.f - p.mean) > 1.0);
+      if (!worst.length) break;
+      worst.sort((a, b) => Math.abs(b.f - b.mean) - Math.abs(a.f - a.mean)).slice(0, 1).forEach((p) => (p.dead = true));
+    }
+    root.userData.dropped = pads.filter((p) => p.dead).length; root.userData.placed = houses.length;
+    for (const p of pads) p.f = Math.round(p.f * 100) / 100;
+    for (let i = pads.length - 1; i >= 0; i--) if (pads[i].dead) pads.splice(i, 1);
+    for (let i = houses.length - 1; i >= 0; i--) if (houses[i].pad.dead) houses.splice(i, 1);
+  }
+  const fT = padT.f;
+  afterGrade.forEach((fn) => fn());
+
+  // ---- 整平后的地面 G：垫块里是垫块地面；垫块外 WS_BLEND 米内平滑接回原坡（近的垫块占主导，不出台坎） ----
+  const BK = 20, buckets = new Map<string, Pad[]>();
+  for (const p of pads) {
+    const rad = Math.hypot(p.hw, p.hd) + WS_BLEND;
+    for (let i = Math.floor((p.x - rad) / BK); i <= Math.floor((p.x + rad) / BK); i++) for (let j = Math.floor((p.z - rad) / BK); j <= Math.floor((p.z + rad) / BK); j++) {
+      const kk = `${i},${j}`; (buckets.get(kk) ?? buckets.set(kk, []).get(kk)!).push(p);
+    }
+  }
+  // 垫块外：在原地面上加一个修正量。每块的修正量 = 垫块地面 − 原坡的平面（线性，平滑），按离垫块的距离 smoothstep 衰减到 0；
+  // 几块的修正量按 1/(d + 0.1)² 加权（挨着哪块就以哪块为主，边上和垫块里的地面接得上）
+  const G: HFn = (x, z) => {
+    const h = H(x, z), list = buckets.get(`${Math.floor(x / BK)},${Math.floor(z / BK)}`);
+    if (!list) return h;
+    let cov = 0, num = 0, den = 0;
+    for (const p of list) {
+      const dx = x - p.x, dz = z - p.z, la = dx * p.ax + dz * p.az, lb = dx * p.bx + dz * p.bz, a = Math.abs(la) - p.hw, b = Math.abs(lb) - p.hd;
+      const d = Math.hypot(Math.max(a, 0), Math.max(b, 0));
+      if (d <= 0) return p.f;
+      if (d >= WS_BLEND) continue;
+      const t = 1 - d / WS_BLEND, sm = t * t * (3 - 2 * t), w = sm / ((d + 0.1) * (d + 0.1));
+      // 修正量 = 垫块地面 − 原坡平面，再减去垫块边上最近一点"原地面与平面之差"：到了垫块边上正好等于 垫块地面 − 原地面，接得上
+      const ca = Math.max(-p.hw, Math.min(p.hw, la)), cb = Math.max(-p.hd, Math.min(p.hd, lb)), ex = p.x + p.ax * ca + p.bx * cb, ez = p.z + p.az * ca + p.bz * cb;
+      const plane = (qx: number, qz: number) => p.mean + p.gx * (qx - p.x) + p.gz * (qz - p.z);
+      const c = p.f - plane(x, z) - (H(ex, ez) - plane(ex, ez));
+      cov = Math.max(cov, sm); num += w * c; den += w;
+    }
+    return den ? h + cov * (num / den) : h;
+  };
+  root.userData.G = G;
+  root.userData.pads = pads;
+
+  // ---- 路（整平后的地面上）：石板路贴地 + 0.1；下山石阶一级级 ----
+  const pathGeos: THREE.BufferGeometry[] = [], stepGeos: THREE.BufferGeometry[] = [];
+  for (const p of WS_PATHS) {
+    const s = resample(p.pts, 0.5), hw = p.w / 2;
+    if (p.name === '下山石阶') {
+      // 一级级：每 0.36 米一级，踏面取这一级里最高的地面 + 0.12，往下 0.5 米埋进地里（不挖）
+      const st = resample(p.pts, 0.36);
+      for (let i = 0; i < st.length - 1; i++) {
+        const a = st[i], b = st[i + 1], cx = (a.x + b.x) / 2, cz = (a.z + b.z) / 2;
+        let top = -Infinity; for (const d of [-hw, 0, hw]) top = Math.max(top, G(a.x - a.tz * d, a.z + a.tx * d), G(b.x - a.tz * d, b.z + a.tx * d));
+        top = Math.round((top + 0.12) / 0.04) * 0.04;
+        const g = new THREE.BoxGeometry(p.w, 0.6, 0.4); g.rotateY(Math.atan2(a.tx, a.tz)); g.translate(cx, top - 0.3, cz); stepGeos.push(g);
+      }
+      continue;
+    }
+    // 石板路：带子网格，每 0.5 米一排，横向 5 个点，每点贴地 + 0.1
+    const pos: number[] = [], uv: number[] = [], idx: number[] = [];
+    const nW = 5; let along = 0;
+    s.forEach((q, i) => {
+      if (i) along += Math.hypot(q.x - s[i - 1].x, q.z - s[i - 1].z);
+      for (let j = 0; j < nW; j++) { const d = -hw + (p.w * j) / (nW - 1), x = q.x - q.tz * d, z = q.z + q.tx * d; pos.push(x, G(x, z) + 0.1, z); uv.push(d / 2, along / 2); }
+      if (i) for (let j = 0; j < nW - 1; j++) { const a = (i - 1) * nW + j, b = a + nW; idx.push(a, b, a + 1, a + 1, b, b + 1); }
+    });
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
+    g.computeVertexNormals();
+    pathGeos.push(g.toNonIndexed());
+  }
+  { const m = new THREE.Mesh(mergeGeometries(pathGeos), slab); m.name = '石板路'; m.receiveShadow = true; root.add(m); }
+  { const m = new THREE.Mesh(meterUV(mergeGeometries(stepGeos.map((g) => g.toNonIndexed())), 2), M.slab); m.name = '下山石阶'; m.castShadow = m.receiveShadow = true; root.add(m); }
+
+
+  // ---- 民居：放在垫块地面上，底下一道 0.15 米条石阶沿（比墙宽 0.2） ----
+  for (const h of houses) {
+    const v = variant(h.k), g = v.g!.clone(), th = Math.atan2(h.fx, h.fz);
+    const y = h.pad.f;
+    g.position.set(h.x, y + 0.15, h.z); g.rotation.y = th; g.name = `民居 ${sillGeos.length + 1}`; root.add(g);
+    sillGeos.push(new THREE.BoxGeometry(v.w + 0.4, 0.43, v.d + 0.4).rotateY(th).translate(h.x, y + 0.13 - 0.215, h.z).toNonIndexed());
+  }
+  { const m = new THREE.Mesh(meterUV(mergeGeometries(sillGeos), 2), M.slab); m.name = '民居阶沿'; m.castShadow = m.receiveShadow = true; root.add(m); }
 
   // ---- 大樟树（吴山其二）和树下的门屋小院 ----
   const bark = barkMaterial(), leaf: Partial<Record<Species, THREE.MeshStandardMaterial>> = {};
@@ -204,7 +274,7 @@ export function createWushan(H: HFn, label?: Label): THREE.Group {
     leaf[kind] ??= createLeafMaterial(0xffffff, speciesLeafTexture(kind));
     const g = new THREE.Group(); g.name = name;
     const a = new THREE.Mesh(tg.trunk, bark), b = new THREE.Mesh(tg.leaves, leaf[kind]!); a.castShadow = b.castShadow = true; a.receiveShadow = true; g.add(a, b);
-    let lo = Infinity; for (let t = 0; t < 8; t++) lo = Math.min(lo, H(x + Math.cos(t) * hgt * 0.05, z + Math.sin(t) * hgt * 0.05));
+    let lo = Infinity; for (let t = 0; t < 8; t++) lo = Math.min(lo, G(x + Math.cos(t) * hgt * 0.05, z + Math.sin(t) * hgt * 0.05));
     g.position.set(x, lo - 0.15, z); g.rotation.y = seed * 1.7; root.add(g); return g;
   };
   { // 照片里树冠又宽又密、比树高还宽。一棵树的叶团只有十几团，放大了就稀（自查截图：从树下看全是天），另叠三份不同种子的叶团（不带枝干），转开角度、略缩小，填满树冠
@@ -217,27 +287,14 @@ export function createWushan(H: HFn, label?: Label): THREE.Group {
 
   // ---- 山顶小庙和石头（吴山其四） ----
   {
-    const T = WS_TEMPLE; let hi = -Infinity, lo = Infinity;
-    for (let a = -6; a <= 6; a += 0.5) for (let b = -5; b <= 5; b += 0.5) { const y = H(T.x + a, T.z + b); hi = Math.max(hi, y); lo = Math.min(lo, y); }
-    const f = hi + 0.45;
-    rubbleWall(root, M, T.x, T.z, 12.2, 9.6, f, lo - 0.4, '小庙台基');
-    { // 北边（山脊路上来的一边）几级条石踏步，从台基顶下到路面
-      const zo = T.z - 4.8 - 0.02, lo2 = H(T.x, zo - 2) + 0.1, st = stairsGeo(2.4, f - 0.02, lo2, 0.32, 0.16, 0.3);
-      const sm = new THREE.Mesh(st.geo, M.slab); sm.rotation.y = Math.PI; sm.position.set(T.x, 0, zo); sm.name = '小庙踏步'; sm.castShadow = sm.receiveShadow = true; root.add(sm);
-      root.userData.templePlinth = { f, lo, steps: f - lo2 };
-    }
-    { // 台基高出坡面 1 米以上的几边立石栏（规矩：台边临空立栏杆，不砌墙）。北边让出踏步，西边接偏屋不立
-      const x0 = T.x - 5.8, x1 = T.x + 5.8, z0 = T.z - 4.5, z1 = T.z + 4.5;
-      const drop = (xa: number, za: number, xb: number, zb: number, ox: number, oz: number) => { let m = Infinity; for (let t = 0; t <= 1; t += 0.1) m = Math.min(m, H(xa + (xb - xa) * t + ox, za + (zb - za) * t + oz)); return f - m; };
-      const runs: [P2, P2, number, number][] = [[[x0, z1], [x1, z1], 0, 1.2], [[x1, z0], [x1, z1], 1.2, 0], [[x0, z0], [T.x - 1.6, z0], 0, -1.2], [[T.x + 1.6, z0], [x1, z0], 0, -1.2]];
-      const posts = new Set<string>(); // 两段石栏在转角共用一根望柱（只立一次，不叠面）
-      for (const [a2, b2, ox, oz] of runs) if (drop(a2[0], a2[1], b2[0], b2[1], ox, oz) > 1) root.add(stoneRail(a2, b2, f, M.slab, posts));
-    }
+    // 设计稿 3：庙和偏屋造在整平的山顶上（吴山其四：庙贴地，门前一条平土路），只有一道 0.45 米台明、正面三级踏步
+    const f = fT;
+    rubbleWall(root, M, T.x, T.z, 10.2, 7.8, f + 0.45, f - 0.3, '小庙台明');
+    { const st = stairsGeo(2.4, f + 0.45 - 0.02, f + 0.02, 0.32, 0.15, 0.3); const sm = new THREE.Mesh(st.geo, M.slab); sm.rotation.y = Math.PI; sm.position.set(T.x, 0, T.z - 3.95 - 0.02); sm.name = '小庙踏步'; sm.castShadow = sm.receiveShadow = true; root.add(sm); }
     const hall = createHall({ width: 8.6, depth: 6.2, bays: 3, storeys: 1, storey1: 3.4, roofOver: 0.8, roofHeight: 2.0, lift: 0.35, front: 'window', back: 'wall', plainFront: ['win', 'door', 'win'], plainBack: ['wall', 'wall', 'wall'], aged: 0.6, agedSeed: 1912 });
-    hall.position.set(T.x, f, T.z); hall.rotation.y = Math.PI; hall.name = '山顶小庙'; root.add(hall); // 正面朝北（朝城）
-    const side = createGableHouse({ width: 5.2, depth: 4.2, wallHeight: 3.0, roofHeight: 1.4, eave: 0.45, front: 'door', back: 'wall', aged: 0.6, agedSeed: 1913 });
-    side.position.set(T.x - 8.2, f - 0.15, T.z + 0.6); side.rotation.y = -Math.PI / 2; side.name = '小庙偏屋'; root.add(side);
-    rubbleWall(root, M, T.x - 8.2, T.z + 0.6, 4.9, 5.8, f - 0.15, lo - 0.45, '偏屋台基');
+    hall.position.set(T.x, f + 0.45, T.z); hall.rotation.y = Math.PI; hall.name = '山顶小庙'; root.add(hall); // 正面朝北（朝城）
+    const side = createGableHouse({ width: 5.2, depth: 4.2, wallHeight: 3.0, roofHeight: 1.4, eave: 0.45, front: 'door', back: 'wall', pier: false, aged: 0.6, agedSeed: 1913 }, M.slab);
+    side.position.set(T.x - 8.2, f + 0.15, T.z + 0.6); side.rotation.y = -Math.PI / 2; side.name = '小庙偏屋'; root.add(side);
 
     // 石灰岩石芽：小庙东边、北边一堆，竖向溶蚀纹，灰色（照灵隐飞来峰石的做法）
     const rockMat = new THREE.MeshStandardMaterial({ vertexColors: true, color: '#4f4b43', roughness: 0.97 }); // 设计页天光把竖面打得发白发蓝，底色压暗偏暖
@@ -255,7 +312,7 @@ export function createWushan(H: HFn, label?: Label): THREE.Group {
         col.push(c, c * 0.95, c * 0.86);
       }
       geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); geo.deleteAttribute('uv');
-      let ly = Infinity; for (let t = 0; t < 8; t++) ly = Math.min(ly, H(x + Math.cos(t) * sx * 0.7, z + Math.sin(t) * sz * 0.7));
+      let ly = Infinity; for (let t = 0; t < 8; t++) ly = Math.min(ly, G(x + Math.cos(t) * sx * 0.7, z + Math.sin(t) * sz * 0.7));
       const sm = mergeVertices(geo); sm.rotateY(r() * 6).translate(x, ly - 0.3, z); sm.computeVertexNormals(); rocks.push(sm); // 合并顶点再算法线：不然一面一面的（自查截图）
     }
     const m = new THREE.Mesh(mergeGeometries(rocks), rockMat); m.name = '石灰岩石芽'; m.castShadow = m.receiveShadow = true; root.add(m);
@@ -275,7 +332,7 @@ export function createWushan(H: HFn, label?: Label): THREE.Group {
 
   root.userData.houses = houses.length;
   if (label) {
-    const ly = (x: number, z: number, d = 12) => H(x, z) + d;
+    const ly = (x: number, z: number, d = 12) => G(x, z) + d;
     label('吴山（城隍山）民居', 1300, ly(1300, 2420, 16), 2420);
     label('大樟树（宋樟）', WS_CAMPHOR.x, ly(WS_CAMPHOR.x, WS_CAMPHOR.z, 24), WS_CAMPHOR.z);
     label('城隍庙旧址（没有照片，留空）', (CHM_RESERVE.x0 + CHM_RESERVE.x1) / 2, ly(1270, 2527, 8), (CHM_RESERVE.z0 + CHM_RESERVE.z1) / 2);
@@ -283,19 +340,4 @@ export function createWushan(H: HFn, label?: Label): THREE.Group {
     label('下山石阶', 1366, ly(1366, 2318, 6), 2318);
   }
   return root;
-}
-
-/** 一段石栏：方望柱 + 实心栏板 + 扶手（照放鹤亭那道），从 a 到 b，底面高 y */
-function stoneRail(a: P2, b: P2, y: number, mat: THREE.Material, posts: Set<string>): THREE.Group {
-  const g = new THREE.Group(), L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.round(L / 1.8)), ang = Math.atan2(b[0] - a[0], b[1] - a[1]);
-  g.name = '石栏';
-  for (let i = 0; i <= n; i++) {
-    const t = i / n, px = a[0] + (b[0] - a[0]) * t, pz = a[1] + (b[1] - a[1]) * t, k = `${px.toFixed(2)},${pz.toFixed(2)}`;
-    if (posts.has(k)) continue; posts.add(k);
-    const p = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.95, 0.22), mat); p.position.set(px, y + 0.475, pz); p.rotation.y = ang; g.add(p);
-  }
-  const panel = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.6, L - 0.24), mat); panel.position.set((a[0] + b[0]) / 2, y + 0.35, (a[1] + b[1]) / 2); panel.rotation.y = ang; g.add(panel);
-  const rail = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.1, L - 0.24), mat); rail.position.set((a[0] + b[0]) / 2, y + 0.78, (a[1] + b[1]) / 2); rail.rotation.y = ang; g.add(rail);
-  g.traverse((o) => { if (o instanceof THREE.Mesh) { o.castShadow = true; o.receiveShadow = true; } });
-  return g;
 }
