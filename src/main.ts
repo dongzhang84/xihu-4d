@@ -2480,13 +2480,10 @@ async function build() {
       fly(first(vJc), vJc.target, 29, 30.5); stop('南屏晚钟', vJc, 40, 30.5, 4);
       fly(first(vHg), vHg.target, 34.5, 37); stop('花港观鱼', vHg, -40, 37, 4);
       fly(first(vSt), vSt.target, 41, 43.5); stop('三潭印月', vSt, 60, 43.5, 5, 4);
-      // 苏堤春晓：贴着堤往北低飞过压堤桥（不环绕）
-      const ys = sudiS[yadiI], north = sudiPoint(ys + 100).z < sudiPoint(ys).z ? 1 : -1;
-      const glideN = (s: number, t: number) => { const q = sudiPoint(ys + north * s), f = sudiPoint(ys + north * (s + 80)); key(t, V(q.x - q.sx * 30, 9, q.z - q.sz * 30), V(f.x, 3, f.z)); };
-      { const q = sudiPoint(ys - north * 250); fly(V(q.x - q.sx * 30, 9, q.z - q.sz * 30), V(q.x, 3, q.z), 48.5, 50); }
-      glideN(-250, 50); glideN(-50, 52.5); glideN(150, 55);
-      caps.push({ text: '苏堤春晓', t0: 50.2, t1: 54.8 });
-      fly(first(vQy), vQy.target, 55, 56.5); stop('曲院风荷', vQy, 40, 56.5, 4);
+      // 苏堤春晓：停在压堤桥（桥和桥头的房子），按钮视角出发环绕（12-05 用户看了第一版："苏堤要在一条桥和房子那里停留，而不是草草走过整个苏堤"）
+      const vSd = lv('苏堤');
+      fly(first(vSd), vSd.target, 48.5, 50); stop('苏堤春晓', vSd, 45, 50, 4.5, 3);
+      fly(first(vQy), vQy.target, 54.5, 56.5); stop('曲院风荷', vQy, 40, 56.5, 4);
       fly(first(vBg), vBg.target, 60.5, 65); stop('双峰插云', vBg, -25, 65, 5, 2);
       // 收尾：从北高峰慢慢拉高拉远，全湖入画，淡出
       { const l = keys[keys.length - 1]; key(73, l.pos.clone().add(l.pos.clone().sub(l.target).setY(0).multiplyScalar(1.2)).add(V(0, 160, 0)), l.target.clone().lerp(V(-500, 0, 1700), 0.5)); }
