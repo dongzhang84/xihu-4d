@@ -15,7 +15,7 @@
 | 净慈寺（南屏晚钟） | [jingci.html](jingci.html) | 共 11 版（设计页、地基、主地图逐轮算，最近 2026-12-03）；主地图 v11 | [净慈寺_修改记录](../docs/research/净慈寺_修改记录.md) | [净慈寺](../docs/调研/净慈寺.md) |
 | 曲院风荷（1915） | [quyuan.html](quyuan.html) | 共 2 版（设计页、地基、主地图逐轮算，最近 2026-12-03）；主地图 v2 | [曲院风荷_修改记录](../docs/research/曲院风荷_修改记录.md) | [曲院风荷](../docs/调研/曲院风荷.md) |
 | 白云庵（漪园，1915） | [baiyunan.html](baiyunan.html) | 共 9 版（设计页、地基、主地图逐轮算，最近 2026-12-03）；主地图 v9 | [白云庵_修改记录](../docs/research/白云庵_修改记录.md) | [白云庵](../docs/调研/白云庵.md) |
-| 钱王祠（表忠观，约 1915） | [qianwangci.html](qianwangci.html) | 共 13 版（设计页、地基、主地图逐轮算，最近 2026-12-06）；主地图 v13 | [钱王祠_修改记录](../docs/research/钱王祠_修改记录.md) | [钱王祠](../docs/research/钱王祠.md) |
+| 钱王祠（表忠观，约 1915） | [qianwangci.html](qianwangci.html) | 共 14 版（设计页、地基、主地图逐轮算，最近 2026-12-06）；主地图 v14 | [钱王祠_修改记录](../docs/research/钱王祠_修改记录.md) | [钱王祠](../docs/research/钱王祠.md) |
 | 岳王庙和岳飞墓（约 1915） | [yuewang.html](yuewang.html) | 共 11 版（设计页、地基、主地图逐轮算，最近 2026-12-04）；主地图 v11 | [岳王庙_修改记录](../docs/research/岳王庙_修改记录.md) | [岳王庙](../docs/research/岳王庙.md) |
 | 郭庄（1915 年叫宋庄、端友别墅） | [guozhuang.html](guozhuang.html) | 共 5 版（设计页、地基、主地图逐轮算，最近 2026-12-04）；主地图 v5 | [郭庄_修改记录](../docs/research/郭庄_修改记录.md) | [郭庄](../docs/research/郭庄.md) |
 | 俞楼（今俞曲园纪念馆，约 1915） | [yulou.html](yulou.html) | 共 7 版（设计页、地基、主地图逐轮算，最近 2026-12-05）；主地图 v7 | [俞楼_修改记录](../docs/research/俞楼_修改记录.md) | [俞楼](../docs/research/俞楼.md) |
@@ -203,6 +203,7 @@
 
 | 轮次 | 改了什么 | 审阅图 |
 |---|---|---|
+| 主地图 v14 | 院里两块草地改张公祠细碎石（用户） | [qianwangci-main-6.jpg](钱王祠/qianwangci-main-6.jpg) |
 | 主地图 v13 | 后门改构件库院墙墙门：门垛、一对木门、小瓦门头（用户："怎么那么大个屋顶啊"） | [qianwangci-main-5.jpg](钱王祠/qianwangci-main-5.jpg) |
 | 主地图 v12 | 随南山路改线：后墙朝南山路开门，门外条石甬道接到路边（用户："弄一个甬道进入钱王祠，然后在南山路这个方向再开一扇门"） | [qianwangci-main-4.jpg](钱王祠/qianwangci-main-4.jpg) |
 | 入库 | 放进主地图：换掉柳浪闻莺的院墙门屋占位，院子整平、四周缓坡 | [qianwangci-main-1.jpg](钱王祠/qianwangci-main-1.jpg) |
