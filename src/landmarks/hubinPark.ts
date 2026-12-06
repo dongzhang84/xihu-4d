@@ -39,8 +39,10 @@ export function hubinLines(H: (x: number, z: number) => number) {
     }
     return { p: R[R.length - 1], n: [-1, 0] };
   };
+  // 法向在路拐弯前后 ±45 米内平滑过渡（2026-12-05 用户截图闪烁：花市路口拐 32°，法向一下跳过去，湖一侧几十米长的横带交叉折叠，草坪自己叠成几层）
+  const smoothN = (z: number): P2 => { let sx = 0, sz = 0; for (let dz = -45; dz <= 45; dz += 3) { const w = 46 - Math.abs(dz), q = along(Math.max(HUBIN.z0, Math.min(R[R.length - 1][1], z + dz))).n; sx += q[0] * w; sz += q[1] * w; } const l = Math.hypot(sx, sz); return [sx / l, sz / l]; };
   for (let z = HUBIN.z0; z <= HUBIN.z1; z += 3) {
-    const { p, n } = along(z); const e: P2 = [p[0] + n[0] * HUBIN.roadHalf, p[1] + n[1] * HUBIN.roadHalf];
+    const { p } = along(z), n = smoothN(z); const e: P2 = [p[0] + n[0] * HUBIN.roadHalf, p[1] + n[1] * HUBIN.roadHalf];
     let d = HUBIN.roadHalf; while (d < 120 && H(p[0] + n[0] * d, p[1] + n[1] * d) > 0.15) d += 0.5;
     east.push(e); shore.push([p[0] + n[0] * d, p[1] + n[1] * d]); nrm.push(n);
   }
@@ -103,6 +105,10 @@ export function createHubinPark(G: (x: number, z: number) => number, H: (x: numb
     const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx); geo.computeVertexNormals();
     const lawn = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: tex('textures/ground/grass.jpg', 1), color: '#a8cf78', roughness: 1, side: THREE.DoubleSide })); // 贴图偏黄褐，压绿
     lawn.name = '草坪'; lawn.receiveShadow = true; grp.add(lawn);
+    // 自检：草坪横带有没有翻折（相邻两条交叉，三角朝向反了 → 同一张网格自己叠，闪烁；叠面检查只查不同网格之间，查不到）
+    let pz = 0, nz2 = 0; for (let t = 0; t < idx.length; t += 3) { const [a2, b2, c2] = [idx[t], idx[t + 1], idx[t + 2]].map((v) => [pos[v * 3], pos[v * 3 + 2]]); const cr = (b2[0] - a2[0]) * (c2[1] - a2[1]) - (b2[1] - a2[1]) * (c2[0] - a2[0]); if (cr > 1e-6) pz++; else if (cr < -1e-6) nz2++; }
+    const flip = Math.min(pz, nz2);
+    if (flip) console.warn(`湖滨公园草坪：${flip} 个三角翻折（会叠面闪烁）`);
   }
   // 临湖步道：矮墙里侧 1.2 米宽的土路（踩实的泥土，压在草坪上 4 厘米）
   {

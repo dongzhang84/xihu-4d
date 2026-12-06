@@ -212,7 +212,7 @@ export function buildStreets(c: StreetsInput) {
     for (let i = 0; i < P.length; i++) {
       const a = P[Math.max(0, i - 1)], bb = P[Math.min(P.length - 1, i + 1)];
       let dx = bb[0] - a[0], dz = bb[1] - a[1]; const n = Math.hypot(dx, dz) || 1; dx /= n; dz /= n;
-      const nx = -dz, nz = dx, y = yAt(P[i][0], P[i][1], r.kind);
+      const nx = -dz, nz = dx, y = yAt(P[i][0], P[i][1], r.kind) - (r.kind !== 'lane' && surf(r) === 'dirt' ? 0.08 : 0); // 新市场 6 米泥路比石板路低 8 厘米：同高时十字路口两张路面叠着，泥路三角冒到石板上（2026-12-05 用户：石头路优先盖在泥路上面）
       L.push([P[i][0] + nx * hw, y, P[i][1] + nz * hw]); R.push([P[i][0] - nx * hw, y, P[i][1] - nz * hw]);
     }
     for (let i = 1; i < P.length; i++) {
