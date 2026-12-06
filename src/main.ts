@@ -180,7 +180,11 @@ if (skyArg && skyArg.length === 3 && skyArg.every(Number.isFinite)) {
 if (query.get('clouds')) atmoOpts.clouds = Number(query.get('clouds'));
 if (query.get('skygain')) atmoOpts.skyGain = Number(query.get('skygain'));
 
-if (query.get('sky') !== 'old') atmoOpts.style = 'painted'; // 2026-12-05 sky-v2：画的蓝天白云；?sky=old 回到原来的物理天空对照
+// 天空（2026-12-05 晚，用户："白云保持不变，天空颜色改回第一版本，然后水倒映颜色也改成第一版……把你现在天空一片蓝水面也是一片蓝的称为第三版，我们回到第一版"）：
+// 默认 = 第一版的物理天空（天色、雾、环境光都是原来的）+ 现在的照片积云（物理天空自己那几缕着色器云去掉）；水照第一版原样映出来。
+// ?sky=painted 看第三版画的蓝天（git tag water-v3 是第三版连同蓝水的整套）；?sky=old 完全原来的第一版（不加照片云）
+if (query.get('sky') === 'painted') atmoOpts.style = 'painted';
+else if (query.get('sky') !== 'old') atmoOpts.photoClouds = true;
 const scene = new THREE.Scene();
 const atmo = createAtmosphere(renderer, scene, atmoOpts);
 // 调试：?linear&exp=0.1 换成线性色调映射，按线性值测亮度；?env=天光强度 ?sunI=直射光强度；?shadowtest 在 ?cam 目标处放红方块和白板看影子
@@ -1725,7 +1729,7 @@ async function build() {
       if (!query.has('nohubin')) { scene.add(placeHubinPark({ heightAt: terrain.heightAt, groundAt: gAt, terrainMesh: terrain.mesh, city, vegGroups: [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])] })); tmark('湖滨公园'); }
       // 吴山（城隍山）山上民居、大樟树、山顶小庙（约 1915；2026-12-05 用户审过 design/wushan.html 设计稿 4："就可以直接 merge 到 3D 的那个 main branch 了"）：
       // 房子造在整平的地上、四周平滑接回原坡，山上铺 0.5 米局部地面（landmarks/wushanPlace.ts）。?nows 调试对照
-      if (!query.has('nows')) { scene.add(placeWushan(terrain, [vegGroup, hillDetGroup].filter((g): g is THREE.Object3D => !!g))); tmark('吴山'); }
+      if (!query.has('nows')) { scene.add(placeWushan(terrain, [vegGroup, hillDetGroup].filter((g): g is THREE.Object3D => !!g), { roads: city.userData.streets?.roads, wallRing: (cityData as unknown as { wall: { pts: [number, number][] }[] }).wall.flatMap((w) => w.pts) })); tmark('吴山'); }
       // 柳浪闻莺：岸带铺在它上面、岸边地形压到了水下，石板道和树按最终地面重新落地，再沿湖岸种一排柳树（12-03 用户："钱王祠前的路断了""几棵树在水里""没有很多柳树"）
       if (liulangGrp) {
         const llg = liulangGrp, band = query.has('noshore') ? null : (shore.getObjectByName('湖岸岸带') as THREE.Mesh | undefined);

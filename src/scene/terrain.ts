@@ -127,6 +127,12 @@ export function createSplatMaterial(tex: GroundTextures): THREE.MeshStandardMate
     tOverlay: { value: null as THREE.Texture | null },
     overlayBox: { value: new THREE.Vector4(0, 0, 1, 1) },
     overlayOn: { value: 0 },
+    // 第二张（12-05 晚吴山"着色为主"，北山占了第一张）：同样的 r 灌丛、g 裸岩、b 深浅、a 盖多少；草、岩石的色调可以另给
+    tOverlay2: { value: null as THREE.Texture | null },
+    overlayBox2: { value: new THREE.Vector4(0, 0, 1, 1) },
+    overlayOn2: { value: 0 },
+    overlayGrass2: { value: new THREE.Vector3(1.0, 1.4, 0.85) },
+    overlayRock2: { value: new THREE.Vector3(0.95, 0.76, 0.62) },
   };
   mat.userData.overlay = uniforms;
   mat.onBeforeCompile = (shader) => {
@@ -136,9 +142,10 @@ export function createSplatMaterial(tex: GroundTextures): THREE.MeshStandardMate
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSplat = splat;\nvGroundPos = (modelMatrix * vec4(position, 1.0)).xyz;');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
-uniform sampler2D tGrass, tForest, tRock, tMud, tOverlay;
-uniform vec4 overlayBox;
-uniform float overlayOn;
+uniform sampler2D tGrass, tForest, tRock, tMud, tOverlay, tOverlay2;
+uniform vec4 overlayBox, overlayBox2;
+uniform float overlayOn, overlayOn2;
+uniform vec3 overlayGrass2, overlayRock2;
 varying vec4 vSplat;
 varying vec3 vGroundPos;
 vec3 twoScale(sampler2D t, vec2 p, float near, float far) {
@@ -165,6 +172,17 @@ if (overlayOn > 0.5) {
             + vec3(0.04, 0.082, 0.029) * (0.55 + 1.3 * dot(twoScale(tForest, gp, 6.0, 47.0), vec3(0.3, 0.59, 0.11))) * ws // 灌丛：深绿，只借林地贴图的明暗（12-04 用户："远处看像发霉了一样，搞成深绿色就好"——原来整张林地贴图压暗，偏灰褐）
             + twoScale(tRock, gp, 7.0, 53.0) * vec3(0.95, 0.76, 0.62) * wr;
     ground = mix(ground, og * (0.8 + 0.4 * o.b), o.a); // 深浅幅度收小（原来 0.5–1.5 倍，远看一块块斑） // 灌丛压得很深、岩石偏红：远看要和效果图一样有一圈深色灌丛（第一次调成 0.36 远看看不出）
+  }
+}
+if (overlayOn2 > 0.5) {
+  vec2 ouv = (gp - overlayBox2.xy) / (overlayBox2.zw - overlayBox2.xy);
+  if (ouv.x >= 0.0 && ouv.x <= 1.0 && ouv.y >= 0.0 && ouv.y <= 1.0) {
+    vec4 o = texture2D(tOverlay2, vec2(ouv.x, 1.0 - ouv.y));
+    float wr = o.g, ws = o.r * (1.0 - o.g), wg = (1.0 - o.r) * (1.0 - o.g);
+    vec3 og = twoScale(tGrass, gp, 5.0, 41.0) * overlayGrass2 * wg
+            + vec3(0.04, 0.082, 0.029) * (0.55 + 1.3 * dot(twoScale(tForest, gp, 6.0, 47.0), vec3(0.3, 0.59, 0.11))) * ws
+            + twoScale(tRock, gp, 7.0, 53.0) * overlayRock2 * wr;
+    ground = mix(ground, og * (0.8 + 0.4 * o.b), o.a);
   }
 }
 diffuseColor.rgb *= ground;`);
@@ -194,8 +212,12 @@ export function createOuterGround(meta: TerrainMeta, color: THREE.Color): THREE.
 }
 
 /** 给地形叠一张地面颜色图（近山着色为主，2026-12-04）：box = [x0, z0, x1, z1]（世界米），贴图第 0 行是 z0；alpha = 盖多少 */
-export function setTerrainOverlay(mesh: THREE.Mesh, tex: THREE.Texture, box: [number, number, number, number]): void {
-  const u = (mesh.material as THREE.MeshStandardMaterial).userData.overlay as { tOverlay: { value: THREE.Texture | null }; overlayBox: { value: THREE.Vector4 }; overlayOn: { value: number } } | undefined;
+export function setTerrainOverlay(mesh: THREE.Mesh, tex: THREE.Texture, box: [number, number, number, number], slot: 1 | 2 = 1, tint?: { grass?: [number, number, number]; rock?: [number, number, number] }): void {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const u = (mesh.material as THREE.MeshStandardMaterial).userData.overlay as Record<string, { value: any }> | undefined;
   if (!u) return;
-  u.tOverlay.value = tex; u.overlayBox.value.set(box[0], box[1], box[2], box[3]); u.overlayOn.value = 1;
+  const k = slot === 2 ? '2' : '';
+  u['tOverlay' + k].value = tex; (u['overlayBox' + k].value as THREE.Vector4).set(box[0], box[1], box[2], box[3]); u['overlayOn' + k].value = 1;
+  if (slot === 2 && tint?.grass) (u.overlayGrass2.value as THREE.Vector3).set(...tint.grass);
+  if (slot === 2 && tint?.rock) (u.overlayRock2.value as THREE.Vector3).set(...tint.rock);
 }

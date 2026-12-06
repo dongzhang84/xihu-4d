@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { recomputeTerrainNormals } from '../scene/terrainNormals';
 import { createWushan, WS_BOX } from './wushan';
+import { paintWushanDirt, wushanOverlay, insideRing, WUSHAN_TINT, WS_PAINT, type WushanCover } from './wushanGround';
+import { setTerrainOverlay } from '../scene/terrain';
 
 /**
  * 吴山（城隍山）山上民居、大樟树、山顶小庙放进主地图（2026-12-05 用户审过 design/wushan.html 设计稿 4："加点窗和门之后，就可以直接 merge 到 3D 的那个 main branch 了"）。
@@ -19,7 +21,7 @@ export function wushanReserve(H: (x: number, z: number) => number): { box: [numb
   return { box: [WS_BOX.x0, WS_BOX.x1, WS_BOX.z0, WS_BOX.z1], at: (x, z) => x >= WS_BOX.x0 && x <= WS_BOX.x1 && z >= WS_BOX.z0 && z <= WS_BOX.z1 && H(x, z) >= SLOPE_MIN };
 }
 
-export function placeWushan(terrain: Terrain, vegGroups: THREE.Object3D[]): THREE.Group {
+export function placeWushan(terrain: Terrain, vegGroups: THREE.Object3D[], opts: { roads?: { pts: [number, number][]; width: number }[]; wallRing?: [number, number][] } = {}): THREE.Group {
   const mt = terrain.meta, geo = terrain.mesh.geometry as THREE.BufferGeometry;
   const pa = geo.getAttribute('position') as THREE.BufferAttribute, col = geo.getAttribute('color') as THREE.BufferAttribute, spl = geo.getAttribute('splat') as THREE.BufferAttribute;
   const sample = (x: number, z: number, attr: THREE.BufferAttribute, c: number) => {
@@ -28,8 +30,10 @@ export function placeWushan(terrain: Terrain, vegGroups: THREE.Object3D[]): THRE
     return at(i, j) * (1 - a) * (1 - b) + at(i + 1, j) * a * (1 - b) + at(i, j + 1) * (1 - a) * b + at(i + 1, j + 1) * a * b;
   };
   const dem = (x: number, z: number) => sample(x, z, pa, 1);
-  const site = createWushan(dem);
+  const site = createWushan(dem, undefined, { roads: opts.roads });
+  console.log('[吴山] 接城里的路', JSON.stringify(site.userData.connectors));
   const G = site.userData.G as (x: number, z: number) => number, clearVeg = site.userData.clearVeg as (x: number, z: number) => boolean;
+  const cover = site.userData.cover as (x: number, z: number) => WushanCover;
 
   const i0 = Math.floor((WS_BOX.x0 - mt.x0) / mt.cell), i1 = Math.ceil((WS_BOX.x1 - mt.x0) / mt.cell);
   const j0 = Math.floor((WS_BOX.z0 - mt.z0) / mt.cell), j1 = Math.ceil((WS_BOX.z1 - mt.z0) / mt.cell);
@@ -57,6 +61,7 @@ export function placeWushan(terrain: Terrain, vegGroups: THREE.Object3D[]): THRE
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(patchPos, 3)); g.setAttribute('color', new THREE.BufferAttribute(cc, 3)); g.setAttribute('splat', new THREE.BufferAttribute(ss, 4));
     g.setIndex(idx); g.computeVertexNormals();
+    paintWushanDirt(g, cover); // 12-05 晚：局部地面只画踩出来的土，草、灌丛、岩石交给叠加图（框里框外一张图，接缝对得上）
     { // 高度没动过的地方法线照抄主地形，整平过的地方用自己的
       const gn = g.getAttribute('normal') as THREE.BufferAttribute, mn = geo.getAttribute('normal') as THREE.BufferAttribute, v3 = new THREE.Vector3(), v4 = new THREE.Vector3();
       for (let k = 0; k < gn.count; k++) {
@@ -69,6 +74,9 @@ export function placeWushan(terrain: Terrain, vegGroups: THREE.Object3D[]): THRE
   }
   root.add(site);
 
+  // 叠加图（第二张）：整座吴山城墙里的山坡（12-05 晚用户："这一片为什么没有渲染？"）
+  const inside = opts.wallRing ? insideRing(opts.wallRing) : () => 1;
+  { const t0 = performance.now(), ov = wushanOverlay(cover, inside); setTerrainOverlay(terrain.mesh, ov.tex, ov.box, 2, WUSHAN_TINT); console.log('[吴山] 叠加图', Math.round(performance.now() - t0), 'ms'); }
   // 随机树、立体植物
   {
     const m4 = new THREE.Matrix4(), zero = new THREE.Matrix4().makeScale(0, 0, 0), p = new THREE.Vector3();
@@ -77,8 +85,12 @@ export function placeWushan(terrain: Terrain, vegGroups: THREE.Object3D[]): THRE
       let ch = false;
       for (let i = 0; i < o.count; i++) {
         o.getMatrixAt(i, m4); p.setFromMatrixPosition(m4);
-        if (p.x < WS_BOX.x0 || p.x > WS_BOX.x1 || p.z < WS_BOX.z0 || p.z > WS_BOX.z1) continue;
-        if (clearVeg(p.x, p.z)) { o.setMatrixAt(i, zero); ch = true; }
+        if (p.x < WS_PAINT.x0 || p.x > WS_PAINT.x1 || p.z < WS_PAINT.z0 || p.z > WS_PAINT.z1) continue;
+        // 12-05 晚：吴山框里山上（≥ 26 米）的树全用吴山自己种的；整片着色范围里墨绿带不种，草坡上原来的随机树留三分之一（太密、一片小点）
+        const inB = p.x > WS_BOX.x0 && p.x < WS_BOX.x1 && p.z > WS_BOX.z0 && p.z < WS_BOX.z1;
+        const cv = cover(p.x, p.z), own = cv.a * inside(p.x, p.z);
+        const h = ((Math.imul(Math.round(p.x * 10), 73856093) ^ Math.imul(Math.round(p.z * 10), 19349663)) >>> 0) / 4294967296;
+        if ((inB && clearVeg(p.x, p.z)) || (own > 0.3 && ((inB && dem(p.x, p.z) >= 26) || cv.scrub > 0.15 || h > 0.35))) { o.setMatrixAt(i, zero); ch = true; }
       }
       if (ch) { o.instanceMatrix.needsUpdate = true; o.computeBoundingSphere(); }
     });

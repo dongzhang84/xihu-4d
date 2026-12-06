@@ -8,6 +8,8 @@ import { barkMaterial, createLeafMaterial } from '../scene/vegetation';
 import { meterUV, stairsGeo } from './siteKit';
 import { xilingStone, rubbleWall } from './xiling';
 import { limestoneMaterial } from './sanshengshi';
+import { teaBush, teaLeafTexture } from './longjing';
+import { makeWushanField } from './wushanGround';
 import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js';
 
 /**
@@ -41,13 +43,38 @@ export const WS_CAMPHOR = { x: 1266, z: 2478 };
 export const WS_TEMPLE = { x: 1270, z: 2694 };
 
 /** 山上的路：山脊上南北一条（经过城隍庙旧址西边），往东北一条下到鼓楼方向；往北一段石阶下到城里（河坊街一带） */
-export const WS_PATHS: { name: string; w: number; pts: P2[]; houses: boolean }[] = [
+export type WsPath = { name: string; w: number; pts: P2[]; houses: boolean; stairs?: boolean };
+export const WS_PATHS: WsPath[] = [
   { name: '山脊路', w: 2.6, houses: true, pts: [[1262, 2392], [1258, 2430], [1254, 2462], [1240, 2492], [1238, 2530], [1240, 2566], [1250, 2600], [1258, 2636], [1266, 2668], [1270, 2686]] },
   { name: '东北路', w: 2.4, houses: true, pts: [[1258, 2440], [1290, 2420], [1330, 2398], [1376, 2384], [1420, 2372], [1452, 2350], [1478, 2320], [1494, 2290]] },
-  { name: '下山石阶', w: 2.0, houses: false, pts: [[1376, 2384], [1372, 2350], [1366, 2318], [1362, 2290], [1360, 2262]] },
+  { name: '下山石阶', w: 2.0, houses: false, stairs: true, pts: [[1376, 2384], [1372, 2350], [1366, 2318], [1362, 2290], [1360, 2262]] },
 ];
 
-export function createWushan(H: HFn, label?: Label): THREE.Group {
+/**
+ * 山上的路头接到城里最近的街巷（12-05 晚用户："山上的道路要接上城里的路"）：山脊路北头、南头，东北路东头，下山石阶下头。
+ * 各找 300 米内最近的一段街巷，直线连过去、伸进路面 1 米；平均坡度超过 0.2 的做石阶，否则石板路。设计页没有城里的路，不接。
+ */
+export function wushanConnectors(H: HFn, roads: { pts: [number, number][]; width: number }[]): WsPath[] {
+  const ends: [string, P2][] = [['山脊路北头', WS_PATHS[0].pts[0]], ['山脊路南头', WS_PATHS[0].pts[WS_PATHS[0].pts.length - 1]], ['东北路东头', WS_PATHS[1].pts[WS_PATHS[1].pts.length - 1]], ['下山石阶下头', WS_PATHS[2].pts[WS_PATHS[2].pts.length - 1]]];
+  const out: WsPath[] = [];
+  for (const [nm, [x, z]] of ends) {
+    let best = { d: 300, px: 0, pz: 0, hw: 0 };
+    for (const r of roads) for (let k = 1; k < r.pts.length; k++) {
+      const [ax, az] = r.pts[k - 1], [bx, bz] = r.pts[k], dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2));
+      const px = ax + dx * t, pz = az + dz * t, d = Math.hypot(px - x, pz - z);
+      if (d < best.d) best = { d, px, pz, hw: r.width / 2 };
+    }
+    if (best.d >= 300 || best.d < 2) continue;
+    const ux = (best.px - x) / best.d, uz = (best.pz - z) / best.d, L = best.d + 1;
+    const ex = x + ux * L, ez = z + uz * L, n = Math.max(2, Math.ceil(L / 8));
+    const pts: P2[] = Array.from({ length: n + 1 }, (_, i) => [x + ((ex - x) * i) / n, z + ((ez - z) * i) / n] as P2);
+    const grade = Math.abs(H(x, z) - H(ex, ez)) / L;
+    out.push({ name: `接城里的路（${nm}）`, w: 2.0, houses: false, stairs: grade > 0.2, pts });
+  }
+  return out;
+}
+
+export function createWushan(H: HFn, label?: Label, opts: { roads?: { pts: [number, number][]; width: number }[] } = {}): THREE.Group {
   const root = new THREE.Group(); root.name = '吴山（约 1915）';
   const M = xilingStone();
   const WS_LOWEST = 26; // 山脚 26 米以下是城里（城里的院落另算），不放
@@ -66,7 +93,9 @@ export function createWushan(H: HFn, label?: Label): THREE.Group {
     }
     return out;
   };
-  for (const p of WS_PATHS) for (const q of resample(p.pts, 0.5)) for (let d = -p.w / 2 - 1; d <= p.w / 2 + 1; d += 0.5) mark(q.x - q.tz * d, q.z + q.tx * d); // 路两边各让 1 米
+  const PATHS = [...WS_PATHS, ...(opts.roads ? wushanConnectors(H, opts.roads) : [])];
+  root.userData.connectors = PATHS.slice(WS_PATHS.length).map((p) => `${p.name}${p.stairs ? '（石阶）' : ''} ${Math.round(Math.hypot(p.pts[p.pts.length - 1][0] - p.pts[0][0], p.pts[p.pts.length - 1][1] - p.pts[0][1]))} 米`);
+  for (const p of PATHS) for (const q of resample(p.pts, 0.5)) for (let d = -p.w / 2 - 1; d <= p.w / 2 + 1; d += 0.5) mark(q.x - q.tz * d, q.z + q.tx * d); // 路两边各让 1 米
 
   // 垫块：房子底下整平的一块（中心、面宽方向 (ax, az)、进深方向 (bx, bz)、半宽、半深、地面高）
   type Pad = { x: number; z: number; ax: number; az: number; bx: number; bz: number; hw: number; hd: number; f: number; mean: number; gx: number; gz: number; house: boolean; dead?: boolean };
@@ -232,15 +261,16 @@ export function createWushan(H: HFn, label?: Label): THREE.Group {
 
   // ---- 路（整平后的地面上）：石板路贴地 + 0.1；下山石阶一级级 ----
   const pathGeos: THREE.BufferGeometry[] = [], stepGeos: THREE.BufferGeometry[] = [];
-  for (const p of WS_PATHS) {
+  for (const p of PATHS) {
     const s = resample(p.pts, 0.5), hw = p.w / 2;
-    if (p.name === '下山石阶') {
+    const lift = p.pts.some(([x, z]) => x < WS_BOX.x0 || x > WS_BOX.x1 || z < WS_BOX.z0 || z > WS_BOX.z1) ? 0.3 : 0; // 伸出 WS_BOX 的（接城里的路）：外面是 12.5 米一格的主地形，三角面和双线性高差几十厘米，抬高一点免得埋进地里
+    if (p.stairs) {
       // 一级级：每 0.36 米一级，踏面取这一级里最高的地面 + 0.12，往下 0.5 米埋进地里（不挖）
       const st = resample(p.pts, 0.36);
       for (let i = 0; i < st.length - 1; i++) {
         const a = st[i], b = st[i + 1], cx = (a.x + b.x) / 2, cz = (a.z + b.z) / 2;
         let top = -Infinity; for (const d of [-hw, 0, hw]) top = Math.max(top, G(a.x - a.tz * d, a.z + a.tx * d), G(b.x - a.tz * d, b.z + a.tx * d));
-        top = Math.round((top + 0.12) / 0.04) * 0.04;
+        top = Math.round((top + 0.12 + lift) / 0.04) * 0.04;
         const g = new THREE.BoxGeometry(p.w, 0.6, 0.4); g.rotateY(Math.atan2(a.tx, a.tz)); g.translate(cx, top - 0.3, cz); stepGeos.push(g);
       }
       continue;
@@ -250,7 +280,7 @@ export function createWushan(H: HFn, label?: Label): THREE.Group {
     const nW = 5; let along = 0;
     s.forEach((q, i) => {
       if (i) along += Math.hypot(q.x - s[i - 1].x, q.z - s[i - 1].z);
-      for (let j = 0; j < nW; j++) { const d = -hw + (p.w * j) / (nW - 1), x = q.x - q.tz * d, z = q.z + q.tx * d; pos.push(x, G(x, z) + 0.1, z); uv.push(d / 2, along / 2); }
+      for (let j = 0; j < nW; j++) { const d = -hw + (p.w * j) / (nW - 1), x = q.x - q.tz * d, z = q.z + q.tx * d; pos.push(x, G(x, z) + 0.1 + lift, z); uv.push(d / 2, along / 2); }
       if (i) for (let j = 0; j < nW - 1; j++) { const a = (i - 1) * nW + j, b = a + nW; idx.push(a, b, a + 1, a + 1, b, b + 1); }
     });
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
@@ -374,19 +404,59 @@ export function createWushan(H: HFn, label?: Label): THREE.Group {
     const m = new THREE.Mesh(mergeGeometries(rocks), rockMat); m.name = '石灰岩石芽'; m.castShadow = m.receiveShadow = true; root.add(m);
   }
 
-  // ---- 散树：坡上荒草地里稀稀拉拉（吴山其三），路边、房前几棵；高矮差一倍以上 ----
+  // 地面场（12-05 晚：地面着色、种树都用它；墨绿灌丛带里不种树，草坡上多种）
+  const cover = makeWushanField(H, (x, z) => occ.has(key(x, z)) || built.has(key(x, z)), houses.map((h) => [h.x, h.z] as [number, number]));
+  root.userData.cover = cover;
+  const inScrub = (x: number, z: number) => cover(x, z).scrub > 0.15;
+  // ---- 散树：坡上荒草地里稀稀拉拉（吴山其三），路边、房前几棵；高矮差一倍以上。12-05 晚用户："墨绿色的部分是不是不用画树了，再淡绿色的地方再多画一些树"——墨绿带里不种，草坡上 46 → 120 棵 ----
   {
     const kinds: Species[] = ['camphor', 'sweetgum', 'kuzhu', 'sweetgum', 'pine'];
     let n = 0;
-    for (let t = 0; t < 400 && n < 46; t++) {
+    for (let t = 0; t < 3000 && n < 120; t++) {
       const x = WS_BOX.x0 + r() * (WS_BOX.x1 - WS_BOX.x0), z = WS_BOX.z0 + r() * (WS_BOX.z1 - WS_BOX.z0), y = H(x, z);
-      if (y < WS_LOWEST + 2 || occ.has(key(x, z)) || reserved(x, z) || houses.some((h) => Math.hypot(h.x - x, h.z - z) < 7)) continue;
+      if (y < WS_LOWEST + 2 || occ.has(key(x, z)) || reserved(x, z) || inScrub(x, z) || houses.some((h) => Math.hypot(h.x - x, h.z - z) < 7)) continue;
       const kind = kinds[n % kinds.length];
       tree(kind, x, z, kind === 'camphor' ? 9 + r() * 5 : kind === 'pine' ? 8 + r() * 6 : 6 + r() * 7, 2000 + n * 31); n++;
     }
   }
 
+  // ---- 杂木灌丛（12-05 晚用户："深绿一块块和补丁一样"——地上不再画深色，改成立体的矮灌木）：
+  //      陡坡上、房子背后的坡上一小簇一簇（3–7 丛），每丛宽 1.5–2.6 米、高 1–2 米；照吴山其一右下那片。不连成片 ----
+  {
+    const variants = Array.from({ length: 4 }, (_, n) => teaBush(7301 + n * 53, 1.0 + (n % 2) * 0.15, 0.9 + (n % 3) * 0.1));
+    const coreMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, color: new THREE.Color().setRGB(1.6, 1.6, 1.25) });
+    const cardMat = new THREE.MeshStandardMaterial({ map: teaLeafTexture(), vertexColors: true, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.7, color: new THREE.Color().setRGB(1.55, 1.45, 1.05), userData: { envScale: 0.3 } });
+    const lists: THREE.Matrix4[][] = variants.map(() => []);
+    const slope = (x: number, z: number) => Math.hypot(H(x + 4, z) - H(x - 4, z), H(x, z + 4) - H(x, z - 4)) / 8;
+    const free = (x: number, z: number) => { for (let a = -1.5; a <= 1.5; a += 1.5) for (let b = -1.5; b <= 1.5; b += 1.5) if (occ.has(key(x + a, z + b)) || built.has(key(x + a, z + b))) return false; return true; };
+    const q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
+    let clusters = 0;
+    for (let t = 0; t < 3000 && clusters < 45; t++) {
+      const cx = WS_BOX.x0 + 20 + r() * (WS_BOX.x1 - WS_BOX.x0 - 40), cz = WS_BOX.z0 + 20 + r() * (WS_BOX.z1 - WS_BOX.z0 - 40), y = H(cx, cz);
+      if (y < WS_LOWEST + 2 || reserved(cx, cz) || !free(cx, cz) || Math.hypot(cx - T.x, cz - T.z) < 18 || Math.hypot(cx - WS_CAMPHOR.x, cz - WS_CAMPHOR.z) < 14) continue;
+      const nearHouse = houses.some((h) => { const d = Math.hypot(h.x - cx, h.z - cz); return d > 7 && d < 16; });
+      if (inScrub(cx, cz)) continue; // 墨绿带里不种（12-05 晚）
+      const want = Math.min(1, slope(cx, cz) / 0.25) * 0.5 + (nearHouse ? 0.4 : 0);
+      if (r() > want) continue;
+      clusters++;
+      const n = 3 + Math.floor(r() * 5);
+      for (let k = 0; k < n; k++) {
+        const a = r() * Math.PI * 2, d = Math.sqrt(r()) * 3.2, x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d;
+        if (!free(x, z) || inScrub(x, z)) continue;
+        const w = 1.5 + r() * 1.1, h = 1.0 + r() * 1.0;
+        let lo = Infinity; for (let s2 = 0; s2 < 6; s2++) lo = Math.min(lo, G(x + Math.cos(s2) * w * 0.4, z + Math.sin(s2) * w * 0.4));
+        q.setFromAxisAngle(up, r() * Math.PI * 2);
+        lists[Math.floor(r() * variants.length)].push(new THREE.Matrix4().compose(new THREE.Vector3(x, lo - 0.1, z), q, new THREE.Vector3(w, h, w * (0.8 + r() * 0.3))));
+      }
+    }
+    variants.forEach((v, i) => { const L = lists[i]; if (!L.length) return; for (const [geo, mt, nm] of [[v.core, coreMat, '灌丛芯'], [v.cards, cardMat, '灌丛叶']] as const) { const im = new THREE.InstancedMesh(geo, mt, L.length); L.forEach((m, j) => im.setMatrixAt(j, m)); im.name = nm; im.castShadow = true; im.receiveShadow = true; im.computeBoundingSphere(); root.add(im); } });
+    root.userData.shrubs = lists.reduce((p2, L) => p2 + L.length, 0);
+  }
+
   root.userData.houses = houses.length;
+  /** 地面着色用（wushanGround.ts）：路、房子、台基、小院占的 0.5 米格 */
+  root.userData.trodden = (x: number, z: number) => occ.has(key(x, z)) || built.has(key(x, z));
+  root.userData.houseXZ = houses.map((h) => [h.x, h.z] as [number, number]);
   /** 主地图用：这里的随机植被要清掉（路、房子、小院、樟树、小庙一带，和整平后地面动过的地方） */
   root.userData.clearVeg = (x: number, z: number) => occ.has(key(x, z)) || built.has(key(x, z)) || Math.hypot(x - WS_CAMPHOR.x, z - WS_CAMPHOR.z) < 16 ||
     (Math.abs(x - (T.x - 2.4)) < 14 && Math.abs(z - T.z) < 10) || Math.abs(G(x, z) - H(x, z)) > 0.15;
