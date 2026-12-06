@@ -2060,7 +2060,7 @@ async function build() {
     tmark('三天竺');
   }
   // 昭庆寺（大昭庆律寺，钱塘门外，约 1915；2026-12-05 用户审过设计稿 design/zhaoqing.html 设计稿 2："可以了，你那个在原来的 3D 图上打地基吧 昭庆寺"）：
-  // 借三天竺的放法（tianzhuPlace.ts）：第一步只打地基——台基、石阶、甬道、青莲池池岸和水、石板桥；殿、房、墙、树、荷叶看过再放。?nozq 调试对照
+  // 借三天竺的放法（tianzhuPlace.ts）：先打地基、再盖楼（12-06 用户："把之江大学的房子盖上"）——台基、石阶、甬道、青莲池池岸和水、石板桥；殿、房、墙、树、荷叶看过再放。?nozq 调试对照
   if (!query.has('nozq')) {
     const zq = placeTianzhu(ZQ, terrain, [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])], { normals, sunDir: atmo.sunDir, color: WATER, layer: TZ_REFLECT, create: createCanalWater }, { foundation: query.has('zqbase') }); // 12-05 用户："你把昭庆寺建起来之后直接 merge 进 3D"——放全套，?zqbase 只看地基
     scene.add(zq.group, ...zq.waterMeshes);
@@ -2072,8 +2072,8 @@ async function build() {
   // 一整块风化石灰岩 + 六块小石、篆书刻字、垂藤、泥路接下天竺西边、林子；不改地貌，贴主地形网格（sanshengshiPlace.ts）。?nosss 调试对照
   if (!query.has('nosss')) { scene.add(placeSanshengshi(terrain, [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])])); tmark('三生石'); }
   // 之江大学（Hangchow Christian College，约 1915；12-06 用户审过 design/zhijiang.html 设计稿 4："可以了。先在main 3D上打一下地基"）：
-  // 第一步只打地基——校园平台和慎思堂台地做进地形（慎思堂一带 DEM 树冠虚高，压到 37.5 米、外面 42 米平滑接回山势）、操场、石台基、门前台阶；不放楼（zhijiangPlace.ts）。?nozj 调试对照
-  if (!query.has('nozj')) { const zj = placeZhijiang(terrain, [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])], { foundation: true }); scene.add(zj); console.log('[之江大学] 改格点', zj.userData.terrainChanged, '清树', zj.userData.vegHidden); tmark('之江大学'); }
+  // 先打地基、再盖楼（12-06 用户："把之江大学的房子盖上"）——校园平台和慎思堂台地做进地形（慎思堂一带 DEM 树冠虚高，压到 37.5 米、外面 42 米平滑接回山势）、操场、石台基、门前台阶；不放楼（zhijiangPlace.ts）。?nozj 调试对照
+  if (!query.has('nozj')) { const zj = placeZhijiang(terrain, [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])], { foundation: false }); scene.add(zj); console.log('[之江大学] 改格点', zj.userData.terrainChanged, '清树', zj.userData.vegHidden); tmark('之江大学'); }
   // 龙井（风篁岭东坡、龙泓涧头，约 1915；寺不建；2026-12-05 用户审过设计稿 design/longjing.html 设计稿 3："你现在去3D大图上把龙井的地基打一下，merge to main"）：
   // 第一步只打地基：泉台和圆池方池、过溪亭台基、百级石阶、亭阁台基、涤心沼、龙泓涧溪水、泥路石板桥；溪床一带铺 0.5 米局部地面（longjingPlace.ts）。?nolj 调试对照
   if (!query.has('nolj')) {
