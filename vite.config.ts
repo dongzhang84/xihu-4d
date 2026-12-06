@@ -39,6 +39,7 @@ export default defineConfig({
         wushan: fileURLToPath(new URL('./design/wushan.html', import.meta.url)), // 吴山山上民居设计稿（2026-12-05，设计稿 1 待审）
         huqingyu: fileURLToPath(new URL('./design/huqingyu.html', import.meta.url)), // 胡庆余堂设计稿（2026-12-05，设计稿 1 待审）
         huxueyan: fileURLToPath(new URL('./design/huxueyan.html', import.meta.url)), // 胡雪岩故居设计稿（2026-12-05，设计稿 1 待审）
+        zhanggongci: fileURLToPath(new URL('./design/zhanggongci.html', import.meta.url)), // 张公祠（今望湖楼址）设计稿（2026-12-05，设计稿 1 待审）
         baochu: fileURLToPath(new URL('./design/baochu.html', import.meta.url)), // 保俶塔边的楼和亭设计稿（2026-12-04，v1 待审，不进主场景）
         yulou: fileURLToPath(new URL('./design/yulou.html', import.meta.url)), // 俞楼（今俞曲园纪念馆）设计稿（2026-12-04，v1，已进主地图）
         gushanpark: fileURLToPath(new URL('./design/gushanpark.html', import.meta.url)), // 孤山公园和日月光華牌坊设计稿（2026-12-04，v1，已进主地图）
@@ -47,6 +48,7 @@ export default defineConfig({
         sanshengshi: fileURLToPath(new URL('./design/sanshengshi.html', import.meta.url)), // 三生石设计稿（2026-12-05，v1 待审，不进主场景）
         hubinpark: fileURLToPath(new URL('./design/hubinpark.html', import.meta.url)), // 湖滨公园设计稿（2026-12-05，v1 待审，不进主场景）
         shophouse: fileURLToPath(new URL('./design/shophouse.html', import.meta.url)), // 新市场木店屋样板（2026-12-05）
+        zhijiang: fileURLToPath(new URL('./design/zhijiang.html', import.meta.url)), // 之江大学设计稿（2026-12-05，设计稿 1 待审）
         longjing: fileURLToPath(new URL('./design/longjing.html', import.meta.url)), // 龙井设计稿（2026-12-05，v1 待审，不进主场景；寺不建）
         zhaoqing: fileURLToPath(new URL('./design/zhaoqing.html', import.meta.url)), // 昭庆寺设计稿（2026-12-05，v1 待审，不进主场景）
         wenlange: fileURLToPath(new URL('./design/wenlange.html', import.meta.url)), // 文澜阁设计稿（2026-12-04，已进主地图）

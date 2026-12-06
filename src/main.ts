@@ -42,6 +42,8 @@ import { placeYulou } from './landmarks/yulouPlace';
 import { placeFanghe } from './landmarks/fanghePlace';
 import { placeJianpao } from './landmarks/jianpaoPlace';
 import { placeBaoqing } from './landmarks/baoqingPlace';
+import { placeZhanggongci } from './landmarks/zhanggongciPlace';
+import { ZG_TAIHU } from './landmarks/zhanggongci';
 import { placeGuyun } from './landmarks/guyunPlace';
 import { placeBaopu } from './landmarks/baopuPlace';
 import { placeTianzhu, placeTianzhuRoad } from './landmarks/tianzhuPlace';
@@ -62,6 +64,7 @@ import { placeYuqian } from './landmarks/yuqianPlace';
 import { placeTaoguang } from './landmarks/taoguangPlace';
 import { placeBeigaofeng } from './landmarks/beigaofengPlace';
 import { placeSanshengshi } from './landmarks/sanshengshiPlace';
+import { placeZhijiang } from './landmarks/zhijiangPlace';
 import { placeHubinPark, inHubinPark, hubinReserve } from './landmarks/hubinPlace';
 import { placeWushan, wushanReserve } from './landmarks/wushanPlace';
 /** 城里留地（cityHouses 的 reserve）合并：湖滨公园、吴山 */
@@ -274,7 +277,7 @@ async function build() {
   const guoRocks = guozhuangRocks(guozhuangData as unknown as GuoData & { pools: { name: string; rect: number[] }[] }).map((r) => [r.h, r.seed] as [number, number]);
   const yuRocks = yulouRocks(yulouData);
   const wlRocks = wenlangeRocks(wenlanData as unknown as WenlanData);
-  prebuildTaihu([...santanRocks, ...huagangRocks, ...jiangRocks, ...liulangRocks, ...guoRocks, ...yuRocks, ...wlRocks, ...BAOPU_ROCKS, ...LJ_ROCKS]);
+  prebuildTaihu([...santanRocks, ...huagangRocks, ...jiangRocks, ...liulangRocks, ...guoRocks, ...yuRocks, ...wlRocks, ...BAOPU_ROCKS, ...LJ_ROCKS, ...ZG_TAIHU.map(([, , h, sd]) => [h, sd] as [number, number])]);
   setMaxAnisotropy(renderer.capabilities.getMaxAnisotropy());
   // 后面要用的贴图、数据一开始就同时发出请求（12-03 加载优化：原来一批下完再下一批，石径贴图还在生成断桥以后才开始下），下面照原来的顺序 await
   const preStone = Promise.all([
@@ -2036,6 +2039,22 @@ async function build() {
   const baoqing = query.has('nobq') ? new THREE.Group() : placeBaoqing(terrain, [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])]);
   scene.add(baoqing);
   tmark('抱青别墅');
+  // 张公祠（今望湖楼址，约 1915；2026-12-05 用户审过设计稿 design/zhanggongci.html 设计稿 1："可以了。3D main先打地基"）：断桥北口往东湖边，
+  // 整片压成湖面上 1 米平地、30 米缓坡接回（DEM 这一带被树冠顶高，用户选"压低成照片的样子"）。第一步只打地基：驳岸、湖边小路、铺地、方池、曲桥、台明台阶、正殿月台。?nozg 调试对照
+  // 12-06 用户："把张公祠盖起来，然后merge to main"——放全套（房子、墙、树、太湖石、船），?zgbase 只看地基
+  if (!query.has('nozg') && !query.has('zgbase')) await prebuildTaihu(ZG_TAIHU.map(([, , h, sd]) => [h, sd] as [number, number]));
+  const zhanggongci = query.has('nozg') ? new THREE.Group() : placeZhanggongci(terrain, [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])], { foundation: query.has('zgbase') });
+  // 断桥碑亭：张公祠把北岸削到 1 米后，亭子还在原地面高度，台基露出一截、台阶悬空（12-05 晚用户："断桥的亭子太高了，楼梯都悬浮了……压低这个亭子"）。按削低后的地面整座往下挪
+  if (pav && zhanggongci.userData.groundAt) {
+    const gA = zhanggongci.userData.groundAt as (x: number, z: number) => number;
+    // 取整个台基（方台边长 span + 1.8，按亭子朝向转）里最高的地面：12-06 用户截图"有一点到土里去了"——原来只取中心 4 米圆里，台基往岸上那一侧外圈被土盖住
+    const bp = bt.states[0].params as PavilionParams, hb = bp.span / 2 + 0.9, ca = Math.cos(pav.rotation.y), sa = Math.sin(pav.rotation.y);
+    let g2 = -Infinity; for (let i = -6; i <= 6; i++) for (let j = -6; j <= 6; j++) { const lx = (i / 6) * hb, lz = (j / 6) * hb; g2 = Math.max(g2, gA(pavPos.x + lx * ca + lz * sa, pavPos.z - lx * sa + lz * ca)); }
+    const dy = Math.max(g2, 0.3) - pavPos.y;
+    if (dy < -0.02) { pav.position.y += dy; pavPos.y += dy; }
+  }
+  scene.add(zhanggongci);
+  tmark('张公祠');
   // 孤云草舍（今新新饭店西楼，北山街 58 号，1912 年建；2026-12-05 用户审过设计稿 design/guyun.html 设计稿 2）：楼和门前整平到路面高，四周 18 米缓坡接回（guyunPlace.ts）。?nogy 调试对照
   const guyun = query.has('nogy') ? new THREE.Group() : placeGuyun(terrain, [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])]);
   scene.add(guyun);
@@ -2059,7 +2078,7 @@ async function build() {
     tmark('三天竺');
   }
   // 昭庆寺（大昭庆律寺，钱塘门外，约 1915；2026-12-05 用户审过设计稿 design/zhaoqing.html 设计稿 2："可以了，你那个在原来的 3D 图上打地基吧 昭庆寺"）：
-  // 借三天竺的放法（tianzhuPlace.ts）：第一步只打地基——台基、石阶、甬道、青莲池池岸和水、石板桥；殿、房、墙、树、荷叶看过再放。?nozq 调试对照
+  // 借三天竺的放法（tianzhuPlace.ts）：先打地基、再盖楼（12-06 用户："把之江大学的房子盖上"）——台基、石阶、甬道、青莲池池岸和水、石板桥；殿、房、墙、树、荷叶看过再放。?nozq 调试对照
   if (!query.has('nozq')) {
     const zq = placeTianzhu(ZQ, terrain, [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])], { normals, sunDir: atmo.sunDir, color: WATER, layer: TZ_REFLECT, create: createCanalWater }, { foundation: query.has('zqbase') }); // 12-05 用户："你把昭庆寺建起来之后直接 merge 进 3D"——放全套，?zqbase 只看地基
     scene.add(zq.group, ...zq.waterMeshes);
@@ -2070,6 +2089,9 @@ async function build() {
   // 三生石（下天竺寺后、莲花峰东麓，约 1915；2026-12-05 用户审过设计稿 design/sanshengshi.html v3："可以，并入3D图吧，tab加在下天竺后面"）：
   // 一整块风化石灰岩 + 六块小石、篆书刻字、垂藤、泥路接下天竺西边、林子；不改地貌，贴主地形网格（sanshengshiPlace.ts）。?nosss 调试对照
   if (!query.has('nosss')) { scene.add(placeSanshengshi(terrain, [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])])); tmark('三生石'); }
+  // 之江大学（Hangchow Christian College，约 1915；12-06 用户审过 design/zhijiang.html 设计稿 4："可以了。先在main 3D上打一下地基"）：
+  // 先打地基、再盖楼（12-06 用户："把之江大学的房子盖上"）——校园平台和慎思堂台地做进地形（慎思堂一带 DEM 树冠虚高，压到 37.5 米、外面 42 米平滑接回山势）、操场、石台基、门前台阶；不放楼（zhijiangPlace.ts）。?nozj 调试对照
+  if (!query.has('nozj')) { const zj = placeZhijiang(terrain, [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])], { foundation: false }); scene.add(zj); console.log('[之江大学] 改格点', zj.userData.terrainChanged, '清树', zj.userData.vegHidden); tmark('之江大学'); }
   // 龙井（风篁岭东坡、龙泓涧头，约 1915；寺不建；2026-12-05 用户审过设计稿 design/longjing.html 设计稿 3："你现在去3D大图上把龙井的地基打一下，merge to main"）：
   // 第一步只打地基：泉台和圆池方池、过溪亭台基、百级石阶、亭阁台基、涤心沼、龙泓涧溪水、泥路石板桥；溪床一带铺 0.5 米局部地面（longjingPlace.ts）。?nolj 调试对照
   if (!query.has('nolj')) {
@@ -2287,9 +2309,15 @@ async function build() {
     // 湖滨公园：湖上离岸约 70 米往东看（设计页 lake 机位），草坪、驳岸、码头、路东一排木店屋（2026-12-05）
     { name: '湖滨公园', x: 900, z: 500, radius: 120,
       view: { position: V(809.2, 5, 521.7), target: V(877.9, 2, 480.8) } },
+    // 张公祠：湖上东南往西北看临湖驳岸、园子、方池、祠堂正殿台基（2026-12-05 打地基）
+    { name: '张公祠', x: 175, z: -123, radius: 70,
+      view: { position: V(236, 45, -24), target: V(174, 1, -123) } },
     // 昭庆寺：湖上东南往北看青莲池、天王殿和中轴（2026-12-05 打地基）
     { name: '昭庆寺', x: 250, z: -390, radius: 110,
       view: { position: V(330, 75, -170), target: V(250, 6, -380) } },
+    // 之江大学：钱塘江上空东南往西北看校园平台（设计页 bird 机位，12-06）
+    { name: '之江大学', x: -2470, z: 7320, radius: 150,
+      view: { position: V(-2280, 150, 7640), target: V(-2500, 40, 7300) } },
     { name: '三生石', x: -4716, z: 2402, radius: 25,
       view: { position: V(-4701, 85.5, 2407), target: V(-4716, 91.5, 2402) } },
     { name: '抱朴道院', x: -840, z: -140, radius: 80,
