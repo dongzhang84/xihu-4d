@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { redBrickTexture } from '../generators/collegeHall';
 import { meterUV, stoneSlabTexture, stairsGeo, treeAt } from './siteKit';
-import { trackGeoms } from './railway';
+import { trackGeoms, trackMaterials } from './railway';
 
 /**
  * 杭州城站（1910 年落成的城内车站，"杭州站"，1937-12 炸毁）设计稿 1（2026-12-06，用户："你是不是已经有足够的信心建模了？……独立建模"）。
@@ -393,7 +393,7 @@ export function createChengzhan(opt: ChengzhanOpts = {}): THREE.Group {
     door: new THREE.MeshStandardMaterial({ color: '#3b2b20', roughness: 0.8, userData: { envScale: 0.2 } }),
     plinth: new THREE.MeshStandardMaterial({ map: slabT, color: '#a59d8f', roughness: 0.95, userData: { envScale: 0.3 } }),
     platform: new THREE.MeshStandardMaterial({ map: slabT, color: '#8f887b', roughness: 0.95, userData: { envScale: 0.3 } }),
-    ballast: new THREE.MeshStandardMaterial({ color: '#6c665d', roughness: 1 }),
+    ballast: trackMaterials().ballast, // 碎石道砟（12-06，和全线同一张）
     sleeper: new THREE.MeshStandardMaterial({ color: '#3d3128', roughness: 0.95 }),
     railsteel: new THREE.MeshStandardMaterial({ color: '#59544e', roughness: 0.45, metalness: 0.7, userData: { envScale: 0.5 } }),
     wall: new THREE.MeshStandardMaterial({ map: wallStoneTexture(), roughness: 0.95, userData: { envScale: 0.25 } }),

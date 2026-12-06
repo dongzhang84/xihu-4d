@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import RAIL from '../../data/geo/railway-1915.json';
 import { pip } from '../geo/pip';
 import { recomputeTerrainNormals } from '../scene/terrainNormals';
-import { buildMeshes, railwayMaterials, RAIL_NAMES, RAIL_UV, semaphore, smallStation, sweepBox, type P2 } from './railway';
+import { ballastBed, buildMeshes, railwayMaterials, RAIL_NAMES, RAIL_UV, semaphore, smallStation, sweepBox, type P2 } from './railway';
 import { czToL } from './chengzhanPlace';
 
 /**
@@ -176,7 +176,14 @@ export function placeRailway(o: RailwayPlaceOpts): THREE.Group {
     const e = 2, gx = canalDist(mid[0] + e, mid[1]) - canalDist(mid[0] - e, mid[1]), gz = canalDist(mid[0], mid[1] + e) - canalDist(mid[0], mid[1] - e), gl = Math.hypot(gx, gz) || 1;
     let bank = -Infinity; for (let k = sIdx(sA - 14); k <= sIdx(sB + 14); k++) if (!water[k]) bank = Math.max(bank, gMax[k]);
     const wl = inRing(mid[0], mid[1]) ? Gat(mid[0], mid[1]) - 1.5 : Math.max(Gat(mid[0], mid[1]) - 1.5, 0.06);
-    bridges.push({ sA, sB, Y: Math.max(bank + 0.2, wl + 1.8), water: wl, riverDir: [-gz / gl, gx / gl] });
+    // 12-06 用户："这个铁路桥悬浮在贴沙河上"——wl 是按"地面 − 1.5"估的，城外护城河的水面其实是沿河 100 米平均地面 − 1.5（贴沙河这里 0.62，估成 3 米多），
+    // 墩底 wl − 2.2 落在水面上方。改：往下打射线找城里网格里真正的水面（名字带"水面"），墩底、桥台底一律到真水面下 2.5 米
+    let wReal = Infinity; { const rc = new THREE.Raycaster(); rc.layers.enableAll(); const hits: number[] = [];
+      for (const q of [0, 0.25, 0.5, 0.75, 1]) { const pq = at(S[i] + (S[j] - S[i]) * q).p; rc.set(new THREE.Vector3(pq[0], 300, pq[1]), new THREE.Vector3(0, -1, 0));
+        for (const h of rc.intersectObject(city, true)) if (/水面/.test(h.object.name)) hits.push(h.point.y); }
+      if (hits.length) wReal = Math.min(...hits); }
+    const wUse = Math.min(wl, wReal);
+    bridges.push({ sA, sB, Y: Math.max(bank + 0.2, wUse + 1.8), water: wUse, riverDir: [-gz / gl, gx / gl] });
     i = j; }
   const onBridge = (s: number, m = 0) => bridges.find((b) => s >= b.sA - 2 - m && s <= b.sB + 2 + m);
 
@@ -249,7 +256,7 @@ export function placeRailway(o: RailwayPlaceOpts): THREE.Group {
   const slBox = new THREE.BoxGeometry(0.22, 0.14, 2.5);
   const addTrack = (pts: P2[], lift = 0, sleeperLen = 2.5) => {
     if (pts.length < 2) return;
-    (out.ballast ??= []).push(sweepBox(pts, 0, 1.7, -0.3 + lift, 0.12 + lift, yAt));
+    (out.ballast ??= []).push(ballastBed(pts, lift, yAt)); // 碎石梯形道床（12-06）
     for (const sg of [-1, 1]) (out.railsteel ??= []).push(sweepBox(pts, sg * 0.7175, 0.035, 0.24 + lift, 0.39 + lift, yAt));
     let acc = 1; // 枕木每 0.75 米（同城站）
     for (let i = 0; i < pts.length - 1; i++) { const [ax, az] = pts[i], [bx, bz] = pts[i + 1], L = Math.hypot(bx - ax, bz - az), ang = Math.atan2(-(bz - az), bx - ax);
@@ -313,10 +320,10 @@ export function placeRailway(o: RailwayPlaceOpts): THREE.Group {
     const rd = b.riverDir, ra = Math.atan2(-rd[1], rd[0]);
     for (let k = 0; k <= nSp; k++) { const { p, t } = at(sup[k]), sinA = Math.max(0.3, Math.abs(t[0] * rd[1] - t[1] * rd[0])), lenR = 3.4 / sinA + 2.5;
       if (k === 0 || k === nSp) { // 桥台：背在岸上，往岸里退 1.6 米（垂直于河）
-        const nx = -rd[1], nz = rd[0], side = Math.sign((t[0] * nx + t[1] * nz) * (k === 0 ? -1 : 1)) || 1, top = b.Y - 0.05, bot = b.water - 2.2;
+        const nx = -rd[1], nz = rd[0], side = Math.sign((t[0] * nx + t[1] * nz) * (k === 0 ? -1 : 1)) || 1, top = b.Y - 0.05, bot = b.water - 2.5;
         (out.stone ??= []).push(new THREE.BoxGeometry(lenR, top - bot, 3.2).rotateY(ra).translate(p[0] + nx * side * 1.6, (top + bot) / 2, p[1] + nz * side * 1.6));
       } else {
-        const top = b.Y - 1.09, bot = b.water - 2.2;
+        const top = b.Y - 1.09, bot = b.water - 2.5;
         (out.stone ??= []).push(new THREE.BoxGeometry(lenR, top - bot, 1.8).rotateY(ra).translate(p[0], (top + bot) / 2, p[1]), new THREE.BoxGeometry(lenR + 0.4, 0.25, 2.2).rotateY(ra).translate(p[0], b.Y - 1.08 - 0.125, p[1]));
       }
     }
