@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { recomputeTerrainNormals } from '../scene/terrainNormals';
-import { createZhanggongci, zgGround, zgToW, zgToL, ZG_REGION } from './zhanggongci';
+import { createZhanggongci, zgGround, zgToW, zgToL, ZG_REGION, ZG_BANK } from './zhanggongci';
 
 /**
  * 张公祠（今望湖楼址，约 1915）进主地图（2026-12-05，用户审过 design/zhanggongci.html 设计稿 1："可以了。3D main先打地基"）。
@@ -24,7 +24,10 @@ export function placeZhanggongci(terrain: { mesh: THREE.Mesh; meta: { nx: number
   // 削到不高于张公祠园子（1 米），往北到 zN(x)；西头（碑亭往西）60 米、北边 70 米、东头 30 米缓缓接回原地形。碑亭脚下原来 1.6 米，削到 1 米，台基往下本来埋到 −1.5，不悬空。
   const SHORE = { x0: 55, x1: 545, Z: [[60, -300], [170, -300], [200, -245], [330, -245], [370, -290], [560, -290]] as [number, number][] };
   const zN = (x: number) => { const Z = SHORE.Z; if (x <= Z[0][0]) return Z[0][1]; for (let k = 0; k + 1 < Z.length; k++) if (x <= Z[k + 1][0]) return Z[k][1] + ((Z[k + 1][1] - Z[k][1]) * (x - Z[k][0])) / (Z[k + 1][0] - Z[k][0]); return Z[Z.length - 1][1]; };
-  const shoreW = (x: number, z: number) => (1 - sm0(SHORE.x0 - x, 0, 60)) * (1 - sm0(x - SHORE.x1, 0, 30)) * (1 - sm0(zN(x) - z, 0, 70));
+  // 昭庆寺（原点 250, −300，往北 200 米，左右各 50 米；门前青莲池到 −272）一带不削、不铺局部地面（12-05 晚用户："昭庆寺的地面和寺庙前的路呢？怎么都不见了？"）：
+  // 原来削岸范围往北到 −370，局部地面盖住昭庆寺前半、主地形被压低，昭庆寺按压低后的地面放，地面和门前的路沉到这块地面下面
+  const ZQX = { x0: 188, x1: 312, z1: -236 }, zqD = (x: number, z: number) => Math.hypot(Math.max(ZQX.x0 - x, 0, x - ZQX.x1), Math.max(z - ZQX.z1, 0)); // 到昭庆寺保留框的距离（框里 0）
+  const shoreW = (x: number, z: number) => (1 - sm0(SHORE.x0 - x, 0, 60)) * (1 - sm0(x - SHORE.x1, 0, 30)) * (1 - sm0(zN(x) - z, 0, 70)) * sm0(zqD(x, z), 0, 25);
   const demS = (x: number, z: number) => { const h = dem(x, z), w = shoreW(x, z); return w > 0 ? h + (Math.min(h, 1.0) - h) * w : h; };
   const G0 = zgGround(demS);
 
@@ -38,12 +41,19 @@ export function placeZhanggongci(terrain: { mesh: THREE.Mesh; meta: { nx: number
   const sm = THREE.MathUtils.smoothstep;
   const ground = (x: number, z: number) => { const w = sm(Math.min(x - X0, X1 - x, z - Z0, Z1 - z), 0, 6); const n = dem(x, z); return n + (G0(x, z) - n) * w; }; // 四边 6 米保险
 
+  // 主地形格子：中心在昭庆寺保留框里（外放 6 米）的不铺局部地面、不压主地形
+  const cellOn = (ci: number, cj: number) => { const cx = X0 + (ci + 0.5) * mt.cell, cz = Z0 + (cj + 0.5) * mt.cell; return zqD(cx, cz) > 6; };
   const grp = new THREE.Group(); grp.name = '张公祠（主地图）';
+  grp.userData.groundAt = ground; // 主地图用：断桥碑亭按削低后的地面重新落地
   const n = (NX + 1) * (NZ + 1), pos = new Float32Array(n * 3);
   {
     const cc = new Float32Array(n * 3), ss = new Float32Array(n * 4);
     for (let j = 0; j <= NZ; j++) for (let i = 0; i <= NX; i++) {
-      const k = j * (NX + 1) + i, x = X0 + i * S, z = Z0 + j * S, y = ground(x, z);
+      const k = j * (NX + 1) + i; let x = X0 + i * S, z = Z0 + j * S, y = ground(x, z);
+      { // 驳岸线两边半米内的格点吸到线上（岸上一侧取园地高、湖里一侧取湖底），高低交界顺着驳岸走直线；原来是正南北方格切斜线，一排锯齿（12-05 晚用户截图）
+        const [u, v] = zgToL(x, z);
+        if (u > ZG_BANK.u0 && u < ZG_BANK.u1 && Math.abs(v - ZG_BANK.v) < 1.5 * S) /* 两边各 1.5 米：跨线的三角形两头都在线上，只剩一刀竖直的，藏在驳岸立面后面 */ { const lake = v < ZG_BANK.v; [x, z] = zgToW(u, ZG_BANK.v + (lake ? -0.01 : 0.01)); y = lake ? Math.min(y, -1.3) : ground(...zgToW(u, ZG_BANK.v + 0.3)); }
+      }
       pos.set([x, y, z], 3 * k);
       for (let c = 0; c < 3; c++) cc[3 * k + c] = sample(x, z, col, c);
       const s0 = [0, 1, 2, 3].map((c) => sample(x, z, spl, c)), w = sm(Math.abs(dem(x, z) - y), 0.3, 1.2); // 改过的地方：低处泥、高处草（同抱青别墅）
@@ -51,7 +61,7 @@ export function placeZhanggongci(terrain: { mesh: THREE.Mesh; meta: { nx: number
       for (let c = 0; c < 4; c++) ss[4 * k + c] = s0[c] * (1 - w) + s1[c] * w;
     }
     const idx = new Uint32Array(NX * NZ * 6); let t = 0;
-    for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) { const a = j * (NX + 1) + i, b = a + 1, d = a + NX + 1, e = d + 1; idx[t++] = a; idx[t++] = d; idx[t++] = b; idx[t++] = b; idx[t++] = d; idx[t++] = e; }
+    for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) { if (!cellOn(Math.floor((i * S) / mt.cell), Math.floor((j * S) / mt.cell))) continue; const a = j * (NX + 1) + i, b = a + 1, d = a + NX + 1, e = d + 1; idx[t++] = a; idx[t++] = d; idx[t++] = b; idx[t++] = b; idx[t++] = d; idx[t++] = e; }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(cc, 3)); g.setAttribute('splat', new THREE.BufferAttribute(ss, 4));
     g.setIndex(new THREE.BufferAttribute(idx, 1)); g.computeVertexNormals();
@@ -87,6 +97,7 @@ export function placeZhanggongci(terrain: { mesh: THREE.Mesh; meta: { nx: number
   // 主地形：范围里面的顶点压到四周一格里局部地面最低处再往下 0.3 米
   const C = mt.cell, R = Math.round(C / S);
   for (let j = j0 + 1; j < j1; j++) for (let i = i0 + 1; i < i1; i++) {
+    if (!(cellOn(i - i0 - 1, j - j0 - 1) && cellOn(i - i0, j - j0 - 1) && cellOn(i - i0 - 1, j - j0) && cellOn(i - i0, j - j0))) continue; // 四周格子都铺了才压
     const ci = (i - i0) * R, cj = (j - j0) * R; let lo = Infinity;
     for (let b = Math.max(0, cj - R); b <= Math.min(NZ, cj + R); b++) for (let a = Math.max(0, ci - R); a <= Math.min(NX, ci + R); a++) lo = Math.min(lo, pos[3 * (b * (NX + 1) + a) + 1]);
     const k = j * mt.nx + i; pa.setY(k, Math.min(pa.getY(k), lo - 0.3));

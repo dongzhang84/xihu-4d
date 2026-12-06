@@ -39,12 +39,15 @@ const vN = (u: number) => 47 + (u - UW) * 0.138;
 const ZW0 = -72, ZW1 = -38.5;
 /** 方池（v 5.0–16.4）；池东一条石板走道到云墙门 */
 const POND = { u0: -20.5, u1: 3.8, v0: 5.0, v1: 16.4 };
-const LAKE_Y = -1.3, GARDEN = 1.0, SHORE_V = 0.3;
+// 12-05 晚用户："张公祠面前的小路出去还有一小块陆地，才进入湖水"——驳岸从路边（v 0.3）往湖里挪 3 米，路和驳岸之间一条草地
+const LAKE_Y = -1.3, GARDEN = 1.0, SHORE_V = -2.7;
 const sm = THREE.MathUtils.smoothstep;
+/** 驳岸线（局部 u 范围、落坡折线的 v）：主地图局部地面把附近格点吸到这条线上，高低交界走直线不走台阶 */
+export const ZG_BANK = { u0: -84, u1: 42, v: SHORE_V - 0.45 }; // 驳岸外立面（SHORE_V − 0.55）里面 0.1 米
 
 /** 设计地面（目标，局部坐标） */
 function target(u: number, v: number): number {
-  if (v < SHORE_V) return LAKE_Y;
+  if (v < SHORE_V - 0.45) return LAKE_Y; // 落坡线在驳岸外立面里 0.1 米（同 ZG_BANK.v），不能在驳岸里侧先落（12-05 晚：原来这里先落，驳岸里侧一排锯齿）
   if (u > POND.u0 && u < POND.u1 && v > POND.v0 && v < POND.v1) return -1.0; // 池底（水面 = 湖面 0）
   return GARDEN;
 }
@@ -60,10 +63,16 @@ export function zgGround(H: (x: number, z: number) => number): (x: number, z: nu
     const cu = Math.max(UA, Math.min(UB, u)), cv = Math.max(VA, Math.min(vb, v));
     const d = Math.hypot(u - cu, v - cv);
     const h = H(x, z);
-    const t = cv < SHORE_V ? Math.min(h, LAKE_Y) : target(cu, cv); // 湖里：只压不垫（原来湖底比 −1.3 深的不动）
-    if (d <= 0) return t;
-    const w = sm(d, 0, BLEND);
-    return t + (h - t) * w;
+    // 湖里：只压不垫（原来湖底比 −1.3 深的不动）。驳岸外 3 米内从园地平滑落到湖底——原来一步从 1 米跳到 −1.3，1 米格子斜着切出一排锯齿，
+    // 驳岸两头外面接自然湖岸也是一道硬坎（12-05 晚用户："岸非常突兀……变成陆地下的锯齿状，要smooth链接"）
+    // 驳岸那一段：落坡收在驳岸底下（v 从 +0.3 到 −0.3，驳岸挡住）；驳岸两头往外 12 米内放宽到 7 米的缓坡，自然接回湖岸
+    const dEnd = Math.max(-84 - u, u - 42, 0), wid = 0.5 + 6.5 * sm(dEnd, 0, 12), v0 = SHORE_V - 0.45 + 0.75 * sm(dEnd, 0, 12); // 起点在压顶底下（压顶 v SHORE_V−0.63…+0.03），折线的锯齿压在压顶下
+    const t = cv < v0 ? Math.min(h, GARDEN + (LAKE_Y - GARDEN) * sm(v0 - cv, 0, wid)) : target(cu, cv);
+    const r = d <= 0 ? t : t + (h - t) * sm(d, 0, BLEND);
+    // 驳岸外面（湖里）不许高过落坡：过渡带往外接回原地形时，原地形沿岸那道假土埂（北岸削到 1 米后正好高出水面）在驳岸外冒出一片地
+    //（12-05 晚用户截图："自然的被截掉后变成陆地下的锯齿状"）。驳岸两头外 12–30 米内放开，交给自然湖岸
+    if (v < v0 && dEnd < 30) { const cap = GARDEN + (LAKE_Y - GARDEN) * sm(v0 - v, 0, wid); return r + (Math.min(r, cap) - r) * (1 - sm(dEnd, 12, 30)); }
+    return r;
   };
 }
 
@@ -163,7 +172,7 @@ export function createZhanggongci(H: (x: number, z: number) => number, label?: (
   // ---------------- 临湖：条石驳岸、湖边小路、柳 ----------------
   {
     const bank = embankment([[-84, -SHORE_V], [42, -SHORE_V]], 0.55, GARDEN + 0.04, LAKE_Y - 0.3, 1);
-    meterUV(bank, 2); const m = new THREE.Mesh(bank, rubbleMat); m.name = '临湖条石驳岸'; grp.add(m);
+    meterUV(bank, 2); const bm = rubbleMat.clone(); bm.side = THREE.DoubleSide; const m = new THREE.Mesh(bank, bm); m.name = '临湖条石驳岸'; grp.add(m); // 双面：embankment 的外立面朝里，单面从湖上看被剔掉，露出地面的竖墙（12-05 晚）
     const cap = new THREE.Mesh(new THREE.BoxGeometry(126.3, 0.14, 0.66).translate(-21, GARDEN + 0.09, -SHORE_V + 0.3), slabMat); cap.name = '驳岸压顶'; meterUV(cap.geometry as THREE.BufferGeometry, 2); grp.add(cap);
     const rib = pavedRibbon([[-84, -2.05], [42, -2.05]], 2.4, GL, 0.03, 0);
     { const p = rib.surface.getAttribute('position'), uv = new Float32Array(p.count * 2); // 沿路每 2.4 米一张，横向 0（靠墙 z = −3.25）到 1（靠水）

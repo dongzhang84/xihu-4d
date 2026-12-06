@@ -2040,6 +2040,13 @@ async function build() {
   // 张公祠（今望湖楼址，约 1915；2026-12-05 用户审过设计稿 design/zhanggongci.html 设计稿 1："可以了。3D main先打地基"）：断桥北口往东湖边，
   // 整片压成湖面上 1 米平地、30 米缓坡接回（DEM 这一带被树冠顶高，用户选"压低成照片的样子"）。第一步只打地基：驳岸、湖边小路、铺地、方池、曲桥、台明台阶、正殿月台。?nozg 调试对照
   const zhanggongci = query.has('nozg') ? new THREE.Group() : placeZhanggongci(terrain, [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])], { foundation: true });
+  // 断桥碑亭：张公祠把北岸削到 1 米后，亭子还在原地面高度，台基露出一截、台阶悬空（12-05 晚用户："断桥的亭子太高了，楼梯都悬浮了……压低这个亭子"）。按削低后的地面整座往下挪
+  if (pav && zhanggongci.userData.groundAt) {
+    const gA = zhanggongci.userData.groundAt as (x: number, z: number) => number;
+    let g2 = -Infinity; for (let a = 0; a < 16; a++) for (const r of [0, 2, 4]) g2 = Math.max(g2, gA(pavPos.x + Math.cos(a * 0.39) * r, pavPos.z + Math.sin(a * 0.39) * r));
+    const dy = Math.max(g2, 0.3) - pavPos.y;
+    if (dy < -0.02) { pav.position.y += dy; pavPos.y += dy; }
+  }
   scene.add(zhanggongci);
   tmark('张公祠');
   // 孤云草舍（今新新饭店西楼，北山街 58 号，1912 年建；2026-12-05 用户审过设计稿 design/guyun.html 设计稿 2）：楼和门前整平到路面高，四周 18 米缓坡接回（guyunPlace.ts）。?nogy 调试对照
