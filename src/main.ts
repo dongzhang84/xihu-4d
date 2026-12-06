@@ -62,7 +62,9 @@ import { placeYuqian } from './landmarks/yuqianPlace';
 import { placeTaoguang } from './landmarks/taoguangPlace';
 import { placeBeigaofeng } from './landmarks/beigaofengPlace';
 import { placeSanshengshi } from './landmarks/sanshengshiPlace';
+import { placeHubinPark, inHubinPark, hubinReserve } from './landmarks/hubinPlace';
 import { placeLongjing } from './landmarks/longjingPlace';
+import { ZQ } from './landmarks/zhaoqing';
 import { LJ_ROCKS } from './landmarks/longjing';
 import { placeLyTgPath } from './landmarks/lyTgPath';
 import baochuSurround from '../data/features/baochu-surround.json';
@@ -1671,7 +1673,7 @@ async function build() {
     const inLake = pip(lakeRing); // 点在西湖里：分带加速（原来每次过 1,197 条边，加载时 3.3 秒），结果逐位相同（geo/pip.ts）
     const cityWallTop = (bridgeMats.deck as THREE.MeshStandardMaterial).clone();
     cityWallTop.color.multiplyScalar(0.85); cityWallTop.side = THREE.DoubleSide; // 城墙顶：桥面那张铺地条石，和城墙一样旧暗一点
-    const city = await createCity(cityData as unknown as CityData, { yieldFn, heightAt: vegHeightAt, wallMat: cityWall, wallTopMat: cityWallTop, terrainMeta: terrain.meta, terrainMesh: terrain.mesh, inLake, lakeRings: geo.lake.outer as [number, number][][], canalWater: water.calmMaterial(), innerWaterExternal: true, roadTex: { dirt: cwTex.dirt, dirtNormal: cwTex.dirtNormal, worn: cwTex.worn } }); // 原始地面高：河道格子挖下去了，城墙、城门、地面按原来的高度放
+    const city = await createCity(cityData as unknown as CityData, { yieldFn, heightAt: vegHeightAt, wallMat: cityWall, wallTopMat: cityWallTop, terrainMeta: terrain.meta, terrainMesh: terrain.mesh, inLake, reserve: query.has('nohubin') ? undefined : hubinReserve(terrain.heightAt), lakeRings: geo.lake.outer as [number, number][][], canalWater: water.calmMaterial(), innerWaterExternal: true, roadTex: { dirt: cwTex.dirt, dirtNormal: cwTex.dirtNormal, worn: cwTex.worn } }); // 原始地面高：河道格子挖下去了，城墙、城门、地面按原来的高度放
     scene.add(city);
     citySurfaceAt = city.userData.surfaceAt;
     { // 南山路 + 湖滨路涌金段（1913 拆城后在城基上修的碎石马路）、涌金闸、闸前湖湾驳岸（12-03，data/features/nanshanlu.json）
@@ -1705,11 +1707,14 @@ async function build() {
       const sd = nd.shore!;
       const shore = createSmoothShore({
         box: sd.box, heightAt: terrain.heightAt, landAt: road.heightAt,
-        exclude: (x, z) => wallOff(x, z) * citySign > -hw - 0.8,
+        exclude: (x, z) => wallOff(x, z) * citySign > -hw - 0.8 || (!query.has('nohubin') && inHubinPark(x, z, terrain.heightAt)), // 湖滨公园那一段公园自己砌驳岸
         stoneAt: (x, z) => sd.stone.some(([a, b, c2, d2]) => x >= a && x <= b && z >= c2 && z <= d2),
         terrainMesh: terrain.mesh, meta: terrain.meta, stone: bridgeMats.deck, vegGroup,
       });
       if (!query.has('noshore')) scene.add(shore); // ?noshore：调试对照（地形格点、植被照样改了，只是不画岸带和驳岸）
+      // 湖滨公园（一至五公园，约 1915；2026-12-05 用户审过 design/hubinpark.html："可以了，加到 3D 原图上面去，然后 merge to main"）：
+      // 草坪、条石驳岸和矮墙、码头石阶、新栽小树、山石、砖门垛、乱石边花坛、靠路老树；路东一排木店屋（createShophouse）。?nohubin 调试对照
+      if (!query.has('nohubin')) { scene.add(placeHubinPark({ heightAt: terrain.heightAt, groundAt: gAt, terrainMesh: terrain.mesh, vegGroups: [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])] })); tmark('湖滨公园'); }
       // 柳浪闻莺：岸带铺在它上面、岸边地形压到了水下，石板道和树按最终地面重新落地，再沿湖岸种一排柳树（12-03 用户："钱王祠前的路断了""几棵树在水里""没有很多柳树"）
       if (liulangGrp) {
         const llg = liulangGrp, band = query.has('noshore') ? null : (shore.getObjectByName('湖岸岸带') as THREE.Mesh | undefined);
@@ -2038,6 +2043,15 @@ async function build() {
     water.hideInReflection.push(...tzs.flatMap((t) => t.waterMeshes));
     tmark('三天竺');
   }
+  // 昭庆寺（大昭庆律寺，钱塘门外，约 1915；2026-12-05 用户审过设计稿 design/zhaoqing.html 设计稿 2："可以了，你那个在原来的 3D 图上打地基吧 昭庆寺"）：
+  // 借三天竺的放法（tianzhuPlace.ts）：第一步只打地基——台基、石阶、甬道、青莲池池岸和水、石板桥；殿、房、墙、树、荷叶看过再放。?nozq 调试对照
+  if (!query.has('nozq')) {
+    const zq = placeTianzhu(ZQ, terrain, [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])], { normals, sunDir: atmo.sunDir, color: WATER, layer: TZ_REFLECT, create: createCanalWater }, { foundation: query.has('zqbase') }); // 12-05 用户："你把昭庆寺建起来之后直接 merge 进 3D"——放全套，?zqbase 只看地基
+    scene.add(zq.group, ...zq.waterMeshes);
+    for (const o of [atmo.sky, terrain.mesh, vegGroup, zq.group]) o.traverse((c) => c.layers.enable(TZ_REFLECT));
+    water.hideInReflection.push(...zq.waterMeshes);
+    tmark('昭庆寺');
+  }
   // 三生石（下天竺寺后、莲花峰东麓，约 1915；2026-12-05 用户审过设计稿 design/sanshengshi.html v3："可以，并入3D图吧，tab加在下天竺后面"）：
   // 一整块风化石灰岩 + 六块小石、篆书刻字、垂藤、泥路接下天竺西边、林子；不改地貌，贴主地形网格（sanshengshiPlace.ts）。?nosss 调试对照
   if (!query.has('nosss')) { scene.add(placeSanshengshi(terrain, [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])])); tmark('三生石'); }
@@ -2251,6 +2265,12 @@ async function build() {
     // 龙井：亭前下坡东北往西南看过溪亭、石阶、泉台（2026-12-05 打地基）
     { name: '龙井', x: -3845, z: 4088, radius: 70,
       view: { position: V(-3751, 135, 4016), target: V(-3845, 95, 4090) } },
+    // 湖滨公园：湖上离岸约 70 米往东看（设计页 lake 机位），草坪、驳岸、码头、路东一排木店屋（2026-12-05）
+    { name: '湖滨公园', x: 900, z: 500, radius: 120,
+      view: { position: V(809.2, 5, 521.7), target: V(877.9, 2, 480.8) } },
+    // 昭庆寺：湖上东南往北看青莲池、天王殿和中轴（2026-12-05 打地基）
+    { name: '昭庆寺', x: 250, z: -390, radius: 110,
+      view: { position: V(330, 75, -170), target: V(250, 6, -380) } },
     { name: '三生石', x: -4716, z: 2402, radius: 25,
       view: { position: V(-4701, 85.5, 2407), target: V(-4716, 91.5, 2402) } },
     { name: '抱朴道院', x: -840, z: -140, radius: 80,

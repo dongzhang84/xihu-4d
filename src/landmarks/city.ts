@@ -37,6 +37,7 @@ export async function createCity(d: CityData, c: {
   terrainMesh?: THREE.Mesh;
   /** 这一点在不在西湖里（岸带不铺进湖；护城河一带今天也是水格子，不能按"原地形是水"判断） */
   inLake?: (x: number, z: number) => boolean;
+  reserve?: { box: [number, number, number, number]; at: (x: number, z: number) => boolean };
   /** 湖面数据的所有外环（今天地图上的水面）：城墙边今天才有的小水面要填掉 */
   lakeRings?: [number, number][][];
   /** 城里的河、护城河的水面材质（西湖的静水版，见 water.ts calmMaterial）；不给就用原来的深色、偏蓝材质 */
@@ -631,7 +632,7 @@ if (c.innerWaterExternal) grp.userData.innerWaterPos = waterPos; else {     cons
     }
     const hs = buildHouses({
       roads: st.roads, baseAt: st.baseAt, newMarketAt: inNM, Gat, canalDist: (x, z) => canalDist(x, z), grid: st.grid,
-      gates: gateSpots.map((g) => ({ x: g.x, z: g.z })), newmarketPoly: nmPoly, walls: [qyWall, ...ruinFoot], terrainAt: c.heightAt, inLake: c.inLake, alleyMaterial: st.dirtMaterial, density: (x) => (x < 1700 ? 1 : Math.max(0.75, 1 - ((x - 1700) / 1500) * 0.25)), axisBearingDeg: d.extent?.axis_bearing_deg ?? 8.9,
+      gates: gateSpots.map((g) => ({ x: g.x, z: g.z })), newmarketPoly: nmPoly, walls: [qyWall, ...ruinFoot], terrainAt: c.heightAt, inLake: c.inLake, reserve: c.reserve, alleyMaterial: st.dirtMaterial, density: (x) => (x < 1700 ? 1 : Math.max(0.75, 1 - ((x - 1700) / 1500) * 0.25)), axisBearingDeg: d.extent?.axis_bearing_deg ?? 8.9,
     });
     grp.add(hs.group);
     grp.userData.houses = hs;

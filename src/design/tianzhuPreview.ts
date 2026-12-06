@@ -41,6 +41,7 @@ export async function runTianzhuPage(S: TzSpec, views: Record<string, [number, n
   // 水：西湖同一套反光倒影水
   const normals = await new THREE.TextureLoader().loadAsync(`${import.meta.env.BASE_URL}textures/waternormals.jpg`);
   setReflectionSky(atmo.sky.material as THREE.ShaderMaterial);
+  atmo.sky.layers.enable(3); site.traverse((o) => o.layers.enable(3)); scene.getObjectByName('地形')?.layers.enable(3); // 倒影图层（G27：不开水面发黑）
   const waters: THREE.Object3D[] = [];
   for (const w of site.userData.waters as { tris: number[] }[]) { const m = createCanalWater(w.tris, { normals, sunDir: atmo.sunDir, waterColor: new THREE.Color('#3b4a42'), layer: 3, near: () => true }); scene.add(m); waters.push(m); }
 

@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createHall, type HallParams } from '../generators/hall';
 import { createGableHouse } from '../generators/gableHouse';
 import { createGardenWall, wallUV } from '../generators/gardenWall';
+import { createLotus } from '../generators/lotus';
 import { pavedRibbon } from '../generators/paving';
 import { treeAt, slopeSteps, meterUV } from './siteKit';
 import { xilingStone, rubbleWall } from './xiling';
@@ -26,14 +27,14 @@ type P2 = [number, number];
 type TreeKind = 'big' | 'tall' | 'broad' | 'mid' | 'young';
 export interface TzHall { name: string; s: number; hall: HallParams; pad?: number; stepW?: number; rail?: boolean; label?: string }
 export interface TzHouse { name: string; s: number; u: number; w: number; d: number; wallH?: number; front?: 'row' | 'door' | 'doorWindows'; label?: boolean }
-export interface TzWater { name: string; s0: number; s1: number; u0: number; u1: number; bridge?: boolean }
+export interface TzWater { name: string; s0: number; s1: number; u0: number; u1: number; bridge?: boolean; /** 荷叶盖住水面的比例（12-05 昭庆寺青莲池） */ lotus?: number }
 export interface TzSpec {
   name: string;
   /** 山门中心（世界）、中轴往里的方向（单位向量） */
   origin: P2; dir: P2;
   halls: TzHall[]; houses: TzHouse[]; waters: TzWater[];
   /** 院墙：前墙在 s0（骑山门）、后墙 s1、两侧 ±u */
-  wall: { s0: number; s1: number; u: number; color: string; inset?: number };
+  wall: { s0: number; s1: number; u: number; color: string; inset?: number; /** 不要檐下白粉线脚（12-05 昭庆寺） */ noBand?: boolean };
   /** 甬道从 s0（门外）铺到 s1，宽 w */
   path: { s0: number; s1: number; w: number };
   trees: [number, number, TreeKind, number][];
@@ -285,6 +286,11 @@ export function createTianzhu(S: TzSpec, H: (x: number, z: number) => number, la
       const b = new THREE.Mesh(meterUV(new THREE.BoxGeometry(3.0, 0.4, L), 2), M.slab); b.position.set(mx, ty - 0.2, mz); b.rotation.y = F.rot(F.f[0], F.f[1]); b.name = `${w.name}石板桥`; root.add(b);
       for (const sg of [-1, 1]) { const q = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.45, L - 0.4), stone); q.position.set(mx + F.r[0] * sg * 1.3, ty + 0.2, mz + F.r[1] * sg * 1.3); q.rotation.y = b.rotation.y; q.name = `${w.name}桥栏`; root.add(q); }
     }
+    if (w.lotus && !FD) { // 荷叶：桥两边各一片水面（避开中轴桥 2.5 米）
+      const ss = (w.s0 + w.s1) / 2, hl = (w.s1 - w.s0) / 2 - 0.3;
+      for (const [ua, ub] of (w.bridge && w.u0 < 0 && w.u1 > 0 ? [[w.u0 + 0.3, -2.5], [2.5, w.u1 - 0.3]] : [[w.u0 + 0.3, w.u1 - 0.3]])) {
+        const [x, z] = F.toW(ss, (ua + ub) / 2); root.add(createLotus({ center: [x, z], rot: F.rot(F.f[0], F.f[1]), halfL: (ub - ua) / 2, halfW: hl, y: w.y, cover: w.lotus, seed: 11 + Math.abs(Math.round(ua)) * 7 })); }
+    }
     label?.(w.name, ...((): [number, number, number] => { const [x, z] = F.toW((w.s0 + w.s1) / 2, w.u1 - 3); return [x, w.y + 5, z]; })());
   }
 
@@ -351,7 +357,7 @@ export function createTianzhu(S: TzSpec, H: (x: number, z: number) => number, la
     const ring: P2[] = [F.toW(W.s0, -W.u), F.toW(W.s1, -W.u), F.toW(W.s1, W.u), F.toW(W.s0, W.u), F.toW(W.s0, -W.u)];
     const half = gate ? gate.hall.width / 2 + (gate.hall.veranda ?? 0) - (W.inset ?? 1.0) : 2; /* 墙头插进山门多深：各寺山门不同，插的地方要避开山门里面的墙（上天竺 1.3） */
     const WG = (x: number, z: number) => Math.min(G(x, z), G(x + 2, z), G(x - 2, z), G(x, z + 2), G(x, z - 2));
-    const wl = createGardenWall({ path: ring, height: 3.4, thick: 0.45, color: W.color, aged: 0.4, gates: [{ a: F.toW(W.s0, half), b: F.toW(W.s0, -half), opening: !!gate }] /* 山门殿当门：墙只断开，不另做门头（门头山面会从山门山墙里戳出来） */, footAtMin: true }, WG);
+    const wl = createGardenWall({ path: ring, height: 3.4, thick: 0.45, color: W.color, aged: 0.4, gates: [{ a: F.toW(W.s0, half), b: F.toW(W.s0, -half), opening: !!gate }] /* 山门殿当门：墙只断开，不另做门头（门头山面会从山门山墙里戳出来） */, footAtMin: true, band: !W.noBand }, WG);
     wl.name = '寺墙'; root.add(wl); }
 
   // ---- 经幢、香炉、石座、树 ----
