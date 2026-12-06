@@ -72,6 +72,7 @@ import { createHuxueyan, huxueyanReserve, hxyInside, huxueyanRocks } from './lan
 import { createGulou, gulouReserve } from './landmarks/gulou';
 import { placeHuqingyu, huqingyuReserve, inHuqingyu } from './landmarks/huqingyuPlace';
 import { placeChengzhan, chengzhanReserve, inChengzhan } from './landmarks/chengzhanPlace';
+import { placeRailway, railwayReserve, railwayWallBreaks, inRailway } from './landmarks/railwayPlace';
 /** 城里留地（cityHouses 的 reserve）合并：湖滨公园、吴山 */
 type Reserve = { box: [number, number, number, number]; at: (x: number, z: number) => boolean };
 function joinReserve(...rs: (Reserve | undefined)[]): Reserve | undefined {
@@ -1694,7 +1695,7 @@ async function build() {
     const inLake = pip(lakeRing); // 点在西湖里：分带加速（原来每次过 1,197 条边，加载时 3.3 秒），结果逐位相同（geo/pip.ts）
     const cityWallTop = (bridgeMats.deck as THREE.MeshStandardMaterial).clone();
     cityWallTop.color.multiplyScalar(0.85); cityWallTop.side = THREE.DoubleSide; // 城墙顶：桥面那张铺地条石，和城墙一样旧暗一点
-    const city = await createCity(cityData as unknown as CityData, { yieldFn, heightAt: vegHeightAt, wallMat: cityWall, wallTopMat: cityWallTop, terrainMeta: terrain.meta, terrainMesh: terrain.mesh, inLake, reserve: joinReserve(query.has('nohubin') ? undefined : hubinReserve(terrain.heightAt), query.has('nows') ? undefined : wushanReserve(terrain.heightAt), query.has('nohxy') ? undefined : huxueyanReserve(), query.has('nogl') ? undefined : gulouReserve(), query.has('nohqy') ? undefined : huqingyuReserve(), query.has('nocz') ? undefined : chengzhanReserve()), laneAvoid: (x, z) => (!query.has('nohqy') && inHuqingyu(x, z)) || (!query.has('nocz') && inChengzhan(x, z, 2)), lakeRings: geo.lake.outer as [number, number][][], canalWater: water.calmMaterial(), innerWaterExternal: true, roadTex: { dirt: cwTex.dirt, dirtNormal: cwTex.dirtNormal, worn: cwTex.worn } }); // 原始地面高：河道格子挖下去了，城墙、城门、地面按原来的高度放
+    const city = await createCity(cityData as unknown as CityData, { yieldFn, heightAt: vegHeightAt, wallMat: cityWall, wallTopMat: cityWallTop, terrainMeta: terrain.meta, terrainMesh: terrain.mesh, inLake, reserve: joinReserve(query.has('nohubin') ? undefined : hubinReserve(terrain.heightAt), query.has('nows') ? undefined : wushanReserve(terrain.heightAt), query.has('nohxy') ? undefined : huxueyanReserve(), query.has('nogl') ? undefined : gulouReserve(), query.has('nohqy') ? undefined : huqingyuReserve(), query.has('nocz') ? undefined : chengzhanReserve(), query.has('norail') ? undefined : railwayReserve(cityData as unknown as Parameters<typeof railwayReserve>[0])), laneAvoid: (x, z) => (!query.has('nohqy') && inHuqingyu(x, z)) || (!query.has('nocz') && inChengzhan(x, z, 2)) || (!query.has('norail') && inRailway(cityData as unknown as Parameters<typeof inRailway>[0], x, z)), wallBreaks: query.has('norail') ? undefined : railwayWallBreaks(cityData as unknown as Parameters<typeof railwayWallBreaks>[0]), lakeRings: geo.lake.outer as [number, number][][], canalWater: water.calmMaterial(), innerWaterExternal: true, roadTex: { dirt: cwTex.dirt, dirtNormal: cwTex.dirtNormal, worn: cwTex.worn } }); // 原始地面高：河道格子挖下去了，城墙、城门、地面按原来的高度放
     scene.add(city);
     citySurfaceAt = city.userData.surfaceAt;
     // 胡庆余堂（约 1915；12-06 用户审过 design/huqingyu.html 设计稿 3 后："在 3D main 上找到胡庆余堂的位置，打地基"；看过地基："弄完以后直接在地基上盖房子"）：
@@ -1703,14 +1704,22 @@ async function build() {
     // 城站（1910 年的城内车站，约 1915；12-06 用户审过 design/chengzhan.html 设计稿 1："你现在在杭州城里面找到正确的位置，先把这个地基打好，包括铁路后面的位置都找对"）：
     // 第一步只打地基（广场、花坛绿篱、站房石台基和石阶、站台、道床），城里院落、巷子让开站房广场和铁路带（chengzhanReserve）。?nocz 调试对照
     // 12-06 地基第二版贴城墙后用户："可以，你现在把城站火车站直接造好，然后并入到 main branch 吧"——放全套（站房、钟楼、匾、钟面、花坛树），?czbase 只看地基。铁轨只铺站台前后一段，全线以后再做
+    let czY0: number | undefined;
     if (!query.has('nocz')) {
-      const cz = placeChengzhan({ groundAt: city.userData.groundAt as (x: number, z: number) => number, city, terrainMesh: terrain.mesh, foundation: query.has('czbase') }); scene.add(cz); tmark('城站');
+      const cz = placeChengzhan({ groundAt: city.userData.groundAt as (x: number, z: number) => number, city, terrainMesh: terrain.mesh, foundation: query.has('czbase'), noTrack: !query.has('norail') }); scene.add(cz); tmark('城站'); czY0 = cz.userData.Y0 as number;
       // 自查：叠面（只查不同网格之间）、城里院落实例落进站房广场和铁路带的个数（应为 0）
       (window as unknown as { __czCheck: () => unknown }).__czCheck = () => {
         const hits = coplanarCheck(cz); const m4 = new THREE.Matrix4(), p = new THREE.Vector3(); const inside: Record<string, number> = {};
         city.traverse((o) => { if (!(o instanceof THREE.InstancedMesh)) return; for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, m4); if (Math.abs(m4.elements[0]) + Math.abs(m4.elements[5]) + Math.abs(m4.elements[10]) < 1e-6) continue; p.setFromMatrixPosition(m4).applyMatrix4(o.matrixWorld); if (inChengzhan(p.x, p.z, -0.5)) inside[o.name] = (inside[o.name] ?? 0) + 1; } });
         return { coplanar: hits.reduce((s2, h) => s2 + h.pairs, 0), hits: hits.slice(0, 8), inside };
       };
+    }
+    // 铁路（1915 沪杭、江墅线杭州段，12-06 railway 分支。用户："新开一个branch，然后在上面按照既定路线铺设铁路，把模型放上去"）：
+    // 艮山门站 → 城东贴沙河外 → 清泰门北钢板梁桥跨贴沙河、穿城墙豁口进城 → 贴墙里侧经城站 → 望江门西南出城 → 南星桥站（landmarks/railwayPlace.ts）。?norail 对照
+    if (!query.has('norail')) {
+      const rw = placeRailway({ city, cityData: cityData as unknown as Parameters<typeof railwayWallBreaks>[0], terrain: { mesh: terrain.mesh, meta: terrain.meta, heightAt: terrain.heightAt }, rawHeightAt: vegHeightAt, vegGroups: [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])], czY0 });
+      scene.add(rw); tmark('铁路');
+      (window as unknown as { __railCheck: () => unknown }).__railCheck = () => { const hits = coplanarCheck(rw); return { coplanar: hits.reduce((s2, h) => s2 + h.pairs, 0), hits: hits.slice(0, 8), info: rw.userData }; };
     }
     { // 南山路 + 湖滨路涌金段（1913 拆城后在城基上修的碎石马路）、涌金闸、闸前湖湾驳岸（12-03，data/features/nanshanlu.json）
       const nd = nanshanData as unknown as NanshanData;
@@ -2404,6 +2413,10 @@ async function build() {
     // 城站：站前广场西北上空往东南看站房地基、站台、铁轨、后面的城墙和贴沙河（2026-12-06 打地基）
     { name: '城站', x: 3116, z: 1530, radius: 90, // 12-06 第二版：整组往城墙平移 61.9 米，机位跟着挪
       view: { position: V(3019, 70, 1470), target: V(3154, 2, 1555) } },
+    // 铁路（railway 分支）：清泰门北，钢板梁桥斜跨贴沙河、城墙豁口进城；艮山门站、南星桥站（小车站 [推测]）
+    { name: '铁路', x: 3380, z: 1000, radius: 80, view: { position: V(3462, 48, 900), target: V(3345, 2, 1045) } },
+    { name: '艮山门站', x: 3100, z: -2800, radius: 120, view: { position: V(3170, 55, -2880), target: V(3092, 0, -2775) } },
+    { name: '南星桥站', x: 1990, z: 4460, radius: 120, view: { position: V(2075, 55, 4372), target: V(1985, 0, 4475) } },
     { name: '胡庆余堂', x: 1630, z: 2085, radius: 70,
       view: { position: V(1712, 55, 2012), target: V(1632, 8, 2084) } },
     // 湖滨公园：湖上离岸约 70 米往东看（设计页 lake 机位），草坪、驳岸、码头、路东一排木店屋（2026-12-05）

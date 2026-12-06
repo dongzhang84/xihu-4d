@@ -94,12 +94,65 @@ function blocksAlong(path: P2[], step: number, w: number, len: number, y0: numbe
   return out;
 }
 
+// ---------------- 道砟（12-06 用户："铁路下面铺的是基石，你要画出基石的感觉"）----------------
+/** 道床：梯形断面（顶宽 3.0、底宽 4.4，顶 0.17 把枕木埋到一半、底 −0.3），带米制 UV（u 横向、v 顺线，单位米），配碎石贴图 */
+export function ballastBed(path: P2[], lift = 0, yAt?: (x: number, z: number) => number): THREE.BufferGeometry {
+  const N = normals(path), S = along(path), pos: number[] = [], uv: number[] = [];
+  const top = 0.17 + lift, bot = -0.3 + lift, ht = 1.5, hb = 2.2;
+  const P = (i: number, o: number, y: number) => { const [x, z] = path[i], [nx, nz] = N[i], b = yAt ? yAt(x, z) : 0; return [x + nx * o, y + b, z + nz * o]; };
+  // 断面：左底 → 左顶 → 右顶 → 右底（u 按断面展开长度）
+  const prof: [number, number][] = [[-hb, bot], [-ht, top], [ht, top], [hb, bot]];
+  const uo: number[] = [0]; for (let k = 1; k < prof.length; k++) uo.push(uo[k - 1] + Math.hypot(prof[k][0] - prof[k - 1][0], prof[k][1] - prof[k - 1][1]));
+  for (let i = 0; i < path.length - 1; i++) for (let k = 0; k < prof.length - 1; k++) {
+    const a = P(i, prof[k][0], prof[k][1]), b = P(i, prof[k + 1][0], prof[k + 1][1]), c = P(i + 1, prof[k + 1][0], prof[k + 1][1]), d = P(i + 1, prof[k][0], prof[k][1]);
+    const ua = [uo[k], S[i]], ub = [uo[k + 1], S[i]], uc = [uo[k + 1], S[i + 1]], ud = [uo[k], S[i + 1]];
+    pos.push(...a, ...b, ...c, ...a, ...c, ...d); uv.push(...ua, ...ub, ...uc, ...ua, ...uc, ...ud);
+  }
+  for (const [i, sg] of [[0, 1], [path.length - 1, -1]] as [number, number][]) { // 两头封口
+    const q = prof.map(([o, y]) => P(i, o, y));
+    const tri = sg > 0 ? [[0, 2, 1], [0, 3, 2]] : [[0, 1, 2], [0, 2, 3]];
+    for (const t of tri) for (const j of t) { pos.push(...q[j]); uv.push(prof[j][0], prof[j][1]); }
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.computeVertexNormals();
+  const nrm = g.getAttribute('normal'); let up = 0; for (let k = 0; k < Math.min(nrm.count, 600); k++) up += nrm.getY(k);
+  if (up < 0) { const p = g.getAttribute('position') as THREE.BufferAttribute, u = g.getAttribute('uv') as THREE.BufferAttribute; for (let k = 0; k < p.count; k += 3) for (const A of [p, u]) for (let c = 0; c < A.itemSize; c++) { const t = A.getComponent(k + 1, c); A.setComponent(k + 1, c, A.getComponent(k + 2, c)); A.setComponent(k + 2, c, t); } g.computeVertexNormals(); }
+  return g;
+}
+let _ballastTex: THREE.CanvasTexture | null = null, _ballastBump: THREE.CanvasTexture | null = null;
+/** 碎石贴图（一张 1.2 米见方）：灰、灰褐、青灰的棱角石子挤满，每块带亮面暗面；同一张做凹凸 */
+function ballastTextures(): [THREE.CanvasTexture, THREE.CanvasTexture] {
+  if (_ballastTex && _ballastBump) return [_ballastTex, _ballastBump];
+  const W = 512, c = document.createElement('canvas'), b = document.createElement('canvas'); c.width = c.height = b.width = b.height = W;
+  const g = c.getContext('2d')!, h = b.getContext('2d')!;
+  g.fillStyle = '#4a463f'; g.fillRect(0, 0, W, W); h.fillStyle = '#202020'; h.fillRect(0, 0, W, W);
+  let sd = 9; const r = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+  const cols = [[128, 124, 116], [112, 106, 96], [140, 134, 122], [100, 98, 94], [122, 112, 98], [96, 102, 104]];
+  for (let n = 0; n < 2600; n++) {
+    const cx = r() * W, cy = r() * W, rad = 5 + r() * 9, k = 5 + Math.floor(r() * 3), rot = r() * 6.28, col = cols[Math.floor(r() * cols.length)], v = 0.8 + r() * 0.4;
+    const pts: [number, number][] = []; for (let j = 0; j < k; j++) { const a = rot + (j / k) * 6.283 + (r() - 0.5) * 0.7, rr = rad * (0.65 + r() * 0.45); pts.push([cx + Math.cos(a) * rr, cy + Math.sin(a) * rr]); }
+    for (const [ox, oy] of [[0, 0], [W, 0], [-W, 0], [0, W], [0, -W]]) { // 贴边绕回，平铺无缝
+      if (ox && Math.abs(cx + ox - W / 2) > W / 2 + rad) continue; if (oy && Math.abs(cy + oy - W / 2) > W / 2 + rad) continue;
+      const path = () => { g.beginPath(); pts.forEach(([x, y], j) => (j ? g.lineTo(x + ox, y + oy) : g.moveTo(x + ox, y + oy))); g.closePath(); };
+      g.fillStyle = 'rgba(20,18,15,0.6)'; g.save(); g.translate(1.6, 2.2); path(); g.fill(); g.restore(); // 影
+      const gr = g.createLinearGradient(cx + ox - rad, cy + oy - rad, cx + ox + rad, cy + oy + rad);
+      gr.addColorStop(0, `rgb(${col.map((q) => Math.min(255, q * v * 1.25)).join(',')})`); gr.addColorStop(1, `rgb(${col.map((q) => q * v * 0.7).join(',')})`);
+      g.fillStyle = gr; path(); g.fill();
+      h.beginPath(); pts.forEach(([x, y], j) => (j ? h.lineTo(x + ox, y + oy) : h.moveTo(x + ox, y + oy))); h.closePath();
+      const hg = h.createRadialGradient(cx + ox, cy + oy, 0, cx + ox, cy + oy, rad); hg.addColorStop(0, '#e0e0e0'); hg.addColorStop(1, '#606060'); h.fillStyle = hg; h.fill();
+    }
+  }
+  const mk = (cv: HTMLCanvasElement, srgb: boolean) => { const t = new THREE.CanvasTexture(cv); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(1 / 1.2, 1 / 1.2); t.anisotropy = 8; return t; };
+  _ballastTex = mk(c, true); _ballastBump = mk(b, false);
+  return [_ballastTex, _ballastBump];
+}
+
 // ---------------- 股道 ----------------
 export interface TrackOpts { ballast?: boolean; lift?: number; sleeperStep?: number; yAt?: (x: number, z: number) => number }
 /** 一股道（城站同款）。lift：道岔分出去那股整体压低 1 厘米，和正线重叠的地方不共面 */
 export function trackGeoms(path: P2[], o: TrackOpts = {}): Out {
   const l = o.lift ?? 0, out: Out = { ballast: [], sleeper: [], railsteel: [] };
-  if (o.ballast !== false) out.ballast.push(sweepBox(path, 0, 1.7, -0.3 + l, 0.12 + l, o.yAt));
+  if (o.ballast !== false) out.ballast.push(ballastBed(path, l, o.yAt));
   out.sleeper.push(...blocksAlong(path, o.sleeperStep ?? 0.75, 0.22, 2.5, 0.1 + l, 0.24 + l, 1, 1, o.yAt));
   for (const s of [-1, 1]) out.railsteel.push(sweepBox(path, s * 0.7175, 0.035, 0.24 + l, 0.39 + l, o.yAt));
   return out;
@@ -107,7 +160,7 @@ export function trackGeoms(path: P2[], o: TrackOpts = {}): Out {
 /** 股道材质（城站同款） */
 export function trackMaterials(): Record<'ballast' | 'sleeper' | 'railsteel', THREE.MeshStandardMaterial> {
   return {
-    ballast: new THREE.MeshStandardMaterial({ color: '#6c665d', roughness: 1 }),
+    ballast: (() => { const [m, bm] = ballastTextures(); return new THREE.MeshStandardMaterial({ map: m, bumpMap: bm, bumpScale: 2.5, roughness: 1, userData: { envScale: 0.3 } }); })(), // 碎石道砟（12-06）
     sleeper: new THREE.MeshStandardMaterial({ color: '#3d3128', roughness: 0.95 }),
     railsteel: new THREE.MeshStandardMaterial({ color: '#59544e', roughness: 0.45, metalness: 0.7, userData: { envScale: 0.5 } }),
   };

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { redBrickTexture } from '../generators/collegeHall';
 import { meterUV, stoneSlabTexture, stairsGeo, treeAt } from './siteKit';
-import { trackGeoms } from './railway';
+import { trackGeoms, trackMaterials } from './railway';
 
 /**
  * 杭州城站（1910 年落成的城内车站，"杭州站"，1937-12 炸毁）设计稿 1（2026-12-06，用户："你是不是已经有足够的信心建模了？……独立建模"）。
@@ -138,7 +138,7 @@ function wallStoneTexture(): THREE.CanvasTexture {
 }
 
 /** 主地图用的选项：foundation 只要地基（石台基、台阶、站台、道床、绿篱圈）；noWall 不放自带的城墙（主地图城墙已有）；noTrees 不种花坛里的树 */
-export interface ChengzhanOpts { foundation?: boolean; noWall?: boolean; noTrees?: boolean }
+export interface ChengzhanOpts { foundation?: boolean; noWall?: boolean; noTrees?: boolean; /** 主地图铺了全线铁路（railway 分支）：站台后的两股道由 railwayPlace.ts 统一生成，这里不铺 */ noTrack?: boolean }
 /** 地基这一步放的几组 */
 const FOUNDATION_KEYS = new Set(['plinth', 'platform', 'ballast', 'sleeper', 'railsteel', 'hedge']);
 export function createChengzhan(opt: ChengzhanOpts = {}): THREE.Group {
@@ -354,7 +354,7 @@ export function createChengzhan(opt: ChengzhanOpts = {}): THREE.Group {
   out.platform.push(bx(-LEN / 2, LEN / 2, -0.4, 0.5, -12.6, -6.8)); // 站房一侧的站台
   out.platform.push(bx(-LEN / 2 + 30, LEN / 2 - 30, -0.4, 0.5, -22.2, -16.6)); // 岛式站台
   stone.push(bx(-LEN / 2 + 0.05, LEN / 2 - 0.05, 0.38, 0.52, -12.75, -12.5), bx(-LEN / 2 + 30.05, LEN / 2 - 30.05, 0.38, 0.52, -16.7, -16.45), bx(-LEN / 2 + 30.05, LEN / 2 - 30.05, 0.38, 0.52, -22.35, -22.1)); // 站台边石
-  for (const zc of TRK) { // 股道：共用 railway.ts 的 trackGeoms（12-06 铁路设计稿 1 抽出来，尺寸、外观不变）
+  if (!opt.noTrack) for (const zc of TRK) { // 股道：共用 railway.ts 的 trackGeoms（12-06 铁路设计稿 1 抽出来，尺寸、外观不变）
     const t = trackGeoms([[-LEN / 2 - 40, zc], [LEN / 2 + 40, zc]]);
     out.ballast.push(...t.ballast); out.sleeper.push(...t.sleeper); out.railsteel.push(...t.railsteel);
   }
@@ -393,7 +393,7 @@ export function createChengzhan(opt: ChengzhanOpts = {}): THREE.Group {
     door: new THREE.MeshStandardMaterial({ color: '#3b2b20', roughness: 0.8, userData: { envScale: 0.2 } }),
     plinth: new THREE.MeshStandardMaterial({ map: slabT, color: '#a59d8f', roughness: 0.95, userData: { envScale: 0.3 } }),
     platform: new THREE.MeshStandardMaterial({ map: slabT, color: '#8f887b', roughness: 0.95, userData: { envScale: 0.3 } }),
-    ballast: new THREE.MeshStandardMaterial({ color: '#6c665d', roughness: 1 }),
+    ballast: trackMaterials().ballast, // 碎石道砟（12-06，和全线同一张）
     sleeper: new THREE.MeshStandardMaterial({ color: '#3d3128', roughness: 0.95 }),
     railsteel: new THREE.MeshStandardMaterial({ color: '#59544e', roughness: 0.45, metalness: 0.7, userData: { envScale: 0.5 } }),
     wall: new THREE.MeshStandardMaterial({ map: wallStoneTexture(), roughness: 0.95, userData: { envScale: 0.25 } }),
