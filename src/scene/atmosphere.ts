@@ -17,6 +17,8 @@ export interface AtmosphereOptions {
   skyGain: number;
   /** 看得见的天空：'painted'（2026-12-05 sky-v2）画的蓝天 + 成团白云；'preetham' 原来的物理天空（?sky=old 对照）。环境光两种都用物理天空，地面光影不变 */
   style?: 'painted' | 'preetham';
+  /** 物理天空上叠照片积云、去掉物理天空自己的着色器云（2026-12-05 晚：天色回第一版、白云保持现在的） */
+  photoClouds?: boolean;
 }
 
 export interface Atmosphere {
@@ -67,10 +69,14 @@ function makeSky(o: AtmosphereOptions, sunDir: THREE.Vector3): Sky {
  * - 用天空生成环境贴图（scene.environment），给所有 PBR 材质提供天光；
  * - 读出地平线的天色作为雾色，远山和天空融在一起，不会出现一条边。
  */
+/** 物理天空上照片云的亮度倍数（走色调映射；12-05 晚按画面调） */
+export const CLOUD_HDR = Number(new URLSearchParams(location.search).get('cloudhdr') ?? 9);
+
 export function createAtmosphere(renderer: THREE.WebGLRenderer, scene: THREE.Scene, o: AtmosphereOptions): Atmosphere {
   const sunDir = sunVector(o.elevation, o.azimuth);
   if (o.style === 'painted') return createPaintedAtmosphere(renderer, scene, o, sunDir);
   const sky = makeSky(o, sunDir);
+  if (o.photoClouds) (sky.material as THREE.ShaderMaterial).uniforms.cloudCoverage.value = 0; // 看得见的天上不画着色器云（环境光那份不动，地面光影和第一版一样）
   scene.add(sky);
 
   // 环境光：天空 → PMREM
@@ -102,12 +108,15 @@ export function createAtmosphere(renderer: THREE.WebGLRenderer, scene: THREE.Sce
       '#include <colorspace_fragment>\n\tgl_FragColor.rgb = mix( gl_FragColor.rgb, uFogOut, smoothstep( 0.05, 0.0, direction.y ) );',
     );
 
+  const cloudGroup = o.photoClouds ? cloudSprites(sunDir, { value: 1 }, { value: 1 }, CLOUD_HDR) : null;
+  if (cloudGroup) scene.add(cloudGroup);
   return {
     sky,
     sunDir,
     fogColor,
     update(time: number) {
       (sky.material as THREE.ShaderMaterial).uniforms.time.value = time;
+      if (cloudGroup) cloudGroup.rotation.y = time * 0.0004;
     },
   };
 }
@@ -217,7 +226,8 @@ function createPaintedAtmosphere(renderer: THREE.WebGLRenderer, scene: THREE.Sce
  * 摆在大约 18 公里外的一圈天上，每张贴片朝着地图中心。少量（约一成多天空）：头顶附近两三朵大的，远处一圈小的，越近天边越小越扁、越淡（空气）。
  * 不受雾和色调映射影响（和画的天一样），地面挡得住它（depthTest）。水面倒影里也照得到。
  */
-function cloudSprites(sunDir: THREE.Vector3, reflFlag: { value: number }, exposure: { value: number }): THREE.Group {
+/** hdr：叠在物理天空上（12-05 晚）时，云和天一样走色调映射，亮度乘 hdr（物理天空是高动态范围的，不乘就比天灰、倒影里成黑团） */
+function cloudSprites(sunDir: THREE.Vector3, reflFlag: { value: number }, exposure: { value: number }, hdr = 0): THREE.Group {
   const grp = new THREE.Group(); grp.name = '积云';
   const L = new THREE.TextureLoader(), base = import.meta.env.BASE_URL;
   const ASPECT = [1.687, 1.231, 2.0, 2.294, 1.048, 1.214, 2.286];
@@ -235,11 +245,11 @@ function cloudSprites(sunDir: THREE.Vector3, reflFlag: { value: number }, exposu
     const dir = new THREE.Vector3(Math.cos(e) * Math.sin(a), Math.sin(e), -Math.cos(e) * Math.cos(a));
     const w = 2 * R * Math.tan(THREE.MathUtils.degToRad(wDeg) / 2), h = w / ASPECT[ti];
     const far = 1 - THREE.MathUtils.smoothstep(el, 4, 16); // 越近天边越淡、越扁、越蓝（空气）
-    const m = new THREE.MeshBasicMaterial({ map: tex[ti], transparent: true, depthWrite: false, fog: false, toneMapped: false, opacity: 0.97 - 0.15 * far,
+    const m = new THREE.MeshBasicMaterial({ map: tex[ti], transparent: true, depthWrite: false, fog: false, toneMapped: hdr > 0, opacity: 0.97 - 0.15 * far,
       color: new THREE.Color().setRGB(1 - 0.06 * far, 1 - 0.03 * far, 1, THREE.SRGBColorSpace) });
     // 画水面倒影时（天的 showSunDisc 这时是 0）：同天一样按曝光提亮，倒影里的云才不发黑（倒影图之后还要过一遍色调映射）
-    m.onBeforeCompile = (sh) => { sh.uniforms.uRefl = reflFlag; sh.uniforms.uExp = exposure; sh.fragmentShader = sh.fragmentShader.replace('void main() {', 'uniform float uRefl;\nuniform float uExp;\nvoid main() {').replace('#include <opaque_fragment>', '#include <opaque_fragment>\n\tif ( uRefl < 0.5 ) gl_FragColor.rgb /= uExp;'); };
-    m.customProgramCacheKey = () => 'cloudSprite';
+    if (hdr > 0) m.color.multiplyScalar(hdr); else m.onBeforeCompile = (sh) => { sh.uniforms.uRefl = reflFlag; sh.uniforms.uExp = exposure; sh.fragmentShader = sh.fragmentShader.replace('void main() {', 'uniform float uRefl;\nuniform float uExp;\nvoid main() {').replace('#include <opaque_fragment>', '#include <opaque_fragment>\n\tif ( uRefl < 0.5 ) gl_FragColor.rgb /= uExp;'); };
+    m.customProgramCacheKey = () => (hdr > 0 ? 'cloudSpriteHdr' : 'cloudSprite');
     // 背着太阳那边的云暗一点（照片里光从左上来；云在太阳对面时整朵压暗一点、翻成光从另一边）
     const toSun = Math.cos(THREE.MathUtils.degToRad(az - sunAz));
     m.color.multiplyScalar(0.9 + 0.1 * toSun);

@@ -26,14 +26,6 @@ function withoutSunDisc<T>(fn: () => T): T {
   try { return fn(); } finally { if (u) u.value = v0; }
 }
 
-/**
- * 水的本色占比和浪纹强度（2026-12-05 用户："现在西湖水颜色太深……到处都是西湖蓝天白云的照片，你就不能修改你的水质的物理参数？"）。
- * 照 Commons 上几张晴天西湖照片取样：水面平均 #5c7184、#3b638a、#7a878f（中等亮的蓝灰），我们原来 #1e303c、苏堤近处 #152120（深 2–3 倍、发黑发绿）。
- * 原来本色只占 0.35、底色是深墨绿灰 #3b4a42，水色几乎全靠倒影，天一暗就跟着黑。改：本色占比提高、底色换成湖蓝（main.ts WATER），浪纹稍强。
- */
-export const WATER_BODY = 0.6;
-export const WATER_RIPPLE = 0.9;
-
 export interface Water {
   mesh: ThreeWater;
   update(time: number): void;
@@ -78,12 +70,12 @@ export function createWater(opts: {
   // 原版法线扰动是按海面调的，西湖要平得多：把水平分量压到三分之一
   mat.fragmentShader = mat.fragmentShader.replace(
     'noise.xzy * vec3( 1.5, 1.0, 1.5 )',
-    `noise.xzy * vec3( ${WATER_RIPPLE.toFixed(2)}, 1.0, ${WATER_RIPPLE.toFixed(2)} )`, // 12-05：浪纹稍强（原 0.45），倒影碎一点、不像镜子
+    'noise.xzy * vec3( 0.45, 1.0, 0.45 )',
   );
   // 水色：反射里掺一点灰绿的水体本色，不要像海那样蓝
   mat.fragmentShader = mat.fragmentShader.replace(
     'vec3 outgoingLight = albedo;',
-    `vec3 outgoingLight = mix( albedo, waterColor * 1.6, ${WATER_BODY.toFixed(2)} );`, // 12-05 用户（西湖蓝天白云照片）：水本色占比 0.35 → WATER_BODY
+    'vec3 outgoingLight = mix( albedo, waterColor * 1.6, 0.35 );',
   );
   mat.fragmentShader = addSunGlint(mat.fragmentShader);
   const u = mat.uniforms;
@@ -185,7 +177,7 @@ export function createCanalWater(pos: number[], o: { normals: THREE.Texture; sun
     .replace('vec3 outgoingLight = albedo;', o.rough?.shade
       // 浑水本色按浪面朝向分明暗（迎着太阳亮、背面暗），不然一整块平的颜色把浪盖住，看着发糊（12-03 用户："朦朦的就像起雾了一样"）
       ? `vec3 outgoingLight = mix( albedo, waterColor * 1.6 * ( 0.45 + 0.9 * max( dot( normalize( noise.xzy * vec3( ${(o.rough.normalXZ).toFixed(2)}, 1.0, ${(o.rough.normalXZ).toFixed(2)} ) ), sunDirection ), 0.0 ) ), ${(o.rough.body ?? 0.35).toFixed(2)} );`
-      : `vec3 outgoingLight = mix( albedo, waterColor * 1.6, ${(o.rough?.body ?? WATER_BODY).toFixed(2)} );`);
+      : `vec3 outgoingLight = mix( albedo, waterColor * 1.6, ${(o.rough?.body ?? 0.35).toFixed(2)} );`);
   mat.fragmentShader = addSunGlint(mat.fragmentShader);
   if (o.rough?.refl !== undefined) mat.fragmentShader = scaleReflectance(mat.fragmentShader, o.rough.refl);
   mat.uniforms.size.value = o.rough?.size ?? 10;
