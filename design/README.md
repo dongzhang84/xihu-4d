@@ -12,18 +12,18 @@
 
 | 设计稿 | 页面 | 状态 | 修改记录 | 调研 |
 |---|---|---|---|---|
-| 净慈寺（南屏晚钟） | [jingci.html](jingci.html) | 设计稿 7 版（1 是分支上的地基轮廓）；主地图 v5（2026-12-03） | [净慈寺_修改记录](../docs/research/净慈寺_修改记录.md) | [净慈寺](../docs/调研/净慈寺.md) |
-| 曲院风荷（1915） | [quyuan.html](quyuan.html) | 设计稿 1 版；主地图 v1（2026-12-03） | [曲院风荷_修改记录](../docs/research/曲院风荷_修改记录.md) | [曲院风荷](../docs/调研/曲院风荷.md) |
-| 白云庵（漪园，1915） | [baiyunan.html](baiyunan.html) | 设计稿 4 版；主地图 v4（2026-12-03） | [白云庵_修改记录](../docs/research/白云庵_修改记录.md) | [白云庵](../docs/调研/白云庵.md) |
-| 钱王祠（表忠观，约 1915） | [qianwangci.html](qianwangci.html) | 设计稿 7 版；主地图 v4（2026-12-03） | [钱王祠_修改记录](../docs/research/钱王祠_修改记录.md) | [钱王祠](../docs/research/钱王祠.md) |
-| 岳王庙和岳飞墓（约 1915） | [yuewang.html](yuewang.html) | 设计稿 6 版（6 是主地图地基）；主地图 v5（2026-12-04） | [岳王庙_修改记录](../docs/research/岳王庙_修改记录.md) | [岳王庙](../docs/research/岳王庙.md) |
-| 郭庄（1915 年叫宋庄、端友别墅） | [guozhuang.html](guozhuang.html) | 设计稿 3 版；主地图 v2（2026-12-04） | [郭庄_修改记录](../docs/research/郭庄_修改记录.md) | [郭庄](../docs/research/郭庄.md) |
-| 俞楼（今俞曲园纪念馆，约 1915） | [yulou.html](yulou.html) | 设计稿 2 版；主地图 v4（2026-12-04） | [俞楼_修改记录](../docs/research/俞楼_修改记录.md) | [俞楼](../docs/research/俞楼.md) |
-| 孤山公园和“日月光華”牌坊（约 1915） | [gushanpark.html](gushanpark.html) | 设计稿 7 版；主地图 v5（2026-12-05） | — | [孤山公园](../docs/research/孤山公园.md) |
-| 孤山路（环孤山一圈，约 1915） | [gushanroad.html](gushanroad.html) | 设计稿 4 版；主地图 v2（2026-12-04） | — | [孤山路](../docs/research/孤山路.md) |
-| 冯小青墓（孤山北麓，约 1915） | [fengxiaoqing.html](fengxiaoqing.html) | 设计稿 1 版；主地图 v2（2026-12-04） | — | [孤山景点](../docs/research/孤山景点.md) |
-| 文澜阁（1880 重建，约 1915） | [wenlange.html](wenlange.html) | 设计稿 6 版；主地图 v2（2026-12-05） | — | [文澜阁](../docs/research/文澜阁.md) |
-| 浙江图书馆孤山馆舍（白楼、红楼，约 1915） | [zjlib.html](zjlib.html) | 设计稿 4 版（4 是主地图地基）；主地图 v1（2026-12-05） | — | [浙江图书馆孤山馆舍](../docs/research/浙江图书馆孤山馆舍.md) |
+| 净慈寺（南屏晚钟） | [jingci.html](jingci.html) | 共 11 版（设计页、地基、主地图逐轮算，最近 2026-12-03）；主地图 v11 | [净慈寺_修改记录](../docs/research/净慈寺_修改记录.md) | [净慈寺](../docs/调研/净慈寺.md) |
+| 曲院风荷（1915） | [quyuan.html](quyuan.html) | 共 2 版（设计页、地基、主地图逐轮算，最近 2026-12-03）；主地图 v2 | [曲院风荷_修改记录](../docs/research/曲院风荷_修改记录.md) | [曲院风荷](../docs/调研/曲院风荷.md) |
+| 白云庵（漪园，1915） | [baiyunan.html](baiyunan.html) | 共 9 版（设计页、地基、主地图逐轮算，最近 2026-12-03）；主地图 v9 | [白云庵_修改记录](../docs/research/白云庵_修改记录.md) | [白云庵](../docs/调研/白云庵.md) |
+| 钱王祠（表忠观，约 1915） | [qianwangci.html](qianwangci.html) | 共 11 版（设计页、地基、主地图逐轮算，最近 2026-12-03）；主地图 v11 | [钱王祠_修改记录](../docs/research/钱王祠_修改记录.md) | [钱王祠](../docs/research/钱王祠.md) |
+| 岳王庙和岳飞墓（约 1915） | [yuewang.html](yuewang.html) | 共 11 版（设计页、地基、主地图逐轮算，最近 2026-12-04）；主地图 v11 | [岳王庙_修改记录](../docs/research/岳王庙_修改记录.md) | [岳王庙](../docs/research/岳王庙.md) |
+| 郭庄（1915 年叫宋庄、端友别墅） | [guozhuang.html](guozhuang.html) | 共 5 版（设计页、地基、主地图逐轮算，最近 2026-12-04）；主地图 v5 | [郭庄_修改记录](../docs/research/郭庄_修改记录.md) | [郭庄](../docs/research/郭庄.md) |
+| 俞楼（今俞曲园纪念馆，约 1915） | [yulou.html](yulou.html) | 共 7 版（设计页、地基、主地图逐轮算，最近 2026-12-05）；主地图 v7 | [俞楼_修改记录](../docs/research/俞楼_修改记录.md) | [俞楼](../docs/research/俞楼.md) |
+| 孤山公园和“日月光華”牌坊（约 1915） | [gushanpark.html](gushanpark.html) | 共 12 版（设计页、地基、主地图逐轮算，最近 2026-12-05）；主地图 v12 | — | [孤山公园](../docs/research/孤山公园.md) |
+| 孤山路（环孤山一圈，约 1915） | [gushanroad.html](gushanroad.html) | 共 9 版（设计页、地基、主地图逐轮算，最近 2026-12-05）；主地图 v9 | — | [孤山路](../docs/research/孤山路.md) |
+| 冯小青墓（孤山北麓，约 1915） | [fengxiaoqing.html](fengxiaoqing.html) | 共 4 版（设计页、地基、主地图逐轮算，最近 2026-12-05）；主地图 v4 | — | [孤山景点](../docs/research/孤山景点.md) |
+| 文澜阁（1880 重建，约 1915） | [wenlange.html](wenlange.html) | 共 9 版（设计页、地基、主地图逐轮算，最近 2026-12-05）；主地图 v9 | — | [文澜阁](../docs/research/文澜阁.md) |
+| 浙江图书馆孤山馆舍（白楼、红楼，约 1915） | [zjlib.html](zjlib.html) | 共 4 版（设计页、地基、主地图逐轮算，最近 2026-12-05）；主地图 v4 | — | [浙江图书馆孤山馆舍](../docs/research/浙江图书馆孤山馆舍.md) |
 | 山上的树（五种） | [trees.html](trees.html) | 审过（2026-12-03，样板 2），还没换进主场景 | — | [山上的树](../docs/research/山上的树.md) |
 | 山上种树效果图（现在 / 照老照片） | [hills.html](hills.html) | 效果图 2 待审（2026-12-04），不进主场景 | — | [山上的树](../docs/research/山上的树.md) |
 | 宝石山上的树 | [baoshi.html](baoshi.html) | 已入库（2026-12-04，着色为主 C） | — | [山上的树](../docs/research/山上的树.md) |
@@ -31,35 +31,35 @@
 | 杭城房屋（杭州城里的十种房子） | [houses.html](houses.html) | 已入库（全城约 21,800 个院落在用，杭州城 v5 起） | [造城记](../docs/造城记.md) | [杭州民居类型卡](../docs/调研/杭州民居类型卡.md) |
 | 杭州城（C 类背景：城墙、河道、街巷、南山路、湖岸） | 直接做在主场景里，没有单独页面（房子见上一行） | 已入库（v25） | [造城记](../docs/造城记.md) | [杭州城](../docs/调研/杭州城.md) |
 | 钱塘江（杭州段） | 直接做在主场景里，没有单独页面 | 已进主场景（v4，2026-12-03） | — | [景点卡](../docs/research/钱塘江.md) |
-| 六和塔（1915） | [liuhe.html](liuhe.html) | 样板 3 稿；主地图 v2（2026-12-03） | — | [景点卡](../docs/research/六和塔.md) |
-| 湖心亭、阮公墩（1915） | [huxin.html](huxin.html) | 设计稿 4 版；主地图 v4（2026-12-04） | — | [景点卡](../docs/research/湖心亭.md) |
+| 六和塔（1915） | [liuhe.html](liuhe.html) | 共 5 版（设计页、地基、主地图逐轮算，最近 2026-12-03）；主地图 v5 | — | [景点卡](../docs/research/六和塔.md) |
+| 湖心亭、阮公墩（1915） | [huxin.html](huxin.html) | 共 8 版（设计页、地基、主地图逐轮算，最近 2026-12-04）；主地图 v8 | — | [景点卡](../docs/research/湖心亭.md) |
 | 南屏晚钟碑亭（雷峰塔四周） | 直接做在主场景里，没有单独页面 | 已入库（雷峰塔 v9） | [雷峰塔_修改记录](../docs/research/雷峰塔_修改记录.md) | [雷峰塔](../docs/调研/雷峰塔.md) |
-| 蒋庄（1915 年叫小万柳堂） | [jiangzhuang.html](jiangzhuang.html) | 设计稿 5 版（4、5 是主地图地基）；主地图 v2（2026-12-04） | — | [景点卡](../docs/research/蒋庄.md) |
-| 灵隐寺（约 1915） | [lingyin.html](lingyin.html) | 设计稿 6 版（6 是 lingyin 分支上的主地图地基）；主地图 v3（2026-12-04） | — | [景点卡](../docs/research/灵隐寺.md) |
-| 刘庄（水竹居，1915） | [liuzhuang.html](liuzhuang.html) | 设计稿 7 版（7 是 liuzhuang 分支上的主地图地基）；主地图 v2（2026-12-04） | — | [景点卡](../docs/research/刘庄.md) |
+| 蒋庄（1915 年叫小万柳堂） | [jiangzhuang.html](jiangzhuang.html) | 共 7 版（设计页、地基、主地图逐轮算，最近 2026-12-04）；主地图 v7 | — | [景点卡](../docs/research/蒋庄.md) |
+| 灵隐寺（约 1915） | [lingyin.html](lingyin.html) | 共 9 版（设计页、地基、主地图逐轮算，最近 2026-12-05）；主地图 v9 | — | [景点卡](../docs/research/灵隐寺.md) |
+| 刘庄（水竹居，1915） | [liuzhuang.html](liuzhuang.html) | 共 9 版（设计页、地基、主地图逐轮算，最近 2026-12-04）；主地图 v9 | — | [景点卡](../docs/research/刘庄.md) |
 | 保俶塔边的楼和亭（约 1915） | [baochu.html](baochu.html) | 设计稿 3 版；保俶塔 v6（2026-12-04） | — | [保俶塔](../docs/research/保俶塔.md) |
-| 于谦墓（约 1915） | [yuqian.html](yuqian.html) | 设计稿 3 版；主地图 v1（2026-12-04） | — | [于谦墓](../docs/research/于谦墓.md) |
-| 西泠印社早期四座（约 1915） | [xiling.html](xiling.html) | 设计稿 8 版；主地图 v2（2026-12-04，背面、山墙开窗，题襟馆抬高） | — | [西泠印社](../docs/research/西泠印社.md) |
-| 抱朴道院（葛岭，1915–1919 大修后） | [baopu.html](baopu.html) | 设计稿 5 版（4、5 是主地图地基）；主地图 v2（2026-12-05） | — | [景点卡](../docs/research/抱朴道院.md) |
-| 上天竺法喜寺（约 1915） | [shangtianzhu.html](shangtianzhu.html) | 设计稿 5 版（5 是主地图地基）；主地图 v1（2026-12-05） | — | [景点卡](../docs/research/上天竺.md) |
-| 中天竺法净寺（约 1915） | [zhongtianzhu.html](zhongtianzhu.html) | 设计稿 7 版（6、7 是主地图地基）；主地图 v1（2026-12-05） | — | [景点卡](../docs/research/中天竺.md) |
-| 下天竺法镜寺（约 1915） | [xiatianzhu.html](xiatianzhu.html) | 设计稿 4 版（2 是主地图地基）；主地图 v5（2026-12-05） | — | [景点卡](../docs/research/下天竺.md) |
-| 孤云草舍（今新新饭店西楼，1912） | [guyun.html](guyun.html) | 设计稿 3 版；主地图 v1（2026-12-05） | — | [景点卡](../docs/research/孤云草舍.md) |
-| 抱青别墅（1907） | [baoqing.html](baoqing.html) | 设计稿 8 版；主地图 v1（2026-12-04） | — | [景点卡](../docs/research/抱青别墅.md) |
-| 坚匏别墅（小刘庄、小莲庄，约 1915） | [jianpao.html](jianpao.html) | 设计稿 9 版；主地图 v3（2026-12-04） | — | [景点卡](../docs/research/坚匏别墅.md) |
-| 放鹤亭、林和靖墓（约 1915） | [fanghe.html](fanghe.html) | 设计稿 8 版；主地图 v1（2026-12-04） | — | [景点卡](../docs/research/放鹤亭.md) |
-| 韬光寺（约 1915） | [taoguang.html](taoguang.html) | 设计稿 7 版（7 是主地图地基）；主地图 v3（2026-12-05） | — | [韬光寺](../docs/research/韬光寺.md) |
-| 北高峰顶：华光庙、高峰塔残塔（约 1915） | [beigaofeng.html](beigaofeng.html) | 设计稿 3 版；主地图 v1（2026-12-05） | — | [北高峰](../docs/research/北高峰.md) |
-| 吴山（城隍山）山上民居、大樟树、山顶小庙（约 1915；城隍庙不建） | [wushan.html](wushan.html) | 设计稿 6 版；主地图 v3（2026-12-05） | — | [吴山](../docs/research/吴山.md) |
-| 胡庆余堂（约 1915，河坊街大井巷） | [huqingyu.html](huqingyu.html) | 主地图 v1（2026-12-06） | — | [胡庆余堂](../docs/research/胡庆余堂.md) |
+| 于谦墓（约 1915） | [yuqian.html](yuqian.html) | 共 4 版（设计页、地基、主地图逐轮算，最近 2026-12-04）；主地图 v4 | — | [于谦墓](../docs/research/于谦墓.md) |
+| 西泠印社早期四座（约 1915） | [xiling.html](xiling.html) | 共 10 版（设计页、地基、主地图逐轮算，最近 2026-12-04）；主地图 v10 | — | [西泠印社](../docs/research/西泠印社.md) |
+| 抱朴道院（葛岭，1915–1919 大修后） | [baopu.html](baopu.html) | 共 7 版（设计页、地基、主地图逐轮算，最近 2026-12-05）；主地图 v7 | — | [景点卡](../docs/research/抱朴道院.md) |
+| 上天竺法喜寺（约 1915） | [shangtianzhu.html](shangtianzhu.html) | 共 6 版（设计页、地基、主地图逐轮算，最近 2026-12-05）；主地图 v6 | — | [景点卡](../docs/research/上天竺.md) |
+| 中天竺法净寺（约 1915） | [zhongtianzhu.html](zhongtianzhu.html) | 共 8 版（设计页、地基、主地图逐轮算，最近 2026-12-05）；主地图 v8 | — | [景点卡](../docs/research/中天竺.md) |
+| 下天竺法镜寺（约 1915） | [xiatianzhu.html](xiatianzhu.html) | 共 9 版（设计页、地基、主地图逐轮算，最近 2026-12-05）；主地图 v9 | — | [景点卡](../docs/research/下天竺.md) |
+| 孤云草舍（今新新饭店西楼，1912） | [guyun.html](guyun.html) | 共 3 版（设计页、地基、主地图逐轮算，最近 2026-12-05）；主地图 v3 | — | [景点卡](../docs/research/孤云草舍.md) |
+| 抱青别墅（1907） | [baoqing.html](baoqing.html) | 共 8 版（设计页、地基、主地图逐轮算，最近 2026-12-04）；主地图 v8 | — | [景点卡](../docs/research/抱青别墅.md) |
+| 坚匏别墅（小刘庄、小莲庄，约 1915） | [jianpao.html](jianpao.html) | 共 12 版（设计页、地基、主地图逐轮算，最近 2026-12-04）；主地图 v12 | — | [景点卡](../docs/research/坚匏别墅.md) |
+| 放鹤亭、林和靖墓（约 1915） | [fanghe.html](fanghe.html) | 共 9 版（设计页、地基、主地图逐轮算，最近 2026-12-04）；主地图 v9 | — | [景点卡](../docs/research/放鹤亭.md) |
+| 韬光寺（约 1915） | [taoguang.html](taoguang.html) | 共 10 版（设计页、地基、主地图逐轮算，最近 2026-12-05）；主地图 v10 | — | [韬光寺](../docs/research/韬光寺.md) |
+| 北高峰顶：华光庙、高峰塔残塔（约 1915） | [beigaofeng.html](beigaofeng.html) | 共 4 版（设计页、地基、主地图逐轮算，最近 2026-12-05）；主地图 v4 | — | [北高峰](../docs/research/北高峰.md) |
+| 吴山（城隍山）山上民居、大樟树、山顶小庙（约 1915；城隍庙不建） | [wushan.html](wushan.html) | 共 10 版（设计页、地基、主地图逐轮算，最近 2026-12-05）；主地图 v10 | — | [吴山](../docs/research/吴山.md) |
+| 胡庆余堂（约 1915，河坊街大井巷） | [huqingyu.html](huqingyu.html) | 共 5 版（设计页、地基、主地图逐轮算，最近 2026-12-06）；主地图 v5 | — | [胡庆余堂](../docs/research/胡庆余堂.md) |
 | 胡雪岩故居（约 1915，元宝街） | [huxueyan.html](huxueyan.html) | 设计稿 6 版（6 是主地图地基）；主地图 v2（2026-12-06） | — | [胡雪岩故居](../docs/research/胡雪岩故居.md) |
-| 三生石（下天竺寺后，约 1915） | [sanshengshi.html](sanshengshi.html) | 设计稿 3 版；主地图 v1（2026-12-05） | — | — |
+| 三生石（下天竺寺后，约 1915） | [sanshengshi.html](sanshengshi.html) | 共 4 版（设计页、地基、主地图逐轮算，最近 2026-12-05）；主地图 v4 | — | — |
 | 之江大学（Hangchow Christian College，约 1915） | [zhijiang.html](zhijiang.html) | **已进主场景（2026-12-06）**，设计稿 4 + 主地图地基、江岸、盖楼 3 轮 | — | [之江大学](../docs/research/之江大学.md) |
-| 湖滨公园（一至五公园，约 1915） | [hubinpark.html](hubinpark.html) | 设计稿 6 版；主地图 v2（2026-12-05） | — | — |
+| 湖滨公园（一至五公园，约 1915） | [hubinpark.html](hubinpark.html) | 共 10 版（设计页、地基、主地图逐轮算，最近 2026-12-05）；主地图 v10 | — | — |
 | 新市场木店屋（样板） | [shophouse.html](shophouse.html) | 审过（2026-12-05），湖滨公园路东在用 | — | — |
-| 昭庆寺（大昭庆律寺，钱塘门外，约 1915） | [zhaoqing.html](zhaoqing.html) | 设计稿 4 版（4 是主地图地基）；主地图 v1（2026-12-05） | — | [昭庆寺](../docs/research/昭庆寺.md) |
-| 张公祠（今望湖楼址，约 1915） | [zhanggongci.html](zhanggongci.html) | 设计稿 1（改 8 轮）；主地图地基 v1（改 4 轮）；主地图 v2 全套（2026-12-06） | — | [张公祠](../docs/research/张公祠.md) |
-| 龙井（风篁岭东坡、龙泓涧头，约 1915；寺不建） | [longjing.html](longjing.html) | 设计稿 5 版（5 是主地图地基）；主地图 v2（2026-12-05） | — | [龙井](../docs/research/龙井.md) |
+| 昭庆寺（大昭庆律寺，钱塘门外，约 1915） | [zhaoqing.html](zhaoqing.html) | 共 5 版（设计页、地基、主地图逐轮算，最近 2026-12-05）；主地图 v5 | — | [昭庆寺](../docs/research/昭庆寺.md) |
+| 张公祠（今望湖楼址，约 1915） | [zhanggongci.html](zhanggongci.html) | 共 12 版（设计页、地基、主地图逐轮算，最近 2026-12-06）；主地图 v12 | — | [张公祠](../docs/research/张公祠.md) |
+| 龙井（风篁岭东坡、龙泓涧头，约 1915；寺不建） | [longjing.html](longjing.html) | 共 7 版（设计页、地基、主地图逐轮算，最近 2026-12-05）；主地图 v7 | — | [龙井](../docs/research/龙井.md) |
 
 杭州城房屋样板（原根目录 `showcase.html`）、石牌坊样板 2026-12-03 从根目录挪进这里。
 
