@@ -229,8 +229,11 @@ export function placeRailway(o: RailwayPlaceOpts): THREE.Group {
   let nCity = 0, nTer = 0, nRoad = 0;
   city.traverse((m) => { if (!(m instanceof THREE.Mesh)) return; const isG = m.name === '城内地面' || m.name === '河道岸带（城内）', isR = /路|街/.test(m.name) && !/岸带/.test(m.name); if (!isG && !isR) return;
     const pa = m.geometry.getAttribute('position') as THREE.BufferAttribute; let c = 0;
-    for (let k = 0; k < pa.count; k++) { const x = pa.getX(k), z = pa.getZ(k); const [i, d] = railNearest(x, z, isG ? 12 : 6); if (i < 0) continue;
-      if (isG && d < 9 && pa.getY(k) > Y[i] - 0.04) { pa.setY(k, Y[i] - 0.04); c++; }
+    for (let k = 0; k < pa.count; k++) { const x = pa.getX(k), z = pa.getZ(k); const [i, d] = railNearest(x, z, isG ? 15 : 6); if (i < 0) continue;
+      // 12-06 用户截图："火车站后面这段是怎么回事？把这段铁路补好"——城站会让线在正线右手 10.4 米（靠墙那边），S 形道岔伸出城站压平的范围以外，
+      // 原来只压正线两侧 9 米，会让线道床埋进城内地面、只露几截钢轨。改：靠墙一侧（右手）压到 14 米（会让线 10.4 + 道床底半宽 2.2 + 余量），房子那侧仍 9 米
+      const j = Math.min(n - 2, i), side = (x - PATH[j][0]) * -TAN[j][1] + (z - PATH[j][1]) * TAN[j][0]; // > 0 左手（城里）、< 0 右手（墙）
+      if (isG && (d < 9 || (side < 0 && d < 14)) && pa.getY(k) > Y[i] - 0.04) { pa.setY(k, Y[i] - 0.04); c++; }
       if (isR && d < 3.4 && pa.getY(k) > Y[i] + 0.37) { pa.setY(k, Y[i] + 0.37); c++; } }
     if (c) { pa.needsUpdate = true; m.geometry.computeBoundingSphere(); if (isG) nCity += c; else nRoad += c; } });
   // 主地形：城里道床两侧 13 米压到道床下 0.4；城外道床两侧 10 米、车站站场里比道床底高、又高出不到 3.5 米的格点压到道床下 0.35（地表模型里今天的房子、树；真正的坡高出更多，不动——不挖山）
