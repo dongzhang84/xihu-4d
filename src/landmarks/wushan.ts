@@ -387,6 +387,8 @@ export function createWushan(H: HFn, label?: Label): THREE.Group {
   }
 
   root.userData.houses = houses.length;
+  /** 地面着色用（wushanGround.ts）：路、房子、台基、小院占的 0.5 米格 */
+  root.userData.trodden = (x: number, z: number) => occ.has(key(x, z)) || built.has(key(x, z));
   /** 主地图用：这里的随机植被要清掉（路、房子、小院、樟树、小庙一带，和整平后地面动过的地方） */
   root.userData.clearVeg = (x: number, z: number) => occ.has(key(x, z)) || built.has(key(x, z)) || Math.hypot(x - WS_CAMPHOR.x, z - WS_CAMPHOR.z) < 16 ||
     (Math.abs(x - (T.x - 2.4)) < 14 && Math.abs(z - T.z) < 10) || Math.abs(G(x, z) - H(x, z)) > 0.15;

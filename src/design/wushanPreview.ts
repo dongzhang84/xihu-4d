@@ -4,6 +4,7 @@ import { installCoplanar } from './coplanarCheck';
 import { previewGroundMaterial, addGroundAttributes } from './previewGround';
 import { fetchTerrainData } from '../scene/terrain';
 import { createWushan, WS_BOX, WS_CAMPHOR, WS_TEMPLE } from '../landmarks/wushan';
+import { paintWushanGround } from '../landmarks/wushanGround';
 
 /**
  * 吴山（城隍山）山上民居（约 1915）设计稿（design/wushan.html，2026-12-05 设计稿 1）。独立页面，不进主地图。考据 docs/research/吴山.md。
@@ -25,6 +26,7 @@ const X0 = WS_BOX.x0 - 150, X1 = WS_BOX.x1 + 150, Z0 = WS_BOX.z0 - 150, Z1 = WS_
   const pos = g.getAttribute('position') as THREE.BufferAttribute;
   for (let k = 0; k < pos.count; k++) { const x = pos.getX(k) + CX, z = pos.getZ(k) + CZ; pos.setXYZ(k, x, G(x, z), z); }
   g.computeVertexNormals(); addGroundAttributes(g);
+  if (query.get('paint') !== '0') paintWushanGround(g, H, site.userData.trodden); // 12-05 晚：宝石山那样着色（?paint=0 对照原来的）
   const land = new THREE.Mesh(g, await previewGroundMaterial()); land.receiveShadow = true; land.name = '地形'; scene.add(land);
 }
 installCoplanar(site);
