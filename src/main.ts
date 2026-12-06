@@ -129,7 +129,7 @@ import cityData from '../data/geo/city-1915.json';
 
 const BASE = import.meta.env.BASE_URL;
 
-const WATER = new THREE.Color('#3b4a42'); // water-light 第二版：底色撤回原来的（第一版调灰绿，用户："成了脏水了"）
+const WATER = new THREE.Color('#5a82ae'); // 12-05 湖蓝（原深墨绿灰 #3b4a42；用户：西湖水太深，照晴天照片调）
 const FOG_DENSITY = 0.00012; // 晴天：0.00024 → 0.00012，远山不再被雾吞成白色
 
 interface Geo {

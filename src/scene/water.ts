@@ -27,18 +27,12 @@ function withoutSunDisc<T>(fn: () => T): T {
 }
 
 /**
- * 天光（2026-12-05 water-light 分支，用户："西湖的水质……普遍偏黑……老的版本里面好像还是比较淡的水"）：
- * 新画的蓝天天边偏蓝偏暗，水面斜看映的都是深蓝，近乎发黑。越斜着看（视线越贴水面），越往一种淡灰蓝的天光色过渡，像老照片里发白的西湖水。
- * 加在 outgoingLight 算完之后；k 是最贴水面时混进去的比例。
+ * 水的本色占比和浪纹强度（2026-12-05 用户："现在西湖水颜色太深……到处都是西湖蓝天白云的照片，你就不能修改你的水质的物理参数？"）。
+ * 照 Commons 上几张晴天西湖照片取样：水面平均 #5c7184、#3b638a、#7a878f（中等亮的蓝灰），我们原来 #1e303c、苏堤近处 #152120（深 2–3 倍、发黑发绿）。
+ * 原来本色只占 0.35、底色是深墨绿灰 #3b4a42，水色几乎全靠倒影，天一暗就跟着黑。改：本色占比提高、底色换成湖蓝（main.ts WATER），浪纹稍强。
  */
-export const SHEEN = { color: new THREE.Color('#a9c0d6'), k: 0.45, pow: 2.0, refl: 1.3 }; // 12-05 第二版（用户："成了脏水了"）：天光改淡天蓝（照 12-01 演示片天边水色），倒影提亮 1.15
-function addSkySheen(fs: string): string {
-  const c = SHEEN.color.clone().convertSRGBToLinear();
-  fs = fs.replace('vec3 reflectionSample = vec3( texture2D( mirrorSampler, mirrorCoord.xy / mirrorCoord.w + distortion ) );', `vec3 reflectionSample = vec3( texture2D( mirrorSampler, mirrorCoord.xy / mirrorCoord.w + distortion ) ) * ${SHEEN.refl.toFixed(2)};`);
-  return fs.replace(/(vec3 outgoingLight = [^;]*;)/, `$1
-            { float graze = pow( 1.0 - clamp( normalize( eye - worldPosition.xyz ).y, 0.0, 1.0 ), ${SHEEN.pow.toFixed(2)} );
-              outgoingLight = mix( outgoingLight, vec3( ${c.r.toFixed(3)}, ${c.g.toFixed(3)}, ${c.b.toFixed(3)} ), graze * ${SHEEN.k.toFixed(2)} ); }`);
-}
+export const WATER_BODY = 0.6;
+export const WATER_RIPPLE = 0.9;
 
 export interface Water {
   mesh: ThreeWater;
@@ -84,14 +78,13 @@ export function createWater(opts: {
   // 原版法线扰动是按海面调的，西湖要平得多：把水平分量压到三分之一
   mat.fragmentShader = mat.fragmentShader.replace(
     'noise.xzy * vec3( 1.5, 1.0, 1.5 )',
-    'noise.xzy * vec3( 0.45, 1.0, 0.45 )',
+    `noise.xzy * vec3( ${WATER_RIPPLE.toFixed(2)}, 1.0, ${WATER_RIPPLE.toFixed(2)} )`, // 12-05：浪纹稍强（原 0.45），倒影碎一点、不像镜子
   );
   // 水色：反射里掺一点灰绿的水体本色，不要像海那样蓝
   mat.fragmentShader = mat.fragmentShader.replace(
     'vec3 outgoingLight = albedo;',
-    'vec3 outgoingLight = mix( albedo, waterColor * 1.6, 0.35 );',
+    `vec3 outgoingLight = mix( albedo, waterColor * 1.6, ${WATER_BODY.toFixed(2)} );`, // 12-05 用户（西湖蓝天白云照片）：水本色占比 0.35 → WATER_BODY
   );
-  mat.fragmentShader = addSkySheen(mat.fragmentShader); // 斜看叠天光（water-light）
   mat.fragmentShader = addSunGlint(mat.fragmentShader);
   const u = mat.uniforms;
   u.size.value = 6; // 浪纹尺度：越大越细
@@ -192,8 +185,7 @@ export function createCanalWater(pos: number[], o: { normals: THREE.Texture; sun
     .replace('vec3 outgoingLight = albedo;', o.rough?.shade
       // 浑水本色按浪面朝向分明暗（迎着太阳亮、背面暗），不然一整块平的颜色把浪盖住，看着发糊（12-03 用户："朦朦的就像起雾了一样"）
       ? `vec3 outgoingLight = mix( albedo, waterColor * 1.6 * ( 0.45 + 0.9 * max( dot( normalize( noise.xzy * vec3( ${(o.rough.normalXZ).toFixed(2)}, 1.0, ${(o.rough.normalXZ).toFixed(2)} ) ), sunDirection ), 0.0 ) ), ${(o.rough.body ?? 0.35).toFixed(2)} );`
-      : `vec3 outgoingLight = mix( albedo, waterColor * 1.6, ${(o.rough?.body ?? 0.35).toFixed(2)} );`);
-  if (!o.rough) mat.fragmentShader = addSkySheen(mat.fragmentShader); // 池、河斜看叠天光（water-light）；浑水（钱塘江）不加
+      : `vec3 outgoingLight = mix( albedo, waterColor * 1.6, ${(o.rough?.body ?? WATER_BODY).toFixed(2)} );`);
   mat.fragmentShader = addSunGlint(mat.fragmentShader);
   if (o.rough?.refl !== undefined) mat.fragmentShader = scaleReflectance(mat.fragmentShader, o.rough.refl);
   mat.uniforms.size.value = o.rough?.size ?? 10;
