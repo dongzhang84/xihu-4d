@@ -138,7 +138,7 @@ function wallStoneTexture(): THREE.CanvasTexture {
 }
 
 /** 主地图用的选项：foundation 只要地基（石台基、台阶、站台、道床、绿篱圈）；noWall 不放自带的城墙（主地图城墙已有）；noTrees 不种花坛里的树 */
-export interface ChengzhanOpts { foundation?: boolean; noWall?: boolean; noTrees?: boolean }
+export interface ChengzhanOpts { foundation?: boolean; noWall?: boolean; noTrees?: boolean; /** 主地图铺了全线铁路（railway 分支）：站台后的两股道由 railwayPlace.ts 统一生成，这里不铺 */ noTrack?: boolean }
 /** 地基这一步放的几组 */
 const FOUNDATION_KEYS = new Set(['plinth', 'platform', 'ballast', 'sleeper', 'railsteel', 'hedge']);
 export function createChengzhan(opt: ChengzhanOpts = {}): THREE.Group {
@@ -354,7 +354,7 @@ export function createChengzhan(opt: ChengzhanOpts = {}): THREE.Group {
   out.platform.push(bx(-LEN / 2, LEN / 2, -0.4, 0.5, -12.6, -6.8)); // 站房一侧的站台
   out.platform.push(bx(-LEN / 2 + 30, LEN / 2 - 30, -0.4, 0.5, -22.2, -16.6)); // 岛式站台
   stone.push(bx(-LEN / 2 + 0.05, LEN / 2 - 0.05, 0.38, 0.52, -12.75, -12.5), bx(-LEN / 2 + 30.05, LEN / 2 - 30.05, 0.38, 0.52, -16.7, -16.45), bx(-LEN / 2 + 30.05, LEN / 2 - 30.05, 0.38, 0.52, -22.35, -22.1)); // 站台边石
-  for (const zc of TRK) { // 股道：共用 railway.ts 的 trackGeoms（12-06 铁路设计稿 1 抽出来，尺寸、外观不变）
+  if (!opt.noTrack) for (const zc of TRK) { // 股道：共用 railway.ts 的 trackGeoms（12-06 铁路设计稿 1 抽出来，尺寸、外观不变）
     const t = trackGeoms([[-LEN / 2 - 40, zc], [LEN / 2 + 40, zc]]);
     out.ballast.push(...t.ballast); out.sleeper.push(...t.sleeper); out.railsteel.push(...t.railsteel);
   }

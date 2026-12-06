@@ -38,6 +38,8 @@ export async function createCity(d: CityData, c: {
   /** 这一点在不在西湖里（岸带不铺进湖；护城河一带今天也是水格子，不能按"原地形是水"判断） */
   inLake?: (x: number, z: number) => boolean;
   reserve?: { box: [number, number, number, number]; at: (x: number, z: number) => boolean };
+  /** 城墙断口（12-06 railway 分支：铁路斜穿城墙的豁口）：墙中线上离 (x, z) 不到 half 米的地方不建墙，两头封口（同城门处的断头） */
+  wallBreaks?: { x: number; z: number; half: number }[];
   /** 不补巷子的地方（单独建模的院落，12-06 胡庆余堂） */
   laneAvoid?: (x: number, z: number) => boolean;
   /** 湖面数据的所有外环（今天地图上的水面）：城墙边今天才有的小水面要填掉 */
@@ -155,7 +157,7 @@ export async function createCity(d: CityData, c: {
     const all = sample(w.pts, 2);
     // 按城门切成几段
     const runs: [number, number][][] = []; let cur: [number, number][] = [];
-    for (const p0 of all) { if (nearGate(p0[0], p0[1])) { if (cur.length > 1) runs.push(cur); cur = []; } else cur.push(p0); }
+    for (const p0 of all) { if (nearGate(p0[0], p0[1]) || (c.wallBreaks ?? []).some((b) => Math.hypot(b.x - p0[0], b.z - p0[1]) < b.half)) { if (cur.length > 1) runs.push(cur); cur = []; } else cur.push(p0); }
     if (cur.length > 1) runs.push(cur);
     for (const run of runs) {
       const pts = run.filter((_, k) => k % 2 === 0 || k === run.length - 1);
@@ -687,6 +689,8 @@ if (c.innerWaterExternal) grp.userData.innerWaterPos = waterPos; else {     cons
   grp.userData.timing = ctime;
   grp.userData.flatAt = (x: number, z: number) => inRing(x, z) && c.heightAt(x, z) < 12; // 城内平地（铺了地面的地方）
   grp.userData.canalDist = canalDist; // 离河边多远（< 0 在水里）
+  grp.userData.canalLines = canals.map((cn, ci) => ({ w: cn.w, pts: cn.pts, ci, i0: cn.i0 ?? 0 })); // 河中线（每 2 米）、宽、序号（岸带按序号错开 3 厘米）：铁路落地用
+  grp.userData.inRing = inRing; // 点在城墙圈里（12-06 railway 分支：铁路落地分城里城外）
   // 城里能站人的面有多高（相机限高用，12-03 用户："为什么可以点到马路下面或者河水下面"）：河里是水面（G′ − 1.5），
   // 城墙圈里是路面（G′ + 0.7，比城内地面、巷子都高）；城外返回 −Infinity（按地形）
   grp.userData.surfaceAt = (x: number, z: number) => (!inRing(x, z) ? -Infinity : canalDist(x, z) < 0 ? Gat(x, z) - 1.5 : Gat(x, z) + 0.7);

@@ -49,7 +49,7 @@ export function chengzhanReserve(): { box: [number, number, number, number]; at:
  * 取站房广场一带 30% 分位当平（Y0，局部 y = 0）；鼓起的那块把城内地面、主地形顶点压到平下面（不是挖山：平地上今天房子的假鼓包）。
  * 广场按 1 米格铺，贴着压过以后的城内地面走（低处跟地面、高处被压平），比地面高 6 厘米。
  */
-export function placeChengzhan(o: { groundAt: (x: number, z: number) => number; city: THREE.Object3D; terrainMesh: THREE.Mesh; foundation?: boolean }): THREE.Group {
+export function placeChengzhan(o: { groundAt: (x: number, z: number) => number; city: THREE.Object3D; terrainMesh: THREE.Mesh; foundation?: boolean; noTrack?: boolean }): THREE.Group {
   const G = (lx: number, lz: number) => { const [x, z] = czToW(lx, lz); return o.groundAt(x, z) + 0.12; };
   const ys: number[] = [];
   for (let lz = -13; lz <= 46; lz += 3) for (let lx = -34; lx <= 34; lx += 3) ys.push(G(lx, lz));
@@ -69,7 +69,7 @@ export function placeChengzhan(o: { groundAt: (x: number, z: number) => number; 
   const GL = (lx: number, lz: number) => Math.min(G(lx, lz), Y0 - 0.04) - Y0;
 
   const grp = new THREE.Group(); grp.name = o.foundation === false ? '城站' : '城站（地基）';
-  const site = createChengzhan({ foundation: o.foundation !== false, noWall: true });
+  const site = createChengzhan({ foundation: o.foundation !== false, noWall: true, noTrack: o.noTrack });
   grp.add(site);
   { // 站前土广场：1 米格，局部 x −32..32、z 7.4..45，挖掉花坛圈（半径 7.6）
     const mat = createChengzhanSquare().material as THREE.Material;
