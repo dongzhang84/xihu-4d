@@ -52,6 +52,9 @@ const views: Record<string, [number, number, number, number, number, number]> = 
   spring: [3, 4, 4.2, -1, -3, 2.2], // 泉台上看小圆池、方池、神运石
   stream: [4, 30, 2, 14, 24, 1], // 石阶边看龙泓涧、八角亭
   cuifeng: [10, 4, 2, 24, -24, 5],
+  stairside: [6, 40, 1.2, 0, 30, 1.5], // 石阶侧面低处（查地面冒出踏面）
+  creek: [8, 22, 2.5, 12, 34, 0], // 溪边近看
+  tea: [-6, 62, 3, -18, 55, 0],
   top: [5, 45.01, 220, 5, 45, 0],
 };
 const VW: Record<string, [THREE.Vector3, THREE.Vector3]> = {};

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createHall } from '../generators/hall';
 import { createStelePavilion } from '../generators/pavilion';
 import { createTaihuStone } from '../generators/taihuStone';
@@ -18,7 +18,7 @@ import { bambooCulm } from './taoguang';
  * - 亭后直石阶上山（"由亭上山须拾石级百数"），石阶顺坡一级一级，不削山；
  * - 龙井泉台：块石砌的平台（寺址不建房子），台上龙井——上面一个小圆池（"甃小圆池"），下面一个方池接水（"且下为方池以承之"，即玉泓池）；
  *   井旁神运石（"约六七尺许"），左边茶坡，再左一片云石、涤心沼；
- * - 龙泓涧：从泉台旁顺坡流下（"层崖壁立，飞流倾泻"），一段段小跌水，两岸乱石；对涧八角亭（"振鹭涧"，可坐观瀑），左听泉亭；
+ * - 龙泓涧：从泉台旁顺坡流下（"层崖壁立，飞流倾泻"），一条顺坡的山溪，陡处跌水石，两岸稀疏溪石；对涧八角亭（"振鹭涧"，可坐观瀑），左听泉亭；
  * - 翠峰阁：泉台南边坡上（"自龙泓涉磴南上……上建杰阁曰翠峰阁，阁后一崖如屏"），两层小阁，块石台基、顺坡石阶；
  * - 亭前泥路往山下弯，跨涧一道石板桥（1920 年代照片前景）。
  * 位置：OSM 龙井泉 node 13371708830（世界 −3865, 4115）。中轴朝东北下坡（《龙井见闻录》"殿宇并向东北，与宝俶塔正对"；DEM 山谷也往东北排水）。
@@ -54,22 +54,36 @@ function segDist(P: P2[], u: number, v: number): { d: number; s: number } {
   return best;
 }
 
+/** 溪的中线（加密到 0.6 米、左右慢慢摆，不是直沟）：[u, v, 沿溪弧长] */
+export const STREAM: [number, number, number][] = (() => { const P = LJ.stream, out: [number, number, number][] = []; let acc = 0;
+  for (let i = 0; i + 1 < P.length; i++) { const l = Math.hypot(P[i + 1][0] - P[i][0], P[i + 1][1] - P[i][1]), n = Math.ceil(l / 0.6), nu = (P[i + 1][1] - P[i][1]) / l, nv = -(P[i + 1][0] - P[i][0]) / l;
+    for (let k = 0; k < n; k++) { const sl = acc + (l * k) / n, w = (sl < 4 ? sl / 4 : 1) * (0.9 * Math.sin(sl * 0.31 + 0.7) + 0.6 * Math.sin(sl * 0.13 + 2.1) + 0.25 * Math.sin(sl * 0.83)); out.push([P[i][0] + (P[i + 1][0] - P[i][0]) * k / n + nu * w, P[i][1] + (P[i + 1][1] - P[i][1]) * k / n + nv * w, sl]); } acc += l; }
+  const e = P[P.length - 1]; out.push([e[0], e[1], acc]); return out; })();
+const STREAM2: P2[] = STREAM.map(([u, v]) => [u, v]);
+/** 溪的半宽（沿溪弧长 s）：0.4–0.8 米，宽窄慢慢变 */
+export const streamHalfW = (sl: number) => 0.62 + 0.28 * Math.sin(sl * 0.21) * Math.cos(sl * 0.083 + 1.3) + 0.1 * Math.sin(sl * 0.57);
 /** 地面：DEM 原样；龙泓涧里压下一道溪床（中线深 0.8 米，两边 1.8 米内平滑接回） */
 export function ljGround(H: HFn): HFn {
   return (x, z) => {
     const h = H(x, z), [u, v] = ljToL(x, z);
-    if (u < 0 || u > 20 || v < -2 || v > 125) return h;
-    const { d } = segDist(LJ.stream, u, v); if (d > 1.8) return h;
-    const k = d < 0.7 ? 1 : 1 - THREE.MathUtils.smoothstep(d, 0.7, 1.8);
-    return h - 0.8 * k;
+    if (u < -14 || u > 16 || v < -2 || v > 125) return h;
+    const { d, s: sl } = segDist(STREAM2, u, v), hw = streamHalfW(sl); if (d > hw + 1.2) return h;
+    const k = d < hw ? 1 - 0.35 * (d / hw) ** 2 : 0.65 * (1 - THREE.MathUtils.smoothstep(d, hw, hw + 1.2));
+    return h - 0.6 * k; // 溪床：中线压下 0.6 米，岸坡 1.2 米内接回
   };
 }
 
 /** 乱石（溪边、崖脚）：二十面体加噪声 */
 function boulder(seed: number, r: number): THREE.BufferGeometry {
-  const g = new THREE.IcosahedronGeometry(r, 1), p = g.getAttribute('position'); let sd = seed; const rr = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
-  for (let i = 0; i < p.count; i++) { const k = 0.75 + rr() * 0.45; p.setXYZ(i, p.getX(i) * k, p.getY(i) * k * 0.7, p.getZ(i) * k); }
-  g.computeVertexNormals(); return g;
+  // 溪石：圆滚、扁一点，表面慢慢起伏（同一个顶点只挪一次，不裂缝）；顶点色：顶上浅灰带青苔、底下暗
+  const g = mergeVertices(new THREE.IcosahedronGeometry(r, 3).deleteAttribute('normal').deleteAttribute('uv')), p = g.getAttribute('position'), col: number[] = [];
+  const ph = [seed * 0.37 % 6.28, seed * 0.71 % 6.28, seed * 1.13 % 6.28], sq = 0.55 + ((seed * 7) % 10) / 40;
+  for (let i = 0; i < p.count; i++) { const x = p.getX(i) / r, y = p.getY(i) / r, z = p.getZ(i) / r;
+    const k = 1 + 0.12 * Math.sin(x * 2.1 + ph[0]) * Math.cos(z * 1.7 + ph[1]) + 0.07 * Math.sin(y * 3.3 + ph[2]) + 0.03 * Math.sin((x + z) * 7 + ph[1]);
+    p.setXYZ(i, x * r * k * 1.1, y * r * k * sq, z * r * k * 0.95);
+    const t = y * 0.5 + 0.5, moss = Math.max(0, Math.sin(x * 3 + ph[0]) * Math.sin(z * 3 + ph[2])) * t, v = 0.07 + 0.09 * t + 0.02 * Math.sin(x * 9 + z * 7 + ph[0]); // 线性色：灰褐
+    col.push(v * (1.05 - moss * 0.4), v * (1 + moss * 0.2), v * (0.88 - moss * 0.5)); }
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals(); return g;
 }
 
 /**
@@ -84,10 +98,12 @@ function groundSteps(a: P2, b: P2, w: number, bottom: number, top: number, G: HF
   const box = (s0: number, s1: number, y: number) => { const bot = gmin(s0, s1) - 0.3, g = new THREE.BoxGeometry(w, y - bot, s1 - s0); g.translate(0, (y + bot) / 2, (s0 + s1) / 2); g.rotateY(Math.atan2(dx, dz)); g.translate(a[0], 0, a[1]); parts.push(meterUV(g, 2).toNonIndexed()); };
   // 末端预留补台帮的踏步
   const tail = Math.max(0, Math.ceil((top - gmax(L)) / rise) - 1), sEnd = L - tail * 0.32;
+  // 12-05 用户："楼梯又呈现出三角形的楼梯和草相间了"：踏面只延到地面碰到本级台面为止（地面不许从踏面里冒出来），每级台面不低于踏面下最高地面 + 2 厘米
+  const gmaxR = (s0: number, s1: number) => { let m = -1e9; for (let q = s0; q <= s1 + 1e-6; q += 0.1) m = Math.max(m, gmax(q)); return m; };
   let y = bottom, s = 0;
   while (s < sEnd - 0.05 && y < top - 1e-3) {
-    let s1 = s + 0.32; while (s1 < sEnd && gmax(s1 + 0.05) < y + rise - 0.03) s1 += 0.05; // 踏面延到地面快冒过下一级为止
-    s1 = Math.min(s1, sEnd); box(s, s1, y); s = s1; y = Math.min(top, y + rise);
+    let s1 = s + 0.32; while (s1 < sEnd && gmax(s1 + 0.1) < y - 0.02) s1 += 0.05;
+    s1 = Math.min(s1, sEnd); y = Math.min(top, Math.max(y, gmaxR(s, s1) + 0.02)); box(s, s1, y); s = s1; y = Math.min(top, y + rise);
   }
   while (y < top - 1e-3 && s < L + 0.5) { const s1 = Math.min(L, s + 0.32); box(s, Math.max(s1, s + 0.2), y); s = Math.max(s1, s + 0.2); y = Math.min(top, y + rise); }
   if (y >= top - 1e-3 && s < L) box(s, L, top);
@@ -105,7 +121,7 @@ export function createLongjing(H: HFn, label?: Label): THREE.Group {
   const up = (t: number[]) => { for (let k = 0; k < t.length; k += 9) { const ax = t[k + 3] - t[k], az = t[k + 5] - t[k + 2], bx = t[k + 6] - t[k], bz = t[k + 8] - t[k + 2]; if (az * bx - ax * bz < 0) for (let j = 0; j < 3; j++) { const q = t[k + 3 + j]; t[k + 3 + j] = t[k + 6 + j]; t[k + 6 + j] = q; } } return t; };
   const quad = (pts: [number, number, number][]) => { const [a, b, c, d] = pts; waters.push({ tris: up([...a, ...b, ...c, ...a, ...c, ...d]) }); };
   const stoneMat = new THREE.MeshStandardMaterial({ color: '#8d897e', roughness: 0.95, userData: { envScale: 0.3 } });
-  const rockMat = new THREE.MeshStandardMaterial({ color: '#7d7a70', roughness: 1, userData: { envScale: 0.25 } });
+  const rockMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, userData: { envScale: 0.25 } });
 
   // ---- 泉台：块石平台，台面按上坡边地面 + 0.15 ----
   const T = LJ.terrace, tc: P2 = [(T.u0 + T.u1) / 2, (T.v0 + T.v1) / 2], tw = T.u1 - T.u0, td = T.v1 - T.v0;
@@ -145,25 +161,28 @@ export function createLongjing(H: HFn, label?: Label): THREE.Group {
     const W = (du: number, dv: number): [number, number, number] => { const [x, z] = ljToW(-14 + du, 7 + dv); return [x, wy, z]; }; quad([W(-3, -2), W(-3, 2), W(3, 2), W(3, -2)]);
     label?.('涤心沼', c.x, wy + 3, c.z); }
 
-  // ---- 龙泓涧：一段段平的水面（每段落差不超过 0.3 米，小跌水），两岸乱石 ----
-  { const P = LJ.stream; const pts: P2[] = []; for (let i = 0; i + 1 < P.length; i++) { const n = Math.ceil(Math.hypot(P[i + 1][0] - P[i][0], P[i + 1][1] - P[i][1]) / 0.5); for (let k = 0; k < n; k++) pts.push([P[i][0] + (P[i + 1][0] - P[i][0]) * k / n, P[i][1] + (P[i + 1][1] - P[i][1]) * k / n]); } pts.push(P[P.length - 1]);
-    const bank = (u: number, v: number) => H(...ljToW(u, v)); // 岸上（原地面）
-    let chunk: { y0: number; tris: number[] } | null = null;
-    let i0 = 0, sd = 5; const rr = () => ((sd = (sd * 16807) % 2147483647) / 2147483647); const rocks: THREE.BufferGeometry[] = [];
-    while (i0 < pts.length - 1) {
-      let i1 = i0 + 1; while (i1 < pts.length - 1 && i1 - i0 < 5 && Math.abs(bank(...pts[i0]) - bank(...pts[i1 + 1])) < 0.3) i1++;
-      const lvl = Math.min(bank(...pts[i0]), bank(...pts[i1])) - 0.3, hw = 0.75;
-      const side = (k: number, s: number): [number, number, number] => { const a = pts[Math.max(0, k - 1)], b = pts[Math.min(pts.length - 1, k + 1)], du = b[0] - a[0], dv = b[1] - a[1], l = Math.hypot(du, dv), [x, z] = ljToW(pts[k][0] + (dv / l) * hw * s, pts[k][1] - (du / l) * hw * s); return [x, lvl, z]; };
-      { const [A, B, C, Dd] = [side(i0, -1), side(i0, 1), side(i1, 1), side(i1, -1)]; const t = up([...A, ...B, ...C, ...A, ...C, ...Dd]); // 一段段并进同一面镜子（每 1.5 米落差一面）：镜子多了倒影图画不出来，水面发黑
-        if (!chunk || chunk.y0 - lvl > 1.5) { chunk = { y0: lvl, tris: [] }; waters.push(chunk); } chunk.tris.push(...t); }
-      // 段头一道小跌水的石坎
-      { const [x, z] = ljToW(...pts[i0]); const b = boulder(100 + i0, 0.45 + rr() * 0.25); b.translate(x, lvl + 0.05, z); rocks.push(b); }
-      i0 = i1;
+  // ---- 龙泓涧（12-05 用户："溪水改得更真实一点"）：一条顺溪床连续往下的水带（不再一级级平块），宽窄慢慢变；
+  //      每 1.2 米落差一面镜子；溪里只在陡处放一两块跌水石，两岸稀疏的圆溪石半埋进土、顶上带青苔 ----
+  { const pts: P2[] = STREAM2, sl = STREAM.map((q) => q[2]);
+    const bank = (u: number, v: number) => H(...ljToW(u, v));
+    // 水面高：岸下 0.38 米，顺溪只降不升（平滑一下）
+    const lv: number[] = pts.map((q) => bank(...q) - 0.38); for (let k = 1; k < lv.length; k++) lv[k] = Math.min(lv[k], lv[k - 1] - 0.005);
+    const nrm = (k: number): P2 => { const a = pts[Math.max(0, k - 1)], b = pts[Math.min(pts.length - 1, k + 1)], du = b[0] - a[0], dv = b[1] - a[1], l = Math.hypot(du, dv); return [dv / l, -du / l]; };
+    const edge = (k: number, sgn: number): [number, number, number] => { const [nu, nv] = nrm(k), hw = streamHalfW(sl[k]) * 0.92, [x, z] = ljToW(pts[k][0] + nu * hw * sgn, pts[k][1] + nv * hw * sgn); return [x, lv[k], z]; };
+    let chunk: { tris: number[] } | null = null, y0 = 1e9;
+    for (let k = 0; k + 1 < pts.length; k++) {
+      if (!chunk || y0 - lv[k] > 1.2) { chunk = { tris: [] }; waters.push(chunk); y0 = lv[k]; }
+      const A = edge(k, -1), B = edge(k, 1), C = edge(k + 1, 1), Dd = edge(k + 1, -1); chunk.tris.push(...up([...A, ...B, ...C, ...A, ...C, ...Dd]));
     }
-    for (let k = 0; k < pts.length; k += 3) for (const s of [-1, 1]) { if (rr() < 0.35) continue; const a = pts[Math.max(0, k - 1)], b = pts[Math.min(pts.length - 1, k + 1)], du = b[0] - a[0], dv = b[1] - a[1], l = Math.hypot(du, dv), off = 1.1 + rr() * 0.7, [x, z] = ljToW(pts[k][0] + (dv / l) * off * s, pts[k][1] - (du / l) * off * s); const g = boulder(300 + k * 2 + (s > 0 ? 1 : 0), 0.35 + rr() * 0.5); g.rotateY(rr() * 6); g.translate(x, G(x, z) - 0.1, z); rocks.push(g); }
-    // 泉台边"层崖"：出水口下几块大石叠起
-    for (const [u, v, r] of [[8.2, 2.5, 1.1], [9.4, 4.5, 0.9], [7.4, 4.2, 0.8], [10.6, 7.2, 1.0]] as const) { const [x, z] = ljToW(u, v); const g = boulder(500 + u * 10, r); g.translate(x, G(x, z) + 0.1, z); rocks.push(g); }
-    const m = new THREE.Mesh(mergeGeometries(rocks.map((g) => g.toNonIndexed())), rockMat); m.name = '龙泓涧乱石'; root.add(m);
+    let sd = 5; const rr = () => ((sd = (sd * 16807) % 2147483647) / 2147483647); const rocks: THREE.BufferGeometry[] = [];
+    const put = (u: number, v: number, r: number, seed: number, bury: number) => { const [x, z] = ljToW(u, v), g = boulder(seed, r); g.rotateY(rr() * 6.28); g.translate(x, G(x, z) - r * bury, z); rocks.push(g); };
+    for (let k = 2; k + 2 < pts.length; k++) { // 陡处（0.6 米里落差 > 0.22）一块跌水石，偏一边
+      if (lv[k - 1] - lv[k + 1] > 0.44 && rr() < 0.5) { const [nu, nv] = nrm(k), o = (rr() - 0.5) * 0.6; put(pts[k][0] + nu * o, pts[k][1] + nv * o, 0.32 + rr() * 0.12, 100 + k, 0.35); } }
+    for (let k = 0; k < pts.length; k += 2) for (const sg of [-1, 1]) { // 两岸：约三成的点放一块，成团
+      if (rr() > 0.3) continue; const [nu, nv] = nrm(k), off = streamHalfW(sl[k]) + 0.25 + rr() * 0.9, n = rr() < 0.35 ? 2 : 1;
+      for (let j = 0; j < n; j++) put(pts[k][0] + nu * off * sg + (rr() - 0.5) * 0.8, pts[k][1] + nv * off * sg + (rr() - 0.5) * 0.8, 0.22 + rr() * rr() * 0.6, 300 + k * 3 + j + (sg > 0 ? 1 : 0), 0.45); }
+    for (const [u, v, r] of [[8.4, 2.6, 0.95], [9.6, 4.6, 0.75], [7.6, 4.4, 0.6]] as const) put(u, v, r, 500 + u * 10, 0.3); // 出水口下几块大石（"层崖"）
+    const m = new THREE.Mesh(mergeGeometries(rocks.map((g) => g.toNonIndexed())), rockMat); m.name = '龙泓涧溪石'; root.add(m);
     const p = at(12.5, 28); label?.('龙泓涧', p.x, p.y + 4, p.z); }
 
   // ---- 过溪亭：山脚门亭，块石台基；台面按亭下最高地面 + 0.3 ----
@@ -190,7 +209,7 @@ export function createLongjing(H: HFn, label?: Label): THREE.Group {
     const m = new THREE.Mesh(pavedRibbon(P, 1.6, G, 0.06, 0).surface, mat); m.name = '亭前泥路'; root.add(m);
     // 石板桥：路和涧相交处
     let best = { d: 1e9, u: 0, v: 0 };
-    for (let k = 0; k < LJ.lowPath.length - 1; k++) for (let t = 0; t <= 1; t += 0.02) { const u = LJ.lowPath[k][0] + (LJ.lowPath[k + 1][0] - LJ.lowPath[k][0]) * t, v = LJ.lowPath[k][1] + (LJ.lowPath[k + 1][1] - LJ.lowPath[k][1]) * t, d = segDist(LJ.stream, u, v).d; if (d < best.d) best = { d, u, v }; }
+    for (let k = 0; k < LJ.lowPath.length - 1; k++) for (let t = 0; t <= 1; t += 0.02) { const u = LJ.lowPath[k][0] + (LJ.lowPath[k + 1][0] - LJ.lowPath[k][0]) * t, v = LJ.lowPath[k][1] + (LJ.lowPath[k + 1][1] - LJ.lowPath[k][1]) * t, d = segDist(STREAM2, u, v).d; if (d < best.d) best = { d, u, v }; }
     if (best.d < 1) { const [x, z] = ljToW(best.u, best.v), y = H(x, z) + 0.12; const g = new THREE.Mesh(meterUV(new THREE.BoxGeometry(1.8, 0.22, 3.4), 2), M.slab); g.position.set(x, y, z); g.rotation.y = ROT + 0.9; g.name = '石板桥'; root.add(g); } }
 
   // ---- 八角亭（振鹭涧）、听泉亭：对涧坡上，块石台基 ----
@@ -215,13 +234,35 @@ export function createLongjing(H: HFn, label?: Label): THREE.Group {
     const st = groundSteps(a, b, 1.6, Math.max(top, G(...a) + 0.05), fl - 0.03, G); root.add(Object.assign(new THREE.Mesh(st.geo, M.slab), { name: '上翠峰阁石阶' }));
     const p = at(u, v); label?.('翠峰阁', p.x, fl + 11, p.z); }
 
-  // ---- 茶坡（泉台左、亭两边坡上）：一垄垄矮茶丛，顺等高线 ----
-  { const bush = new THREE.SphereGeometry(0.55, 8, 6).scale(1, 0.62, 1), mat = new THREE.MeshStandardMaterial({ color: '#4f6b38', roughness: 0.95 });
-    const spots: [number, number, number][] = []; let sd = 11; const rr = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
-    const zones: [number, number, number, number][] = [[-30, -10, -12, 30], [-26, -6, 40, 78], [-22, -4, 86, 120]]; // u0, u1, v0, v1
-    for (const [u0, u1, v0, v1] of zones) for (let v = v0; v < v1; v += 1.5) for (let u = u0; u < u1; u += 1.1) {
-      if (rr() < 0.12) continue; const [x, z] = ljToW(u + rr() * 0.3, v + (rr() - 0.5) * 0.3); if (segDist(LJ.lowPath, ...ljToL(x, z)).d < 2) continue; spots.push([x, G(x, z) - 0.05, z]); }
-    const im = new THREE.InstancedMesh(bush, mat, spots.length), m4 = new THREE.Matrix4(); spots.forEach(([x, y, z], i) => { m4.makeTranslation(x, y, z); im.setMatrixAt(i, m4); }); im.name = '茶坡'; root.add(im);
+  // ---- 茶坡（12-05 用户："茶树也需要改得真实一点"）：一垄垄连续的茶蓬顺等高线走（不是一个个半球），垄宽约 0.9、高 0.7–0.9 米，垄距约 1.6 米留走道；
+  //      一垄由许多短段叠着连起来，顶面圆拱、边上毛糙（顶点噪声），顶上嫩绿、侧下深绿；地面陡的地方、路边、泉台边不种 ----
+  { const variants = Array.from({ length: 4 }, (_, n) => { const g = mergeVertices(new THREE.BoxGeometry(1.3, 1, 1, 6, 3, 4).deleteAttribute('normal').deleteAttribute('uv')), p = g.getAttribute('position'), col: number[] = [];
+      for (let i = 0; i < p.count; i++) { let x = p.getX(i), y = p.getY(i) + 0.5, z = p.getZ(i); const r = Math.hypot(z * 2, Math.max(0, y - 0.35) * 1.6);
+        if (r > 1) { const k = 1 / r; z *= k; y = 0.35 + (y - 0.35) * k; } // 横截面顶上圆拱
+        const nz = 0.07 * Math.sin(x * 9 + n * 2 + z * 5) + 0.05 * Math.sin(x * 17 + y * 11 + n), ny = 0.06 * Math.sin(x * 7 + z * 13 + n * 3);
+        p.setXYZ(i, x, Math.max(0, y * 0.82 + ny), z * 0.92 * (1 + nz)); const t = Math.min(1, y), g2 = 0.035 + 0.05 * t + 0.012 * Math.sin(x * 23 + z * 19 + n); // 线性色：侧下墨绿、顶上嫩一点
+        col.push(g2 * (0.55 + 0.3 * t), g2 * 1.25, g2 * 0.35); }
+      g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals(); return g; });
+    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 });
+    const lists: THREE.Matrix4[][] = variants.map(() => []); let sd = 11; const rr = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+    const zones: [number, number, number, number][] = [[-34, -11, -14, 32], [-30, -6, 38, 78], [-26, -5, 86, 122]];
+    const ok = (u: number, v: number, z: [number, number, number, number]) => u > z[0] && u < z[1] && v > z[2] && v < z[3] && segDist(LJ.lowPath, u, v).d > 2.2 && !(u > LJ.terrace.u0 - 3 && v < LJ.terrace.v1 + 3) && Math.hypot(u + 14, v - 7) > 5.5 && Math.hypot(u + 15, v + 1) > 3;
+    const grad = (u: number, v: number): P2 => { const e = 0.8, gu = G(...ljToW(u + e, v)) - G(...ljToW(u - e, v)), gv = G(...ljToW(u, v + e)) - G(...ljToW(u, v - e)), l = Math.hypot(gu, gv) || 1; return [gu / l, gv / l]; };
+    const q = new THREE.Quaternion(), upv = new THREE.Vector3(0, 1, 0);
+    for (const z of zones) {
+      const cu = (z[0] + z[1]) / 2, cv = (z[2] + z[3]) / 2; let [gu, gv] = grad(cu, cv);
+      for (let t = -40; t <= 40; t += 1.6) { // 沿坡度方向一垄一垄
+        const su = cu + gu * t, sv = cv + gv * t;
+        for (const dir of [1, -1]) { let u = su, v = sv, first = dir === 1;
+          for (let k = 0; k < 80; k++) { const [g1, g2] = grad(u, v), tu = -g2 * dir, tv = g1 * dir; // 等高线方向
+            if (!first || dir === 1) { if (ok(u, v, z)) { const [x, zz] = ljToW(u, v), y = G(x, zz) - 0.08, a = Math.atan2(...((): [number, number] => { const [ax, az] = ljToW(u + tu, v + tv); return [ax - x, az - zz]; })()) - Math.PI / 2;
+                q.setFromAxisAngle(upv, a + (rr() - 0.5) * 0.15); const sc = 0.85 + rr() * 0.25; lists[Math.floor(rr() * variants.length)].push(new THREE.Matrix4().compose(new THREE.Vector3(x, y, zz), q, new THREE.Vector3(1, sc, 0.9 + rr() * 0.15))); } }
+            first = false; u += tu * 1.0; v += tv * 1.0; if (u < z[0] - 2 || u > z[1] + 2 || v < z[2] - 2 || v > z[3] + 2) break; } }
+        void gu; void gv;
+      }
+      [gu, gv] = [gu, gv];
+    }
+    variants.forEach((g, i) => { const L = lists[i]; if (!L.length) return; const im = new THREE.InstancedMesh(g, mat, L.length); L.forEach((m, j) => im.setMatrixAt(j, m)); im.name = '茶垄'; im.castShadow = true; im.receiveShadow = true; root.add(im); });
     const p = at(-20, 0); label?.('茶坡', p.x, p.y + 4, p.z); }
 
   // ---- 竹、树：石阶两边几片毛竹，坡上樟、枫香、松 ----
@@ -231,7 +272,7 @@ export function createLongjing(H: HFn, label?: Label): THREE.Group {
     let sd = 29; const rr = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
     const patches: [number, number, number][] = [[-6, 30, 6], [5, 52, 5], [-7, 62, 6], [-12, -14, 7], [14, -12, 6]];
     for (const [cu, cv, r] of patches) for (let k = 0; k < r * r * 0.9; k++) { const a = rr() * 6.28, d = Math.sqrt(rr()) * r, u = cu + Math.cos(a) * d, v = cv + Math.sin(a) * d;
-      if (Math.abs(u) < LJ.stairW / 2 + 1.2 && v > T.v1 && v < gv) continue; if (u > T.u0 - 1 && u < T.u1 + 1 && v > T.v0 - 1 && v < T.v1 + 1) continue; if (segDist(LJ.stream, u, v).d < 1.6) continue;
+      if (Math.abs(u) < LJ.stairW / 2 + 1.2 && v > T.v1 && v < gv) continue; if (u > T.u0 - 1 && u < T.u1 + 1 && v > T.v0 - 1 && v < T.v1 + 1) continue; if (segDist(STREAM2, u, v).d < 1.8) continue;
       const [x, z] = ljToW(u, v); spots[Math.floor(rr() * kinds.length)].push([x, G(x, z) - 0.2, z, rr() * 6.28]); }
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
     kinds.forEach((k, i) => { const list = spots[i]; if (!list.length) return; for (const [geo, mat] of [[k.culm, culmMat], [k.leaves, bLeaf]] as const) { const im = new THREE.InstancedMesh(geo, mat, list.length); im.name = '毛竹'; list.forEach(([x, y, z, a], j) => { q.setFromAxisAngle(up, a); m4.compose(new THREE.Vector3(x, y, z), q, new THREE.Vector3(1, 1, 1)); im.setMatrixAt(j, m4); }); root.add(im); } });
