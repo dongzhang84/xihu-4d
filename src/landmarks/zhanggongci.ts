@@ -10,7 +10,7 @@ import { pavedPatch, pavedRibbon, squareTileTexture } from '../generators/paving
 import { buildTree, SHAPES } from '../generators/tree';
 import { buildSpeciesTree, speciesLeafTexture, SPECIES, type Species } from '../generators/speciesTree';
 import { barkMaterial, createLeafMaterial } from '../scene/vegetation';
-import { hallOnPlinth, embankment, rubbleTexture, stoneSlabTexture, meterUV } from './siteKit';
+import { hallOnPlinth, embankment, rubbleTexture, stoneSlabTexture, meterUV, stairsGeo } from './siteKit';
 
 /**
  * 张公祠（今望湖楼址，约 1915；2026-12-05 设计稿 1，design/zhanggongci.html）。景点卡 docs/research/张公祠.md。
@@ -88,6 +88,25 @@ function lakePathTexture(): THREE.CanvasTexture {
   for (let x = 0; x < 256;) { const L = (0.6 + r() * 0.4) * pm, v = 150 + r() * 30; g.fillStyle = `rgb(${v | 0},${(v - 4) | 0},${(v - 12) | 0})`; g.fillRect(x + 1.5, y0 + 1.5, Math.min(L, 256 - x) - 3, h - 3); x += L; }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.ClampToEdgeWrapping; t.anisotropy = 8; return t;
 }
+/** 条石砌台壁（弗利尔 1910 正殿台基：一层层 30 厘米高的灰条石，长短错缝，石面深浅不一、有雨水竖向污痕，墙脚发暗）—— 一张贴图 2 米 */
+function ashlarTexture(seed = 37): THREE.CanvasTexture {
+  const S = 512, pm = S / 2, c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d')!;
+  let sd = seed; const r = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+  g.fillStyle = '#34322e'; g.fillRect(0, 0, S, S);
+  for (let row = 0, y = 0; y < S; row++) {
+    const h = 0.32 * pm; let x = -r() * 0.6 * pm;
+    while (x < S) {
+      const L = (0.45 + r() * 0.55) * pm, v = 92 + r() * 34, w = r() * 6;
+      g.fillStyle = `rgb(${(v + w) | 0},${(v + w * 0.5) | 0},${(v - 4) | 0})`; g.fillRect(x + 2.5, y + 2.5, L - 5, h - 5);
+      for (let k = 0; k < 60; k++) { const q = v + (r() - 0.5) * 40; g.fillStyle = `rgba(${q | 0},${q | 0},${(q - 4) | 0},0.45)`; g.fillRect(x + 3 + r() * (L - 8), y + 3 + r() * (h - 8), 1 + r() * 3, 1 + r() * 3); }
+      g.fillStyle = 'rgba(255,255,255,0.06)'; g.fillRect(x + 2.5, y + 2.5, L - 5, 2); // 上棱受光
+      x += L;
+    }
+    y += h;
+  }
+  for (let k = 0; k < 10; k++) { const x = r() * S, w = 20 + r() * 50, y0 = r() * S * 0.6, gr = g.createLinearGradient(0, y0, 0, y0 + 80 + r() * 200); gr.addColorStop(0, 'rgba(30,30,26,0.28)'); gr.addColorStop(1, 'rgba(30,30,26,0)'); g.fillStyle = gr; g.fillRect(x, y0, w, 300); } // 雨水污痕
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; t.repeat.set(0.5, 0.5); return t;
+}
 /** 平地上的一块铺地（局部坐标，组内 x = u、z = −v），可带洞 */
 function flatPatch(poly: [number, number][], holes: [number, number][][], y: number): THREE.BufferGeometry {
   const sh = new THREE.Shape(poly.map(([u, v]) => new THREE.Vector2(u, v)));
@@ -112,6 +131,9 @@ export function createZhanggongci(H: (x: number, z: number) => number, label?: (
   const rubbleMat = new THREE.MeshStandardMaterial({ map: rubble, roughness: 0.95 });
   const slabTex = stoneSlabTexture(9); const slabMat = new THREE.MeshStandardMaterial({ map: slabTex, roughness: 0.92 });
   const gravelMat = new THREE.MeshStandardMaterial({ map: gravelTexture(), color: '#aaa69d', roughness: 0.97 }) /* 压暗：照片里碎石是浅灰，不是白 */;
+  const ashlarMat = new THREE.MeshStandardMaterial({ map: ashlarTexture(), color: '#7a7771', roughness: 0.95 }); // 条石台壁：几何 UV 用米（meterUV(g, 1)）
+  const stepMat = new THREE.MeshStandardMaterial({ map: stoneSlabTexture(13), color: '#8e8a83', roughness: 0.93 }); // 长条石踏步：UV 一张 4 米
+  const railMat = new THREE.MeshStandardMaterial({ map: agedWallTexture(173, 0.7, 0.1), color: '#8a857b', roughness: 0.95 });
   const brickMat = new THREE.MeshStandardMaterial({ map: squareTileTexture(), color: '#a3a29c', roughness: 0.93 }); // 祠堂院子、台面：方砖墁地（弗利尔 1910 正殿前院、前廊）
   const tileCap = new THREE.MeshStandardMaterial({ color: '#1d1e1f', roughness: 0.9, userData: { envScale: 0.25 } });
   const plaster = new THREE.MeshStandardMaterial({ map: agedWallTexture(141, 0.55), color: WALL, roughness: 0.97 });
@@ -281,11 +303,15 @@ export function createZhanggongci(H: (x: number, z: number) => number, label?: (
       if (!done.has(m0)) {
         let m: THREE.Material;
         if (m0.userData?.roof) { const c = m0.clone(); c.color.lerp(new THREE.Color('#8f8d86'), 0.45); m = c; }
-        else if (!m0.map && m0.color.r + m0.color.g + m0.color.b > 1.2) m = oldStone;
+        else if (!m0.map && m0.color.r + m0.color.g + m0.color.b > 1.2) m = oldStone; // 石柱、柱础
         else { const c = m0.clone(); c.color.multiplyScalar(0.78).lerp(new THREE.Color('#5a5049'), 0.35); m = c; }
         done.set(m0, m);
       }
       q.material = done.get(m0)!;
+      if (q.material === oldStone) { // 大块（台基、台阶）换条石台壁，UV 按米
+        q.geometry.computeBoundingBox(); const b = q.geometry.boundingBox!;
+        if (b.min.y < g0 - 0.3) { q.geometry = meterUV(q.geometry.clone(), 1); q.material = ashlarMat; }
+      }
     });
     tag('北亭', u, v, g0 + 7);
   }
@@ -300,18 +326,39 @@ export function createZhanggongci(H: (x: number, z: number) => number, label?: (
     const mid = hallOnPlinth({ width: 10.8, depth: 7.0, bays: 3, storeys: 1, storey1: 3.9, roofOver: 1.1, roofHeight: 2.6, lift: 0.6, front: 'lattice', back: 'lattice', frontBays: ['geshan', 'geshan', 'geshan'], backBays: ['geshan', 'geshan', 'geshan'], wallColor: WALL, aged: 0.35, agedSeed: 156 },
       { plinth: 0.5, steps: 'both', stepW: 3.0, stone: stoneMat, floor: brickMat, name: '祠堂中进' });
     mid.position.set(cu, GARDEN, -24.5); grp.add(mid);
-    // 正殿：平地上砌高石台，台高 2.3（弗利尔 1910 照片里的大台阶）
-    const vC = 43.0, d = 9.0, yFront = gU(cu, vC - d / 2 - 4), yTop = yFront + 2.3;
+    // 正殿：平地上砌高石台（弗利尔 1910 正殿照片）：台壁灰条石一层层错缝，台高 2.3；台前一道 0.55 高的月台（全宽窄条，台阶前一块大平台），
+    // 上段十一级踏步夹在两条顺坡的厚石垂带之间，下段四级踏步更宽，直落前院方砖地；台沿雕花石栏，台阶口断开
+    const vC = 43.0, d = 9.0, yFront = gU(cu, vC - d / 2 - 4), PH = 2.3, yTop = yFront + PH;
     const main = hallOnPlinth({ width: 10.8, depth: d, bays: 3, storeys: 1, storey1: 4.4, roofOver: 1.25, roofHeight: 3.1, lift: 0.55, front: 'lattice', back: 'wall', frontBays: ['kanchuang', 'geshan', 'kanchuang'], plaque: '功在生民', wallColor: WALL, aged: 0.35, agedSeed: 157 },
-      { plinth: yTop - yFront, steps: 'front', stepW: 3.4, stone: stoneMat, floor: brickMat, name: '祠堂正殿' });
+      { plinth: PH, steps: 'none', stone: ashlarMat, floor: brickMat, name: '祠堂正殿' });
     main.position.set(cu, yFront, -vC); grp.add(main);
-    // 台前雕花石栏（弗利尔合影：栏板、望柱），台阶口断开
-    { const fp = main.userData.footprint as { w: number; d: number }, zf = -vC + fp.d / 2 - 0.12, y = yTop, rails: THREE.BufferGeometry[] = [];
-      for (const [x0, x1] of [[cu - fp.w / 2 + 0.15, cu - 1.85], [cu + 1.85, cu + fp.w / 2 - 0.15]] as [number, number][]) {
+    main.traverse((q) => { if (q instanceof THREE.Mesh && q.name === '台明') meterUV(q.geometry as THREE.BufferGeometry, 1); });
+    const fp = main.userData.footprint as { w: number; d: number }, zF = -vC + fp.d / 2; // 台壁正面
+    {
+      const LH = 0.55, SW = 3.0, CW = 0.45, up = stairsGeo(SW, PH, LH, 0.3, 0.16), Lland = up.run + 0.35 + 0.5, LW = SW + 2 * CW + 1.4;
+      const steps: THREE.BufferGeometry[] = [], walls: THREE.BufferGeometry[] = [];
+      steps.push(meterUV(up.geo.clone().translate(cu, yFront, zF + 0.02).toNonIndexed(), 4)); // 上段
+      const lo = stairsGeo(LW, LH, 0, 0.32, 0.14); steps.push(meterUV(lo.geo.clone().translate(cu, yFront, zF + Lland + 0.02).toNonIndexed(), 4)); // 下段
+      walls.push(new THREE.BoxGeometry(LW, LH + 0.4, Lland).translate(cu, yFront + LH - (LH + 0.4) / 2, zF + Lland / 2)); // 台阶前大平台
+      for (const sx of [-1, 1]) walls.push(new THREE.BoxGeometry(fp.w / 2 - LW / 2 + 0.04, LH - 0.02 + 0.4, 1.0).translate(cu + sx * (LW / 2 - 0.02 + (fp.w / 2 - LW / 2 + 0.04) / 2), yFront + LH - 0.02 - (LH + 0.38) / 2, zF + 0.5)); // 两边窄月台（低 2 厘米，不和大平台顶面叠）
+      const land = mergeGeometries(walls.map((q) => meterUV(q.toNonIndexed(), 1))); grp.add(Object.assign(new THREE.Mesh(land, ashlarMat), { name: '正殿月台' }));
+      const lt = new THREE.Mesh(meterUV(new THREE.BoxGeometry(LW + 0.04, 0.06, Lland + 0.04).translate(cu, yFront + LH + 0.03, zF + Lland / 2 + 0.0).toNonIndexed(), 4), stepMat); lt.name = '月台面条石'; grp.add(lt);
+      // 垂带：顺坡的厚石，上头齐台面、下头落在大平台上，外侧到底是实的
+      const cheek: THREE.BufferGeometry[] = [];
+      for (const sx of [-1, 1]) {
+        const sh = new THREE.Shape(); sh.moveTo(0, LH - 0.1); sh.lineTo(0, PH + 0.04); sh.lineTo(up.run + 0.35, LH + 0.3); sh.lineTo(up.run + 0.35, LH - 0.1); sh.closePath();
+        const g = new THREE.ExtrudeGeometry(sh, { depth: CW, bevelEnabled: false }); g.translate(0, 0, -CW / 2); g.rotateY(-Math.PI / 2);
+        cheek.push(meterUV(g.translate(cu + sx * (SW / 2 + CW / 2), yFront, zF + 0.01).toNonIndexed(), 4));
+      }
+      grp.add(Object.assign(new THREE.Mesh(mergeGeometries(steps), stepMat), { name: '正殿踏步（长条石）' }), Object.assign(new THREE.Mesh(mergeGeometries(cheek), stepMat), { name: '正殿垂带' }));
+    }
+    // 台沿雕花石栏（栏板、望柱），台阶口（含垂带）断开
+    { const zf = zF - 0.12, y = yTop, rails: THREE.BufferGeometry[] = [], half = 1.5 + 0.45 + 0.08;
+      for (const [x0, x1] of [[cu - fp.w / 2 + 0.15, cu - half], [cu + half, cu + fp.w / 2 - 0.15]] as [number, number][]) {
         rails.push(new THREE.BoxGeometry(x1 - x0, 0.62, 0.14).translate((x0 + x1) / 2, y + 0.31 + 0.01, zf));
         for (let x = x0; x <= x1 + 0.01; x += (x1 - x0) / Math.max(1, Math.round((x1 - x0) / 1.6))) rails.push(new THREE.BoxGeometry(0.22, 0.86, 0.22).translate(x, y + 0.43 + 0.012, zf));
       }
-      grp.add(Object.assign(new THREE.Mesh(mergeGeometries(rails), stoneMat), { name: '正殿石栏' })); }
+      grp.add(Object.assign(new THREE.Mesh(mergeGeometries(rails.map((q) => meterUV(q.toNonIndexed(), 1))), railMat), { name: '正殿石栏' })); }
     // 正殿前院两厢 [推测]
     for (const [su, ry] of [[23.6, Math.PI / 2], [33.8, -Math.PI / 2]] as [number, number][]) {
       const y = Math.max(gU(su, 36.5), gU(su, 30.5));
