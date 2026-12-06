@@ -43,6 +43,9 @@ export const LJ = {
   tingquan: [19, 40] as P2, // 听泉亭
   cuifeng: [24, -24] as P2, // 翠峰阁
 };
+/** 茶园范围（局部 u0, u1, v0, v1）：茶蓬只种在这里；竹子不进茶园（外扩 1.5 米） */
+const TEA_ZONES: [number, number, number, number][] = [[-34, -11, -14, 32], [-30, -6, 38, 78], [-26, -5, 86, 122]];
+const inTea = (u: number, v: number, m = 1.5) => TEA_ZONES.some(([u0, u1, v0, v1]) => u > u0 - m && u < u1 + m && v > v0 - m && v < v1 + m);
 export const ljToW = (u: number, v: number): P2 => [LJ.o[0] + D[0] * v - D[1] * u, LJ.o[1] + D[1] * v + D[0] * u];
 export const ljToL = (x: number, z: number): P2 => { const dx = x - LJ.o[0], dz = z - LJ.o[1]; return [-dx * D[1] + dz * D[0], dx * D[0] + dz * D[1]]; };
 const ROT = Math.atan2(D[0], D[1]); // 局部 +v（下坡）在世界里的朝向：rotation.y = ROT 时物体 +z 朝下坡
@@ -292,7 +295,7 @@ export function createLongjing(H: HFn, label?: Label): THREE.Group {
   { const variants = Array.from({ length: 5 }, (_, n) => teaBush(4101 + n * 37, 1.0 + (n % 3) * 0.1, 0.82 + (n % 2) * 0.12));
     const coreMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }), cardMat = new THREE.MeshStandardMaterial({ map: teaLeafTexture(), vertexColors: true, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.55, userData: { envScale: 0.3 } });
     const lists: THREE.Matrix4[][] = variants.map(() => []); let sd = 11; const rr = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
-    const zones: [number, number, number, number][] = [[-34, -11, -14, 32], [-30, -6, 38, 78], [-26, -5, 86, 122]];
+    const zones = TEA_ZONES;
     const ok = (u: number, v: number, z: [number, number, number, number]) => u > z[0] && u < z[1] && v > z[2] && v < z[3] && segDist(LJ.lowPath, u, v).d > 2.2 && !(u > LJ.terrace.u0 - 3 && v < LJ.terrace.v1 + 3) && Math.hypot(u + 14, v - 7) > 5.5 && Math.hypot(u + 15, v + 1) > 3;
     const grad = (u: number, v: number): P2 => { const e = 0.8, gu = G(...ljToW(u + e, v)) - G(...ljToW(u - e, v)), gv = G(...ljToW(u, v + e)) - G(...ljToW(u, v - e)), l = Math.hypot(gu, gv) || 1; return [gu / l, gv / l]; };
     const q = new THREE.Quaternion(), upv = new THREE.Vector3(0, 1, 0);
@@ -315,9 +318,10 @@ export function createLongjing(H: HFn, label?: Label): THREE.Group {
     const culmMat = new THREE.MeshStandardMaterial({ map: culmTex, color: '#a3ad8c', roughness: 0.6 }), bLeaf = createLeafMaterial('#c9d4b4', speciesLeafTexture('bamboo'));
     const kinds = Array.from({ length: 6 }, (_, k) => bambooCulm(9100 + k * 37, 11 + (k % 3) * 1.8)); const spots: [number, number, number, number][][] = kinds.map(() => []);
     let sd = 29; const rr = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
-    const patches: [number, number, number][] = [[-6, 30, 6], [5, 52, 5], [-7, 62, 6], [-12, -14, 7], [14, -12, 6]];
+    // 12-05 用户："把有些在茶园里的竹子从茶园里挪走，挪到空余的地方"：原来压在茶园上的三片（−6,30）（−7,62）（−12,−14）挪到溪对面亭子后面、茶园西边空坡
+    const patches: [number, number, number][] = [[28, 30, 6], [5, 52, 5], [27, 58, 6], [-42, 8, 7], [14, -12, 6]];
     for (const [cu, cv, r] of patches) for (let k = 0; k < r * r * 0.9; k++) { const a = rr() * 6.28, d = Math.sqrt(rr()) * r, u = cu + Math.cos(a) * d, v = cv + Math.sin(a) * d;
-      if (Math.abs(u) < LJ.stairW / 2 + 1.2 && v > T.v1 && v < gv) continue; if (u > T.u0 - 1 && u < T.u1 + 1 && v > T.v0 - 1 && v < T.v1 + 1) continue; if (segDist(STREAM2, u, v).d < 1.8) continue;
+      if (Math.abs(u) < LJ.stairW / 2 + 1.2 && v > T.v1 && v < gv) continue; if (u > T.u0 - 1 && u < T.u1 + 1 && v > T.v0 - 1 && v < T.v1 + 1) continue; if (segDist(STREAM2, u, v).d < 1.8) continue; if (inTea(u, v)) continue; if (Math.hypot(u - LJ.oct[0], v - LJ.oct[1]) < 4.5 || Math.hypot(u - LJ.tingquan[0], v - LJ.tingquan[1]) < 4) continue;
       const [x, z] = ljToW(u, v); spots[Math.floor(rr() * kinds.length)].push([x, G(x, z) - 0.2, z, rr() * 6.28]); }
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
     kinds.forEach((k, i) => { const list = spots[i]; if (!list.length) return; for (const [geo, mat] of [[k.culm, culmMat], [k.leaves, bLeaf]] as const) { const im = new THREE.InstancedMesh(geo, mat, list.length); im.name = '毛竹'; list.forEach(([x, y, z, a], j) => { q.setFromAxisAngle(up, a); m4.compose(new THREE.Vector3(x, y, z), q, new THREE.Vector3(1, 1, 1)); im.setMatrixAt(j, m4); }); root.add(im); } });
