@@ -83,7 +83,7 @@ const gy = ground(P.x, P.z);
 const VIEWS: Record<string, [THREE.Vector3, THREE.Vector3]> = {
   bird: [V(P.x + 140, gy + 70, P.z + 110), V(P.x + 60, gy - 15, P.z)],
   top: [V(P.x + 100, gy + 260, P.z + 0.01), V(P.x + 100, gy - 20, P.z)],
-  front: [V(P.x + 9, gy + 1.7, P.z + 1.5), V(P.x, gy + 2, P.z)], // 石前平地上正看
+  front: [V(P.x + 11, gy + 1.7, P.z + 1.2), V(P.x, gy + 2.6, P.z)], // 石前平地上正看
   path: [V(P.x + 32, gy - 6, P.z + 3), V(P.x, gy + 1.5, P.z)], // 小路上往上看
   temple: [V(-4500, ground(-4500, 2450) + 4, 2452), V(-4640, ground(-4640, 2412) + 2, 2412)], // 寺边往西看小路
 };
