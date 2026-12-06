@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { installCoplanar } from './coplanarCheck';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createAtmosphere, DEFAULT_ATMOSPHERE } from '../scene/atmosphere';
 import { DEFAULT_TIME, parseLocalTime, sunPosition } from '../scene/sun';
@@ -36,7 +37,7 @@ const land = new THREE.Mesh(new THREE.PlaneGeometry(400, 400).rotateX(-Math.PI /
 land.position.set(10, -0.02, 30); land.receiveShadow = true; scene.add(land);
 const stone = new THREE.MeshStandardMaterial({ color: '#8a857b', roughness: 0.92 });
 const paving = new THREE.MeshStandardMaterial({ color: '#9b958a', roughness: 0.95 });
-scene.add(createQianwangci(D, { stone, paving }));
+const qw = createQianwangci(D, { stone, paving }); scene.add(qw); installCoplanar(qw); // 叠面检查 window.__coplanar()
 // 柳浪闻莺现成的门前两口方池、过池石板道、功德坊（12-03 用户："目前的方水池已经有了不需要改"）：世界坐标换成本地 (X, Z)
 const PL = D.placement, toLocal = ([x, z]: [number, number]): [number, number] => {
   const dx = x - PL.x, dz = z - PL.z;

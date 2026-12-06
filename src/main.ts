@@ -1702,11 +1702,16 @@ async function build() {
       const cd = cityData as unknown as CityData;
       const south = cd.wall.find((w) => w.name === '西墙临湖段南（清波门—涌金门）')!.pts as [number, number][];
       const north = cd.wall.find((w) => w.name === '西墙临湖段北（涌金门—钱塘门）')!.pts as [number, number][];
-      const line = [...south, ...north.slice(1, 4)]; // 接到新市场湖滨路南头 (1119.6, 926.2)
+      // 12-06 用户照 1929 年图：南山路不在城基上，在城墙外湖一侧、贴着钱王祠后墙走（nanshanlu.json road.pts）；城墙这一段还在
+      const roadSouth = (nd.road.pts ?? south) as [number, number][];
+      const line = [...roadSouth, ...north.slice(1, 4)]; // 接到新市场湖滨路南头 (1119.6, 926.2)
       const gAt = city.userData.groundAt as (x: number, z: number) => number;
       const inCanal = (x: number, z: number) => { const sf = citySurfaceAt(x, z); return Number.isFinite(sf) && sf < gAt(x, z) - 1; }; // surfaceAt 在城墙圈里的河上返回 G′ − 1.5、圈外返回 −∞（不是河）
       const canalEdgeDist = (x: number, z: number) => { let best = Infinity; for (const cq of cd.canals ?? []) { const w = (cq.width ?? 8) / 2; for (let k = 1; k < cq.pts.length; k++) { const [ax, az] = cq.pts[k - 1], [bx, bz] = cq.pts[k], dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2)); best = Math.min(best, Math.hypot(ax + dx * t - x, az + dz * t - z) - w); } } return best; };
-      const road = createNanshanRoad(line, nd, { heightAt: terrain.heightAt, groundAt: gAt, terrainMesh: terrain.mesh, terrainNX: terrain.meta.nx, vegGroup, stone: bridgeMats.deck, inCanal, canalEdgeDist, cityGround: ([['城内地面', 'lake'], ['河道岸带（城内）', 'city']] as const).flatMap(([nm, lim]) => { const m = city.getObjectByName(nm) as THREE.Mesh | undefined; return m ? [{ mesh: m, lim }] : []; }) });
+      // 钱王祠后门甬道（世界坐标折线）：行道柳让开 4 米
+      const qwApproach = (qwD.backGate?.approach.lines ?? []).map((ln) => ln.map(([X, Z]) => [...qwWorld(X, Z)] as [number, number]));
+      const nearApproach = (x: number, z: number) => qwApproach.some((ln) => ln.some((p, k) => { if (!k) return false; const [ax, az] = ln[k - 1], dx = p[0] - ax, dz = p[1] - az, l2 = dx * dx + dz * dz, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2)); return Math.hypot(ax + t * dx - x, az + t * dz - z) < 4; }));
+      const road = createNanshanRoad(line, nd, { treeSkip: nearApproach, heightAt: terrain.heightAt, groundAt: gAt, terrainMesh: terrain.mesh, terrainNX: terrain.meta.nx, vegGroup, stone: bridgeMats.deck, inCanal, canalEdgeDist, cityGround: ([['城内地面', 'lake'], ['河道岸带（城内）', 'city']] as const).flatMap(([nm, lim]) => { const m = city.getObjectByName(nm) as THREE.Mesh | undefined; return m ? [{ mesh: m, lim }] : []; }) });
       scene.add(road.group);
       const hw = nd.road.width / 2;
       // 涌金闸：涌金引水河中线和路临湖边的交点
@@ -1718,7 +1723,7 @@ async function build() {
       const sluice = createYongjinSluice({ gate, dir: [(p1[0] - p0[0]) / dl, (p1[1] - p0[1]) / dl], through: nd.road.width + 0.6, canalWidth: nd.sluice.canalWidth, canalWater: gAt(gate[0], gate[1]) - 1.5, topY: road.roadYAt(gate[0], gate[1]), stone: bridgeMats.deck });
       scene.add(sluice);
       // 东岸湖岸平滑（12-03 v25 用户选 B：湖滨、柳浪闻莺、南山路一带）：城墙线（湖滨路、南山路中线）城一侧和路上不动
-      const wallLine = [...south, ...north.slice(1)];
+      const wallLine = [...roadSouth, ...north.slice(1)]; // 湖岸平滑以路为界（路东不动）
       const wallOff = (x: number, z: number) => { // 到城墙线的带符号距离，> 0 城一侧
         let bd = Infinity, off = 0;
         for (let k = 1; k < wallLine.length; k++) { const [ax, az] = wallLine[k - 1], [bx, bz] = wallLine[k], dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2)), ex = x - ax - dx * t, ez = z - az - dz * t, d2 = Math.hypot(ex, ez); if (d2 < bd) { bd = d2; off = Math.sign(ex * -dz + ez * dx) * d2; } }
@@ -1800,6 +1805,11 @@ async function build() {
         const r = regroundLiulang(llg, liulangData as unknown as LiulangData, { heightAt: topAt, stone: bridgeMats.deck, treeSkip: (x, z) => qwDist(x, z) < 4 }, topAt);
         llg.traverse((o) => o.layers.enable(CITY_REFLECT));
         console.log('[柳浪闻莺] 重新落地：柳树', r.willows, '棵，挪上岸', r.moved, '，水里不种', r.dropped);
+      }
+      // 钱王祠后门外的甬道（12-06 用户：'弄一个甬道进入钱王祠，然后在南山路这个方向再开一扇门'）：后门楼外沿到南山路边，条石按压过的地形铺
+      if (qwD.backGate) {
+        const m = createStonePath(qwApproach, qwD.backGate.approach.width, (x, z) => terrainExact(x, z) + 0.05, bridgeMats.deck);
+        if (m) { m.name = '钱王祠后门甬道'; scene.add(m); }
       }
       const bay = shore;
       (window as unknown as { __bay: unknown }).__bay = bay.userData; // 调试：岸线段

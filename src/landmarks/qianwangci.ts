@@ -21,6 +21,8 @@ export interface QianwangciData {
   paths: { width: number; lines: [number, number][][] };
   sidePaths?: { width: number; lines: [number, number][][] };
   trees: { x: number; z: number; shape: string; h: number }[];
+  /** 后门（12-06：朝南山路开的墙门——构件库院墙的墙门：门垛、一对木门、两坡瓦门头，屋脊顺墙）；width = 门洞宽；approach = 门外甬道（主场景里按地形铺，见 main.ts） */
+  backGate?: { x: number; z: number; width: number; approach: { width: number; lines: [number, number][][] } };
 }
 
 const WALL = '#d8d3c7';
@@ -44,7 +46,8 @@ export function createQianwangci(D: QianwangciData, o: { stone: THREE.Material; 
   const shadow = (obj: THREE.Object3D) => obj.traverse((m) => { if (m instanceof THREE.Mesh) { m.castShadow = true; m.receiveShadow = true; } });
 
   // 院墙（外圈）、院里分隔墙
-  grp.add(createGardenWall({ path: D.wall.path, height: D.wall.height, thick: 0.45, seed: 71, color: WALL, aged: D.wall.aged }, ground));
+  const B = D.backGate, gates = B ? [{ a: [B.x - B.width / 2, B.z] as [number, number], b: [B.x + B.width / 2, B.z] as [number, number] }] : undefined;
+  grp.add(createGardenWall({ path: D.wall.path, height: D.wall.height, thick: 0.45, seed: 71, color: WALL, aged: D.wall.aged, gates }, ground));
   D.innerWalls.forEach((w, i) => grp.add(createGardenWall({ path: w.path, height: w.height, thick: 0.4, seed: 72 + i, color: WALL, aged: D.wall.aged }, ground)));
   // 山门八字墙：从山门两边斜着往外、往前伸（今天留下的原物就是这道墙）
   for (const s of [-1, 1]) {
