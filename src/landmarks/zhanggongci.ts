@@ -400,11 +400,10 @@ export function createZhanggongci(H: (x: number, z: number) => number, label?: (
         geos.push(new THREE.BoxGeometry(2 * a + 0.5, 0.16, 0.16).translate(cx, yb, cz - a - 0.3), new THREE.BoxGeometry(2 * a + 0.5, 0.16, 0.16).translate(cx, yb, cz + a + 0.3)); // 横枋
       }
       geos.push(new THREE.BoxGeometry(2 * a + 0.8, 0.14, 2 * a + 0.8).translate(cx, y0 + Htop + 0.07, cz)); // 顶上平台
-      grp.add(Object.assign(new THREE.Mesh(mergeGeometries(geos.map((q) => q.toNonIndexed())), tw), { name: '志水堂木架高塔（[推测] 钟架）' }));
+      grp.add(Object.assign(new THREE.Mesh(mergeGeometries(geos.map((q) => q.toNonIndexed())), tw), { name: '志水堂木架高塔（用途不明）' }));
       const cap = new THREE.Group(); cap.position.set(cx, y0 + Htop + 0.14, cz);
       for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) cap.add(new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.9, 0.14).translate(sx * (a - 0.1), 0.95, sz * (a - 0.1)), tw));
       cap.add(new THREE.Mesh(new THREE.ConeGeometry((a + 0.7) * Math.SQRT2, 1.5, 4, 1).rotateY(Math.PI / 4).translate(0, 1.9 + 0.75, 0), new THREE.MeshStandardMaterial({ color: '#3a3a38', roughness: 0.9 })));
-      cap.add(new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.42, 0.55, 12).translate(0, 1.15, 0), new THREE.MeshStandardMaterial({ color: '#5b4a2e', roughness: 0.6, metalness: 0.5 }))); // 钟 [推测]
       cap.name = '高塔顶'; grp.add(cap);
     }
     // 白色尖碑（[推测] 纪念夏志水牧师）
@@ -413,16 +412,23 @@ export function createZhanggongci(H: (x: number, z: number) => number, label?: (
       const geos = [new THREE.BoxGeometry(1.8, 0.5, 1.8).translate(cx, y0 + 0.1, cz), new THREE.BoxGeometry(1.2, 1.0, 1.2).translate(cx, y0 + 0.85, cz),
         new THREE.CylinderGeometry(0.3 * Math.SQRT2, 0.48 * Math.SQRT2, 6.2, 4, 1).rotateY(Math.PI / 4).translate(cx, y0 + 1.35 + 3.1, cz),
         new THREE.ConeGeometry(0.3 * Math.SQRT2, 0.8, 4, 1).rotateY(Math.PI / 4).translate(cx, y0 + 1.35 + 6.2 + 0.4, cz)];
-      grp.add(Object.assign(new THREE.Mesh(mergeGeometries(geos.map((q) => q.toNonIndexed())), wm), { name: '志水堂白尖碑（[推测]）' }));
+      grp.add(Object.assign(new THREE.Mesh(mergeGeometries(geos.map((q) => q.toNonIndexed())), wm), { name: '志水堂白色尖顶物（用途不明）' }));
     }
     // 靠湖浅色屋顶的楼（照片右边：浅色四坡顶、一长溜窗）[推测]
     {
-      const h = createGableHouse({ width: 13, depth: 8, wallHeight: 5.6, roofHeight: 2.6, front: 'row', doors: 1, back: 'windows2', base: 0.35, sink: 0.6, wallColor: zMat, aged: 0.35, agedSeed: 162, pier: false, upperWindows: true, sideWindows: true }, stoneMat);
-      h.position.set(-49, GARDEN, -14); h.name = '志水堂浅色顶楼'; grp.add(h);
+      const h = createGableHouse({ width: 12, depth: 8, wallHeight: 5.6, roofHeight: 2.6, front: 'row', doors: 1, back: 'windows2', base: 0.35, sink: 0.6, wallColor: zMat, aged: 0.35, agedSeed: 162, pier: false, upperWindows: true, sideWindows: true }, stoneMat);
+      h.position.set(-46, GARDEN, -12.5); h.name = '志水堂浅色顶楼'; /* 和堂屋檐口隔开 5 米多（原来两座檐口叠在一起） */ grp.add(h);
       const pale = new Map<THREE.Material, THREE.Material>();
       h.traverse((q) => { if (q instanceof THREE.Mesh && !Array.isArray(q.material) && (q.material as THREE.Material).userData?.roof) { const m0 = q.material as THREE.MeshStandardMaterial; if (!pale.has(m0)) { const c = m0.clone(); c.map = null; c.color.set('#b3aea4'); pale.set(m0, c); } q.material = pale.get(m0)!; } });
     }
-    tag('志水堂（1909 教堂，[推测]）', -58, 26, GARDEN + 12);
+    tag('志水堂（1909；一说教堂，一说张石铭别业"绿柔湖舍"）', -58, 26, GARDEN + 12);
+    // 院里地面：没有照片 [推测]，照张公祠园子满铺细碎石，大门到门廊一条方砖路
+    { const gN = (u: number) => vN(u) - 0.25;
+      grp.add(Object.assign(new THREE.Mesh(flatPatch([[ZW0 + 0.25, 4.25], [ZW1 - 0.25, 4.25], [ZW1 - 0.25, gN(ZW1 - 0.25)], [ZW0 + 0.25, gN(ZW0 + 0.25)]], [], GARDEN + 0.015), gravelMat), { name: '志水堂院内细碎石' }));
+      const W = 0.75, pts: [number, number][] = [[-58, 4.25], [-58, 9.5], [-70.2, 9.5], [-70.2, 26], [-68.7, 26]], strips: THREE.BufferGeometry[] = [];
+      for (let k = 0; k + 1 < pts.length; k++) { const [a, b] = [pts[k], pts[k + 1]], u0 = Math.min(a[0], b[0]) - W, u1 = Math.max(a[0], b[0]) + W, v0 = Math.min(a[1], b[1]) - (k === 0 ? 0 : W), v1 = Math.max(a[1], b[1]) + W;
+        strips.push(flatPatch([[u0, v0], [u1, v0], [u1, v1], [u0, v1]], [], GARDEN + 0.03 + k * 0.008)); } // 每段高 8 毫米错开，接头不叠面
+      grp.add(Object.assign(new THREE.Mesh(mergeGeometries(strips), brickMat), { name: '志水堂方砖路' })); }
   }
 
   // ---------------- 门前游船（湖上照片、华纳尔：带篷画舫，停在东门口）----------------
