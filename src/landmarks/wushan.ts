@@ -8,6 +8,7 @@ import { barkMaterial, createLeafMaterial } from '../scene/vegetation';
 import { meterUV, stairsGeo } from './siteKit';
 import { xilingStone, rubbleWall } from './xiling';
 import { limestoneMaterial } from './sanshengshi';
+import { teaBush, teaLeafTexture } from './longjing';
 import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js';
 
 /**
@@ -384,6 +385,38 @@ export function createWushan(H: HFn, label?: Label): THREE.Group {
       const kind = kinds[n % kinds.length];
       tree(kind, x, z, kind === 'camphor' ? 9 + r() * 5 : kind === 'pine' ? 8 + r() * 6 : 6 + r() * 7, 2000 + n * 31); n++;
     }
+  }
+
+  // ---- 杂木灌丛（12-05 晚用户："深绿一块块和补丁一样"——地上不再画深色，改成立体的矮灌木）：
+  //      陡坡上、房子背后的坡上一小簇一簇（3–7 丛），每丛宽 1.5–2.6 米、高 1–2 米；照吴山其一右下那片。不连成片 ----
+  {
+    const variants = Array.from({ length: 4 }, (_, n) => teaBush(7301 + n * 53, 1.0 + (n % 2) * 0.15, 0.9 + (n % 3) * 0.1));
+    const coreMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, color: new THREE.Color().setRGB(1.6, 1.6, 1.25) });
+    const cardMat = new THREE.MeshStandardMaterial({ map: teaLeafTexture(), vertexColors: true, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.7, color: new THREE.Color().setRGB(1.55, 1.45, 1.05), userData: { envScale: 0.3 } });
+    const lists: THREE.Matrix4[][] = variants.map(() => []);
+    const slope = (x: number, z: number) => Math.hypot(H(x + 4, z) - H(x - 4, z), H(x, z + 4) - H(x, z - 4)) / 8;
+    const free = (x: number, z: number) => { for (let a = -1.5; a <= 1.5; a += 1.5) for (let b = -1.5; b <= 1.5; b += 1.5) if (occ.has(key(x + a, z + b)) || built.has(key(x + a, z + b))) return false; return true; };
+    const q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
+    let clusters = 0;
+    for (let t = 0; t < 3000 && clusters < 70; t++) {
+      const cx = WS_BOX.x0 + 20 + r() * (WS_BOX.x1 - WS_BOX.x0 - 40), cz = WS_BOX.z0 + 20 + r() * (WS_BOX.z1 - WS_BOX.z0 - 40), y = H(cx, cz);
+      if (y < WS_LOWEST + 2 || reserved(cx, cz) || !free(cx, cz) || Math.hypot(cx - T.x, cz - T.z) < 18 || Math.hypot(cx - WS_CAMPHOR.x, cz - WS_CAMPHOR.z) < 14) continue;
+      const nearHouse = houses.some((h) => { const d = Math.hypot(h.x - cx, h.z - cz); return d > 7 && d < 16; });
+      const want = Math.min(1, slope(cx, cz) / 0.25) * 0.7 + (nearHouse ? 0.35 : 0);
+      if (r() > want) continue;
+      clusters++;
+      const n = 3 + Math.floor(r() * 5);
+      for (let k = 0; k < n; k++) {
+        const a = r() * Math.PI * 2, d = Math.sqrt(r()) * 3.2, x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d;
+        if (!free(x, z)) continue;
+        const w = 1.5 + r() * 1.1, h = 1.0 + r() * 1.0;
+        let lo = Infinity; for (let s2 = 0; s2 < 6; s2++) lo = Math.min(lo, G(x + Math.cos(s2) * w * 0.4, z + Math.sin(s2) * w * 0.4));
+        q.setFromAxisAngle(up, r() * Math.PI * 2);
+        lists[Math.floor(r() * variants.length)].push(new THREE.Matrix4().compose(new THREE.Vector3(x, lo - 0.1, z), q, new THREE.Vector3(w, h, w * (0.8 + r() * 0.3))));
+      }
+    }
+    variants.forEach((v, i) => { const L = lists[i]; if (!L.length) return; for (const [geo, mt, nm] of [[v.core, coreMat, '灌丛芯'], [v.cards, cardMat, '灌丛叶']] as const) { const im = new THREE.InstancedMesh(geo, mt, L.length); L.forEach((m, j) => im.setMatrixAt(j, m)); im.name = nm; im.castShadow = true; im.receiveShadow = true; im.computeBoundingSphere(); root.add(im); } });
+    root.userData.shrubs = lists.reduce((p2, L) => p2 + L.length, 0);
   }
 
   root.userData.houses = houses.length;

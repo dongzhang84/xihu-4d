@@ -110,7 +110,7 @@ function agedStone(seed = 7): THREE.MeshStandardMaterial {
  * 里面一个暗绿的鼓包当芯（挡住透光），外面铺 ~140 张"一小簇叶子"的透明卡片，朝外、随机转；卡片越往上越亮，顶上一些卡片是嫩黄绿新芽。
  * 宽 w、高 h（米），原点在地面中心。
  */
-function teaBush(seed: number, w: number, h: number): { core: THREE.BufferGeometry; cards: THREE.BufferGeometry } {
+export function teaBush(seed: number, w: number, h: number): { core: THREE.BufferGeometry; cards: THREE.BufferGeometry } {
   let sd = seed; const r = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
   const core = mergeVertices(new THREE.IcosahedronGeometry(1, 2).deleteAttribute('normal').deleteAttribute('uv')), cp = core.getAttribute('position'), cc: number[] = [];
   for (let i = 0; i < cp.count; i++) { const x = cp.getX(i), y = cp.getY(i), z = cp.getZ(i), k = 0.86 + 0.1 * Math.sin(x * 5 + seed) * Math.cos(z * 4 + seed * 0.7);
@@ -131,7 +131,7 @@ function teaBush(seed: number, w: number, h: number): { core: THREE.BufferGeomet
   return { core, cards: mergeGeometries(quads) };
 }
 /** 一小簇茶叶的贴图（透明底）：七八片椭圆小叶，叶脉、锯齿边，深绿到亮绿，带高光 */
-function teaLeafTexture(): THREE.CanvasTexture {
+export function teaLeafTexture(): THREE.CanvasTexture {
   const S = 128, c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d')!; let sd = 3; const r = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
   for (let k = 0; k < 9; k++) { const a = r() * Math.PI * 2, d = 8 + r() * 30, x = S / 2 + Math.cos(a) * d, y = S / 2 + Math.sin(a) * d, L = 22 + r() * 14, W = L * 0.42;
     g.save(); g.translate(x, y); g.rotate(a + (r() - 0.5) * 0.8);
