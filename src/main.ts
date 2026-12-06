@@ -42,6 +42,7 @@ import { placeYulou } from './landmarks/yulouPlace';
 import { placeFanghe } from './landmarks/fanghePlace';
 import { placeJianpao } from './landmarks/jianpaoPlace';
 import { placeBaoqing } from './landmarks/baoqingPlace';
+import { placeZhanggongci } from './landmarks/zhanggongciPlace';
 import { placeGuyun } from './landmarks/guyunPlace';
 import { placeBaopu } from './landmarks/baopuPlace';
 import { placeTianzhu, placeTianzhuRoad } from './landmarks/tianzhuPlace';
@@ -2036,6 +2037,11 @@ async function build() {
   const baoqing = query.has('nobq') ? new THREE.Group() : placeBaoqing(terrain, [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])]);
   scene.add(baoqing);
   tmark('抱青别墅');
+  // 张公祠（今望湖楼址，约 1915；2026-12-05 用户审过设计稿 design/zhanggongci.html 设计稿 1："可以了。3D main先打地基"）：断桥北口往东湖边，
+  // 整片压成湖面上 1 米平地、30 米缓坡接回（DEM 这一带被树冠顶高，用户选"压低成照片的样子"）。第一步只打地基：驳岸、湖边小路、铺地、方池、曲桥、台明台阶、正殿月台。?nozg 调试对照
+  const zhanggongci = query.has('nozg') ? new THREE.Group() : placeZhanggongci(terrain, [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])], { foundation: true });
+  scene.add(zhanggongci);
+  tmark('张公祠');
   // 孤云草舍（今新新饭店西楼，北山街 58 号，1912 年建；2026-12-05 用户审过设计稿 design/guyun.html 设计稿 2）：楼和门前整平到路面高，四周 18 米缓坡接回（guyunPlace.ts）。?nogy 调试对照
   const guyun = query.has('nogy') ? new THREE.Group() : placeGuyun(terrain, [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])]);
   scene.add(guyun);
@@ -2287,6 +2293,9 @@ async function build() {
     // 湖滨公园：湖上离岸约 70 米往东看（设计页 lake 机位），草坪、驳岸、码头、路东一排木店屋（2026-12-05）
     { name: '湖滨公园', x: 900, z: 500, radius: 120,
       view: { position: V(809.2, 5, 521.7), target: V(877.9, 2, 480.8) } },
+    // 张公祠：湖上东南往西北看临湖驳岸、园子、方池、祠堂正殿台基（2026-12-05 打地基）
+    { name: '张公祠', x: 175, z: -123, radius: 70,
+      view: { position: V(236, 45, -24), target: V(174, 1, -123) } },
     // 昭庆寺：湖上东南往北看青莲池、天王殿和中轴（2026-12-05 打地基）
     { name: '昭庆寺', x: 250, z: -390, radius: 110,
       view: { position: V(330, 75, -170), target: V(250, 6, -380) } },

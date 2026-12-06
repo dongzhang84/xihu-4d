@@ -49,15 +49,20 @@ function target(u: number, v: number): number {
   return GARDEN;
 }
 /** 设计地面（世界坐标）。H 是原地形 */
+/** 平地范围：外墙外再 PAD 米（北边过石函路）；再往外 BLEND 米内平滑接回原地形（12-05 进主地图时收窄，免得压到断桥北口） */
+const PAD = 12, PADN = 22, BLEND = 30;
+/** 改过地面的整个范围（局部坐标），主地图铺局部地面用 */
+export const ZG_REGION = { u0: ZW0 - PAD - BLEND, u1: UE + PAD + BLEND, v0: -6 - BLEND, v1: vN(UE + PAD) + PADN + BLEND };
 export function zgGround(H: (x: number, z: number) => number): (x: number, z: number) => number {
-  const UA = ZW0 - 30, UB = UE + 30, VA = -6;
+  const UA = ZW0 - PAD, UB = UE + PAD, VA = -6;
   return (x, z) => {
-    const [u, v] = zgToL(x, z), vb = vN(Math.max(UA, Math.min(UB, u))) + 30; // 过石函路
+    const [u, v] = zgToL(x, z), vb = vN(Math.max(UA, Math.min(UB, u))) + PADN; // 过石函路
     const cu = Math.max(UA, Math.min(UB, u)), cv = Math.max(VA, Math.min(vb, v));
     const d = Math.hypot(u - cu, v - cv);
-    const t = target(cu, cv);
+    const h = H(x, z);
+    const t = cv < SHORE_V ? Math.min(h, LAKE_Y) : target(cu, cv); // 湖里：只压不垫（原来湖底比 −1.3 深的不动）
     if (d <= 0) return t;
-    const h = H(x, z), w = sm(d, 0, 40);
+    const w = sm(d, 0, BLEND);
     return t + (h - t) * w;
   };
 }
@@ -117,7 +122,7 @@ function flatPatch(poly: [number, number][], holes: [number, number][][], y: num
 
 type Tree = { kind: Species | 'willow'; u: number; v: number; h: number };
 
-export function createZhanggongci(H: (x: number, z: number) => number, label?: (t: string, x: number, y: number, z: number) => void): THREE.Group {
+export function createZhanggongci(H: (x: number, z: number) => number, label?: (t: string, x: number, y: number, z: number) => void, opt: { foundation?: boolean } = {}): THREE.Group {
   const root = new THREE.Group(); root.name = '张公祠';
   const G = zgGround(H);
   const grp = new THREE.Group(); grp.name = '张公祠·本地'; grp.position.set(ZG.O.x, 0, ZG.O.z); grp.rotation.y = ZG.ang; root.add(grp);
@@ -445,7 +450,7 @@ export function createZhanggongci(H: (x: number, z: number) => number, label?: (
   // ---------------- 太湖石（池北碎石场、小院）----------------
   {
     const list = ZG_TAIHU;
-    list.forEach(([u, v, h, seed], i) => { const st = createTaihuStone(h, seed); st.position.set(u, GARDEN - 0.15, -v); st.rotation.y = i * 1.7; st.name = '太湖石'; grp.add(st); });
+    if (!opt.foundation) list.forEach(([u, v, h, seed], i) => { /* 打地基时不放石头（不用预先算） */ const st = createTaihuStone(h, seed); st.position.set(u, GARDEN - 0.15, -v); st.rotation.y = i * 1.7; st.name = '太湖石'; grp.add(st); });
   }
 
   // ---------------- 树 ----------------
@@ -486,6 +491,17 @@ export function createZhanggongci(H: (x: number, z: number) => number, label?: (
     }
   }
 
+  // 先打地基（主地图第一步）：只留地面上的东西——驳岸、湖边小路、铺地、池岸、曲桥、各座房子的台明和台阶、正殿月台垂带石栏、北亭石台、树池；房子、墙、树、石、船后放
+  if (opt.foundation) {
+    const keep = new Set(['临湖条石驳岸', '驳岸压顶', '湖边小路（泥路、靠墙一溜条石）', '方池石岸', '池东石板走道', '园内细碎石铺地', '祠堂院子方砖铺地', '志水堂院内细碎石', '志水堂方砖路',
+      '曲桥', '曲桥北支', '阁楼台基', '水榭台基', '水榭台面', '正殿月台', '月台面条石', '正殿踏步（长条石）', '正殿垂带', '正殿石栏', '树池（砖圈）', '树池土']);
+    for (const c of [...grp.children]) {
+      if (keep.has(c.name)) continue;
+      if (c.children.some((q) => q.name === '台明')) { for (const q of [...c.children]) if (!['台明', '台明面', '台阶'].includes(q.name)) c.remove(q); continue; }
+      if (c.name === '北亭（高台）') { const drop: THREE.Object3D[] = []; c.traverse((q) => { if (q instanceof THREE.Mesh && q.material !== ashlarMat) drop.push(q); }); for (const q of drop) q.parent?.remove(q); continue; }
+      grp.remove(c);
+    }
+  }
   grp.traverse((o) => { if (o instanceof THREE.Mesh) { o.castShadow = true; o.receiveShadow = true; } });
   root.userData.G = G;
   root.userData.box = { u0: ZW0 - 80, u1: UE + 80, v0: -60, v1: 140 };

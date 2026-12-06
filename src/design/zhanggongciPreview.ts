@@ -21,7 +21,7 @@ const H = (x: number, z: number) => {
   return at(i, j) * (1 - u) * (1 - w) + at(i + 1, j) * u * (1 - w) + at(i, j + 1) * (1 - u) * w + at(i + 1, j + 1) * u * w;
 };
 await prebuildTaihu(ZG_TAIHU.map(([, , h, sd]) => [h, sd] as [number, number]));
-const site = createZhanggongci(H, (t, x, y, z) => K.label(t, x, y, z, 2.2)); scene.add(site);
+const site = createZhanggongci(H, (t, x, y, z) => K.label(t, x, y, z, 2.2), { foundation: query.get('mode') === 'foundation' }); scene.add(site); // ?mode=foundation 只看地基（同主地图第一步）
 const G = site.userData.G as (x: number, z: number) => number;
 { // 地面：局部框的外接矩形，0.5 米网格
   const b = site.userData.box as { u0: number; u1: number; v0: number; v1: number };
