@@ -86,6 +86,57 @@ function boulder(seed: number, r: number): THREE.BufferGeometry {
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals(); return g;
 }
 
+/** 旧石料（12-05 用户："亭子还是没有石头的感觉，颜色还是很均匀"）：灰黄石底、粗细石粒、深浅斑块、风化发白的边、往下流的雨渍、脚下青苔；同一张图当凹凸。2 米一张（配 meterUV(g, 2)） */
+function agedStone(seed = 7): THREE.MeshStandardMaterial {
+  const S = 512, c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d')!; let sd = seed; const r = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+  g.fillStyle = '#8a8477'; g.fillRect(0, 0, S, S);
+  for (let k = 0; k < 60; k++) { const x = r() * S, y = r() * S, rr = 20 + r() * 90, v = r() < 0.5 ? `rgba(${95 + r() * 20},${92 + r() * 18},${80 + r() * 15},0.35)` : `rgba(${150 + r() * 25},${146 + r() * 22},${132 + r() * 20},0.3)`, gr = g.createRadialGradient(x, y, 0, x, y, rr); gr.addColorStop(0, v); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(x - rr, y - rr, 2 * rr, 2 * rr); } // 深浅斑块
+  for (let k = 0; k < 22000; k++) { const v = r() < 0.55 ? 70 + r() * 40 : 140 + r() * 60; g.fillStyle = `rgba(${v},${v - 3},${v - 12},${0.25 + r() * 0.35})`; const s2 = r() < 0.9 ? 1 + r() * 2 : 3 + r() * 3; g.fillRect(r() * S, r() * S, s2, s2); } // 石粒
+  for (let k = 0; k < 26; k++) { const x = r() * S, w = 4 + r() * 18, gr = g.createLinearGradient(0, 0, 0, S); gr.addColorStop(0, 'rgba(48,46,38,0.16)'); gr.addColorStop(1, 'rgba(48,46,38,0)'); g.fillStyle = gr; g.fillRect(x, 0, w, S * (0.25 + r() * 0.7)); } // 雨渍
+  { const gr = g.createLinearGradient(0, S, 0, S * 0.7); gr.addColorStop(0, 'rgba(62,74,44,0.22)'); gr.addColorStop(1, 'rgba(62,74,44,0)'); g.fillStyle = gr; g.fillRect(0, S * 0.7, S, S * 0.3); } // 淡淡的青苔带
+  for (let k = 0; k < 14; k++) { g.strokeStyle = `rgba(40,38,32,${0.25 + r() * 0.3})`; g.lineWidth = 1 + r(); g.beginPath(); let x = r() * S, y = r() * S; g.moveTo(x, y); for (let j = 0; j < 6; j++) { x += (r() - 0.5) * 50; y += r() * 40; g.lineTo(x, y); } g.stroke(); } // 细裂纹
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  const b = new THREE.CanvasTexture(c); b.wrapS = b.wrapT = THREE.RepeatWrapping;
+  return new THREE.MeshStandardMaterial({ map: t, bumpMap: b, bumpScale: 1.6, roughness: 0.96, userData: { envScale: 0.25 } });
+}
+
+/**
+ * 茶蓬一丛（12-05 用户："我让你给茶树建模，你这个茶树还是不像"；照今天龙井茶园照片 pictures/龙井/今天/）：
+ * 里面一个暗绿的鼓包当芯（挡住透光），外面铺 ~140 张"一小簇叶子"的透明卡片，朝外、随机转；卡片越往上越亮，顶上一些卡片是嫩黄绿新芽。
+ * 宽 w、高 h（米），原点在地面中心。
+ */
+function teaBush(seed: number, w: number, h: number): { core: THREE.BufferGeometry; cards: THREE.BufferGeometry } {
+  let sd = seed; const r = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+  const core = mergeVertices(new THREE.IcosahedronGeometry(1, 2).deleteAttribute('normal').deleteAttribute('uv')), cp = core.getAttribute('position'), cc: number[] = [];
+  for (let i = 0; i < cp.count; i++) { const x = cp.getX(i), y = cp.getY(i), z = cp.getZ(i), k = 0.86 + 0.1 * Math.sin(x * 5 + seed) * Math.cos(z * 4 + seed * 0.7);
+    cp.setXYZ(i, x * w * 0.6 * k, Math.min(h * 0.9, Math.max(0, y * 0.58 + 0.36) * h * 0.95), z * w * 0.42 * k); const v = 0.018 + 0.02 * Math.max(0, y); cc.push(v * 0.8, v * 1.25, v * 0.5); }
+  core.setAttribute('color', new THREE.Float32BufferAttribute(cc, 3)); core.computeVertexNormals();
+  const quads: THREE.BufferGeometry[] = [], N = 230;
+  for (let k = 0; k < N; k++) {
+    const th = r() * Math.PI * 2, ph = Math.acos(1 - r() * 1.15), sx = Math.sin(ph) * Math.cos(th), sy = Math.cos(ph), sz = Math.sin(ph) * Math.sin(th); // 上半球多、侧面少
+    const rad = 0.93 + r() * 0.14, px = sx * w * 0.66 * rad, py = Math.min(h * 0.98, (sy * 0.62 + 0.36) * h * rad) + 0.04 * Math.sin(px * 9 + seed), pz = sz * w * 0.46 * rad; // 顺行长、垂直行窄，顶面压平（采茶面）
+    const s = 0.13 + r() * 0.1, q = new THREE.PlaneGeometry(s, s * 0.8);
+    q.lookAt(new THREE.Vector3(sx, sy * 1.4 + 0.3, sz)); q.translate(px, py, pz);
+    const top = Math.max(0, Math.min(1, py / h)), shoot = top > 0.75 && r() < 0.28, v = 0.045 + 0.07 * top + r() * 0.02;
+    const col = shoot ? [v * 2.2, v * 2.6, v * 0.7] : [v * 0.65, v * 1.2, v * 0.42];
+    const n = q.getAttribute('position').count, ca = new Float32Array(n * 3); for (let i = 0; i < n; i++) ca.set(col, i * 3); q.setAttribute('color', new THREE.BufferAttribute(ca, 3));
+    const na = q.getAttribute('normal'); for (let i = 0; i < na.count; i++) na.setXYZ(i, sx * 0.6, 0.55 + sy * 0.45, sz * 0.6); // 法线朝外偏上：叶面受光像一团灌木
+    quads.push(q.toNonIndexed());
+  }
+  return { core, cards: mergeGeometries(quads) };
+}
+/** 一小簇茶叶的贴图（透明底）：七八片椭圆小叶，叶脉、锯齿边，深绿到亮绿，带高光 */
+function teaLeafTexture(): THREE.CanvasTexture {
+  const S = 128, c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d')!; let sd = 3; const r = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+  for (let k = 0; k < 9; k++) { const a = r() * Math.PI * 2, d = 8 + r() * 30, x = S / 2 + Math.cos(a) * d, y = S / 2 + Math.sin(a) * d, L = 22 + r() * 14, W = L * 0.42;
+    g.save(); g.translate(x, y); g.rotate(a + (r() - 0.5) * 0.8);
+    const lv = 150 + r() * 80; g.fillStyle = `rgb(${lv * 0.55},${lv},${lv * 0.4})`; g.beginPath(); g.ellipse(0, 0, L, W, 0, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = `rgba(30,50,20,0.6)`; g.lineWidth = 1.2; g.beginPath(); g.moveTo(-L, 0); g.lineTo(L, 0); g.stroke(); // 叶脉
+    g.fillStyle = 'rgba(255,255,240,0.18)'; g.beginPath(); g.ellipse(-L * 0.15, -W * 0.3, L * 0.5, W * 0.25, 0, 0, Math.PI * 2); g.fill(); // 高光
+    g.restore(); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+
 /**
  * 顺坡石阶（不削山、不悬空）：沿直线从低端往高端，每级升 rise；这一级的踏面一直往前延，直到地面要冒过它为止才起下一级（地面缓、踏面就长）；
  * 每级条石从踏面下最低的地面再往下 0.3 米砌起。走到头还没到 top，就在头上用标准踏步（0.32）补齐（爬台帮）。
@@ -213,9 +264,11 @@ export function createLongjing(H: HFn, label?: Label): THREE.Group {
     if (best.d < 1) { const [x, z] = ljToW(best.u, best.v), y = H(x, z) + 0.12; const g = new THREE.Mesh(meterUV(new THREE.BoxGeometry(1.8, 0.22, 3.4), 2), M.slab); g.position.set(x, y, z); g.rotation.y = ROT + 0.9; g.name = '石板桥'; root.add(g); } }
 
   // ---- 八角亭（振鹭涧）、听泉亭：对涧坡上，块石台基 ----
+  const pavStone = agedStone(19);
   for (const [nm, [u, v], sides, span] of [['八角亭（振鹭涧）', LJ.oct, 8, 3.6], ['听泉亭', LJ.tingquan, 4, 3.0]] as const) {
     const [lo, hi] = lowHi(u, v, span + 2, span + 2);
-    const pav = createStelePavilion({ sides, span, columnHeight: 2.9, overhang: 0.95, roofHeight: 1.9, baseHeight: 0.4, steps: true, content: 'none' }, lo - 0.5, hi, { stone: null as unknown as THREE.Texture, stoneMat });
+    const pav = createStelePavilion({ sides, span, columnHeight: 2.9, overhang: 0.95, roofHeight: 1.9, baseHeight: 0.4, steps: true, content: 'none' }, lo - 0.5, hi, { stone: null as unknown as THREE.Texture, stoneMat: pavStone });
+    pav.traverse((o) => { if (o instanceof THREE.Mesh && o.material === pavStone) { o.geometry = meterUV(o.geometry.index ? o.geometry.toNonIndexed() : o.geometry, 2); } }); // 石面按 2 米一张贴（不拉伸）
     const [x, z] = ljToW(u, v); pav.position.set(x, 0, z); pav.rotation.y = ROT + Math.PI / 2; pav.name = nm; root.add(pav); // 台阶（+x）朝涧（−u）
     label?.(nm, x, hi + 6, z);
   }
@@ -234,35 +287,27 @@ export function createLongjing(H: HFn, label?: Label): THREE.Group {
     const st = groundSteps(a, b, 1.6, Math.max(top, G(...a) + 0.05), fl - 0.03, G); root.add(Object.assign(new THREE.Mesh(st.geo, M.slab), { name: '上翠峰阁石阶' }));
     const p = at(u, v); label?.('翠峰阁', p.x, fl + 11, p.z); }
 
-  // ---- 茶坡（12-05 用户："茶树也需要改得真实一点"）：一垄垄连续的茶蓬顺等高线走（不是一个个半球），垄宽约 0.9、高 0.7–0.9 米，垄距约 1.6 米留走道；
-  //      一垄由许多短段叠着连起来，顶面圆拱、边上毛糙（顶点噪声），顶上嫩绿、侧下深绿；地面陡的地方、路边、泉台边不种 ----
-  { const variants = Array.from({ length: 4 }, (_, n) => { const g = mergeVertices(new THREE.BoxGeometry(1.3, 1, 1, 6, 3, 4).deleteAttribute('normal').deleteAttribute('uv')), p = g.getAttribute('position'), col: number[] = [];
-      for (let i = 0; i < p.count; i++) { let x = p.getX(i), y = p.getY(i) + 0.5, z = p.getZ(i); const r = Math.hypot(z * 2, Math.max(0, y - 0.35) * 1.6);
-        if (r > 1) { const k = 1 / r; z *= k; y = 0.35 + (y - 0.35) * k; } // 横截面顶上圆拱
-        const nz = 0.07 * Math.sin(x * 9 + n * 2 + z * 5) + 0.05 * Math.sin(x * 17 + y * 11 + n), ny = 0.06 * Math.sin(x * 7 + z * 13 + n * 3);
-        p.setXYZ(i, x, Math.max(0, y * 0.82 + ny), z * 0.92 * (1 + nz)); const t = Math.min(1, y), g2 = 0.035 + 0.05 * t + 0.012 * Math.sin(x * 23 + z * 19 + n); // 线性色：侧下墨绿、顶上嫩一点
-        col.push(g2 * (0.55 + 0.3 * t), g2 * 1.25, g2 * 0.35); }
-      g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals(); return g; });
-    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 });
+  // ---- 茶坡（12-05 用户："茶树也需要改得真实一点""我让你给茶树建模，你这个茶树还是不像"）：一丛一丛的茶蓬（teaBush：暗绿芯 + 一百多张叶簇卡片），
+  //      顺等高线成行，丛距 1.0–1.3 米（丛间有空隙），行距 1.6 米（窄沟走道）；路边、泉台边、一片云和涤心沼周围不种 ----
+  { const variants = Array.from({ length: 5 }, (_, n) => teaBush(4101 + n * 37, 1.0 + (n % 3) * 0.1, 0.82 + (n % 2) * 0.12));
+    const coreMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }), cardMat = new THREE.MeshStandardMaterial({ map: teaLeafTexture(), vertexColors: true, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.55, userData: { envScale: 0.3 } });
     const lists: THREE.Matrix4[][] = variants.map(() => []); let sd = 11; const rr = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
     const zones: [number, number, number, number][] = [[-34, -11, -14, 32], [-30, -6, 38, 78], [-26, -5, 86, 122]];
     const ok = (u: number, v: number, z: [number, number, number, number]) => u > z[0] && u < z[1] && v > z[2] && v < z[3] && segDist(LJ.lowPath, u, v).d > 2.2 && !(u > LJ.terrace.u0 - 3 && v < LJ.terrace.v1 + 3) && Math.hypot(u + 14, v - 7) > 5.5 && Math.hypot(u + 15, v + 1) > 3;
     const grad = (u: number, v: number): P2 => { const e = 0.8, gu = G(...ljToW(u + e, v)) - G(...ljToW(u - e, v)), gv = G(...ljToW(u, v + e)) - G(...ljToW(u, v - e)), l = Math.hypot(gu, gv) || 1; return [gu / l, gv / l]; };
     const q = new THREE.Quaternion(), upv = new THREE.Vector3(0, 1, 0);
     for (const z of zones) {
-      const cu = (z[0] + z[1]) / 2, cv = (z[2] + z[3]) / 2; let [gu, gv] = grad(cu, cv);
+      const cu = (z[0] + z[1]) / 2, cv = (z[2] + z[3]) / 2; const [gu, gv] = grad(cu, cv);
       for (let t = -40; t <= 40; t += 1.6) { // 沿坡度方向一垄一垄
         const su = cu + gu * t, sv = cv + gv * t;
         for (const dir of [1, -1]) { let u = su, v = sv, first = dir === 1;
           for (let k = 0; k < 80; k++) { const [g1, g2] = grad(u, v), tu = -g2 * dir, tv = g1 * dir; // 等高线方向
             if (!first || dir === 1) { if (ok(u, v, z)) { const [x, zz] = ljToW(u, v), y = G(x, zz) - 0.08, a = Math.atan2(...((): [number, number] => { const [ax, az] = ljToW(u + tu, v + tv); return [ax - x, az - zz]; })()) - Math.PI / 2;
-                q.setFromAxisAngle(upv, a + (rr() - 0.5) * 0.15); const sc = 0.85 + rr() * 0.25; lists[Math.floor(rr() * variants.length)].push(new THREE.Matrix4().compose(new THREE.Vector3(x, y, zz), q, new THREE.Vector3(1, sc, 0.9 + rr() * 0.15))); } }
-            first = false; u += tu * 1.0; v += tv * 1.0; if (u < z[0] - 2 || u > z[1] + 2 || v < z[2] - 2 || v > z[3] + 2) break; } }
-        void gu; void gv;
+                q.setFromAxisAngle(upv, a + (rr() - 0.5) * 0.15); const sc = 0.85 + rr() * 0.25, sw = 0.9 + rr() * 0.2; lists[Math.floor(rr() * variants.length)].push(new THREE.Matrix4().compose(new THREE.Vector3(x, y + 0.02, zz), q, new THREE.Vector3(sw, sc, sw))); } }
+            first = false; const stp = 1.05 + rr() * 0.25; /* 丛距 1.05–1.3 米：丛顺行长约 1.3 米，挨着连成垄、顶上一个个鼓包，偶尔露缝 */ u += tu * stp; v += tv * stp; if (u < z[0] - 2 || u > z[1] + 2 || v < z[2] - 2 || v > z[3] + 2) break; } }
       }
-      [gu, gv] = [gu, gv];
     }
-    variants.forEach((g, i) => { const L = lists[i]; if (!L.length) return; const im = new THREE.InstancedMesh(g, mat, L.length); L.forEach((m, j) => im.setMatrixAt(j, m)); im.name = '茶垄'; im.castShadow = true; im.receiveShadow = true; root.add(im); });
+    variants.forEach((v, i) => { const L = lists[i]; if (!L.length) return; for (const [geo, mt, nm] of [[v.core, coreMat, '茶蓬芯'], [v.cards, cardMat, '茶蓬叶']] as const) { const im = new THREE.InstancedMesh(geo, mt, L.length); L.forEach((m, j) => im.setMatrixAt(j, m)); im.name = nm; im.castShadow = true; im.receiveShadow = true; root.add(im); } });
     const p = at(-20, 0); label?.('茶坡', p.x, p.y + 4, p.z); }
 
   // ---- 竹、树：石阶两边几片毛竹，坡上樟、枫香、松 ----

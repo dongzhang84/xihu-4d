@@ -42,13 +42,15 @@ export function setupPage() {
   /** 太阳（带阴影，范围 r 米）+ 天光；材质带 envScale 的挂环境图（瓦面不发灰，W01） */
   const light = (center: THREE.Vector3, r: number) => {
     const sun = new THREE.DirectionalLight(0xfff1dc, 10.5);
-    sun.position.copy(center).addScaledVector(atmo.sunDir, 1200);
+    sun.position.copy(center).addScaledVector(atmo.sunDir, Math.max(400, r * 2.5)); // 12-05 龙井（用户截图：柱子在台面上没有影子，屋顶影子悬在半空）：
+    // 原来太阳放 1200 米外、阴影深度 200–2600 米，bias −0.0003 折合 0.7 米，离地面 0.7 米以内的东西都不投影（柱脚、树干下段），影子和柱子脱开。
+    // 改成太阳近一点、深度范围收紧，bias 折合约 4 厘米
     sun.target.position.copy(center);
     sun.castShadow = true;
     sun.shadow.mapSize.set(8192, 8192);
-    Object.assign(sun.shadow.camera, { left: -r, right: r, top: r, bottom: -r, near: 200, far: 2600 });
+    const dist = Math.max(400, r * 2.5); Object.assign(sun.shadow.camera, { left: -r, right: r, top: r, bottom: -r, near: Math.max(1, dist - r * 1.6 - 200), far: dist + r * 1.6 + 60 });
     sun.shadow.camera.updateProjectionMatrix();
-    sun.shadow.bias = -0.0003; sun.shadow.normalBias = 0.03;
+    sun.shadow.bias = -0.04 / (sun.shadow.camera.far - sun.shadow.camera.near); sun.shadow.normalBias = 0.025; // bias 折合 4 厘米
     scene.add(sun, sun.target);
     scene.add(new THREE.HemisphereLight(0x000000, 0x9a967f, 14));
     scene.traverse((o) => {

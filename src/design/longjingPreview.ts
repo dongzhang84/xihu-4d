@@ -21,7 +21,7 @@ const H = (x: number, z: number) => {
 };
 const site = createLongjing(H, label);
 scene.add(site);
-installCoplanar(site);
+installCoplanar(site); (window as unknown as { __site: unknown }).__site = site;
 (window as unknown as { __steps: unknown }).__steps = site.userData.steps;
 const G = site.userData.ground as (x: number, z: number) => number;
 
@@ -55,6 +55,7 @@ const views: Record<string, [number, number, number, number, number, number]> = 
   stairside: [6, 40, 1.2, 0, 30, 1.5], // 石阶侧面低处（查地面冒出踏面）
   creek: [8, 22, 2.5, 12, 34, 0], // 溪边近看
   tea: [-6, 62, 3, -18, 55, 0],
+  teanear: [-9, 50, 1.6, -16, 56, 0.4], // 贴近看茶蓬
   top: [5, 45.01, 220, 5, 45, 0],
 };
 const VW: Record<string, [THREE.Vector3, THREE.Vector3]> = {};
