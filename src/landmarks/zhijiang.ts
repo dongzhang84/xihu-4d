@@ -6,26 +6,34 @@ import { buildSpeciesTree, speciesLeafTexture, SPECIES } from '../generators/spe
 import { barkMaterial, createLeafMaterial } from '../scene/vegetation';
 
 /**
- * 之江大学（Hangchow Christian College，约 1915）设计稿 1（2026-12-05）。景点卡 docs/research/之江大学.md。
- * 1915 年在的：慎思堂、东斋、西斋（1911）、灰房、上红房、下红房（1911）、费城观象台（1913，1937 毁）；都克堂 1919、白房绿房 1920 还没有。
- * 位置、长宽：今天的卫星图量（楼都还在）；朝向同卫星图（三栋长边都是东北—西南，正面朝东南）。
- * 布局对 1911 校园规划图：大草坪（campus）在中间，慎思堂在草坪西北、隔草坪望江，东斋在东北、西斋在西南，住宅在西北坡上，观象台在最高处。
- * 不改地形：楼找占地最高点，低边石台基接地；草坪顺坡铺；慎思堂前一段石阶下到草坪。
+ * 之江大学（Hangchow Christian College，约 1915）设计稿 2（2026-12-05）。景点卡 docs/research/之江大学.md。
+ * 1915 年在的：慎思堂、东斋、西斋（1911）、坡上住宅（1911 起）、费城观象台（1913，1937 毁）；都克堂 1919、白房绿房 1920 还没有。
+ * 位置、长宽：今天卫星图（楼都还在）；布局对 1911 校园规划图。
+ * 设计稿 2（用户给的江上照片、慎思堂全体合影、Gamble 1919 照片；方案用户定："斜面，四坡顶，补到五六栋"）：
+ * - 三栋学堂楼各坐在一块平台地上（台面 = 一层地面下台基高），低边长草的土坡收回原地形，靠山一边接原地形——不挖山；门口四五级台阶。
+ * - 慎思堂前空地：光土，做成一个平整的斜面（拟合原地形的平面、整体抬到原地形上面，只填不挖），和慎思堂平台之间草坡 + 一段台阶，台阶脚一对石狮。
+ * - 坡上住宅六栋：一层地面放在门前地面上约 1 米，几级台阶；靠山一边墙埋进坡里（地形不动）。
+ * - 山上 1919 年基本是光的：只在楼边零星几棵小树。
  */
 type HallSpec = { name: string; c: [number, number]; rot: number; w: number; d: number; storeys: 2 | 3; floorH: number; plinth: number; centerW: number; centerProj: number };
+type HouseSpec = { name: string; c: [number, number]; rot: number; w: number; d: number; color: string; arches: number; tile?: 'red' };
 export const ZJ = {
   halls: [
-    { name: '慎思堂', c: [-2502, 7282], rot: 0.693, w: 44, d: 13.5, storeys: 3, floorH: 4.0, plinth: 0.7, centerW: 10, centerProj: 1.4 }, // 浙大文章："红色的三层主楼"，"四根洁白的多立克柱"，"屋顶原有东方式的两层飞檐角"（1946 改四坡）
-    { name: '东斋', c: [-2410, 7270], rot: 0.807, w: 38, d: 13, storeys: 3, floorH: 3.7, plinth: 0.7, centerW: 7, centerProj: 0.9 },
-    { name: '西斋', c: [-2514, 7396], rot: 0.693, w: 42, d: 12.5, storeys: 3, floorH: 3.7, plinth: 0.7, centerW: 7, centerProj: 0.9 },
+    { name: '慎思堂', c: [-2502, 7282], rot: 0.693, w: 44, d: 13.5, storeys: 3, floorH: 4.0, plinth: 0.75, centerW: 10, centerProj: 1.4 }, // 三层，四坡顶、门楼弧形山花，成对四柱、阳台（1912–28 合影）
+    { name: '东斋', c: [-2410, 7270], rot: 0.807, w: 38, d: 13, storeys: 3, floorH: 3.7, plinth: 0.5, centerW: 7, centerProj: 0.9 },
+    { name: '西斋', c: [-2514, 7396], rot: 0.693, w: 42, d: 12.5, storeys: 3, floorH: 3.7, plinth: 0.5, centerW: 7, centerProj: 0.9 },
   ] as HallSpec[],
   houses: [
-    { name: '上红房', c: [-2600, 7213] as [number, number], rot: 0.7, w: 14, d: 12, color: '#9a5a44', arches: 4 },
-    { name: '下红房', c: [-2628, 7266] as [number, number], rot: 0.7, w: 12, d: 10, color: '#a0604a', arches: 3 },
-    { name: '灰房', c: [-2560, 7228] as [number, number], rot: 0.7, w: 14, d: 11, color: '#8f8b84', arches: 3 },
-  ],
+    { name: '上红房', c: [-2600, 7213], rot: 0.7, w: 14, d: 12, color: '#9a5a44', arches: 4, tile: 'red' },
+    { name: '下红房', c: [-2628, 7266], rot: 0.7, w: 12, d: 10, color: '#a0604a', arches: 3, tile: 'red' },
+    { name: '灰房', c: [-2560, 7228], rot: 0.7, w: 14, d: 11, color: '#8f8b84', arches: 3, tile: 'red' },
+    // 1911 规划图上还有的（江上照片坡上五六栋）：位置照图上相对关系 [推测]
+    { name: 'Sy. Pres. 住宅', c: [-2665, 7172], rot: 0.7, w: 12, d: 10, color: '#a2614b', arches: 3, tile: 'red' },
+    { name: 'Rochester 住宅', c: [-2633, 7190], rot: 0.7, w: 12, d: 10, color: '#9c5c46', arches: 3, tile: 'red' },
+    { name: '中方教授宿舍', c: [-2660, 7292], rot: 0.7, w: 16, d: 9, color: '#d6d0c2', arches: 0 }, // 1915；1918 照片是中式屋顶的两层小楼 → 白墙小青瓦
+  ] as HouseSpec[],
   observatory: { c: [-2690, 7135] as [number, number] }, // 1911 图最西北角 [推测：具体位置、形制]
-  lawn: { c: [-2470.6, 7319.7] as [number, number], rot: 0.693, size: 52 }, // 卫星图量的中心 (-2462, 7325)，挪到慎思堂正前方 49 米（量测误差内），大台阶正对草坪主路
+  field: { c: [-2470.6, 7319.7] as [number, number], rot: 0.693, size: 50 }, // 慎思堂前空地（1911 图 campus）
 };
 
 /**
@@ -51,75 +59,111 @@ export function stairsDown(H: (x: number, z: number) => number, x0: number, z0: 
 
 const dirs = (rot: number) => ({ ux: Math.cos(rot), uz: -Math.sin(rot), nx: Math.sin(rot), nz: Math.cos(rot) }); // 局部 x（长边）、局部 +z（正面）在世界里的方向
 
-export function createZhijiang(H: (x: number, z: number) => number): THREE.Group {
+/** 一块场地：中心、朝向、局部矩形 [u0,u1]×[v0,v1]，台面高 top(u, v)；矩形外按 1 : 1.6 的土坡往下收 */
+type Site = { c: [number, number]; rot: number; u0: number; u1: number; v0: number; v1: number; top: (u: number, v: number) => number };
+const SLOPE = 0.62;
+function siteY(st: Site, x: number, z: number): number {
+  const { ux, uz, nx, nz } = dirs(st.rot), dx = x - st.c[0], dz = z - st.c[1], u = dx * ux + dz * uz, v = dx * nx + dz * nz;
+  const cu = Math.max(st.u0, Math.min(st.u1, u)), cv = Math.max(st.v0, Math.min(st.v1, v)), d = Math.hypot(u - cu, v - cv);
+  return st.top(cu, cv) - d * SLOPE;
+}
+/** 场地网格（2 米一格，矩形外伸 margin 米做土坡；土坡低于原地形的部分被地形盖住） */
+function siteMesh(st: Site, margin: number, mat: THREE.Material, prep?: (g: THREE.BufferGeometry) => void): THREE.Mesh {
+  const { ux, uz, nx, nz } = dirs(st.rot), U0 = st.u0 - margin, U1 = st.u1 + margin, V0 = st.v0 - margin, V1 = st.v1 + margin;
+  const nu = Math.ceil((U1 - U0) / 2), nv = Math.ceil((V1 - V0) / 2), pos: number[] = [], uv: number[] = [], idx: number[] = [];
+  for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) { const u = U0 + (i / nu) * (U1 - U0), v = V0 + (j / nv) * (V1 - V0), x = st.c[0] + ux * u + nx * v, z = st.c[1] + uz * u + nz * v; pos.push(x, siteY(st, x, z), z); uv.push(x / 3, z / 3); }
+  for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const a = j * (nu + 1) + i, b = a + 1, c = a + nu + 1, d = c + 1; idx.push(a, c, b, b, c, d); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
+  if (g.getAttribute('normal').getY(0) < 0) { for (let t = 0; t < idx.length; t += 3) { const q = idx[t + 1]; idx[t + 1] = idx[t + 2]; idx[t + 2] = q; } g.setIndex(idx); g.computeVertexNormals(); }
+  prep?.(g);
+  const m = new THREE.Mesh(g, mat); m.receiveShadow = true; return m;
+}
+
+export function createZhijiang(H: (x: number, z: number) => number, opt: { groundMat?: THREE.Material; prepGround?: (g: THREE.BufferGeometry) => void } = {}): THREE.Group {
   const grp = new THREE.Group(); grp.name = '之江大学';
   const stoneM = new THREE.MeshStandardMaterial({ color: '#8a8378', roughness: 0.95, userData: { envScale: 0.3 } });
-  const range = (cx: number, cz: number, rot: number, w: number, d: number) => { const { ux, uz, nx, nz } = dirs(rot); let lo = Infinity, hi = -Infinity; for (const a of [-1, -0.5, 0, 0.5, 1]) for (const b of [-1, -0.5, 0, 0.5, 1]) { const h = H(cx + ux * a * w / 2 + nx * b * d / 2, cz + uz * a * w / 2 + nz * b * d / 2); lo = Math.min(lo, h); hi = Math.max(hi, h); } return { lo, hi }; };
-  // ---- 三栋学堂楼 ----
+  const grassTex = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}textures/ground/grass.jpg`); grassTex.colorSpace = THREE.SRGBColorSpace; grassTex.wrapS = grassTex.wrapT = THREE.RepeatWrapping;
+  const bankM = opt.groundMat ?? new THREE.MeshStandardMaterial({ map: grassTex, color: '#b9c98a', roughness: 1 });
+  const dirtTex = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}textures/ground/path.jpg`); dirtTex.colorSpace = THREE.SRGBColorSpace; dirtTex.wrapS = dirtTex.wrapT = THREE.RepeatWrapping;
+  const fieldM = new THREE.MeshStandardMaterial({ map: dirtTex, color: '#cdbfa3', roughness: 1 });
+  const range = (cx: number, cz: number, rot: number, u0: number, u1: number, v0: number, v1: number) => { const { ux, uz, nx, nz } = dirs(rot); let lo = Infinity, hi = -Infinity; for (let a = 0; a <= 4; a++) for (let b = 0; b <= 4; b++) { const u = u0 + (u1 - u0) * a / 4, v = v0 + (v1 - v0) * b / 4, h = H(cx + ux * u + nx * v, cz + uz * u + nz * v); lo = Math.min(lo, h); hi = Math.max(hi, h); } return { lo, hi }; };
+  const sites: Site[] = [];
+  let fieldSite: Site | null = null;
+  const surf = (x: number, z: number, skip?: Site) => { let y = H(x, z); for (const st of sites) if (st !== skip) y = Math.max(y, siteY(st, x, z)); return y; };
+
+  // ---- 三栋学堂楼的平台地 ----
+  const hallSites: Site[] = [];
   for (const s of ZJ.halls) {
-    const [cx, cz] = s.c, r = range(cx, cz, s.rot, s.w + 2, s.d + 4), floorY = r.hi + s.plinth;
-    const g = createCollegeHall({ w: s.w, d: s.d, storeys: s.storeys, floorH: s.floorH, plinth: s.plinth, base: floorY - s.plinth - r.lo + 0.8, centerW: s.centerW, centerProj: s.centerProj, name: s.name,
-      ...(s.name === '慎思堂' ? { columns: 4 as const, columnColor: '#e9e5dc', roofStyle: 'eastern' as const } : {}) });
+    const u0 = -s.w / 2 - 3, u1 = s.w / 2 + 3, v0 = -s.d / 2 - 2, v1 = s.name === '慎思堂' ? Math.hypot(ZJ.field.c[0] - s.c[0], ZJ.field.c[1] - s.c[1]) - ZJ.field.size / 2 : s.d / 2 + s.centerProj + 6, r = range(s.c[0], s.c[1], s.rot, u0, u1, v0, v1); // 慎思堂平台一直伸到空地近边（中间不留一段低地）
+    // 台面：东斋、西斋取最高点（落差两三米，靠山一边接原地形、其余填土）；慎思堂取门前地面（背后山坡高出好几米，取最高点的话和前面空地差七八米，要一大段台阶）→ 背后一边埋进坡里，地形不动
+    const padY = s.name === '慎思堂' ? range(s.c[0], s.c[1], s.rot, u0, u1, s.d / 2, v1).hi + 0.1 : r.hi; // 慎思堂取门前一整条地面的最高点：正面整排露出来，只有背后埋进坡里
+    const st: Site = { c: s.c, rot: s.rot, u0, u1, v0, v1, top: () => padY }; sites.push(st); hallSites.push(st);
+  }
+  // ---- 慎思堂前空地：拟合原地形的斜面，整体抬到原地形上面（只填不挖）----
+  const F = ZJ.field, fh = F.size / 2;
+  {
+    const { ux, uz, nx, nz } = dirs(F.rot); let n = 0, su = 0, sv = 0, sy = 0, suu = 0, svv = 0, suy = 0, svy = 0;
+    for (let i = 0; i <= 10; i++) for (let j = 0; j <= 10; j++) { const u = -fh + i * F.size / 10, v = -fh + j * F.size / 10, y = H(F.c[0] + ux * u + nx * v, F.c[1] + uz * u + nz * v); n++; su += u; sv += v; sy += y; suu += u * u; svv += v * v; suy += u * y; svy += v * y; }
+    const a = (suy - su * sy / n) / (suu - su * su / n), b = (svy - sv * sy / n) / (svv - sv * sv / n), c0 = sy / n; // 规则网格：u、v 不相关
+    let lift = 0; for (let i = 0; i <= 20; i++) for (let j = 0; j <= 20; j++) { const u = -fh + i * F.size / 20, v = -fh + j * F.size / 20; lift = Math.max(lift, H(F.c[0] + ux * u + nx * v, F.c[1] + uz * u + nz * v) - (c0 + a * u + b * v)); }
+    // 靠慎思堂一边（v = -fh）抬到慎思堂平台下 1.8 米（全体合影：楼前草坡一两米），往远端线性收到 0；只加不减，仍在原地形上面
+    const base = (u: number, v: number) => c0 + a * u + b * v + lift + 0.15, target = hallSites[0].top(0, 0) - 1.8, raise = Math.max(0, target - base(0, -fh));
+    fieldSite = { c: F.c, rot: F.rot, u0: -fh, u1: fh, v0: -fh, v1: fh, top: (u, v) => base(u, v) + raise * (fh - v) / (2 * fh) };
+    sites.push(fieldSite);
+  }
+  for (const st of sites) { const isF = st === fieldSite, m = siteMesh(st, 22, isF ? fieldM : bankM, isF ? undefined : opt.prepGround); m.name = isF ? '慎思堂前空地' : '平台地'; grp.add(m); }
+  // ---- 学堂楼 ----
+  ZJ.halls.forEach((s, k) => {
+    const [cx, cz] = s.c, st = hallSites[k], padY = st.top(0, 0), floorY = padY + s.plinth, r = range(cx, cz, s.rot, -s.w / 2, s.w / 2, -s.d / 2, s.d / 2);
+    const main = s.name === '慎思堂';
+    const g = createCollegeHall({ w: s.w, d: s.d, storeys: s.storeys, floorH: s.floorH, plinth: s.plinth, base: floorY - s.plinth - r.lo + 1.0, centerW: s.centerW, centerProj: s.centerProj, name: s.name,
+      ...(main ? { columns: 4 as const, columnColor: '#e9e5dc', pediment: 'arch' as const, archWin2: true, balcony: true } : { pediment: 'gable' as const, chimney: true }) });
     g.position.set(cx, floorY, cz); g.rotation.y = s.rot; grp.add(g);
     const { ux, uz, nx, nz } = dirs(s.rot), dz = g.userData.door.z as number;
-    grp.add(stairsDown(H, cx + nx * dz, cz + nz * dz, nx, nz, ux, uz, floorY - 0.06, g.userData.door.width + (s.name === '慎思堂' ? 1.2 : 0), stoneM, `${s.name}门前台阶`));
-  }
-  // ---- 住宅（红砖 / 灰抹灰两层洋楼，底层拱廊）----
+    grp.add(stairsDown((x, z) => surf(x, z), cx + nx * dz, cz + nz * dz, nx, nz, ux, uz, floorY - 0.06, g.userData.door.width + (main ? 1.4 : 0), stoneM, `${s.name}门前台阶`));
+    if (main) { // 平台边下到空地：一段台阶（地面不算慎思堂自己的平台土坡），台阶脚一对石狮
+      const e = st.v1, top = padY - 0.06, ground = (x: number, z: number) => surf(x, z, st);
+      const stair = stairsDown(ground, cx + nx * e, cz + nz * e, nx, nz, ux, uz, top, 5, stoneM, '慎思堂下空地台阶'); grp.add(stair);
+      const bb = new THREE.Box3().setFromObject(stair), len = Math.hypot(bb.max.x - bb.min.x, bb.max.z - bb.min.z); void len;
+      let sEnd = 1.2; for (let t = 1.2; t < 40; t += 0.34) { if (top - (t - 1.2) / 0.34 * 0.16 <= ground(cx + nx * (e + t), cz + nz * (e + t)) + 0.02) { sEnd = t; break; } }
+      const lionM = new THREE.MeshStandardMaterial({ color: '#77736a', roughness: 0.95, userData: { envScale: 0.3 } });
+      for (const sx of [-1, 1]) { const x = cx + nx * (e + sEnd + 0.6) + ux * sx * 3.4, z = cz + nz * (e + sEnd + 0.6) + uz * sx * 3.4, y = ground(x, z);
+        const l = new THREE.Group(); l.add(new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.7, 1.4).translate(0, 0.35, 0), lionM), new THREE.Mesh(new THREE.SphereGeometry(0.5, 12, 10).scale(1, 1.25, 1).translate(0, 1.15, 0.15), lionM), new THREE.Mesh(new THREE.SphereGeometry(0.3, 10, 8).translate(0, 1.55, 0.45), lionM));
+        l.position.set(x, y - 0.05, z); l.rotation.y = s.rot; l.name = '石狮'; l.traverse((q) => { if (q instanceof THREE.Mesh) q.castShadow = true; }); grp.add(l); }
+    }
+  });
+  // ---- 坡上住宅：一层地面在门前地面上约 1 米，几级台阶；靠山一边墙埋进坡里 ----
   for (const h of ZJ.houses) {
-    const [cx, cz] = h.c, r = range(cx, cz, h.rot, h.w + 2, h.d + 2), floorY = r.hi + 0.5;
-    const v = createArcadeVilla({ width: h.w, depth: h.d, storey1: 3.6, storey2: 3.4, arches: h.arches, loggia: 2.4, plinth: floorY - r.lo + 0.2, wallColor: h.color, roofTile: 'red', steps: false, aged: 0.25, agedSeed: h.w * 7 });
+    const [cx, cz] = h.c, { ux, uz, nx, nz } = dirs(h.rot), fx = cx + nx * (h.d / 2 + 1.5), fz = cz + nz * (h.d / 2 + 1.5);
+    const r = range(cx, cz, h.rot, -h.w / 2 - 0.5, h.w / 2 + 0.5, -h.d / 2 - 0.5, h.d / 2 + 0.5), floorY = H(fx, fz) + 1.0;
+    const v = createArcadeVilla({ width: h.w, depth: h.d, storey1: 3.6, storey2: 3.4, arches: h.arches, loggia: 2.4, plinth: Math.max(0.6, floorY - r.lo + 0.3), wallColor: h.color, roofTile: h.tile, steps: false, aged: 0.25, agedSeed: h.w * 7 });
     v.position.set(cx, floorY, cz); v.rotation.y = h.rot; v.name = h.name; grp.add(v);
-    { const { ux, uz, nx, nz } = dirs(h.rot), dz = v.userData.door.z as number; grp.add(stairsDown(H, cx + nx * dz, cz + nz * dz, nx, nz, ux, uz, floorY - 0.06, v.userData.door.width, stoneM, `${h.name}门前台阶`)); }
+    const dz = v.userData.door.z as number; grp.add(stairsDown(H, cx + nx * dz, cz + nz * dz, nx, nz, ux, uz, floorY - 0.06, v.userData.door.width, stoneM, `${h.name}门前台阶`));
   }
-  // ---- 费城观象台（1913，1937 毁）：石砌圆台、两层圆楼、金属圆顶 [推测] ----
+  // ---- 费城观象台（1913，1937 毁）：石砌圆台、圆楼、金属圆顶 [推测]；台基高出门前地面约 1 米，靠山一边埋进坡里 ----
   {
-    const [cx, cz] = ZJ.observatory.c, r = range(cx, cz, 0, 9, 9), y = r.hi + 0.4;
+    const [cx, cz] = ZJ.observatory.c, r = range(cx, cz, 0, -4.5, 4.5, -4.5, 4.5), y = H(cx, cz + 6) + 1.0;
     const o = new THREE.Group(); o.name = '费城观象台';
     const brick = new THREE.MeshStandardMaterial({ color: '#a2604a', roughness: 0.9 }), dome = new THREE.MeshStandardMaterial({ color: '#8d9496', roughness: 0.4, metalness: 0.6, userData: { envScale: 0.6 } });
-    o.add(Object.assign(new THREE.Mesh(new THREE.BoxGeometry(9, y - r.lo + 0.6, 9).translate(0, -(y - r.lo + 0.6) / 2 + 0.0, 0), stoneM), { name: '台' }));
+    o.add(Object.assign(new THREE.Mesh(new THREE.BoxGeometry(9, y - r.lo + 0.6, 9).translate(0, -(y - r.lo + 0.6) / 2, 0), stoneM), { name: '台' }));
     o.add(Object.assign(new THREE.Mesh(new THREE.CylinderGeometry(2.8, 2.8, 6.5, 24).translate(0, 3.2, 0), brick), { name: '圆楼' }));
     o.add(Object.assign(new THREE.Mesh(new THREE.CylinderGeometry(3.1, 3.1, 0.3, 24).translate(0, 6.55, 0), stoneM), { name: '檐' }));
     o.add(Object.assign(new THREE.Mesh(new THREE.SphereGeometry(2.7, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2).translate(0, 6.75, 0), dome), { name: '圆顶' }));
     o.position.set(cx, y, cz); o.traverse((q) => { if (q instanceof THREE.Mesh) { q.castShadow = q.receiveShadow = true; } }); grp.add(o);
     grp.add(stairsDown(H, cx, cz + 4.5, 0, 1, 1, 0, y - 0.06, 2.4, stoneM, '观象台台阶'));
   }
-  // ---- 大草坪（顺坡，格子 2 米）+ 当中小圆、四条斜路 ----
-  const L = ZJ.lawn, { ux, uz, nx, nz } = dirs(L.rot), half = L.size / 2;
-  const toW = (a: number, b: number): [number, number] => [L.c[0] + ux * a + nx * b, L.c[1] + uz * a + nz * b];
+  // ---- 树：1919 年山上基本是光的，只在楼边零星几棵小树 ----
   {
-    const N = 26, pos: number[] = [], idx: number[] = [], uv: number[] = [];
-    for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) { const [x, z] = toW(-half + (i / N) * L.size, -half + (j / N) * L.size); pos.push(x, H(x, z) + 0.15, z); uv.push(x / 3, z / 3); }
-    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const a = j * (N + 1) + i, b = a + 1, c = a + N + 1, d = c + 1; idx.push(a, c, b, b, c, d); }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
-    const tex = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}textures/ground/grass.jpg`); tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-    grp.add(Object.assign(new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: tex, color: '#a8cf78', roughness: 1, side: THREE.DoubleSide })), { name: '大草坪', receiveShadow: true }));
-    // 路：沿线 1.6 米宽，贴草坪上 6 厘米
-    const pathM = new THREE.MeshStandardMaterial({ color: '#b9ad94', roughness: 1, side: THREE.DoubleSide });
-    const strip = (pts: [number, number][], w: number) => {
-      const P: number[] = [], I: number[] = [];
-      pts.forEach(([a, b], k) => { const [pa, pb] = pts[Math.max(0, k - 1)], [qa, qb] = pts[Math.min(pts.length - 1, k + 1)], ta = qa - pa, tb = qb - pb, tl = Math.hypot(ta, tb) || 1, oa = -tb / tl, ob = ta / tl;
-        for (const s of [-1, 1]) { const [x, z] = toW(a + oa * s * w / 2, b + ob * s * w / 2); P.push(x, H(x, z) + 0.21, z); } });
-      for (let k = 0; k + 1 < pts.length; k++) { const a = k * 2; I.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
-      const g2 = new THREE.BufferGeometry(); g2.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g2.setIndex(I); g2.computeVertexNormals(); return g2;
-    };
-    const ps: THREE.BufferGeometry[] = [], R0 = 4;
-    const circ: [number, number][] = []; for (let k = 0; k <= 32; k++) circ.push([R0 * Math.cos((k / 32) * Math.PI * 2), R0 * Math.sin((k / 32) * Math.PI * 2)]);
-    ps.push(strip(circ, 1.4));
-    for (const [sa, sb] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) { const pts: [number, number][] = []; for (let t = R0 + 0.6; t <= half * 1.38; t += 2) pts.push([sa * t / Math.SQRT2, sb * t / Math.SQRT2]); ps.push(strip(pts, 1.6)); }
-    { const pts: [number, number][] = []; for (let t = R0 + 0.6; t <= half; t += 2) pts.push([0, -t]); ps.push(strip(pts, 2.4)); } // 正对慎思堂的主路
-    grp.add(Object.assign(new THREE.Mesh(mergeGeometries(ps), pathM), { name: '草坪路', receiveShadow: true }));
-  }
-  // ---- 树：樟、枫香、苦槠，散在楼和草坪四周的坡上（避开楼和草坪）----
-  {
-    const bark = barkMaterial(), kinds = ['camphor', 'sweetgum', 'kuzhu', 'camphor'] as const, mats = new Map<string, THREE.Material>();
+    const bark = barkMaterial(), kinds = ['camphor', 'sweetgum', 'kuzhu'] as const, mats = new Map<string, THREE.Material>();
     let sd = 41; const r = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
-    const blocked = (x: number, z: number) => [...ZJ.halls.map((h) => ({ c: h.c, rr: h.w / 2 + 6 })), ...ZJ.houses.map((h) => ({ c: h.c, rr: h.w / 2 + 4 })), { c: L.c, rr: half * 1.45 }, { c: ZJ.observatory.c, rr: 8 }].some((b) => Math.hypot(x - b.c[0], z - b.c[1]) < b.rr) || H(x, z) < 3;
+    const anchors = [...ZJ.halls.map((h) => ({ c: h.c, rr: h.w / 2 + 8 })), ...ZJ.houses.map((h) => ({ c: h.c, rr: h.w / 2 + 6 }))];
+    const blocked = (x: number, z: number) => [...ZJ.halls.map((h) => ({ c: h.c, rr: h.w / 2 + 5 })), ...ZJ.houses.map((h) => ({ c: h.c, rr: h.w / 2 + 3 })), { c: F.c, rr: fh * 1.45 }, { c: ZJ.observatory.c, rr: 7 }].some((b) => Math.hypot(x - b.c[0], z - b.c[1]) < b.rr) || H(x, z) < 3;
     let k = 0;
-    for (let tries = 0; tries < 1500 && k < 220; tries++) { // 1919 江上照片：满坡树林，楼从林子里露出来
-      const x = -2780 + r() * 560, z = 7060 + r() * 520; if (blocked(x, z)) continue;
+    for (let tries = 0; tries < 600 && k < 30; tries++) {
+      const an = anchors[Math.floor(r() * anchors.length)], a = r() * Math.PI * 2, d = an.rr + r() * 10, x = an.c[0] + Math.cos(a) * d, z = an.c[1] + Math.sin(a) * d; if (blocked(x, z)) continue;
       const kind = kinds[Math.floor(r() * kinds.length)]; if (!mats.has(kind)) mats.set(kind, createLeafMaterial(SPECIES[kind].tint, speciesLeafTexture(kind)));
-      const { trunk, leaves } = buildSpeciesTree(kind, 5100 + k * 13, { height: 9 + r() * 9, detail: 'low' });
-      const t = new THREE.Group(); t.add(new THREE.Mesh(trunk, bark), new THREE.Mesh(leaves, mats.get(kind)!)); t.position.set(x, H(x, z) - 0.2, z); t.rotation.y = k * 2.1; t.name = `树·${kind}`;
+      const { trunk, leaves } = buildSpeciesTree(kind, 5100 + k * 13, { height: 4 + r() * 4, detail: 'low' }); // 1911 年才盖：小树
+      const t = new THREE.Group(); t.add(new THREE.Mesh(trunk, bark), new THREE.Mesh(leaves, mats.get(kind)!)); t.position.set(x, surf(x, z) - 0.2, z); t.rotation.y = k * 2.1; t.name = `树·${kind}`;
       t.traverse((q) => { if (q instanceof THREE.Mesh) q.castShadow = true; }); grp.add(t); k++;
     }
   }

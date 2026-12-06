@@ -24,6 +24,14 @@ export interface CollegeHallParams {
   columns?: 2 | 4; columnColor?: string;
   /** 屋顶：hip 四坡顶；eastern 中式重檐翘角（慎思堂 1911 原样："屋顶原有东方式的两层飞檐角"，1946 才改四坡） */
   roofStyle?: 'hip' | 'eastern';
+  /** 门楼顶：arch 弧形山花（慎思堂，1912–28 合影）；gable 小三角山墙（东斋，Gamble 1919） */
+  pediment?: 'arch' | 'gable';
+  /** 二层拱顶窗、窗间小圆窗（慎思堂合影） */
+  archWin2?: boolean;
+  /** 门头上做带栏杆的阳台（慎思堂） */
+  balcony?: boolean;
+  /** 屋顶一头烟囱（东斋 Gamble 1919） */
+  chimney?: boolean;
   name?: string;
 }
 
@@ -107,18 +115,24 @@ export function createCollegeHall(p: CollegeHallParams): THREE.Group {
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) corner(sx * W / 2, sz * D / 2, sx, sz, H - 0.4);
   for (const sx of [-1, 1]) corner(sx * CW / 2, D / 2 + CP, sx, 1, CH - 0.4);
   // 窗：石窗套（凸 0.06）+ 窗台（凸 0.16）+ 暗红窗框（凸 0.12）+ 玻璃（凸 0.18）
-  const win = (x: number, y: number, z: number, rot: number, w = 1.2, h = 2.0) => {
+  const win = (x: number, y: number, z: number, rot: number, w = 1.2, h = 2.0, arch = false) => {
     const parts: [THREE.BufferGeometry, THREE.BufferGeometry[]][] = [
       [box(w + 0.36, h + 0.36, 0.12, 0, 0, 0), S], [box(w + 0.5, 0.14, 0.32, 0, -h / 2 - 0.2, 0.1), S],
       [box(w + 0.08, h + 0.08, 0.12, 0, 0, 0.06), F], [new THREE.PlaneGeometry(w - 0.12, h - 0.12).translate(0, 0, 0.18), G],
     ];
+    if (arch) { // 拱顶：窗上一道半圆砖券（石色）+ 券里暗色半圆（亮子），凸 0.12–0.18
+      const r = w / 2 + 0.25;
+      parts.push([new THREE.RingGeometry(r - 0.22, r, 18, 1, 0, Math.PI).translate(0, h / 2 + 0.18, 0.13), S], [new THREE.CircleGeometry(r - 0.24, 18, 0, Math.PI).translate(0, h / 2 + 0.18, 0.18), G]);
+    }
     for (const [g, arr] of parts) arr.push(g.rotateY(rot).translate(x, y, z));
   };
   const row = (L: number, skipC: boolean) => { const k = Math.max(1, Math.floor((L - 2.4) / BAY)), out: number[] = []; for (let i = 0; i < k; i++) { const x = -((k - 1) * BAY) / 2 + i * BAY; if (skipC && Math.abs(x) < CW / 2 + 0.9) continue; out.push(x); } return out; };
   for (let s = 0; s < n; s++) {
     const y = s * fh + fh * 0.55, wh = Math.min(2.1, fh * 0.55);
-    for (const x of row(W, true)) { win(x, y, D / 2, 0, 1.2, wh); }
-    for (const x of row(W, false)) win(x, y, -D / 2, Math.PI, 1.2, wh);
+    const arch = !!p.archWin2 && s === 1, wh2 = arch ? wh * 0.85 : wh;
+    for (const x of row(W, true)) { win(x, y - (arch ? 0.25 : 0), D / 2, 0, 1.4, wh2, arch); }
+    for (const x of row(W, false)) win(x, y - (arch ? 0.25 : 0), -D / 2, Math.PI, 1.4, wh2, arch);
+    if (arch) { const xs = row(W, true); for (let i = 0; i + 1 < xs.length; i++) { if (xs[i + 1] - xs[i] > BAY * 1.5) continue; const xm = (xs[i] + xs[i + 1]) / 2, yo = y + wh2 / 2 + 0.25; S.push(new THREE.RingGeometry(0.22, 0.36, 16).translate(xm, yo, D / 2 + 0.13)); G.push(new THREE.CircleGeometry(0.22, 16).translate(xm, yo, D / 2 + 0.16)); } } // 窗间小圆窗
     for (const z of row(D, false)) { win(W / 2, y, z, Math.PI / 2, 1.2, wh); win(-W / 2, y, z, -Math.PI / 2, 1.2, wh); }
     // 门楼上的窗（底层是门）
     if (s > 0) for (const x of [-CW / 3, 0, CW / 3]) win(x, y, D / 2 + CP, 0, 1.1, wh);
@@ -131,14 +145,28 @@ export function createCollegeHall(p: CollegeHallParams): THREE.Group {
     G.push(new THREE.ShapeGeometry(sh, 12).translate(0, 0.05, z + 0.2));
     S.push(box(dw + 1.0, dh + 0.6, 0.14, 0, (dh + 0.6) / 2, z + 0.07));
     const colM = new THREE.MeshStandardMaterial({ color: p.columnColor ?? '#b3ab9d', roughness: 0.85, userData: { envScale: 0.3 } }), cols: THREE.BufferGeometry[] = [];
-    const cx = (p.columns ?? 2) === 4 ? [-(dw / 2 + 1.9), -(dw / 2 + 0.6), dw / 2 + 0.6, dw / 2 + 1.9] : [-(dw / 2 + 0.9), dw / 2 + 0.9];
+    const cx = (p.columns ?? 2) === 4 ? [-(dw / 2 + 1.5), -(dw / 2 + 0.55), dw / 2 + 0.55, dw / 2 + 1.5] : [-(dw / 2 + 0.9), dw / 2 + 0.9]; // 四根：两两成对（合影）
     for (const x of cx) cols.push(new THREE.CylinderGeometry(0.24, 0.28, dh + 0.36, 16).translate(x, (dh + 0.36) / 2 - 0.06, z + 0.6), box(0.66, 0.24, 0.66, x, dh + 0.42, z + 0.6), box(0.7, 0.2, 0.7, x, 0.04, z + 0.6)); // 柱脚伸到台阶平台面（地面下 6 厘米）
     S.push(box(Math.abs(cx[0]) * 2 + 1.0, 0.4, 1.3, 0, dh + 0.74, z + 0.55)); // 门头（柱上横梁）
+    if (p.balcony) { // 门头上的阳台栏杆（合影：瓶式栏杆）
+      const bw = Math.abs(cx[0]) * 2 + 0.9, bz = z + 1.1, y0 = dh + 0.94;
+      S.push(box(bw, 0.14, 0.24, 0, y0 + 0.95, bz), box(bw, 0.12, 0.22, 0, y0 + 0.08, bz));
+      for (let x = -bw / 2 + 0.15; x <= bw / 2 - 0.1; x += 0.26) S.push(new THREE.CylinderGeometry(0.06, 0.08, 0.76, 8).translate(x, y0 + 0.52, bz));
+      for (const sx of [-1, 1]) S.push(box(0.32, 1.0, 0.32, sx * (bw / 2 - 0.16), y0 + 0.5, bz));
+    }
     const cm = new THREE.Mesh(mergeGeometries(cols.map((g) => (g.index ? g.toNonIndexed() : g))), colM); cm.name = '门柱'; cm.castShadow = cm.receiveShadow = true; grp.add(cm);
     // 门前台阶不在这里做：交给 userData.door，按真实地面逐级做到地面（landmarks/zhijiang.ts stairsDown）
     grp.userData.door = { z: z + 0.15, width: Math.abs(cx[0]) * 2 + 1.6 };
   }
   // 四坡红瓦顶（檐口上 5 厘米起坡）+ 门楼后面的小坡顶
+  if (!EAST && p.pediment) { // 门楼顶山花：贴在门楼正面顶上（厚 0.45，压顶石）
+    const z = D / 2 + CP - 0.25, sh = new THREE.Shape();
+    if (p.pediment === 'arch') { const R = (CW * CW / 4 + 1.6 * 1.6) / (2 * 1.6), cy = 1.6 - R, a0 = Math.asin((CW / 2) / R); sh.moveTo(-CW / 2, 0); sh.lineTo(CW / 2, 0); sh.absarc(0, cy, R, Math.PI / 2 - a0, Math.PI / 2 + a0, false); sh.lineTo(-CW / 2, 0); }
+    else { sh.moveTo(-CW / 2, 0); sh.lineTo(CW / 2, 0); sh.lineTo(0, 1.5); sh.lineTo(-CW / 2, 0); }
+    B.push(meterUV(new THREE.ExtrudeGeometry(sh, { depth: 0.45, bevelEnabled: false, curveSegments: 16 }).translate(0, CH - 0.02, z - 0.225), 3));
+    const R2 = p.pediment === 'arch' ? 1.1 : 1.5; S.push(box(CW + 0.5, 0.2, 0.62, 0, CH + 0.08, z)); void R2; // 山花底下一道压线
+  }
+  if (p.chimney) S.push(box(0.9, 4.2, 0.9, W / 2 - 2.5, H + 1.6, -D / 4), box(1.1, 0.2, 1.1, W / 2 - 2.5, H + 3.75, -D / 4));
   const pitch = THREE.MathUtils.degToRad(p.pitchDeg ?? 26);
   const roof = EAST ? (() => {
     // 重檐：下层腰檐（外框 W+2.6 起翘 0.6，往里收到 W-2）+ 一段矮砖墙 + 上层四坡顶（翘角 0.5）[推测：形制按"两层飞檐角"]

@@ -48,7 +48,7 @@ const X0 = -2860, X1 = -2200, Z0 = 7020, Z1 = 7760;
   g.computeVertexNormals(); addGroundAttributes(g);
   const land = new THREE.Mesh(g, await previewGroundMaterial()); land.receiveShadow = true; land.name = '地形'; scene.add(land);
 }
-const zj = createZhijiang(H); scene.add(zj);
+const zj = createZhijiang(H, { groundMat: await previewGroundMaterial(), prepGround: addGroundAttributes }); scene.add(zj); // 平台地、土坡用和地形同一种地面材质
 const normals = await new THREE.TextureLoader().loadAsync(`${import.meta.env.BASE_URL}textures/waternormals.jpg`);
 const water = createWater({ width: 2400, depth: 1600, normals, sunDir: atmo.sunDir, waterColor: new THREE.Color('#8c8a66') }); // 钱塘江：浑黄偏灰（同主地图）
 water.mesh.position.set(-2400, RIVER, 8100); scene.add(water.mesh);
@@ -74,6 +74,7 @@ const VIEWS: Record<string, [THREE.Vector3, THREE.Vector3]> = {
   bird: [V(-2280, 150, 7640), V(-2500, 40, 7300)],
   river: [V(-2330, RIVER + 4, 7760), V(-2490, 45, 7320)],
   lawn: [front('慎思堂', 62, 1.7), front('慎思堂', 0, 8)],
+  photo: [front('慎思堂', 40, 1.7), front('慎思堂', 0, 7)], // 照慎思堂全体合影：空地上正对
   east: [front('东斋', 45, 4), front('东斋', 0, 6)],
   west: [front('西斋', 45, 4), front('西斋', 0, 6)],
   houses: [V(-2540, 95, 7330), V(-2630, 72, 7200)],

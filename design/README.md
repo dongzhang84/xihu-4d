@@ -52,7 +52,7 @@
 | 北高峰顶：华光庙、高峰塔残塔（约 1915） | [beigaofeng.html](beigaofeng.html) | 设计稿 3 版；主地图 v1（2026-12-05） | — | [北高峰](../docs/research/北高峰.md) |
 | 吴山（城隍山）山上民居、大樟树、山顶小庙（约 1915；城隍庙不建） | [wushan.html](wushan.html) | 设计稿 5 版；主地图 v2（2026-12-05） | — | [吴山](../docs/research/吴山.md) |
 | 三生石（下天竺寺后，约 1915） | [sanshengshi.html](sanshengshi.html) | 设计稿 3 版；主地图 v1（2026-12-05） | — | — |
-| 之江大学（Hangchow Christian College，约 1915） | [zhijiang.html](zhijiang.html) | 设计稿 1，待审（2026-12-05，不进主场景） | — | [之江大学](../docs/research/之江大学.md) |
+| 之江大学（Hangchow Christian College，约 1915） | [zhijiang.html](zhijiang.html) | 设计稿 2，待审（2026-12-05，不进主场景） | — | [之江大学](../docs/research/之江大学.md) |
 | 湖滨公园（一至五公园，约 1915） | [hubinpark.html](hubinpark.html) | 设计稿 6 版；主地图 v2（2026-12-05） | — | — |
 | 新市场木店屋（样板） | [shophouse.html](shophouse.html) | 审过（2026-12-05），湖滨公园路东在用 | — | — |
 | 昭庆寺（大昭庆律寺，钱塘门外，约 1915） | [zhaoqing.html](zhaoqing.html) | 设计稿 4 版（4 是主地图地基）；主地图 v1（2026-12-05） | — | [昭庆寺](../docs/research/昭庆寺.md) |
@@ -847,7 +847,9 @@ v2（最新）：孤山西头、六一泉西、孤山路北。院子连门前孤
 
 ## 之江大学（Hangchow Christian College，约 1915）
 
-页面 [zhijiang.html](zhijiang.html)（`?view=bird|river|lawn|east|west|houses|top`），状态：**设计稿 1，待审**（2026-12-05，不进主场景）。景点卡 [docs/research/之江大学.md](../docs/research/之江大学.md)。叠面检查 0。
+页面 [zhijiang.html](zhijiang.html)（`?view=bird|river|lawn|photo|east|west|houses|stairS|stairE|stairW|stairH|top`），状态：**设计稿 2，待审**（2026-12-05，不进主场景）。景点卡 [docs/research/之江大学.md](../docs/research/之江大学.md)。叠面检查 0。
+
+设计稿 2：用户给江上照片、慎思堂全体合影、搜狐 Gamble 1919 组照，"前面三座楼的地面是铲平的……或是一个斜面。后面的楼……台阶比较少，后面的一侧埋在山里。不要挖山"；定"斜面，四坡顶，补到五六栋"。三栋楼各坐平台地（低边土坡、门口四五级台阶）；慎思堂平台一直伸到空地、门楼弧形山花、成对四柱和阳台、二层拱窗圆窗、石狮；慎思堂前光土斜面空地（只填不挖），平台边十来级台阶；住宅六栋（门前地面上约 1 米、背后埋进坡里）；山上光、楼边几棵小树。[慎思堂](之江大学/设计稿-2-慎思堂.jpg)、[空地](之江大学/设计稿-2-空地.jpg)、[鸟瞰](之江大学/设计稿-2-bird.jpg)
 
 设计稿 1：用户："之江大学那时候有了吗？有的话我们待做"；"你接着调研一下，然后开始建模"。1915 年在的楼按建筑年谱：慎思堂、东斋、西斋（1911，新生成器 `collegeHall`：红砖、四坡红瓦、隅石、腰线、石檐口、正中门楼）、坡上上红房、下红房、灰房（1911，`arcadeVilla` 加红瓦）、费城观象台（1913，1937 毁，形制推测）；都克堂 1919、白房绿房 1920 不放。位置、长宽按今天卫星图（楼都还在），布局对 1911 校园规划图（大草坪居中，慎思堂在草坪西北隔草坪望江）。不改地形：楼找占地最高点，低边粗石台基；草坪顺坡；慎思堂前石阶下到草坪。
 
