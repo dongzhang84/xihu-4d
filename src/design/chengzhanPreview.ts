@@ -40,6 +40,7 @@ scene.add(createChengzhanSquare());
   normals.wrapS = normals.wrapT = THREE.RepeatWrapping;
   const w = createCanalWater(tris, { normals, sunDir: atmo.sunDir, waterColor: new THREE.Color('#3b4a42'), layer: 3, near: () => true }); w.name = '贴沙河'; scene.add(w);
 }
+atmo.sky.layers.enable(3); site.traverse((o) => o.layers.enable(3)); scene.getObjectByName('地面')?.layers.enable(3); // 倒影图层（G27：不开水面发黑）
 installCoplanar(site, (o) => o.name === '铁栏杆');
 (window as unknown as { __cz: unknown }).__cz = { site };
 light(V(0, 8, -5), 90);

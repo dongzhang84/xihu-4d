@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { redBrickTexture } from '../generators/collegeHall';
 import { meterUV, stoneSlabTexture, stairsGeo, treeAt } from './siteKit';
+import { trackGeoms } from './railway';
 
 /**
  * 杭州城站（1910 年落成的城内车站，"杭州站"，1937-12 炸毁）设计稿 1（2026-12-06，用户："你是不是已经有足够的信心建模了？……独立建模"）。
@@ -353,13 +354,10 @@ export function createChengzhan(opt: ChengzhanOpts = {}): THREE.Group {
   out.platform.push(bx(-LEN / 2, LEN / 2, -0.4, 0.5, -12.6, -6.8)); // 站房一侧的站台
   out.platform.push(bx(-LEN / 2 + 30, LEN / 2 - 30, -0.4, 0.5, -22.2, -16.6)); // 岛式站台
   stone.push(bx(-LEN / 2 + 0.05, LEN / 2 - 0.05, 0.38, 0.52, -12.75, -12.5), bx(-LEN / 2 + 30.05, LEN / 2 - 30.05, 0.38, 0.52, -16.7, -16.45), bx(-LEN / 2 + 30.05, LEN / 2 - 30.05, 0.38, 0.52, -22.35, -22.1)); // 站台边石
-  const sleeperG: THREE.BufferGeometry[] = [];
-  for (const zc of TRK) {
-    out.ballast.push(bx(-LEN / 2 - 40, LEN / 2 + 40, -0.3, 0.12, zc - 1.7, zc + 1.7));
-    for (let x = -LEN / 2 - 39; x < LEN / 2 + 39; x += 0.75) sleeperG.push(bx(x - 0.11, x + 0.11, 0.1, 0.24, zc - 1.25, zc + 1.25));
-    for (const s of [-1, 1]) out.railsteel.push(bx(-LEN / 2 - 40, LEN / 2 + 40, 0.24, 0.39, zc + s * 0.7175 - 0.035, zc + s * 0.7175 + 0.035));
+  for (const zc of TRK) { // 股道：共用 railway.ts 的 trackGeoms（12-06 铁路设计稿 1 抽出来，尺寸、外观不变）
+    const t = trackGeoms([[-LEN / 2 - 40, zc], [LEN / 2 + 40, zc]]);
+    out.ballast.push(...t.ballast); out.sleeper.push(...t.sleeper); out.railsteel.push(...t.railsteel);
   }
-  out.sleeper.push(...sleeperG);
 
   // ---------- 城墙（1915 年还在）----------
   if (!opt.noWall) {
