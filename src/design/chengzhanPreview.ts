@@ -3,7 +3,7 @@ import { setupPage } from './pageKit';
 import { installCoplanar } from './coplanarCheck';
 import { previewGroundMaterial } from './previewGround';
 import { createCanalWater } from '../scene/water';
-import { createChengzhan } from '../landmarks/chengzhan';
+import { createChengzhan, createChengzhanSquare } from '../landmarks/chengzhan';
 
 /**
  * 杭州城站（1910–1937）设计稿（design/chengzhan.html，2026-12-06 设计稿 1）。独立页面，不进主地图；平地，局部坐标就是页面坐标。考据 docs/research/城站.md。
@@ -30,20 +30,8 @@ const groundY = (z: number) => { if (z > RV.z1 + 0.5 || z < RV.z0 - 0.5) return 
   g.setAttribute('splat', new THREE.BufferAttribute(splat, 4)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.computeVertexNormals();
   const land = new THREE.Mesh(g, await previewGroundMaterial()); land.receiveShadow = true; land.name = '地面'; scene.add(land);
 }
-// 站前土广场：浅黄土（UMN 照片里发白的一片），单独一块，比地面高 2 厘米。12-06 用户：广场太大，进城会拆掉别的房子 → 180×93 米收到 64×38 米（比站房 50 米面宽两边各多 7 米）
-{
-  const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d')!;
-  g.fillStyle = '#b2a48a'; g.fillRect(0, 0, 256, 256);
-  let sd = 3; const r = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
-  for (let i = 0; i < 3000; i++) { const v = r(); g.fillStyle = `rgba(${120 + v * 80},${108 + v * 70},${84 + v * 50},0.35)`; g.fillRect(r() * 256, r() * 256, 1 + r() * 3, 1 + r() * 3); }
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(30, 16);
-  const sh = new THREE.Shape([[-32, -7.4], [32, -7.4], [32, -45], [-32, -45]].map(([x, y]) => new THREE.Vector2(x, y)));
-  const hole = new THREE.Path(); hole.absarc(-8, -24, 7.6, 0, Math.PI * 2, true); sh.holes.push(hole);
-  const sq = new THREE.Mesh(new THREE.ShapeGeometry(sh, 48).rotateX(-Math.PI / 2).translate(0, 0.02, 0), new THREE.MeshStandardMaterial({ map: t, color: '#8a8070', roughness: 1 }));
-  const uv = sq.geometry.getAttribute('uv') as THREE.BufferAttribute, ps = sq.geometry.getAttribute('position') as THREE.BufferAttribute;
-  for (let i = 0; i < uv.count; i++) uv.setXY(i, ps.getX(i) / 6, ps.getZ(i) / 6);
-  t.repeat.set(1, 1); sq.receiveShadow = true; sq.name = '站前土广场'; scene.add(sq);
-}
+// 站前土广场（createChengzhanSquare，主地图共用）
+scene.add(createChengzhanSquare());
 // 贴沙河：西湖同一套反光水（规矩）
 {
   const x0 = -180, x1 = 180, a = RV.z0, b = RV.z1, y = RV.y;
