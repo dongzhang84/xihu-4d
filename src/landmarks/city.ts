@@ -38,6 +38,8 @@ export async function createCity(d: CityData, c: {
   /** 这一点在不在西湖里（岸带不铺进湖；护城河一带今天也是水格子，不能按"原地形是水"判断） */
   inLake?: (x: number, z: number) => boolean;
   reserve?: { box: [number, number, number, number]; at: (x: number, z: number) => boolean };
+  /** 不补巷子的地方（单独建模的院落，12-06 胡庆余堂） */
+  laneAvoid?: (x: number, z: number) => boolean;
   /** 湖面数据的所有外环（今天地图上的水面）：城墙边今天才有的小水面要填掉 */
   lakeRings?: [number, number][][];
   /** 城里的河、护城河的水面材质（西湖的静水版，见 water.ts calmMaterial）；不给就用原来的深色、偏蓝材质 */
@@ -593,7 +595,7 @@ if (c.innerWaterExternal) grp.userData.innerWaterPos = waterPos; else {     cons
     const gateIn = gateSpots.filter((g) => g.kind === '旱门').map((g) => { const ix = dzOut(g.dir)[0], iz = dzOut(g.dir)[1]; return { name: g.name, x: g.x, z: g.z, ix, iz, hasStreet: g.hasStreet, bridge: bridged.has(g.name) }; });
     const st = buildStreets({
       streets: d.streets, newmarketRoads: d.qiying.newmarket_roads, newmarketPoly: d.qiying.polygon, ring, axisBearingDeg: d.extent?.axis_bearing_deg ?? 8.9,
-      Gat, heightAt: c.heightAt, inRing, canalDist: (x, z) => canalDist(x, z), canalWidthMax: Math.max(...(d.canals ?? []).map((cn) => cn.width ?? 8)), canals, gates: gateIn, tex: c.roadTex,
+      Gat, heightAt: c.heightAt, inRing, canalDist: (x, z) => canalDist(x, z), canalWidthMax: Math.max(...(d.canals ?? []).map((cn) => cn.width ?? 8)), canals, gates: gateIn, tex: c.roadTex, laneAvoid: c.laneAvoid,
     });
     grp.add(st.group);
     grp.userData.streets = st;
