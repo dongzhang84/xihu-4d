@@ -7,6 +7,7 @@ import { tileTexture } from '../generators/pavilion';
 import { latticeTexture } from '../generators/hall';
 import { agedWallTexture, wallUV } from '../generators/gardenWall';
 import { meterUV, stoneSlabTexture, treeAt } from './siteKit';
+import { pavedRibbon, sideBrickTexture } from '../generators/paving';
 import { xilingStone } from './xiling';
 
 /**
@@ -383,11 +384,15 @@ export function createHuqingyu(H: HFn, label?: (t: string, x: number, y: number,
 
   // 封火墙外：河坊街、大井巷石板路（设计页参照用，主地图另有街）
   {
-    const pave: THREE.BufferGeometry[] = [], lane: THREE.BufferGeometry[] = [];
-    if (!opt.cityStreet) for (let x = -100; x < 6; x += 2) { const y = G(x + 1, -3.5) + 0.06; pave.push(meterUV(box(2.02, 0.2, 6, x + 1, y - 0.1, -3.6), 2)); }
-    for (let z = -0.6; z < 48; z += 2) { const y = G(3.6, z + 1) + 0.06; lane.push(meterUV(box(5, 0.2, 2.02, 3.3, y - 0.1, z + 1), 2)); } // 大井巷从河坊街南沿起铺（不和河坊街石板叠）
-    if (pave.length) add(mergeGeometries(pave.map((g) => g.toNonIndexed())), M.slab, '河坊街石板路', false);
-    add(mergeGeometries(lane.map((g) => g.toNonIndexed())), M.slab, '大井巷石板路', false);
+    // 12-06 用户截图："把这个锯齿状的改掉，应该是外面的青砖"——原来每 2 米一块平盒子，坡上一级级错开成锯齿。改：顺着地面的一整条带子（每 0.5 米一段），青砖侧砌、两边立砖收边
+    const brick = new THREE.MeshStandardMaterial({ map: sideBrickTexture(), color: '#b4b8b8', roughness: 0.95, userData: { envScale: 0.3 } });
+    const edgeMat = new THREE.MeshStandardMaterial({ color: '#5e605e', roughness: 0.95, userData: { envScale: 0.3 } });
+    const street = (path: [number, number][], w: number, name: string) => {
+      const r = pavedRibbon(path, w, G, 0.08, 0.14);
+      add(r.surface, brick, name, false); if (r.edges) add(r.edges, edgeMat, `${name}收边`, false);
+    };
+    if (!opt.cityStreet) street([[-100, -3.6], [6, -3.6]], 6, '河坊街石板路');
+    street([[3.3, -0.6], [3.3, 48]], 5, '大井巷石板路'); // 大井巷从河坊街南沿起铺（两条带子边对边，不叠）
     label?.('河坊街', -46, G(-46, -4) + 15, -6);
     label?.('大井巷', 4, G(4, 40) + 6, 40);
   }
