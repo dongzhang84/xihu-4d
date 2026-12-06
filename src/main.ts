@@ -67,7 +67,7 @@ import { placeSanshengshi } from './landmarks/sanshengshiPlace';
 import { placeZhijiang } from './landmarks/zhijiangPlace';
 import { placeHubinPark, inHubinPark, hubinReserve } from './landmarks/hubinPlace';
 import { placeWushan, wushanReserve } from './landmarks/wushanPlace';
-import { createHuxueyan, huxueyanReserve, hxyInside } from './landmarks/huxueyan';
+import { createHuxueyan, huxueyanReserve, hxyInside, huxueyanRocks } from './landmarks/huxueyan';
 import { placeHuqingyu, huqingyuReserve, inHuqingyu } from './landmarks/huqingyuPlace';
 /** 城里留地（cityHouses 的 reserve）合并：湖滨公园、吴山 */
 type Reserve = { box: [number, number, number, number]; at: (x: number, z: number) => boolean };
@@ -279,7 +279,7 @@ async function build() {
   const guoRocks = guozhuangRocks(guozhuangData as unknown as GuoData & { pools: { name: string; rect: number[] }[] }).map((r) => [r.h, r.seed] as [number, number]);
   const yuRocks = yulouRocks(yulouData);
   const wlRocks = wenlangeRocks(wenlanData as unknown as WenlanData);
-  prebuildTaihu([...santanRocks, ...huagangRocks, ...jiangRocks, ...liulangRocks, ...guoRocks, ...yuRocks, ...wlRocks, ...BAOPU_ROCKS, ...LJ_ROCKS, ...ZG_TAIHU.map(([, , h, sd]) => [h, sd] as [number, number])]);
+  prebuildTaihu([...santanRocks, ...huagangRocks, ...jiangRocks, ...liulangRocks, ...guoRocks, ...yuRocks, ...wlRocks, ...BAOPU_ROCKS, ...LJ_ROCKS, ...ZG_TAIHU.map(([, , h, sd]) => [h, sd] as [number, number]), ...huxueyanRocks()]);
   setMaxAnisotropy(renderer.capabilities.getMaxAnisotropy());
   // 后面要用的贴图、数据一开始就同时发出请求（12-03 加载优化：原来一批下完再下一批，石径贴图还在生成断桥以后才开始下），下面照原来的顺序 await
   const preStone = Promise.all([
@@ -1740,9 +1740,11 @@ async function build() {
       if (!query.has('nows')) { scene.add(placeWushan(terrain, [vegGroup, hillDetGroup].filter((g): g is THREE.Object3D => !!g), { roads: city.userData.streets?.roads, wallRing: (cityData as unknown as { wall: { pts: [number, number][] }[] }).wall.flatMap((w) => w.pts) })); tmark('吴山'); }
       // 胡雪岩故居（元宝街，约 1915；2026-12-06 用户审过 design/huxueyan.html 设计稿 5："可以了。去杭州城里找到正确位置，开始打地基，然后并入main"）：
       // 位置照 OSM 轮廓。第一步只打地基（芝园、中轴、东院三块地坪按城里地面各自取平、芝园水池和水、台明、甬道、园地小路、后门台阶井、各门踏步）；
-      // 城里院落让开（huxueyanReserve）。?hxyfull 放全套（房子、墙、门、假山、树），?nohxy 调试对照
+      // 城里院落让开（huxueyanReserve）。12-06 用户："这个地基对吗？如果对，你就开始盖房子，然后merge to main"——放全套（房子、墙、门、假山、树、荷叶），?hxybase 只看地基，?nohxy 调试对照
       if (!query.has('nohxy')) {
-        const hxy = createHuxueyan(gAt, undefined, { foundation: !query.has('hxyfull') });
+        const hxyBase = query.has('hxybase');
+        if (!hxyBase) await prebuildTaihu(huxueyanRocks()); // 假山太湖石后台先算（P05）
+        const hxy = createHuxueyan(gAt, undefined, { foundation: hxyBase });
         hxy.traverse((o) => o.layers.enable(CITY_REFLECT)); atmo.sky.layers.enable(CITY_REFLECT); // 芝园池里映出假山、墙、天
         scene.add(hxy);
         { // 城里地面、河道岸带在芝园池子范围里（外放 1.5 米）的顶点压到池底以下，不从水面冒出来（12-06）
