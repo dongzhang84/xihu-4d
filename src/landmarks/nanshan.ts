@@ -194,6 +194,14 @@ export function createNanshanRoad(line: P2[], d: NanshanData, c: NanshanCtx): { 
         const q = nearest(x, z);
         if (q.off > hw - 0.5 && q.off < hw + 30 && !((q.i === 0 || q.i === n - 1) && Math.abs(q.along) > 2) && !c.inCanal?.(x, z) && !((c.canalEdgeDist?.(x, z) ?? Infinity) < 13)) y = c.groundAt(x, z) - 0.1;
       }
+      if (y === null) { // 城一侧路边 30 米内高出来的格点（12-06 用户："钱王祠前面为什么多了一块绿色，把南山路覆盖了，而且延伸到城墙后面了"）：
+        // 南山路改线贴着城墙走以后，城墙一侧的地形比路肩、城内地面高 0.3–0.9 米，三角面从路上、墙后冒出来。压到路面和城内地面较低者下面 15 厘米
+        const q = nearest(x, z);
+        if (q.off > hw - 0.5 && q.off < hw + 30 && !((q.i === 0 || q.i === n - 1) && Math.abs(q.along) > 2) && !c.inCanal?.(x, z) && !((c.canalEdgeDist?.(x, z) ?? Infinity) < 13)) {
+          const cap = Math.min(Y[q.i], c.groundAt(x, z)) - 0.15;
+          if (pa.getY(k) > cap) y = cap;
+        }
+      }
       if (y !== null && Math.abs(y - pa.getY(k)) > 0.005) { pa.setY(k, y); changed++; }
     }
     if (changed) { pa.needsUpdate = true; recomputeTerrainNormals(g); g.computeBoundingSphere(); }
