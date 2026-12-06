@@ -40,6 +40,14 @@ export interface GableHouseParams {
   /** 做旧程度（0–1，不给 = 不做旧）：白墙换成 agedWallTexture，2026-12-02 花港硬山房用 0.4 */
   aged?: number;
   agedSeed?: number;
+  /**
+   * 墀头（山墙在檐口那一截往前伸出、挡在檐角下的白墙块）。不给 = 有（原来的样子）。
+   * 2026-12-05 吴山，用户截图："你这个房子屋檐都少一块，这是建模穿插的问题"——白墙块从檐口两头伸出来，看着像屋檐缺了一角。
+   * false：山墙到前后墙外皮为止，封檐板、檐底板一直伸到山墙外皮外 7 厘米，檐角由封山瓦条压住。
+   */
+  pier?: boolean;
+  /** 两层的房子（檐墙高 ≥ 4.5）楼上也开窗：开了门窗的那面按约 3 米一扇开小格子窗（2026-12-05 吴山，用户："房屋的窗户多加几个"） */
+  upperWindows?: boolean;
 }
 
 export function createGableHouse(p: GableHouseParams, baseMat?: THREE.Material): THREE.Group {
@@ -69,8 +77,12 @@ export function createGableHouse(p: GableHouseParams, baseMat?: THREE.Material):
     // 墀头正面比封檐板往外 3 厘米（原来和封檐板同一平面，檐角一小块两面叠在一起闪烁——踩坑清单 Z01，2026-12-02 用户截图）
     const ze = hd + ev, zf = ze + 0.03, ye = roofY(ze), yb = ye - 0.55;
     const sh = new THREE.Shape();
-    sh.moveTo(-hd, 0); sh.lineTo(hd, 0); sh.lineTo(hd, yb); sh.lineTo(zf, yb); sh.lineTo(zf, ye - 0.03); sh.lineTo(0, H + R - 0.03);
-    sh.lineTo(-zf, ye - 0.03); sh.lineTo(-zf, yb); sh.lineTo(-hd, yb); sh.closePath();
+    if (p.pier === false) { // 不做墀头：山墙顶沿屋面（墙外皮处高 H − 0.03，藏在屋面厚度里）
+      sh.moveTo(-hd, 0); sh.lineTo(hd, 0); sh.lineTo(hd, H - 0.03); sh.lineTo(0, H + R - 0.03); sh.lineTo(-hd, H - 0.03); sh.closePath();
+    } else {
+      sh.moveTo(-hd, 0); sh.lineTo(hd, 0); sh.lineTo(hd, yb); sh.lineTo(zf, yb); sh.lineTo(zf, ye - 0.03); sh.lineTo(0, H + R - 0.03);
+      sh.lineTo(-zf, ye - 0.03); sh.lineTo(-zf, yb); sh.lineTo(-hd, yb); sh.closePath();
+    }
     const e = new THREE.ExtrudeGeometry(sh, { depth: T, bevelEnabled: false });
     e.rotateY(Math.PI / 2); // 形状 x → 世界 −z，挤出 → +x
     e.translate(s > 0 ? hw - T : -hw, 0, 0);
@@ -86,19 +98,25 @@ export function createGableHouse(p: GableHouseParams, baseMat?: THREE.Material):
 
   // ---- 屋面：前后两坡，x 方向伸进山墙里（不出山墙外皮），檐口出檐 ev ----
   const x0 = -hw + 0.08, x1 = hw - 0.08, n = 8;
-  const top: number[] = [], fas: number[] = [];
-  for (const s of [1, -1]) {
-    const ze = s * (hd + ev);
-    for (let i = 0; i < n; i++) {
-      const a = x0 + ((x1 - x0) * i) / n, b = x0 + ((x1 - x0) * (i + 1)) / n;
-      const p00 = [a, roofY(ze), ze], p10 = [b, roofY(ze), ze], p01 = [a, H + R, 0], p11 = [b, H + R, 0];
-      top.push(...p00, ...p10, ...p11, ...p00, ...p11, ...p01);
-      fas.push(...p00, a, roofY(ze) - thick, ze, b, roofY(ze) - thick, ze, ...p00, b, roofY(ze) - thick, ze, ...p10);
+  const slabs = (xa: number, xb: number) => {
+    const top: number[] = [], fas: number[] = [];
+    for (const s of [1, -1]) {
+      const ze = s * (hd + ev);
+      for (let i = 0; i < n; i++) {
+        const a = xa + ((xb - xa) * i) / n, b = xa + ((xb - xa) * (i + 1)) / n;
+        const p00 = [a, roofY(ze), ze], p10 = [b, roofY(ze), ze], p01 = [a, H + R, 0], p11 = [b, H + R, 0];
+        top.push(...p00, ...p10, ...p11, ...p00, ...p11, ...p01);
+        fas.push(...p00, a, roofY(ze) - thick, ze, b, roofY(ze) - thick, ze, ...p00, b, roofY(ze) - thick, ze, ...p10);
+      }
     }
-  }
+    return { top, fas };
+  };
+  const { top } = slabs(x0, x1);
+  // 不做墀头时，檐底板和封檐板伸到山墙外皮外 7 厘米（和封山瓦条外沿齐），檐角不缺；瓦面不伸（伸了和封山瓦条底面贴着）
+  const ext = p.pier === false ? slabs(-hw - 0.07, hw + 0.07) : null, fas = (ext ?? slabs(x0, x1)).fas;
   const mk = (arr: number[]) => { const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(arr, 3)); q.computeVertexNormals(); return q; };
   const topG = addRoofUV(mk(top));
-  const under = mk(top); under.translate(0, -thick, 0);
+  const under = mk(ext ? ext.top : top); under.translate(0, -thick, 0);
   g.add(new THREE.Mesh(topG, tile), new THREE.Mesh(under, soffit), new THREE.Mesh(mk(fas), fasciaMat));
   // 封山：两头山墙顶沿屋面盖一道黑瓦条（压住瓦头和墙顶）
   for (const sx of [1, -1]) for (const sz of [1, -1]) {
@@ -154,6 +172,15 @@ export function createGableHouse(p: GableHouseParams, baseMat?: THREE.Material):
   };
   face(1, p.front ?? 'door');
   face(-1, p.back ?? 'wall');
+  if (p.upperWindows && H >= 4.5) for (const [sz, st] of [[1, p.front ?? 'door'], [-1, p.back ?? 'wall']] as const) {
+    if (st === 'wall') continue;
+    const nw = Math.max(1, Math.round(p.width / 3)), zf = sz * (hd + 0.06);
+    for (let i = 0; i < nw; i++) {
+      const x = -hw + (p.width * (i + 0.5)) / nw, m = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 0.8), lattice);
+      m.position.set(x, H - 1.2, zf); if (sz < 0) m.rotation.y = Math.PI; g.add(m);
+      const fr = new THREE.Mesh(new THREE.BoxGeometry(1.16, 0.1, 0.1), wood); fr.position.set(x, H - 1.2 + 0.45, zf); g.add(fr);
+    }
+  }
 
   // ---- 台基：条石，比墙宽 0.3 ----
   const base = p.base ?? 0.3, sink = p.sink ?? 0.8;

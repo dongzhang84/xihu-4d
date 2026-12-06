@@ -5,7 +5,7 @@ import { createGableHouse } from '../generators/gableHouse';
 import { createCourtyard } from '../generators/courtyard';
 import { buildSpeciesTree, speciesLeafTexture, type Species } from '../generators/speciesTree';
 import { barkMaterial, createLeafMaterial } from '../scene/vegetation';
-import { meterUV, stairsGeo } from './siteKit';
+import { meterUV, stairsGeo, stairParapets } from './siteKit';
 import { xilingStone, rubbleWall } from './xiling';
 
 /**
@@ -93,14 +93,37 @@ export function createWushan(H: HFn, label?: Label): THREE.Group {
     Math.hypot(x - WS_CAMPHOR.x, z - WS_CAMPHOR.z) < 13 ||
     Math.hypot(x - WS_TEMPLE.x, z - WS_TEMPLE.z) < 26;
 
+  const built = new Set<string>(); // 房子、台基、台阶占的格子（台阶伸进路边让出的 1 米可以，伸进别的房子不行）
+  {
+    // 门屋小院：大樟树西边（在民居之前放，占下的地民居让开），院门朝东对着树（吴山其二：树后一道白墙、一座门屋）
+    const cy = createCourtyard({ template: 'T2', seed: 1911, wings: 'left', gateSide: 'front' });
+    const W = cy.userData.spec.width as number, D = cy.userData.spec.depth as number;
+    const fx = 1, fz = 0, ox = WS_CAMPHOR.x - 8.5, oz = WS_CAMPHOR.z + 1; // 原点：正面墙外皮中点，+z 朝正面 → 转到朝东
+    let hi = -Infinity, lo = Infinity;
+    for (let a = -W / 2 - 0.3; a <= W / 2 + 0.3; a += 0.5) for (let b = -0.3; b <= D + 0.3; b += 0.5) { const px = ox - b, pz = oz + a; const y = H(px, pz); hi = Math.max(hi, y); lo = Math.min(lo, y); }
+    for (let a = -W / 2 - 2.3; a <= W / 2 + 2.3; a += 0.5) for (let b = -2.3; b <= D + 2.3; b += 0.5) { mark(ox - b, oz + a); built.add(key(ox - b, oz + a)); } // 连同四周 2 米先占下（设计稿 1 先放民居后放小院，压在一栋民居上，用户截图）
+    cy.position.set(ox, hi + 0.05, oz); cy.rotation.y = Math.atan2(fx, fz); cy.name = '樟树下门屋小院'; root.add(cy);
+    if (hi - lo > 0.1) rubbleWall(root, M, ox - D / 2, oz, D + 0.6, W + 0.6, hi + 0.03, lo - 0.4, '门屋小院台基');
+  }
+
   // ---- 民居：硬山白墙黑瓦（构件库 gableHouse），12 种先做好、按位置克隆（共用材质） ----
-  type V = { w: number; d: number; h: number; roof: number; front: 'door' | 'doorWindows'; g?: THREE.Group };
+  // 设计稿 2（用户："房屋的窗户多加几个，有的地方门可以多加几个"）：宽的（≥ 9 米）正面按开间两樘门、其余开间开窗；窄的门 + 两边窗；
+  // 背面一半开两扇窗；两层的楼上也开窗。不做墀头（用户："屋檐都少一块，这是建模穿插的问题"）
+  type V = { w: number; d: number; h: number; roof: number; front: 'doorWindows' | 'row'; doorsX: number[]; g?: THREE.Group };
   const VARS: V[] = [];
   for (let i = 0; i < 12; i++) {
     const two = i % 3 === 0; // 三分之一两层（吴山其一、其三里一二层都有）
-    VARS.push({ w: [6.4, 7.6, 9.2, 10.8, 5.6, 8.4][i % 6], d: [5.2, 6.0, 6.8][i % 3], h: two ? 5.4 : 3.3 + (i % 4) * 0.15, roof: two ? 2.0 : 1.7, front: i % 2 ? 'doorWindows' : 'door' });
+    const w = [6.4, 7.6, 9.2, 10.8, 5.6, 8.4][i % 6], row = w >= 9;
+    let doorsX = [0];
+    if (row) { const nb = Math.max(2, Math.round(w / 3.6)), bw = w / nb; doorsX = [0, 1].map((k2) => -w / 2 + bw * (Math.floor(((k2 + 0.5) * nb) / 2) + 0.5)); } // 和 gableHouse 'row' 的开门间一致
+    VARS.push({ w, d: [5.2, 6.0, 6.8][i % 3], h: two ? 5.4 : 3.3 + (i % 4) * 0.15, roof: two ? 2.0 : 1.7, front: row ? 'row' : 'doorWindows', doorsX });
   }
-  const variant = (k: number) => { const v = VARS[k]; v.g ??= createGableHouse({ width: v.w, depth: v.d, wallHeight: v.h, roofHeight: v.roof, eave: 0.55, front: v.front, back: k % 4 === 1 ? 'windows2' : 'wall', aged: 0.45 + (k % 3) * 0.12, agedSeed: 300 + k }); return v; };
+  const variant = (k: number) => {
+    const v = VARS[k];
+    v.g ??= createGableHouse({ width: v.w, depth: v.d, wallHeight: v.h, roofHeight: v.roof, eave: 0.55, front: v.front, doors: 2, back: k % 2 ? 'windows2' : 'wall', pier: false, upperWindows: true, aged: 0.45 + (k % 3) * 0.12, agedSeed: 300 + k });
+    return v;
+  };
+  const stepGeos2: THREE.BufferGeometry[] = [], parGeos: THREE.BufferGeometry[] = [];
   const plinthGeos: THREE.BufferGeometry[] = [];
   const houses: { x: number; z: number }[] = [];
   /** 放一栋：中心 (x, z)，正面朝 (fx, fz)。地面取占地（含台基外 0.3）最高处，台基砌到最低处下 0.4；放不下返回 false */
@@ -110,10 +133,29 @@ export function createWushan(H: HFn, label?: Label): THREE.Group {
     let hi = -Infinity, lo = Infinity;
     for (let a = -hw; a <= hw + 1e-6; a += 0.5) for (let b = -hd; b <= hd + 1e-6; b += 0.5) {
       const px = x + rx * a + fx * b, pz = z + rz * a + fz * b;
-      if (occ.has(key(px, pz)) || reserved(px, pz)) return false;
+      if (occ.has(key(px, pz)) || built.has(key(px, pz)) || reserved(px, pz)) return false;
       const y = H(px, pz); hi = Math.max(hi, y); lo = Math.min(lo, y);
     }
     if (hi - lo > 3.5 || lo < WS_LOWEST) return false;
+    // 门前条石台阶（设计稿 2，用户："有些房屋建在高台上的，你要弄些石头台阶"）：从台基顶下到门前地面，每樘门一道；离地超过 1 米两边加石栏板。
+    // 台阶占的地不能压到别的房子
+    const W2 = (lx: number, lz: number): P2 => [x + rx * lx + fx * lz, z + rz * lx + fz * lz];
+    const floor0 = hi + 0.3, zs = v.d / 2 + 0.3 - 0.02, stairs: { dx: number; lo: number; run: number }[] = [];
+    for (const dx of v.doorsX) {
+      let sl = H(...W2(dx, zs + 0.5)), run = 0;
+      for (let it = 0; it < 3; it++) { run = Math.max(1, Math.ceil((floor0 - 0.02 - sl) / 0.16) - 1) * 0.32; sl = Math.min(...[-0.8, 0, 0.8].flatMap((u) => [0.3, run / 2, run].map((t) => H(...W2(dx + u, zs + t))))); }
+      if (floor0 - 0.02 - sl < 0.22) continue;
+      for (let u = -1.2; u <= 1.2; u += 0.5) for (let t = 0; t <= run + 0.3; t += 0.5) { const c = key(...W2(dx + u, zs + t)); if (built.has(c)) return false; }
+      stairs.push({ dx, lo: sl, run });
+    }
+    for (const st of stairs) for (let u = -1.2; u <= 1.2; u += 0.5) for (let t = 0; t <= st.run + 0.3; t += 0.5) built.add(key(...W2(st.dx + u, zs + t)));
+    for (let a = -hw - 0.5; a <= hw + 0.5 + 1e-6; a += 0.5) for (let b = -hd - 0.5; b <= hd + 0.5 + 1e-6; b += 0.5) built.add(key(x + rx * a + fx * b, z + rz * a + fz * b));
+    const th = Math.atan2(fx, fz);
+    for (const st of stairs) {
+      const sg = stairsGeo(1.6, floor0 - 0.02, st.lo, 0.32, 0.16, 0.3);
+      stepGeos2.push(sg.geo.translate(st.dx, 0, zs).rotateY(th).translate(x, 0, z).toNonIndexed());
+      if (floor0 - st.lo > 1) parGeos.push(stairParapets(1.6, floor0 - 0.02, st.lo, sg.run, 0.2, 0.7).translate(st.dx, 0, zs).rotateY(th).translate(x, 0, z));
+    }
     for (let a = -hw - gapSide; a <= hw + gapSide + 1e-6; a += 0.5) for (let b = -hd - gapBack; b <= hd + 0.4 + 1e-6; b += 0.5) mark(x + rx * a + fx * b, z + rz * a + fz * b);
     const floor = hi + 0.3, g = variant(k).g!.clone();
     g.position.set(x, floor, z); g.rotation.y = Math.atan2(fx, fz); g.name = `民居 ${houses.length + 1}`; root.add(g);
@@ -151,6 +193,9 @@ export function createWushan(H: HFn, label?: Label): THREE.Group {
     }
   }
   { const m = new THREE.Mesh(meterUV(mergeGeometries(plinthGeos), 3), M.rubble); m.name = '民居台基（毛石）'; m.castShadow = m.receiveShadow = true; root.add(m); }
+  if (stepGeos2.length) { const m = new THREE.Mesh(meterUV(mergeGeometries(stepGeos2.map((g) => { g.deleteAttribute('uv'); g.deleteAttribute('normal'); g.computeVertexNormals(); return g; })), 2), M.slab); m.name = '民居门前台阶'; m.castShadow = m.receiveShadow = true; root.add(m); }
+  if (parGeos.length) { const m = new THREE.Mesh(meterUV(mergeGeometries(parGeos.map((g) => { g.deleteAttribute('normal'); g.computeVertexNormals(); return g; })), 2), M.slab); m.name = '民居台阶栏板'; m.castShadow = m.receiveShadow = true; root.add(m); }
+  root.userData.stairs = stepGeos2.length;
 
   // ---- 大樟树（吴山其二）和树下的门屋小院 ----
   const bark = barkMaterial(), leaf: Partial<Record<Species, THREE.MeshStandardMaterial>> = {};
@@ -168,16 +213,6 @@ export function createWushan(H: HFn, label?: Label): THREE.Group {
     t.traverse((o) => { if (o instanceof THREE.Mesh && o.material === leaf.camphor) o.material = deep; });
     const extra = [1, 2, 3].map((j) => buildSpeciesTree('camphor', 1911 + j * 101, { height: 19 }).leaves.rotateY(j * 1.9).scale(0.92, 0.95 + j * 0.03, 0.92));
     const m = new THREE.Mesh(mergeGeometries(extra), deep); m.castShadow = true; m.name = '大樟树补叶'; t.add(m);
-  }
-  {
-    // 门屋小院：大樟树西边，院门朝东对着树（吴山其二：树后一道白墙、一座门屋）
-    const cy = createCourtyard({ template: 'T2', seed: 1911, wings: 'left', gateSide: 'front' });
-    const W = cy.userData.spec.width as number, D = cy.userData.spec.depth as number;
-    const fx = 1, fz = 0, ox = WS_CAMPHOR.x - 8.5, oz = WS_CAMPHOR.z + 1; // 原点：正面墙外皮中点，+z 朝正面 → 转到朝东
-    let hi = -Infinity, lo = Infinity;
-    for (let a = -W / 2 - 0.3; a <= W / 2 + 0.3; a += 0.5) for (let b = -0.3; b <= D + 0.3; b += 0.5) { const px = ox - b, pz = oz + a; const y = H(px, pz); hi = Math.max(hi, y); lo = Math.min(lo, y); mark(px, pz); }
-    cy.position.set(ox, hi + 0.05, oz); cy.rotation.y = Math.atan2(fx, fz); cy.name = '樟树下门屋小院'; root.add(cy);
-    if (hi - lo > 0.1) rubbleWall(root, M, ox - D / 2, oz, D + 0.6, W + 0.6, hi + 0.03, lo - 0.4, '门屋小院台基');
   }
 
   // ---- 山顶小庙和石头（吴山其四） ----
