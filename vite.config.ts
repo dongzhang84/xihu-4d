@@ -42,6 +42,7 @@ export default defineConfig({
         gushanroad: fileURLToPath(new URL('./design/gushanroad.html', import.meta.url)), // 孤山路设计稿（2026-12-04，v4，已进主地图）
         fengxiaoqing: fileURLToPath(new URL('./design/fengxiaoqing.html', import.meta.url)), // 冯小青墓设计稿（2026-12-04，v1，已进主地图）
         sanshengshi: fileURLToPath(new URL('./design/sanshengshi.html', import.meta.url)), // 三生石设计稿（2026-12-05，v1 待审，不进主场景）
+        hubinpark: fileURLToPath(new URL('./design/hubinpark.html', import.meta.url)), // 湖滨公园设计稿（2026-12-05，v1 待审，不进主场景）
         longjing: fileURLToPath(new URL('./design/longjing.html', import.meta.url)), // 龙井设计稿（2026-12-05，v1 待审，不进主场景；寺不建）
         wenlange: fileURLToPath(new URL('./design/wenlange.html', import.meta.url)), // 文澜阁设计稿（2026-12-04，已进主地图）
         zjlib: fileURLToPath(new URL('./design/zjlib.html', import.meta.url)), // 浙江图书馆孤山馆舍设计稿（2026-12-05，v1 待审，不进主场景）
