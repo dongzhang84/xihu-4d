@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { recomputeTerrainNormals } from '../scene/terrainNormals';
-import { createLongjing, ljGround, ljToW, ljToL } from './longjing';
+import { createLongjing, ljGround, ljToW, ljToL, STREAM } from './longjing';
 
 /**
  * 龙井进主地图（2026-12-05，第一步只打地基，用户："你现在去3D大图上把龙井的地基打一下，merge to main"）。设计稿 design/longjing.html（设计稿 3）。
@@ -32,6 +32,10 @@ export function placeLongjing(terrain: { mesh: THREE.Mesh; meta: { nx: number; x
   for (const [u, v] of [[-16, -4], [18, -4], [18, 127], [-16, 127]]) { const [x, z] = ljToW(u, v); X0 = Math.min(X0, x); X1 = Math.max(X1, x); Z0 = Math.min(Z0, z); Z1 = Math.max(Z1, z); }
   const i0 = Math.floor((X0 - mt.x0) / mt.cell), i1 = Math.ceil((X1 - mt.x0) / mt.cell), j0 = Math.floor((Z0 - mt.z0) / mt.cell), j1 = Math.ceil((Z1 - mt.z0) / mt.cell);
   const PX0 = mt.x0 + i0 * mt.cell, PZ0 = mt.z0 + j0 * mt.cell, NX = Math.round(((i1 - i0) * mt.cell) / 0.5), NZ = Math.round(((j1 - j0) * mt.cell) / 0.5);
+  // 12-05 用户："龙井周围的地势有一个很明显的正方形凹着……让地势变得更smooth"：原来整个外接框铺细地面（光照、颜色自己算），一大块方的发暗。
+  // 改：只铺溪床那一窄条经过的主地形格子（格子中心离溪中线 < 13 米）；没压溪床的点法线、颜色照抄主地形，接缝看不出来
+  const NC = i1 - i0, MC = j1 - j0, cellOn = new Uint8Array(NC * MC);
+  for (let cj = 0; cj < MC; cj++) for (let ci = 0; ci < NC; ci++) { const cx = mt.x0 + (i0 + ci + 0.5) * mt.cell, cz = mt.z0 + (j0 + cj + 0.5) * mt.cell, [u, v] = ljToL(cx, cz); cellOn[cj * NC + ci] = STREAM.some(([su, sv]) => Math.hypot(su - u, sv - v) < 13) ? 1 : 0; }
   const n = (NX + 1) * (NZ + 1), pos = new Float32Array(n * 3), cc = new Float32Array(n * 3), ss = new Float32Array(n * 4);
   for (let j = 0; j <= NZ; j++) for (let i = 0; i <= NX; i++) {
     const k = j * (NX + 1) + i, x = PX0 + i * 0.5, z = PZ0 + j * 0.5, y = G(x, z);
@@ -40,12 +44,18 @@ export function placeLongjing(terrain: { mesh: THREE.Mesh; meta: { nx: number; x
     for (let c = 0; c < 4; c++) ss[4 * k + c] = s0[c] * (1 - wet) + (c === 3 ? 1 : 0) * wet;
   }
   const idx = new Uint32Array(NX * NZ * 6); let t = 0;
-  for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) { const a = j * (NX + 1) + i, b = a + 1, d = a + NX + 1, e2 = d + 1; idx[t++] = a; idx[t++] = d; idx[t++] = b; idx[t++] = b; idx[t++] = d; idx[t++] = e2; }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(cc, 3)); g.setAttribute('splat', new THREE.BufferAttribute(ss, 4)); g.setIndex(new THREE.BufferAttribute(idx, 1)); g.computeVertexNormals();
+  const RC = Math.round(mt.cell / 0.5);
+  for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) { if (!cellOn[Math.floor(j / RC) * NC + Math.floor(i / RC)]) continue; const a = j * (NX + 1) + i, b = a + 1, d = a + NX + 1, e2 = d + 1; idx[t++] = a; idx[t++] = d; idx[t++] = b; idx[t++] = b; idx[t++] = d; idx[t++] = e2; }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(cc, 3)); g.setAttribute('splat', new THREE.BufferAttribute(ss, 4)); g.setIndex(new THREE.BufferAttribute(idx.subarray(0, t), 1)); g.computeVertexNormals();
+  { const na = g.getAttribute('normal') as THREE.BufferAttribute, mn = geo.getAttribute('normal') as THREE.BufferAttribute; // 没压溪床的点：法线照抄主地形（插值），光照和外面一样
+    for (let k = 0; k < n; k++) { const x = pos[3 * k], y = pos[3 * k + 1], z = pos[3 * k + 2]; const w = Math.min(1, Math.max(0, (meshY(x, z) - y) / 0.15)); if (w >= 1) continue;
+      const v = new THREE.Vector3(sample(x, z, mn, 0), sample(x, z, mn, 1), sample(x, z, mn, 2)).normalize(), o = new THREE.Vector3(na.getX(k), na.getY(k), na.getZ(k)); v.lerp(o, w).normalize(); na.setXYZ(k, v.x, v.y, v.z); }
+    na.needsUpdate = true; }
   const land = new THREE.Mesh(g, terrain.mesh.material); land.name = '龙井局部地面（0.5 米）'; land.receiveShadow = true; grp.add(land);
   // 主地形：范围里面的顶点压到四周一格里局部地面最低处再往下 0.3 米；边上一圈不动
   const R = Math.round(mt.cell / 0.5);
   for (let jj = j0 + 1; jj < j1; jj++) for (let ii = i0 + 1; ii < i1; ii++) {
+    { const c0 = ii - i0, r0 = jj - j0; if (!(cellOn[(r0 - 1) * NC + c0 - 1] && cellOn[(r0 - 1) * NC + c0] && cellOn[r0 * NC + c0 - 1] && cellOn[r0 * NC + c0])) continue; } // 四周格子都铺了细地面才压
     const ci = (ii - i0) * R, cj = (jj - j0) * R; let lo = Infinity;
     for (let b = Math.max(0, cj - R); b <= Math.min(NZ, cj + R); b++) for (let a = Math.max(0, ci - R); a <= Math.min(NX, ci + R); a++) lo = Math.min(lo, pos[3 * (b * (NX + 1) + a) + 1]);
     const k = jj * mt.nx + ii; pa.setY(k, Math.min(pa.getY(k), lo - 0.3));
