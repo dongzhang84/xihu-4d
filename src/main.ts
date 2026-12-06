@@ -2588,7 +2588,7 @@ async function build() {
       if (controls.target.y < gT) controls.target.y = gT;
   };
   const demoMode = query.get('demo');
-  const film = query.get('film'); // ?demo&film=shijing：视频系列第一集西湖十景；film=mingyuan：第二集西湖名园；不给 = 12-01 的老演示片
+  const film = query.get('film'); // ?demo&film=shijing：视频系列第一集西湖十景；film=mingyuan：第二集西湖名园；film=hangzhou：第三集杭州城（12-06）；不给 = 12-01 的老演示片
   let demo: ReturnType<typeof createDemo> | null = null;
   if (demoMode !== null) {
     const view = (n: string) => landmarks.find((x) => x.name === n)!.view;
@@ -2663,6 +2663,69 @@ async function build() {
       });
       // 结尾（用户："最后一个房子之后，再拉一个西湖的中景或者远景"）：从孤云草舍升到北山上空，朝南看整个西湖，慢慢漂 4 秒再淡出
       { const lake = V(-350, 0, 1750); key(t + 3, V(-780, 150, 420), lake); key(t + 7, V(-700, 165, 470), lake); }
+      demo = createDemo(keys, caps);
+    } else if (film === 'hangzhou') {
+      // ---- 视频系列第三集：杭州城（2026-12-06 用户定路线："前面的全场开场骨架和民居可以，满城和湖滨就不需要……保留南山路（吴山不要了），
+      // 南山路之后直接去胡庆余堂、胡雪岩故居，然后再去鼓楼，再去城站火车站。最后从城站拉高回到西湖远景"）。分镜表见对话 12-06；约 75 秒。
+      // 开场湖上推向全城 → 沿西墙北段贴墙低飞过武林门（城楼外有桥跨护城河）→ 翻过城墙贴浣纱河往南 → 升高在院落屋顶上横移 →
+      // 西出涌金门接南山路往南低飞（左城墙右西湖）→ 胡庆余堂 → 胡雪岩宅 → 鼓楼（沿御街迎着城台拱门推过去、到门前升起越过白楼）→ 城站 → 拉高回望西湖淡出
+      const caps: { text: string; t0: number; t1: number }[] = [];
+      const gy = (x: number, z: number) => terrainExact(x, z);
+      const at = (x: number, dy: number, z: number) => V(x, gy(x, z) + dy, z);
+      const eff = (v: { position: THREE.Vector3; target: THREE.Vector3 }) => {
+        camera.position.copy(v.position); controls.target.copy(v.target);
+        for (let k = 0; k < 3; k++) { controls.update(); keepCamAboveGround(); }
+        return { position: camera.position.clone(), target: controls.target.clone() };
+      };
+      // 景点：从按钮视角到达，再原地慢慢降一点、绕目标转 sweep 度（每秒约 8°）
+      const visit = (name: string, text: string, t: number, dur: number, sweep: number) => {
+        const v = eff(view(name)), c = v.target, rx = v.position.x - c.x, rz = v.position.z - c.z, r = Math.hypot(rx, rz) * 0.85, a0 = Math.atan2(rz, rx);
+        key(t, v.position, c);
+        const steps = 4, h = c.y + (v.position.y - c.y) * 0.8;
+        for (let k = 1; k <= steps; k++) { const a = a0 + THREE.MathUtils.degToRad(sweep) * (k / steps); key(t + 1 + ((dur - 1) * k) / steps, V(c.x + r * Math.cos(a), h, c.z + r * Math.sin(a)), c); }
+        caps.push({ text, t0: t + 0.3, t1: t + dur - 0.3 });
+      };
+      const W = V(388, 0, -1229); // 武林门（城楼外桥跨护城河）
+      // 0–6 开场：西湖西南上空推向全城
+      key(0, V(-500, 330, 900), V(1500, 0, -500));
+      key(3.5, V(0, 200, -150), V(700, 0, -900));
+      // 6–13 武林门：在城墙外（护城河上空）贴墙往北低飞，过城楼
+      key(6, at(452, 16, -860), at(W.x, 12, W.z));
+      key(9.5, at(366, 17, -1140), at(W.x, 12, W.z));
+      caps.push({ text: '武林门', t0: 6.5, t1: 12.5 });
+      key(12, at(330, 19, -1330), at(560, 10, -1330));
+      // 13–19 翻过城墙，贴浣纱河往南
+      key(14, at(620, 26, -1250), at(845, 8, -1100));
+      key(16, at(842, 18, -1060), at(860, 6, -820)); // 18 米：12 米擦到河房山墙（试拍 17.5 秒）
+      key(19, at(875, 18, -720), at(900, 6, -480));
+      caps.push({ text: '浣纱河', t0: 16, t1: 19.5 });
+      // 19–26 升高，在院落屋顶上空往南横移，镜头朝东往下看
+      key(21, at(930, 45, -520), at(1130, 4, -470));
+      key(26, at(965, 45, -230), at(1165, 4, -180));
+      // 26–29 往南飞到涌金门外，高度不蹿
+      key(29, at(900, 60, 950), at(800, 6, 1320));
+      // 29–36 南山路：贴路往南低飞，左边城墙、右边西湖
+      key(31, at(828, 13, 1290), at(745, 8, 1470));
+      key(33.5, at(752, 13, 1455), at(668, 8, 1650));
+      key(36, at(668, 13, 1640), at(612, 8, 1850));
+      caps.push({ text: '南山路', t0: 31, t1: 36 });
+      // 36–38.5 往东飞向胡庆余堂
+      key(38.5, V(1250, 75, 1980), V(1632, 8, 2084));
+      // 38.5–44.5 胡庆余堂；46–52 胡雪岩宅；53–59 鼓楼；61.5–68 城站
+      visit('胡庆余堂', '胡庆余堂', 40, 6, 45);
+      visit('胡雪岩宅', '胡雪岩故居', 47.5, 6, 45);
+      // 鼓楼：从按钮视角（御街北边上空）斜着往下推到城台拱门前（试拍：贴御街低飞钻进了路边房子），再升起绕着白楼转 40°，镜头一直对着白楼
+      { const G = eff(view('鼓楼')), c = G.target, top = V(c.x, c.y + 6, c.z);
+        key(54.5, G.position, c);
+        key(57, V(c.x - 0.4, c.y + 3, c.z - 26), V(c.x, c.y + 3, c.z));
+        const r = 34, a0 = Math.atan2(-1, 0.15);
+        for (let k = 0; k <= 3; k++) { const a = a0 + THREE.MathUtils.degToRad(40) * (k / 3); key(58.3 + 0.8 * k, V(top.x + r * Math.cos(a), top.y + 14, top.z + r * Math.sin(a)), top); }
+        caps.push({ text: '鼓楼', t0: 54.8, t1: 60.6 }); }
+      key(63, V(2550, 90, 1950), V(3154, 2, 1555));
+      visit('城站', '城站', 64.5, 7, 45);
+      // 71.5–77 从城站拉高，往西转，越过全城看西湖，停一会儿淡出
+      key(74.5, V(3300, 260, 1250), V(1500, 0, 1400));
+      key(78, V(3350, 330, 1150), V(-300, 0, 1500));
       demo = createDemo(keys, caps);
     } else if (film === 'shijing') {
       // ---- 视频系列第一集：西湖十景（2026-12-05 用户定）----
