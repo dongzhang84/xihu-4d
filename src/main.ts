@@ -2043,7 +2043,9 @@ async function build() {
   // 断桥碑亭：张公祠把北岸削到 1 米后，亭子还在原地面高度，台基露出一截、台阶悬空（12-05 晚用户："断桥的亭子太高了，楼梯都悬浮了……压低这个亭子"）。按削低后的地面整座往下挪
   if (pav && zhanggongci.userData.groundAt) {
     const gA = zhanggongci.userData.groundAt as (x: number, z: number) => number;
-    let g2 = -Infinity; for (let a = 0; a < 16; a++) for (const r of [0, 2, 4]) g2 = Math.max(g2, gA(pavPos.x + Math.cos(a * 0.39) * r, pavPos.z + Math.sin(a * 0.39) * r));
+    // 取整个台基（方台边长 span + 1.8，按亭子朝向转）里最高的地面：12-06 用户截图"有一点到土里去了"——原来只取中心 4 米圆里，台基往岸上那一侧外圈被土盖住
+    const bp = bt.states[0].params as PavilionParams, hb = bp.span / 2 + 0.9, ca = Math.cos(pav.rotation.y), sa = Math.sin(pav.rotation.y);
+    let g2 = -Infinity; for (let i = -6; i <= 6; i++) for (let j = -6; j <= 6; j++) { const lx = (i / 6) * hb, lz = (j / 6) * hb; g2 = Math.max(g2, gA(pavPos.x + lx * ca + lz * sa, pavPos.z - lx * sa + lz * ca)); }
     const dy = Math.max(g2, 0.3) - pavPos.y;
     if (dy < -0.02) { pav.position.y += dy; pavPos.y += dy; }
   }

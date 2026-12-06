@@ -44,7 +44,12 @@ export function placeZhanggongci(terrain: { mesh: THREE.Mesh; meta: { nx: number
   // 主地形格子：中心在昭庆寺保留框里（外放 6 米）的不铺局部地面、不压主地形
   const cellOn = (ci: number, cj: number) => { const cx = X0 + (ci + 0.5) * mt.cell, cz = Z0 + (cj + 0.5) * mt.cell; return zqD(cx, cz) > 6; };
   const grp = new THREE.Group(); grp.name = '张公祠（主地图）';
-  grp.userData.groundAt = ground; // 主地图用：断桥碑亭按削低后的地面重新落地
+  // 主地图用：断桥碑亭按削低后的地面重新落地。取局部地面格点的高（双线性）：不能直接用 ground()——它读主地形，放完以后主地形已经压到局部地面下面，取回来是 −2.8（12-06 碑亭第一次就这样埋进土里）
+  grp.userData.groundAt = (x: number, z: number) => {
+    const fi = Math.max(0, Math.min(NX - 1e-6, (x - X0) / S)), fj = Math.max(0, Math.min(NZ - 1e-6, (z - Z0) / S)), i = Math.floor(fi), j = Math.floor(fj), a = fi - i, b = fj - j;
+    const y = (ii: number, jj: number) => pos[3 * (jj * (NX + 1) + ii) + 1];
+    return y(i, j) * (1 - a) * (1 - b) + y(i + 1, j) * a * (1 - b) + y(i, j + 1) * (1 - a) * b + y(i + 1, j + 1) * a * b;
+  };
   const n = (NX + 1) * (NZ + 1), pos = new Float32Array(n * 3);
   {
     const cc = new Float32Array(n * 3), ss = new Float32Array(n * 4);
