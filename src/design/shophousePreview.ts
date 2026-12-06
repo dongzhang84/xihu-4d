@@ -3,6 +3,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createAtmosphere, DEFAULT_ATMOSPHERE } from '../scene/atmosphere';
 import { DEFAULT_TIME, parseLocalTime, sunPosition } from '../scene/sun';
 import { createShophouse } from '../generators/shophouse';
+import { installCoplanar } from './coplanarCheck';
 
 /**
  * 新市场木店屋样板页（design/shophouse.html，2026-12-05）：单独看房子。一排五间（外廊）、一排三间搭脚手架、一排两间单层。
@@ -24,6 +25,7 @@ ground.receiveShadow = true; scene.add(ground);
 const a = createShophouse({ bays: 5 }); a.position.set(0, 0, 0); scene.add(a);
 const b = createShophouse({ bays: 3, scaffold: true }); b.position.set(24, 0, 0); scene.add(b);
 const c = createShophouse({ bays: 2, storeys: 1 }); c.position.set(-20, 0, 0); scene.add(c);
+const houses = new THREE.Group(); houses.add(a, b, c); scene.add(houses); installCoplanar(houses); // 叠面检查 window.__coplanar()
 const sun = new THREE.DirectionalLight(0xfff1dc, 10.5); sun.position.copy(atmo.sunDir).multiplyScalar(200); sun.castShadow = true; sun.shadow.mapSize.set(4096, 4096);
 Object.assign(sun.shadow.camera, { left: -60, right: 60, top: 60, bottom: -60, near: 10, far: 500 }); sun.shadow.bias = -0.0003; sun.shadow.normalBias = 0.03;
 scene.add(sun, sun.target, new THREE.HemisphereLight(0x000000, 0x9a967f, 14), new THREE.AmbientLight(0x5a5244, 1.2));

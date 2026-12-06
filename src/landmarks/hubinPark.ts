@@ -57,13 +57,13 @@ const tl = new THREE.TextureLoader();
 function tex(path: string, rep: number): THREE.Texture { const t = tl.load(`${import.meta.env.BASE_URL}${path}`); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; t.repeat.set(rep, rep); return t; }
 
 /** 沿折线拉一道竖墙（矩形截面），UV 用米 */
-function wallAlong(pts: P2[], y0: (x: number, z: number) => number, y1: (x: number, z: number) => number, off: number, t: number): THREE.BufferGeometry {
+function wallAlong(pts: P2[], y0: (x: number, z: number) => number, y1: (x: number, z: number) => number, off: number, t: number, ext = 0.02): THREE.BufferGeometry { // ext：每段两头多出的长度（相邻段接缝；两道墙沿同一条线时要错开 5 厘米以上，不然端面同平面闪烁）
   const parts: THREE.BufferGeometry[] = [];
   for (let i = 0; i + 1 < pts.length; i++) {
     const [ax, az] = pts[i], [bx, bz] = pts[i + 1], L = Math.hypot(bx - ax, bz - az); if (L < 0.05) continue;
     const ux = (bx - ax) / L, uz = (bz - az) / L, nx = -uz, nz = ux; // 左法向
     const mx = (ax + bx) / 2 + nx * off, mz = (az + bz) / 2 + nz * off, lo = Math.min(y0(ax, az), y0(bx, bz)), hi = (y1(ax, az) + y1(bx, bz)) / 2;
-    const b = new THREE.BoxGeometry(L + 0.02, hi - lo, t); b.rotateY(-Math.atan2(uz, ux)); b.translate(mx, (hi + lo) / 2, mz);
+    const b = new THREE.BoxGeometry(L + ext, hi - lo, t); b.rotateY(-Math.atan2(uz, ux)); b.translate(mx, (hi + lo) / 2, mz);
     const uv = b.getAttribute('uv') as THREE.BufferAttribute, p = b.getAttribute('position');
     for (let k = 0; k < uv.count; k++) uv.setXY(k, (p.getX(k) * ux + p.getZ(k) * uz) / 1.5 + p.getZ(k) * nz * 0, p.getY(k) / 1.5);
     parts.push(b);
@@ -118,12 +118,12 @@ export function createHubinPark(G: (x: number, z: number) => number, H: (x: numb
     const rev = wallAlong(shore, () => -1.5, () => T, -0.3, 0.6);
     grp.add(Object.assign(new THREE.Mesh(rev, stone), { name: '条石驳岸' }));
     const runs: P2[][] = []; let cur: P2[] = [];
-    for (let i = 0; i < n; i++) { if (nearJetty(zOf(i), 2.4)) { if (cur.length > 1) runs.push(cur); cur = []; } else { const [nx, nz] = nrm[i]; cur.push([shore[i][0] - nx * (HUBIN.parapetT / 2 + 0.02), shore[i][1] - nz * (HUBIN.parapetT / 2 + 0.02)]); } }
+    for (let i = 0; i < n; i++) { if (nearJetty(zOf(i), 2.4)) { if (cur.length > 1) runs.push(cur); cur = []; } else cur.push(shore[i]); } // 矮墙用和驳岸同一条岸线、同一套逐段法线，往岸上退 8 厘米（原来按平滑法线挪点，有几段面和驳岸面重合，闪烁）
     if (cur.length > 1) runs.push(cur);
     const wallMat = new THREE.MeshStandardMaterial({ map: tex('textures/stone/wall.jpg', 1), color: '#a8a296', roughness: 0.95 }), cap = new THREE.MeshStandardMaterial({ color: '#8c867b', roughness: 0.95 }); // 压顶石：素色（贴图在窄顶面上拉成条纹）
     for (const r of runs) {
-      grp.add(Object.assign(new THREE.Mesh(wallAlong(r, () => T - 0.1, () => T + 0.15 + HUBIN.parapetH - 0.08, 0, HUBIN.parapetT), wallMat), { name: '临湖矮墙', castShadow: true, receiveShadow: true }));
-      grp.add(Object.assign(new THREE.Mesh(wallAlong(r, () => T + 0.15 + HUBIN.parapetH - 0.08, () => T + 0.15 + HUBIN.parapetH, 0, HUBIN.parapetT + 0.08), cap), { name: '矮墙压顶石', castShadow: true }));
+      grp.add(Object.assign(new THREE.Mesh(wallAlong(r, () => T - 0.1, () => T + 0.15 + HUBIN.parapetH - 0.08, -(HUBIN.parapetT / 2 + 0.08), HUBIN.parapetT, 0.14), wallMat), { name: '临湖矮墙', castShadow: true, receiveShadow: true }));
+      grp.add(Object.assign(new THREE.Mesh(wallAlong(r, () => T + 0.15 + HUBIN.parapetH - 0.08, () => T + 0.15 + HUBIN.parapetH, -(HUBIN.parapetT / 2 + 0.08), HUBIN.parapetT + 0.08, 0.26), cap), { name: '矮墙压顶石', castShadow: true }));
     }
   }
   // 码头：岸边开口，石阶往湖里下到水面（宽 3 米，6 级）+ 两边挡墙
@@ -216,9 +216,9 @@ export function createHubinPark(G: (x: number, z: number) => number, H: (x: numb
     let sd = 19; const r = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
     const isGate = (z: number) => HUBIN.streets.some((s2) => Math.abs(s2.z - z) < 6), nearBed = (z: number) => HUBIN.streets.some((s2) => Math.abs(Math.abs(s2.z - z) - 9) < 5);
     let k = 0;
-    for (let z = HUBIN.z0 + 6; z < HUBIN.z1 - 4; z += 7 + r() * 9) {
+    for (let z = HUBIN.z0 + 6; z < HUBIN.z1 - 4; z += 20 + r() * 18) { // 12-05 用户：大树太多，间距从 7–16 米拉到 20–38 米
       if (isGate(z) || nearBed(z) || nearJetty(z, 6)) continue;
-      const near = HUBIN.streets.some((s2) => Math.abs(s2.z - z) < 30); if (!near && r() < 0.45) continue; // 路口一带成丛，园中间稀
+      const near = HUBIN.streets.some((s2) => Math.abs(s2.z - z) < 30); if (!near && r() < 0.6) continue; // 路口一带多些，园中间稀
       const i = Math.round((z - HUBIN.z0) / 3), [ex, ez] = east[i], [nx, nz] = nrm[i], off = 3 + r() * 6, x = ex + nx * off, zz = ez + nz * off;
       const kind = kinds[Math.floor(r() * kinds.length)]; if (!mats.has(kind)) mats.set(kind, createLeafMaterial(SPECIES[kind].tint, speciesLeafTexture(kind)));
       const { trunk, leaves } = buildSpeciesTree(kind, 8800 + k * 17, { height: 10 + r() * 7, detail: 'high' });

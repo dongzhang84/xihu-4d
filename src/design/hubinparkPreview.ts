@@ -4,6 +4,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createAtmosphere, DEFAULT_ATMOSPHERE } from '../scene/atmosphere';
 import { DEFAULT_TIME, parseLocalTime, sunPosition } from '../scene/sun';
 import { fetchTerrainData } from '../scene/terrain';
+import { installCoplanar } from './coplanarCheck';
 import { createHubinPark, hubinLines, HUBIN } from '../landmarks/hubinPark';
 import { createWater } from '../scene/water';
 import { createXinshichang } from './hubinBackdrop';
@@ -66,6 +67,7 @@ water.mesh.position.set(400, 0, 500); scene.add(water.mesh);
 
 
 const labels = new THREE.Group(); scene.add(labels);
+installCoplanar(scene, (o) => o === labels || o === water.mesh || o.type === 'Sprite'); // 叠面检查 window.__coplanar()
 const label = (text: string, x: number, y: number, z: number) => {
   const c = document.createElement('canvas'), gg = c.getContext('2d')!;
   gg.font = '600 44px "PingFang SC", "Hiragino Sans GB", sans-serif'; c.width = Math.ceil(gg.measureText(text).width) + 28; c.height = 64;

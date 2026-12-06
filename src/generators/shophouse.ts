@@ -66,28 +66,28 @@ export function createShophouse(p: ShophouseParams): THREE.Group {
   const box = (arr: THREE.BufferGeometry[], w: number, h: number, d: number, x: number, y: number, z: number) => arr.push(new THREE.BoxGeometry(w, h, d).translate(x, y, z));
   const tw = 0.24; // 墙厚
   // ---- 墙 ----
-  box(P, L, h1, tw, 0, h1 / 2, tw / 2); // 楼下正面（店面板门贴在外面）
-  box(P, L, H, tw, 0, H / 2, D - tw / 2); // 后墙（到檐下）
-  if (two) box(P, L, h2, tw, 0, h1 + h2 / 2, rec + tw / 2); // 楼上正面（退进去）
+  const hF = two ? h1 : H + 0.06; box(P, L, hF, tw, 0, hF / 2, tw / 2); // 楼下正面（店面板门贴在外面）；单层的墙顶插进屋面板
+  box(P, L, H + 0.06, tw, 0, (H + 0.06) / 2, D - tw / 2); // 后墙（墙顶插进屋面板 5 厘米）
+  if (two) { const top = roofY(rec) + 0.06; box(P, L, top - h1, tw, 0, (h1 + top) / 2, rec + tw / 2); } // 楼上正面（退进去），一直砌到前坡屋面板里，不留缝
   // 两头山墙：五边形（到屋面底下），挤出墙厚
   for (const s of [-1, 1]) {
-    const sh = new THREE.Shape(); const pts: [number, number][] = [[0, 0], [D, 0], [D, roofY(D)], [zr, roofY(zr)], [0, roofY(0)]];
+    const sh = new THREE.Shape(); const pts: [number, number][] = [[0, 0], [D, 0], [D, roofY(D) + 0.06], [zr, roofY(zr) + 0.06], [0, roofY(0) + 0.06]]; // 山墙顶插进屋面板中间（和板底同平面会闪烁，Z01）
     pts.forEach(([z, y], i) => (i ? sh.lineTo(-z, y) : sh.moveTo(-z, y)));
     const g = new THREE.ExtrudeGeometry(sh, { depth: tw, bevelEnabled: false }); g.rotateY(Math.PI / 2); g.translate(s > 0 ? L / 2 - tw : -L / 2, 0, 0); P.push(g);
   }
   // ---- 楼下正面：每间店面板门 + 门楣招牌（隔一间一块）----
   for (let k = 0; k < n; k++) {
     const x = -L / 2 + BAY * (k + 0.5);
-    SH.push(new THREE.PlaneGeometry(BAY - 0.3, h1 - 0.5).rotateY(Math.PI).translate(x, (h1 - 0.5) / 2 + 0.05, -0.02));
+    SH.push(new THREE.PlaneGeometry(BAY - 0.3, h1 - 0.5).rotateY(Math.PI).translate(x, (h1 - 0.5) / 2 + 0.05, -0.05));
     if (k % 2 === 0) SG.push(new THREE.BoxGeometry(BAY * 0.8, 0.45, 0.06).translate(x, h1 - 0.28, -0.06));
-    box(W, 0.2, h1, 0.12, -L / 2 + BAY * k, h1 / 2, -0.04); // 间柱
+    box(W, 0.2, h1 - 0.05, 0.12, -L / 2 + BAY * k, (h1 - 0.05) / 2, -0.04); // 间柱（顶比墙顶低 5 厘米，藏进楼板里：同高会叠面闪烁，Z01）
   }
-  box(W, 0.2, h1, 0.12, L / 2, h1 / 2, -0.04);
+  box(W, 0.2, h1 - 0.05, 0.12, L / 2, (h1 - 0.05) / 2, -0.04);
   // ---- 楼上 ----
   if (two) {
-    for (let k = 0; k < n; k++) UP.push(new THREE.PlaneGeometry(BAY - 0.2, h2 - 0.3).rotateY(Math.PI).translate(-L / 2 + BAY * (k + 0.5), h1 + (h2 - 0.3) / 2 + 0.1, rec - 0.02));
+    for (let k = 0; k < n; k++) UP.push(new THREE.PlaneGeometry(BAY - 0.2, h2 - 0.3).rotateY(Math.PI).translate(-L / 2 + BAY * (k + 0.5), h1 + (h2 - 0.3) / 2 + 0.1, rec - 0.05));
     if (bal) {
-      box(W, L, 0.16, rec + 0.35, 0, h1 + 0.02, (rec - 0.35) / 2); // 外廊楼板（外挑 0.35）
+      box(W, L + 0.1, 0.16, rec + 0.35, 0, h1 + 0.02, (rec - 0.35) / 2); // 外廊楼板（外挑 0.35；两头比山墙多出 5 厘米，齐平会叠面闪烁，Z01）
       for (let k = 0; k <= n; k++) box(W, 0.16, h2, 0.16, -L / 2 + BAY * k + (k === 0 ? 0.3 : k === n ? -0.3 : 0), h1 + h2 / 2, -0.2); // 廊柱
       box(W, L, 0.2, 0.2, 0, H - 0.1, -0.2); // 檐檩
       RL.push(new THREE.PlaneGeometry(L - 0.4, 1.0).rotateY(Math.PI).translate(0, h1 + 0.6, -0.22)); // 栏杆
@@ -97,12 +97,12 @@ export function createShophouse(p: ShophouseParams): THREE.Group {
   // ---- 后墙、山墙开窗；后门 ----
   const win = (x: number, y: number, z: number, rotY: number, w = 1.2, h = 1.3) => { // 木框 + 格子窗，贴墙外 5 厘米
     const fr = new THREE.BoxGeometry(w + 0.16, h + 0.16, 0.08).translate(0, 0, 0.02), sill = new THREE.BoxGeometry(w + 0.3, 0.08, 0.16).translate(0, -h / 2 - 0.1, 0.06);
-    const pane = new THREE.PlaneGeometry(w, h).translate(0, 0, 0.065);
+    const pane = new THREE.PlaneGeometry(w, h).translate(0, 0, 0.11); // 比窗框面再出 5 厘米（原来差 5 毫米，闪烁）
     for (const g of [fr, sill]) W.push(g.rotateY(rotY).translate(x, y, z)); LAT.push(pane.rotateY(rotY).translate(x, y, z));
   };
   for (let k = 0; k < n; k++) {
     const x = -L / 2 + BAY * (k + 0.5);
-    if (k % 3 === 1) { const d = new THREE.PlaneGeometry(1.4, 2.3).translate(x, 1.2, D + 0.03); DR.push(d); box(W, 1.6, 0.12, 0.1, x, 2.4, D + 0.05); }
+    if (k % 3 === 1) { const d = new THREE.PlaneGeometry(1.4, 2.3).translate(x, 1.2, D + 0.05); DR.push(d); box(W, 1.6, 0.12, 0.1, x, 2.4, D + 0.05); }
     else win(x, h1 * 0.55, D, 0);
     if (two) win(x, h1 + h2 * 0.55, D, 0);
   }
@@ -119,7 +119,7 @@ export function createShophouse(p: ShophouseParams): THREE.Group {
     const g = new THREE.BoxGeometry(L + 2 * eS, 0.1, len); g.rotateX(Math.atan2(y1 - y0, z0 - z1)); g.translate(0, (y0 + y1) / 2, (z0 + z1) / 2); RF.push(g);
   }
   const RG: THREE.BufferGeometry[] = []; RG.push(new THREE.BoxGeometry(L + 2 * eS + 0.1, 0.24, 0.34).translate(0, roofY(zr) + 0.16, zr)); // 屋脊（压在两坡交线上，深灰瓦脊）
-  for (const z of [-eF - 0.2, D + eB]) box(W, L + 2 * eS, 0.18, 0.05, 0, roofY(z) - 0.02, z); // 封檐板
+  for (const z of [-eF - 0.2, D + eB]) box(W, L + 2 * eS + 0.1, 0.18, 0.05, 0, roofY(z) - 0.02, z); // 封檐板（两头比屋面多出 5 厘米，齐平会闪烁）
   // ---- 竹脚手架（正面外）----
   const BB: THREE.BufferGeometry[] = [];
   if (p.scaffold) {
