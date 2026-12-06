@@ -444,7 +444,7 @@ function clearAt(x: number, z: number): boolean {
 }
 
 /** 一根毛竹（照片：笔直细高，竹竿一根根分开，竹叶只在上半截）：竹竿 = 渐细的 7 棱筒，微弯；竹叶 = 上半截挂一圈下垂的叶片卡片 */
-function bambooCulm(seed: number, h: number): { culm: THREE.BufferGeometry; leaves: THREE.BufferGeometry } {
+export function bambooCulm(seed: number, h: number): { culm: THREE.BufferGeometry; leaves: THREE.BufferGeometry } {
   let sd = seed; const r = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
   const culm = new THREE.CylinderGeometry(0.035, 0.07, h, 7, 12, true).translate(0, h / 2, 0), p = culm.getAttribute('position');
   const lean = (r() - 0.5) * 0.04, la = r() * Math.PI * 2;
