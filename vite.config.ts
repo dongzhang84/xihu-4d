@@ -49,6 +49,7 @@ export default defineConfig({
         hubinpark: fileURLToPath(new URL('./design/hubinpark.html', import.meta.url)), // 湖滨公园设计稿（2026-12-05，v1 待审，不进主场景）
         shophouse: fileURLToPath(new URL('./design/shophouse.html', import.meta.url)), // 新市场木店屋样板（2026-12-05）
         zhijiang: fileURLToPath(new URL('./design/zhijiang.html', import.meta.url)), // 之江大学设计稿（2026-12-05，设计稿 1 待审）
+        chengzhan: fileURLToPath(new URL('./design/chengzhan.html', import.meta.url)), // 城站设计稿（2026-12-06，设计稿 1 待审）
         longjing: fileURLToPath(new URL('./design/longjing.html', import.meta.url)), // 龙井设计稿（2026-12-05，v1 待审，不进主场景；寺不建）
         zhaoqing: fileURLToPath(new URL('./design/zhaoqing.html', import.meta.url)), // 昭庆寺设计稿（2026-12-05，v1 待审，不进主场景）
         wenlange: fileURLToPath(new URL('./design/wenlange.html', import.meta.url)), // 文澜阁设计稿（2026-12-04，已进主地图）
