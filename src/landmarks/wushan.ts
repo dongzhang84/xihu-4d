@@ -9,6 +9,7 @@ import { meterUV, stairsGeo } from './siteKit';
 import { xilingStone, rubbleWall } from './xiling';
 import { limestoneMaterial } from './sanshengshi';
 import { teaBush, teaLeafTexture } from './longjing';
+import { makeWushanField } from './wushanGround';
 import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js';
 
 /**
@@ -375,13 +376,17 @@ export function createWushan(H: HFn, label?: Label): THREE.Group {
     const m = new THREE.Mesh(mergeGeometries(rocks), rockMat); m.name = '石灰岩石芽'; m.castShadow = m.receiveShadow = true; root.add(m);
   }
 
-  // ---- 散树：坡上荒草地里稀稀拉拉（吴山其三），路边、房前几棵；高矮差一倍以上 ----
+  // 地面场（12-05 晚：地面着色、种树都用它；墨绿灌丛带里不种树，草坡上多种）
+  const cover = makeWushanField(H, (x, z) => occ.has(key(x, z)) || built.has(key(x, z)), houses.map((h) => [h.x, h.z] as [number, number]));
+  root.userData.cover = cover;
+  const inScrub = (x: number, z: number) => cover(x, z).scrub > 0.15;
+  // ---- 散树：坡上荒草地里稀稀拉拉（吴山其三），路边、房前几棵；高矮差一倍以上。12-05 晚用户："墨绿色的部分是不是不用画树了，再淡绿色的地方再多画一些树"——墨绿带里不种，草坡上 46 → 120 棵 ----
   {
     const kinds: Species[] = ['camphor', 'sweetgum', 'kuzhu', 'sweetgum', 'pine'];
     let n = 0;
-    for (let t = 0; t < 400 && n < 46; t++) {
+    for (let t = 0; t < 3000 && n < 120; t++) {
       const x = WS_BOX.x0 + r() * (WS_BOX.x1 - WS_BOX.x0), z = WS_BOX.z0 + r() * (WS_BOX.z1 - WS_BOX.z0), y = H(x, z);
-      if (y < WS_LOWEST + 2 || occ.has(key(x, z)) || reserved(x, z) || houses.some((h) => Math.hypot(h.x - x, h.z - z) < 7)) continue;
+      if (y < WS_LOWEST + 2 || occ.has(key(x, z)) || reserved(x, z) || inScrub(x, z) || houses.some((h) => Math.hypot(h.x - x, h.z - z) < 7)) continue;
       const kind = kinds[n % kinds.length];
       tree(kind, x, z, kind === 'camphor' ? 9 + r() * 5 : kind === 'pine' ? 8 + r() * 6 : 6 + r() * 7, 2000 + n * 31); n++;
     }
@@ -398,17 +403,18 @@ export function createWushan(H: HFn, label?: Label): THREE.Group {
     const free = (x: number, z: number) => { for (let a = -1.5; a <= 1.5; a += 1.5) for (let b = -1.5; b <= 1.5; b += 1.5) if (occ.has(key(x + a, z + b)) || built.has(key(x + a, z + b))) return false; return true; };
     const q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
     let clusters = 0;
-    for (let t = 0; t < 3000 && clusters < 70; t++) {
+    for (let t = 0; t < 3000 && clusters < 45; t++) {
       const cx = WS_BOX.x0 + 20 + r() * (WS_BOX.x1 - WS_BOX.x0 - 40), cz = WS_BOX.z0 + 20 + r() * (WS_BOX.z1 - WS_BOX.z0 - 40), y = H(cx, cz);
       if (y < WS_LOWEST + 2 || reserved(cx, cz) || !free(cx, cz) || Math.hypot(cx - T.x, cz - T.z) < 18 || Math.hypot(cx - WS_CAMPHOR.x, cz - WS_CAMPHOR.z) < 14) continue;
       const nearHouse = houses.some((h) => { const d = Math.hypot(h.x - cx, h.z - cz); return d > 7 && d < 16; });
-      const want = Math.min(1, slope(cx, cz) / 0.25) * 0.7 + (nearHouse ? 0.35 : 0);
+      if (inScrub(cx, cz)) continue; // 墨绿带里不种（12-05 晚）
+      const want = Math.min(1, slope(cx, cz) / 0.25) * 0.5 + (nearHouse ? 0.4 : 0);
       if (r() > want) continue;
       clusters++;
       const n = 3 + Math.floor(r() * 5);
       for (let k = 0; k < n; k++) {
         const a = r() * Math.PI * 2, d = Math.sqrt(r()) * 3.2, x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d;
-        if (!free(x, z)) continue;
+        if (!free(x, z) || inScrub(x, z)) continue;
         const w = 1.5 + r() * 1.1, h = 1.0 + r() * 1.0;
         let lo = Infinity; for (let s2 = 0; s2 < 6; s2++) lo = Math.min(lo, G(x + Math.cos(s2) * w * 0.4, z + Math.sin(s2) * w * 0.4));
         q.setFromAxisAngle(up, r() * Math.PI * 2);
