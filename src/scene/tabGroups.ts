@@ -29,7 +29,7 @@ export const TAB_GROUPS: TabGroup[] = [
   { name: '北山', items: ['断桥', '白堤', '锦带桥', '西泠桥', '保俶塔', '坚匏别墅', '抱青别墅', '孤云草舍', '抱朴道院', '岳王庙', '曲院风荷'].map((label) => ({ label })) },
   { name: '西岸', items: ['郭庄', '刘庄', '苏堤', '玉带桥', '花港观鱼', '蒋庄', '于谦墓'].map((label) => ({ label })) },
   { name: '湖中', items: ['小瀛洲', '三潭印月', '湖心亭'].map((label) => ({ label })) },
-  { name: '南山', items: ['雷峰塔', '白云庵', '净慈寺'].map((label) => ({ label })) },
+  { name: '南山', items: ['雷峰塔', '白云庵', '净慈寺', '龙井'].map((label) => ({ label })) }, // 12-05 龙井（风篁岭）归南山
   { name: '名园', noFly: true, items: [ // 12-04 用户：名园按钮去掉括号
     { label: '刘庄', go: '刘庄' },
     { label: '郭庄', go: '郭庄' },

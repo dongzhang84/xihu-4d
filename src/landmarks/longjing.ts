@@ -164,7 +164,9 @@ function groundSteps(a: P2, b: P2, w: number, bottom: number, top: number, G: HF
   return { geo: mergeGeometries(parts), n: parts.length };
 }
 
-export function createLongjing(H: HFn, label?: Label): THREE.Group {
+/** opt.foundation：只打地基（主地图第一步，12-05 用户："你现在去3D大图上把龙井的地基打一下"）——泉台和池、石阶、过溪亭和亭台基、翠峰阁台基、涤心沼、溪水、泥路、石板桥；不放亭、阁、湖石、溪石、茶、竹、树 */
+export function createLongjing(H: HFn, label?: Label, opt: { foundation?: boolean } = {}): THREE.Group {
+  const F = !!opt.foundation;
   const G = ljGround(H), root = new THREE.Group(); root.name = '龙井';
   const M = xilingStone();
   const at = (u: number, v: number) => { const [x, z] = ljToW(u, v); return { x, z, y: G(x, z) }; };
@@ -198,7 +200,7 @@ export function createLongjing(H: HFn, label?: Label): THREE.Group {
     // 圆池流下方池的石槽
     { const s = new THREE.Mesh(meterUV(new THREE.BoxGeometry(0.36, 0.14, 1.1), 2), M.slab); s.position.set(Lx(wu + 0.4), top + 0.5, Lz(wv + 1.6)); s.rotation.x = 0.12; g.add(s); }
     // 神运石：井旁，约 2.2 米高
-    { const st = createTaihuStone(2.2, 41); st.position.set(Lx(-3.6), top - 0.05, Lz(-2.6)); g.add(st); }
+    if (!F) { const st = createTaihuStone(2.2, 41); st.position.set(Lx(-3.6), top - 0.05, Lz(-2.6)); g.add(st); }
     // 方池外出水口：一道石槽通到涧
     { const s = new THREE.Mesh(meterUV(new THREE.BoxGeometry(4.2, 0.12, 0.4), 2), M.slab); s.position.set(Lx(pu + pw / 2 + 2.4), top + 0.06, Lz(pv)); g.add(s); }
     label?.('龙井泉（圆石栏小池）', ...(() => { const p = at(wu, wv); return [p.x, top + 4, p.z] as const; })());
@@ -207,7 +209,7 @@ export function createLongjing(H: HFn, label?: Label): THREE.Group {
   }
 
   // ---- 一片云、涤心沼、茶坡（泉台左边）----
-  { const p = at(-15, -1); const st = createTaihuStone(3.2, 17); st.position.set(p.x, p.y - 0.25, p.z); st.rotation.y = 0.7; st.name = '一片云'; root.add(st); label?.('一片云', p.x, p.y + 6, p.z);
+  { const p = at(-15, -1); if (!F) { const st = createTaihuStone(3.2, 17); st.position.set(p.x, p.y - 0.25, p.z); st.rotation.y = 0.7; st.name = '一片云'; root.add(st); label?.('一片云', p.x, p.y + 6, p.z); }
     // 涤心沼：一片云北边小池，块石池岸；水面按池里最低地面 - 0.15，地面压不压？不压：池岸砌高，水在岸里
     const c = at(-14, 7), [plo, phi] = lowHi(-14, 7, 6, 4), wy = phi + 0.2;
     const g = local(-14, 7, '涤心沼'); for (const [cu, cv, su, sv, dt] of [[0, -2.15, 6.6, 0.3, 0.25], [0, 2.15, 6.6, 0.3, 0.25], [-3.14, 0, 0.28, 4, 0.18], [3.14, 0, 0.28, 4, 0.18]] as const) rubbleWall(g, M, cu, cv, su, sv, wy + dt, plo - 0.4, '涤心沼池岸'); // 短边矮 7 厘米、薄 2 厘米：拐角不叠面
@@ -236,14 +238,14 @@ export function createLongjing(H: HFn, label?: Label): THREE.Group {
       if (rr() > 0.3) continue; const [nu, nv] = nrm(k), off = streamHalfW(sl[k]) + 0.25 + rr() * 0.9, n = rr() < 0.35 ? 2 : 1;
       for (let j = 0; j < n; j++) put(pts[k][0] + nu * off * sg + (rr() - 0.5) * 0.8, pts[k][1] + nv * off * sg + (rr() - 0.5) * 0.8, 0.22 + rr() * rr() * 0.6, 300 + k * 3 + j + (sg > 0 ? 1 : 0), 0.45); }
     for (const [u, v, r] of [[8.4, 2.6, 0.95], [9.6, 4.6, 0.75], [7.6, 4.4, 0.6]] as const) put(u, v, r, 500 + u * 10, 0.3); // 出水口下几块大石（"层崖"）
-    const m = new THREE.Mesh(mergeGeometries(rocks.map((g) => g.toNonIndexed())), rockMat); m.name = '龙泓涧溪石'; root.add(m);
+    if (!F) { const m = new THREE.Mesh(mergeGeometries(rocks.map((g) => g.toNonIndexed())), rockMat); m.name = '龙泓涧溪石'; root.add(m); }
     const p = at(12.5, 28); label?.('龙泓涧', p.x, p.y + 4, p.z); }
 
   // ---- 过溪亭：山脚门亭，块石台基；台面按亭下最高地面 + 0.3 ----
   const gv = LJ.gate.v, [glo, ghi] = lowHi(0, gv, LJ.gate.w + 1, LJ.gate.d + 1), gTop = ghi + 0.3;
   { const g = local(0, gv, '过溪亭'); rubbleWall(g, M, 0, 0, LJ.gate.w + 1, LJ.gate.d + 1, gTop, glo - 0.5, '过溪亭台基');
     const h = createHall({ width: LJ.gate.w, depth: LJ.gate.d, bays: 1, storeys: 1, storey1: 3.3, roofOver: 0.95, roofHeight: 1.9, lift: 0.5, front: 'open', back: 'open', sides: 'open', plaque: '龍井', woodColor: '#4a3428', aged: 0.6, agedSeed: 23 });
-    h.position.y = gTop + 0.02; g.add(h); // 正面（+z）朝下坡、朝来路
+    h.position.y = gTop + 0.02; if (!F) g.add(h); // 正面（+z）朝下坡、朝来路
     // 台基正面下到亭前泥路的石阶（地面往下坡走，用 slopeSteps 式逐级落地）
     { const a2 = ljToW(0, gv + (LJ.gate.d + 1) / 2 - 0.02), Lr = 6, b2 = ljToW(0, gv + (LJ.gate.d + 1) / 2 + Lr); const parts: THREE.BufferGeometry[] = [];
       let y = gTop - 0.16, s0 = 0; const dx = (b2[0] - a2[0]) / Lr, dz = (b2[1] - a2[1]) / Lr;
@@ -270,6 +272,7 @@ export function createLongjing(H: HFn, label?: Label): THREE.Group {
   const pavStone = agedStone(19);
   for (const [nm, [u, v], sides, span] of [['八角亭（振鹭涧）', LJ.oct, 8, 3.6], ['听泉亭', LJ.tingquan, 4, 3.0]] as const) {
     const [lo, hi] = lowHi(u, v, span + 2, span + 2);
+    if (F) { const g = local(u, v, nm); rubbleWall(g, M, 0, 0, span + 1.4, span + 1.4, hi + 0.4, lo - 0.5, `${nm}台基`); label?.(nm, ...((): [number, number, number] => { const [x, z] = ljToW(u, v); return [x, hi + 4, z]; })()); continue; }
     const pav = createStelePavilion({ sides, span, columnHeight: 2.9, overhang: 0.95, roofHeight: 1.9, baseHeight: 0.4, steps: true, content: 'none' }, lo - 0.5, hi, { stone: null as unknown as THREE.Texture, stoneMat: pavStone });
     pav.traverse((o) => { if (o instanceof THREE.Mesh && o.material === pavStone) { o.geometry = meterUV(o.geometry.index ? o.geometry.toNonIndexed() : o.geometry, 2); } }); // 石面按 2 米一张贴（不拉伸）
     const [x, z] = ljToW(u, v); pav.position.set(x, 0, z); pav.rotation.y = ROT + Math.PI / 2; pav.name = nm; root.add(pav); // 台阶（+x）朝涧（−u）
@@ -280,10 +283,10 @@ export function createLongjing(H: HFn, label?: Label): THREE.Group {
   { const [u, v] = LJ.cuifeng, w = 7.4, d = 6.0, [lo, hi] = lowHi(u, v, w + 1.2, d + 1.2), fl = hi + 0.3;
     const g = local(u, v, '翠峰阁'); rubbleWall(g, M, 0, 0, w + 1.2, d + 1.2, fl, lo - 0.5, '翠峰阁台基');
     const h = createHall({ width: w, depth: d, bays: 3, storeys: 2, storey1: 3.4, storey2: 3.0, upperInset: 0.5, skirtOver: 0.8, roofOver: 0.9, roofHeight: 2.0, lift: 0.55, front: 'window', back: 'wall', plaque: '翠峯閣', woodColor: '#4a3428', aged: 0.6, agedSeed: 37 });
-    h.position.y = fl + 0.02; g.add(h);
+    h.position.y = fl + 0.02; if (!F) g.add(h);
     // 阁后一崖如屏：几块大石
     const rk: THREE.BufferGeometry[] = []; for (const [du, dv, r] of [[-3, -6, 1.6], [0, -6.8, 2.0], [3.2, -6.2, 1.5]] as const) { const [x, z] = ljToW(u + du, v + dv), b = boulder(700 + du * 7, r); b.scale(1, 1.6, 1); b.translate(x, G(x, z) + r * 0.4, z); rk.push(b.toNonIndexed()); }
-    root.add(Object.assign(new THREE.Mesh(mergeGeometries(rk), rockMat), { name: '翠峰阁后石崖' }));
+    if (!F) root.add(Object.assign(new THREE.Mesh(mergeGeometries(rk), rockMat), { name: '翠峰阁后石崖' }));
     // 泉台东南角上翠峰阁的石阶（"自龙泓涉磴南上"）：从阁前顺坡往下到泉台边
     // 末级比台面低 3 厘米：不和压顶叠面
     const a = ljToW(T.u1 + 0.6, T.v0 + 1.4), b = ljToW(u - 0.5, v + (d + 1.2) / 2 + 0.02);
@@ -292,7 +295,7 @@ export function createLongjing(H: HFn, label?: Label): THREE.Group {
 
   // ---- 茶坡（12-05 用户："茶树也需要改得真实一点""我让你给茶树建模，你这个茶树还是不像"）：一丛一丛的茶蓬（teaBush：暗绿芯 + 一百多张叶簇卡片），
   //      顺等高线成行，丛距 1.0–1.3 米（丛间有空隙），行距 1.6 米（窄沟走道）；路边、泉台边、一片云和涤心沼周围不种 ----
-  { const variants = Array.from({ length: 5 }, (_, n) => teaBush(4101 + n * 37, 1.0 + (n % 3) * 0.1, 0.82 + (n % 2) * 0.12));
+  if (!F) { const variants = Array.from({ length: 5 }, (_, n) => teaBush(4101 + n * 37, 1.0 + (n % 3) * 0.1, 0.82 + (n % 2) * 0.12));
     const coreMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }), cardMat = new THREE.MeshStandardMaterial({ map: teaLeafTexture(), vertexColors: true, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.55, userData: { envScale: 0.3 } });
     const lists: THREE.Matrix4[][] = variants.map(() => []); let sd = 11; const rr = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
     const zones = TEA_ZONES;
@@ -314,7 +317,7 @@ export function createLongjing(H: HFn, label?: Label): THREE.Group {
     const p = at(-20, 0); label?.('茶坡', p.x, p.y + 4, p.z); }
 
   // ---- 竹、树：石阶两边几片毛竹，坡上樟、枫香、松 ----
-  { const culmTex = bambooCulmTexture(); culmTex.wrapS = culmTex.wrapT = THREE.RepeatWrapping;
+  if (!F) { const culmTex = bambooCulmTexture(); culmTex.wrapS = culmTex.wrapT = THREE.RepeatWrapping;
     const culmMat = new THREE.MeshStandardMaterial({ map: culmTex, color: '#a3ad8c', roughness: 0.6 }), bLeaf = createLeafMaterial('#c9d4b4', speciesLeafTexture('bamboo'));
     const kinds = Array.from({ length: 6 }, (_, k) => bambooCulm(9100 + k * 37, 11 + (k % 3) * 1.8)); const spots: [number, number, number, number][][] = kinds.map(() => []);
     let sd = 29; const rr = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);

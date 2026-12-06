@@ -62,6 +62,7 @@ import { placeYuqian } from './landmarks/yuqianPlace';
 import { placeTaoguang } from './landmarks/taoguangPlace';
 import { placeBeigaofeng } from './landmarks/beigaofengPlace';
 import { placeSanshengshi } from './landmarks/sanshengshiPlace';
+import { placeLongjing } from './landmarks/longjingPlace';
 import { placeLyTgPath } from './landmarks/lyTgPath';
 import baochuSurround from '../data/features/baochu-surround.json';
 import yulouData from '../data/features/yulou.json';
@@ -2039,6 +2040,15 @@ async function build() {
   // 三生石（下天竺寺后、莲花峰东麓，约 1915；2026-12-05 用户审过设计稿 design/sanshengshi.html v3："可以，并入3D图吧，tab加在下天竺后面"）：
   // 一整块风化石灰岩 + 六块小石、篆书刻字、垂藤、泥路接下天竺西边、林子；不改地貌，贴主地形网格（sanshengshiPlace.ts）。?nosss 调试对照
   if (!query.has('nosss')) { scene.add(placeSanshengshi(terrain, [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])])); tmark('三生石'); }
+  // 龙井（风篁岭东坡、龙泓涧头，约 1915；寺不建；2026-12-05 用户审过设计稿 design/longjing.html 设计稿 3："你现在去3D大图上把龙井的地基打一下，merge to main"）：
+  // 第一步只打地基：泉台和圆池方池、过溪亭台基、百级石阶、亭阁台基、涤心沼、龙泓涧溪水、泥路石板桥；溪床一带铺 0.5 米局部地面（longjingPlace.ts）。?nolj 调试对照
+  if (!query.has('nolj')) {
+    const lj = placeLongjing(terrain, [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])], { normals, sunDir: atmo.sunDir, color: WATER, layer: TZ_REFLECT, create: createCanalWater }, { foundation: true });
+    scene.add(lj.group, ...lj.waterMeshes);
+    for (const o of [atmo.sky, terrain.mesh, vegGroup, lj.group]) o.traverse((c) => c.layers.enable(TZ_REFLECT));
+    water.hideInReflection.push(...lj.waterMeshes);
+    tmark('龙井');
+  }
   // 孤山路（环孤山一圈的石板游步道，约 1915；2026-12-04 用户审过设计稿 design/gushanroad.html v4："画在3D大图上，并入main"）：
   // 西泠桥东南头 → 南岸经俞楼、孤山公园 → 东岸接白堤；北岸小径经放鹤亭、九曲桥 → 接白堤（gushanRoadPlace.ts）。?nogr 调试对照
   // 冯小青墓（孤山北麓，约 1915；2026-12-04 用户审过设计稿 design/fengxiaoqing.html："加到3D里"）：离北岸小径十几米，和孤山路共用一块局部地面（先路、再挖池削亭基）。?nofxq 调试对照
@@ -2236,6 +2246,9 @@ async function build() {
     { name: '下天竺', x: -4470, z: 2380, radius: 70,
       view: { position: V(-4420, 110, 2490), target: V(-4475, 62, 2400) } },
     // 三生石：石前东边泥路上往西看刻字面（2026-12-05）
+    // 龙井：亭前下坡东北往西南看过溪亭、石阶、泉台（2026-12-05 打地基）
+    { name: '龙井', x: -3845, z: 4088, radius: 70,
+      view: { position: V(-3751, 135, 4016), target: V(-3845, 95, 4090) } },
     { name: '三生石', x: -4716, z: 2402, radius: 25,
       view: { position: V(-4701, 85.5, 2407), target: V(-4716, 91.5, 2402) } },
     { name: '抱朴道院', x: -840, z: -140, radius: 80,
