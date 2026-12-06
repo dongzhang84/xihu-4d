@@ -1722,7 +1722,7 @@ async function build() {
       if (!query.has('noshore')) scene.add(shore); // ?noshore：调试对照（地形格点、植被照样改了，只是不画岸带和驳岸）
       // 湖滨公园（一至五公园，约 1915；2026-12-05 用户审过 design/hubinpark.html："可以了，加到 3D 原图上面去，然后 merge to main"）：
       // 草坪、条石驳岸和矮墙、码头石阶、新栽小树、山石、砖门垛、乱石边花坛、靠路老树；路东一排木店屋（createShophouse）。?nohubin 调试对照
-      if (!query.has('nohubin')) { scene.add(placeHubinPark({ heightAt: terrain.heightAt, groundAt: gAt, terrainMesh: terrain.mesh, vegGroups: [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])] })); tmark('湖滨公园'); }
+      if (!query.has('nohubin')) { scene.add(placeHubinPark({ heightAt: terrain.heightAt, groundAt: gAt, terrainMesh: terrain.mesh, city, vegGroups: [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])] })); tmark('湖滨公园'); }
       // 吴山（城隍山）山上民居、大樟树、山顶小庙（约 1915；2026-12-05 用户审过 design/wushan.html 设计稿 4："就可以直接 merge 到 3D 的那个 main branch 了"）：
       // 房子造在整平的地上、四周平滑接回原坡，山上铺 0.5 米局部地面（landmarks/wushanPlace.ts）。?nows 调试对照
       if (!query.has('nows')) { scene.add(placeWushan(terrain, [vegGroup, hillDetGroup].filter((g): g is THREE.Object3D => !!g))); tmark('吴山'); }
