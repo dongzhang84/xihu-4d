@@ -43,13 +43,38 @@ export const WS_CAMPHOR = { x: 1266, z: 2478 };
 export const WS_TEMPLE = { x: 1270, z: 2694 };
 
 /** 山上的路：山脊上南北一条（经过城隍庙旧址西边），往东北一条下到鼓楼方向；往北一段石阶下到城里（河坊街一带） */
-export const WS_PATHS: { name: string; w: number; pts: P2[]; houses: boolean }[] = [
+export type WsPath = { name: string; w: number; pts: P2[]; houses: boolean; stairs?: boolean };
+export const WS_PATHS: WsPath[] = [
   { name: '山脊路', w: 2.6, houses: true, pts: [[1262, 2392], [1258, 2430], [1254, 2462], [1240, 2492], [1238, 2530], [1240, 2566], [1250, 2600], [1258, 2636], [1266, 2668], [1270, 2686]] },
   { name: '东北路', w: 2.4, houses: true, pts: [[1258, 2440], [1290, 2420], [1330, 2398], [1376, 2384], [1420, 2372], [1452, 2350], [1478, 2320], [1494, 2290]] },
-  { name: '下山石阶', w: 2.0, houses: false, pts: [[1376, 2384], [1372, 2350], [1366, 2318], [1362, 2290], [1360, 2262]] },
+  { name: '下山石阶', w: 2.0, houses: false, stairs: true, pts: [[1376, 2384], [1372, 2350], [1366, 2318], [1362, 2290], [1360, 2262]] },
 ];
 
-export function createWushan(H: HFn, label?: Label): THREE.Group {
+/**
+ * 山上的路头接到城里最近的街巷（12-05 晚用户："山上的道路要接上城里的路"）：山脊路北头、南头，东北路东头，下山石阶下头。
+ * 各找 300 米内最近的一段街巷，直线连过去、伸进路面 1 米；平均坡度超过 0.2 的做石阶，否则石板路。设计页没有城里的路，不接。
+ */
+export function wushanConnectors(H: HFn, roads: { pts: [number, number][]; width: number }[]): WsPath[] {
+  const ends: [string, P2][] = [['山脊路北头', WS_PATHS[0].pts[0]], ['山脊路南头', WS_PATHS[0].pts[WS_PATHS[0].pts.length - 1]], ['东北路东头', WS_PATHS[1].pts[WS_PATHS[1].pts.length - 1]], ['下山石阶下头', WS_PATHS[2].pts[WS_PATHS[2].pts.length - 1]]];
+  const out: WsPath[] = [];
+  for (const [nm, [x, z]] of ends) {
+    let best = { d: 300, px: 0, pz: 0, hw: 0 };
+    for (const r of roads) for (let k = 1; k < r.pts.length; k++) {
+      const [ax, az] = r.pts[k - 1], [bx, bz] = r.pts[k], dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2));
+      const px = ax + dx * t, pz = az + dz * t, d = Math.hypot(px - x, pz - z);
+      if (d < best.d) best = { d, px, pz, hw: r.width / 2 };
+    }
+    if (best.d >= 300 || best.d < 2) continue;
+    const ux = (best.px - x) / best.d, uz = (best.pz - z) / best.d, L = best.d + 1;
+    const ex = x + ux * L, ez = z + uz * L, n = Math.max(2, Math.ceil(L / 8));
+    const pts: P2[] = Array.from({ length: n + 1 }, (_, i) => [x + ((ex - x) * i) / n, z + ((ez - z) * i) / n] as P2);
+    const grade = Math.abs(H(x, z) - H(ex, ez)) / L;
+    out.push({ name: `接城里的路（${nm}）`, w: 2.0, houses: false, stairs: grade > 0.2, pts });
+  }
+  return out;
+}
+
+export function createWushan(H: HFn, label?: Label, opts: { roads?: { pts: [number, number][]; width: number }[] } = {}): THREE.Group {
   const root = new THREE.Group(); root.name = '吴山（约 1915）';
   const M = xilingStone();
   const WS_LOWEST = 26; // 山脚 26 米以下是城里（城里的院落另算），不放
@@ -68,7 +93,9 @@ export function createWushan(H: HFn, label?: Label): THREE.Group {
     }
     return out;
   };
-  for (const p of WS_PATHS) for (const q of resample(p.pts, 0.5)) for (let d = -p.w / 2 - 1; d <= p.w / 2 + 1; d += 0.5) mark(q.x - q.tz * d, q.z + q.tx * d); // 路两边各让 1 米
+  const PATHS = [...WS_PATHS, ...(opts.roads ? wushanConnectors(H, opts.roads) : [])];
+  root.userData.connectors = PATHS.slice(WS_PATHS.length).map((p) => `${p.name}${p.stairs ? '（石阶）' : ''} ${Math.round(Math.hypot(p.pts[p.pts.length - 1][0] - p.pts[0][0], p.pts[p.pts.length - 1][1] - p.pts[0][1]))} 米`);
+  for (const p of PATHS) for (const q of resample(p.pts, 0.5)) for (let d = -p.w / 2 - 1; d <= p.w / 2 + 1; d += 0.5) mark(q.x - q.tz * d, q.z + q.tx * d); // 路两边各让 1 米
 
   // 垫块：房子底下整平的一块（中心、面宽方向 (ax, az)、进深方向 (bx, bz)、半宽、半深、地面高）
   type Pad = { x: number; z: number; ax: number; az: number; bx: number; bz: number; hw: number; hd: number; f: number; mean: number; gx: number; gz: number; house: boolean; dead?: boolean };
@@ -234,15 +261,16 @@ export function createWushan(H: HFn, label?: Label): THREE.Group {
 
   // ---- 路（整平后的地面上）：石板路贴地 + 0.1；下山石阶一级级 ----
   const pathGeos: THREE.BufferGeometry[] = [], stepGeos: THREE.BufferGeometry[] = [];
-  for (const p of WS_PATHS) {
+  for (const p of PATHS) {
     const s = resample(p.pts, 0.5), hw = p.w / 2;
-    if (p.name === '下山石阶') {
+    const lift = p.pts.some(([x, z]) => x < WS_BOX.x0 || x > WS_BOX.x1 || z < WS_BOX.z0 || z > WS_BOX.z1) ? 0.3 : 0; // 伸出 WS_BOX 的（接城里的路）：外面是 12.5 米一格的主地形，三角面和双线性高差几十厘米，抬高一点免得埋进地里
+    if (p.stairs) {
       // 一级级：每 0.36 米一级，踏面取这一级里最高的地面 + 0.12，往下 0.5 米埋进地里（不挖）
       const st = resample(p.pts, 0.36);
       for (let i = 0; i < st.length - 1; i++) {
         const a = st[i], b = st[i + 1], cx = (a.x + b.x) / 2, cz = (a.z + b.z) / 2;
         let top = -Infinity; for (const d of [-hw, 0, hw]) top = Math.max(top, G(a.x - a.tz * d, a.z + a.tx * d), G(b.x - a.tz * d, b.z + a.tx * d));
-        top = Math.round((top + 0.12) / 0.04) * 0.04;
+        top = Math.round((top + 0.12 + lift) / 0.04) * 0.04;
         const g = new THREE.BoxGeometry(p.w, 0.6, 0.4); g.rotateY(Math.atan2(a.tx, a.tz)); g.translate(cx, top - 0.3, cz); stepGeos.push(g);
       }
       continue;
@@ -252,7 +280,7 @@ export function createWushan(H: HFn, label?: Label): THREE.Group {
     const nW = 5; let along = 0;
     s.forEach((q, i) => {
       if (i) along += Math.hypot(q.x - s[i - 1].x, q.z - s[i - 1].z);
-      for (let j = 0; j < nW; j++) { const d = -hw + (p.w * j) / (nW - 1), x = q.x - q.tz * d, z = q.z + q.tx * d; pos.push(x, G(x, z) + 0.1, z); uv.push(d / 2, along / 2); }
+      for (let j = 0; j < nW; j++) { const d = -hw + (p.w * j) / (nW - 1), x = q.x - q.tz * d, z = q.z + q.tx * d; pos.push(x, G(x, z) + 0.1 + lift, z); uv.push(d / 2, along / 2); }
       if (i) for (let j = 0; j < nW - 1; j++) { const a = (i - 1) * nW + j, b = a + nW; idx.push(a, b, a + 1, a + 1, b, b + 1); }
     });
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
