@@ -147,7 +147,7 @@ export function createLongjing(H: HFn, label?: Label): THREE.Group {
     { const st = createTaihuStone(2.2, 41); st.position.set(Lx(-3.6), top - 0.05, Lz(-2.6)); g.add(st); }
     // 方池外出水口：一道石槽通到涧
     { const s = new THREE.Mesh(meterUV(new THREE.BoxGeometry(4.2, 0.12, 0.4), 2), M.slab); s.position.set(Lx(pu + pw / 2 + 2.4), top + 0.06, Lz(pv)); g.add(s); }
-    label?.('龙井（小圆池）', ...(() => { const p = at(wu, wv); return [p.x, top + 4, p.z] as const; })());
+    label?.('龙井泉（圆石栏小池）', ...(() => { const p = at(wu, wv); return [p.x, top + 4, p.z] as const; })());
     label?.('玉泓池（方池）', ...(() => { const p = at(pu, pv); return [p.x, top + 3, p.z] as const; })());
     label?.('神运石', ...(() => { const p = at(-3.6, -2.6); return [p.x, top + 5, p.z] as const; })());
   }
