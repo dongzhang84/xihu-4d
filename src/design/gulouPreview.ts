@@ -17,7 +17,7 @@ const H = (x: number, z: number) => {
   const at = (ii: number, jj: number) => raw[jj * meta.nx + ii] * meta.unit;
   return at(i, j) * (1 - u) * (1 - w) + at(i + 1, j) * u * (1 - w) + at(i, j + 1) * (1 - u) * w + at(i + 1, j + 1) * u * w;
 };
-const site = createGulou(H, (t, x, y, z) => { const [wx, wz] = glToW(x, z); label(t, wx, y, wz, 1.6); });
+const site = createGulou(H, (t, x, y, z) => { const [wx, wz] = glToW(x, z); label(t, wx, y, wz, 1.6); }, { foundation: query.get('mode') === 'foundation' }); /* ?mode=foundation 只看地基（同主地图第一步） */
 scene.add(site);
 const [CX, CZ] = glToW(0, 0);
 {

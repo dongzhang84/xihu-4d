@@ -17,7 +17,8 @@ import { xilingStone } from './xiling';
  * 位置：模型里的御街（city-1915.json）上、望江门直街路口北约 25 米（OSM 今天重建的鼓楼在西边 44 米，老地图误差内）。
  * 局部坐标：原点城台中心地面，+z 顺御街往北，+x 横跨街；组转 GL_ROT。
  */
-export const GL_ORIGIN: [number, number] = [1944.0, 2293.8];
+// 12-06 主地图打地基：在主地图里沿门洞横断面打射线量过，御街（城里石板路，宽约 6 米）中心比原来的点往西 0.5 米、走向平行，原点挪到路中心
+export const GL_ORIGIN: [number, number] = [1943.5, 2293.74];
 export const GL_ROT = Math.atan2(0.1228, -0.9925); // 局部 +z → 世界 (0.123, −0.993)，顺御街往北
 
 type HFn = (x: number, z: number) => number;
@@ -39,7 +40,18 @@ function archedSlab(w: number, h: number, y0: number, holes: [number, number, nu
   return g.translate(0, y0, z0 - t / 2);
 }
 
-export function createGulou(H: HFn, label?: (t: string, x: number, y: number, z: number) => void): THREE.Group {
+/** 主地图：城里院落让开（城台 + 西侧台阶，外放约 1.5 米）；给 createCity 的 reserve */
+export function gulouReserve(): { box: [number, number, number, number]; at: (x: number, z: number) => boolean } {
+  const L = { x0: -12.5, x1: 14.8, z0: -16, z1: 7.5 }, pts = [[L.x0, L.z0], [L.x1, L.z0], [L.x1, L.z1], [L.x0, L.z1]].map(([x, z]) => glToW(x, z));
+  const c = Math.cos(GL_ROT), s = Math.sin(GL_ROT);
+  return { box: [Math.min(...pts.map((p) => p[0])), Math.max(...pts.map((p) => p[0])), Math.min(...pts.map((p) => p[1])), Math.max(...pts.map((p) => p[1]))], at: (x, z) => {
+    const dx = x - GL_ORIGIN[0], dz = z - GL_ORIGIN[1], lx = dx * c - dz * s, lz = dx * s + dz * c;
+    return lx > L.x0 && lx < L.x1 && lz > L.z0 && lz < L.z1;
+  } };
+}
+
+export function createGulou(H: HFn, label?: (t: string, x: number, y: number, z: number) => void, opt: { foundation?: boolean } = {}): THREE.Group {
+  const B = !opt.foundation; // false = 只打地基（主地图第一步）：城台、门洞路面、上台石阶；不放台上的楼、垛墙
   const root = new THREE.Group(); root.name = '鼓楼（约 1915）';
   root.position.set(GL_ORIGIN[0], 0, GL_ORIGIN[1]); root.rotation.y = GL_ROT;
   const G = (lx: number, lz: number) => H(...glToW(lx, lz));
@@ -49,7 +61,7 @@ export function createGulou(H: HFn, label?: (t: string, x: number, y: number, z:
   // ---- 城台：横跨街 22（x）× 顺街 12（z），按占地最高地面起 8.5 米；脚下砌到最低地面下 0.5（不挖） ----
   const PW = 22, PD = 12, PH = 8.5;
   let gHi = -Infinity, gLo = Infinity; for (let x = -PW / 2; x <= PW / 2; x += 1) for (let z = -PD / 2; z <= PD / 2; z += 1) { const g = G(x, z); gHi = Math.max(gHi, g); gLo = Math.min(gLo, g); }
-  const Y0 = Math.round(gHi * 20) / 20, foot = gLo - 0.5, TOP = Y0 + PH;
+  const Y0 = Math.round(G(0, 0) * 20) / 20, foot = Math.min(gLo, Y0) - 0.5, TOP = Y0 + PH; void gHi; // 12-06：门洞地面跟御街路面走（街中心的地面），原来取占地最高处，主地图里比御街高 0.3
   const stoneMat = M.rubble; // 照片：城台石面粗、灰
   { // 城台身：侧面轮廓（x–y，门洞宽 5.5、起拱 4.25、拱顶 7.0）沿 z 挤出；门洞底从街面（Y0）起
     const sh = new THREE.Shape([new THREE.Vector2(-PW / 2, foot), new THREE.Vector2(PW / 2, foot), new THREE.Vector2(PW / 2, TOP), new THREE.Vector2(-PW / 2, TOP)]);
@@ -60,7 +72,7 @@ export function createGulou(H: HFn, label?: (t: string, x: number, y: number, z:
     const g = new THREE.ExtrudeGeometry(sh, { depth: PD, bevelEnabled: false, curveSegments: 20 }).translate(0, 0, -PD / 2);
     add(meterUV(g, 2.5), stoneMat, '城台');
     // 门洞里的路面（顺街铺石，高出街面 3 厘米）、拱圈石（门洞口一圈浅色条石，凸出 6 厘米）
-    add(meterUV(box(2 * r - 0.04, 0.6, PD + 1.2, 0, Y0 + 0.03 - 0.3, 0), 2), M.slab, '门洞路面');
+    add(meterUV(box(2 * r - 0.04, 0.6, PD + 0.2, 0, Y0 + 0.13 - 0.3, 0), 2), M.slab, '门洞路面'); /* 面比街中心地面高 13 厘米，盖过城里石板路（主地图量过路面约高 10 厘米）；长只比城台多 0.2 */
     for (const sz of [-1, 1]) {
       const ring = new THREE.Shape(); ring.absarc(0, 0, r + 0.45, 0, Math.PI, false); ring.lineTo(-r, 0); ring.absarc(0, 0, r, Math.PI, 0, true); ring.lineTo(r + 0.45, 0);
       const rg = new THREE.ExtrudeGeometry(ring, { depth: 0.06, bevelEnabled: false, curveSegments: 20 }).translate(0, sp, sz > 0 ? PD / 2 : -PD / 2 - 0.06);
@@ -71,13 +83,13 @@ export function createGulou(H: HFn, label?: (t: string, x: number, y: number, z:
     label?.('城台门洞（御街穿过）', 0, Y0 + 3, PD / 2 + 4);
   }
 
-  // ---- 台上白楼：面阔 18、进深 9；下层正背面拱廊（4 拱），上层圆窗；两坡瓦顶、吻兽 ----
+  // ---- 台上白楼：面阔 18、进深 9；下层正背面拱廊（4 拱），上层圆窗；两坡瓦顶、吻兽（地基模式不放） ----
   const white = new THREE.MeshStandardMaterial({ map: agedWallTexture(1915, 0.45, 0.05, 0.5), color: '#e6e1d6', roughness: 0.95 });
   const dark = new THREE.MeshStandardMaterial({ color: '#191512', roughness: 1, userData: { envScale: 0.05 } });
   const grey = new THREE.MeshStandardMaterial({ color: '#8c8a84', roughness: 0.95, userData: { envScale: 0.3 } });
   const BW = 19.6, BD = 9.4, H1 = 3.6, H2 = 2.6, B0 = TOP + 0.1; // 照片：楼几乎占满城台面阔；楼底比压顶高 5 厘米
   const AX = [-7.35, -2.45, 2.45, 7.35]; // 四个拱、圆窗的中心
-  {
+  if (B) {
     // 下层：正、背两面拱廊墙（4 个圆拱，拱宽 3.0、起拱 2.4），厚 0.45；里面退 1.5 是实墙（深色门窗洞），中间廊下地面
     const holes: [number, number, number][] = AX.map((x) => [x, 3.3, 1.6]); // 12-06 用户："一层还是太高了，稍微矮一点点"——下层 4.4 → 3.6，拱起拱 2.5 → 1.6
     // 12-06 用户（对照 1934 照片）："有黑色的拱门，拱门之间还有一条黑色的竖线"：拱洞里一片黑（去掉廊后格子门、栏杆），每根方柱正中一道黑竖条
@@ -137,7 +149,7 @@ export function createGulou(H: HFn, label?: (t: string, x: number, y: number, z:
   // ---- 台顶垛墙（用户 12-06："台子上面没有城垛子"）：沿城台四边一圈，底墙高 1.0、上面垛子 0.6（垛宽 0.9、垛口 0.5），厚 0.45，外皮和台身外皮齐（压顶出 0.2 在外）；
   // 西侧（+x）对着台阶顶平台开口。楼和垛墙之间留一圈走道
   const WT = TOP + 0.05, WH = 1.0, MH = 0.6, WTh = 0.45, OPEN: [number, number] = [3.0, 5.2]; // 西侧开口的 z 范围
-  {
+  if (B) {
     const seg = (x0: number, z0: number, x1: number, z1: number) => { // 一段垛墙（轴对齐）：底墙 + 垛子（垛子比底墙窄 4 厘米、往下插 2 厘米，不同平面）
       const lx = x1 - x0, lz = z1 - z0, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
       add(meterUV(box(lx, WH + 0.05, lz, cx, WT - 0.05 + (WH + 0.05) / 2, cz), 2), stoneMat, '垛墙');
@@ -150,9 +162,9 @@ export function createGulou(H: HFn, label?: (t: string, x: number, y: number, z:
       }
     };
     const X = PW / 2, Z = PD / 2;
-    seg(-X, Z - WTh, X, Z); seg(-X, -Z, X, -Z + WTh); // 北、南（正面、背面）全长
-    seg(-X + 0.02, -Z + WTh, -X + WTh, Z - WTh); // 东侧：夹在南北两段之间，外皮缩 2 厘米
-    seg(X - WTh, -Z + WTh, X - 0.02, OPEN[0]); seg(X - WTh, OPEN[1], X - 0.02, Z - WTh); // 西侧两段，中间是台阶口
+    // 12-06 用户选 B：正面、背面（御街那两面）不做垛墙（照片里拱廊下面就是压顶线），只做东西两侧，各占满城台进深（两头缩 2 厘米）
+    seg(-X + 0.02, -Z + 0.02, -X + WTh, Z - 0.02); // 东侧
+    seg(X - WTh, -Z + 0.02, X - 0.02, OPEN[0]); seg(X - WTh, OPEN[1], X - 0.02, Z - 0.02); // 西侧两段，中间是台阶口
   }
 
   // ---- 上台的石阶（马道）[推测：照片看不到，按城门楼常例]（用户 12-06："你这鼓楼怎么上去啊？"）：城台西侧（+x，靠吴山）贴台身一道条石台阶，

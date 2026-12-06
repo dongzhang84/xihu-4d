@@ -69,6 +69,7 @@ import { placeZhijiang } from './landmarks/zhijiangPlace';
 import { placeHubinPark, inHubinPark, hubinReserve } from './landmarks/hubinPlace';
 import { placeWushan, wushanReserve } from './landmarks/wushanPlace';
 import { createHuxueyan, huxueyanReserve, hxyInside, huxueyanRocks } from './landmarks/huxueyan';
+import { createGulou, gulouReserve } from './landmarks/gulou';
 import { placeHuqingyu, huqingyuReserve, inHuqingyu } from './landmarks/huqingyuPlace';
 import { placeChengzhan, chengzhanReserve, inChengzhan } from './landmarks/chengzhanPlace';
 /** 城里留地（cityHouses 的 reserve）合并：湖滨公园、吴山 */
@@ -1693,7 +1694,7 @@ async function build() {
     const inLake = pip(lakeRing); // 点在西湖里：分带加速（原来每次过 1,197 条边，加载时 3.3 秒），结果逐位相同（geo/pip.ts）
     const cityWallTop = (bridgeMats.deck as THREE.MeshStandardMaterial).clone();
     cityWallTop.color.multiplyScalar(0.85); cityWallTop.side = THREE.DoubleSide; // 城墙顶：桥面那张铺地条石，和城墙一样旧暗一点
-    const city = await createCity(cityData as unknown as CityData, { yieldFn, heightAt: vegHeightAt, wallMat: cityWall, wallTopMat: cityWallTop, terrainMeta: terrain.meta, terrainMesh: terrain.mesh, inLake, reserve: joinReserve(query.has('nohubin') ? undefined : hubinReserve(terrain.heightAt), query.has('nows') ? undefined : wushanReserve(terrain.heightAt), query.has('nohxy') ? undefined : huxueyanReserve(), query.has('nohqy') ? undefined : huqingyuReserve(), query.has('nocz') ? undefined : chengzhanReserve()), laneAvoid: (x, z) => (!query.has('nohqy') && inHuqingyu(x, z)) || (!query.has('nocz') && inChengzhan(x, z, 2)), lakeRings: geo.lake.outer as [number, number][][], canalWater: water.calmMaterial(), innerWaterExternal: true, roadTex: { dirt: cwTex.dirt, dirtNormal: cwTex.dirtNormal, worn: cwTex.worn } }); // 原始地面高：河道格子挖下去了，城墙、城门、地面按原来的高度放
+    const city = await createCity(cityData as unknown as CityData, { yieldFn, heightAt: vegHeightAt, wallMat: cityWall, wallTopMat: cityWallTop, terrainMeta: terrain.meta, terrainMesh: terrain.mesh, inLake, reserve: joinReserve(query.has('nohubin') ? undefined : hubinReserve(terrain.heightAt), query.has('nows') ? undefined : wushanReserve(terrain.heightAt), query.has('nohxy') ? undefined : huxueyanReserve(), query.has('nogl') ? undefined : gulouReserve(), query.has('nohqy') ? undefined : huqingyuReserve(), query.has('nocz') ? undefined : chengzhanReserve()), laneAvoid: (x, z) => (!query.has('nohqy') && inHuqingyu(x, z)) || (!query.has('nocz') && inChengzhan(x, z, 2)), lakeRings: geo.lake.outer as [number, number][][], canalWater: water.calmMaterial(), innerWaterExternal: true, roadTex: { dirt: cwTex.dirt, dirtNormal: cwTex.dirtNormal, worn: cwTex.worn } }); // 原始地面高：河道格子挖下去了，城墙、城门、地面按原来的高度放
     scene.add(city);
     citySurfaceAt = city.userData.surfaceAt;
     // 胡庆余堂（约 1915；12-06 用户审过 design/huqingyu.html 设计稿 3 后："在 3D main 上找到胡庆余堂的位置，打地基"；看过地基："弄完以后直接在地基上盖房子"）：
@@ -1786,6 +1787,9 @@ async function build() {
         }
         tmark('胡雪岩故居');
       }
+      // 鼓楼（镇海楼，约 1915；2026-12-06 用户审过 design/gulou.html v3："那你把鼓楼的地基画在 3D 图上。而且中间是要穿过御街"）：
+      // 城台骑在模型的御街（城里石板路）上，门洞对着路中心（主地图里射线量过）；第一步只打地基（城台、门洞路面、西侧上台石阶），城里院落让开。?glfull 放全套，?nogl 对照
+      if (!query.has('nogl')) { const gl = createGulou(gAt, undefined, { foundation: !query.has('glfull') }); scene.add(gl); tmark('鼓楼'); }
       // 柳浪闻莺：岸带铺在它上面、岸边地形压到了水下，石板道和树按最终地面重新落地，再沿湖岸种一排柳树（12-03 用户："钱王祠前的路断了""几棵树在水里""没有很多柳树"）
       if (liulangGrp) {
         const llg = liulangGrp, band = query.has('noshore') ? null : (shore.getObjectByName('湖岸岸带') as THREE.Mesh | undefined);
@@ -2388,6 +2392,9 @@ async function build() {
     // 吴山：12-05 用户给的截图视角——山顶小庙后上方往北偏西看，近处小庙和石灰岩、山脊路上的民居，远处满城屋顶、西湖、宝石山保俶塔
     //（原来：东北方山腰上空往西南看，position (1440, 140, 2330)、target (1268, 62, 2490)）
     // 胡雪岩故居：元宝街东南上空往西北看（设计页 bird 机位，12-06 打地基）
+    // 鼓楼：御街北边上空往南看城台、门洞（1933 照片的方向，12-06 打地基）
+    { name: '鼓楼', x: 1943.5, z: 2293.7, radius: 50,
+      view: { position: V(1943.1, 36, 2248.3), target: V(1943.5, 14.6, 2293.7) } },
     { name: '胡雪岩宅', x: 2044, z: 2370, radius: 80, // 按钮名（12-06 用户："tab 胡雪岩故居改成胡雪岩宅"）
       view: { position: V(2078, 75, 2463), target: V(2040, 9, 2368) } },
     { name: '吴山', x: 1270, z: 2500, radius: 150,
