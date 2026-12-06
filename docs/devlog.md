@@ -8,6 +8,16 @@
 
 ---
 
+## 2026-12-06 张公祠盖起来（主地图 v2 全套）
+
+用户："可以了，把张公祠盖起来，然后merge to main，注意docs记录，我们改了多少版本的张公祠！"
+- main.ts：`placeZhanggongci(..., { foundation: query.has('zgbase') })` 放全套；`ZG_TAIHU` 进总的 `prebuildTaihu` 清单，放之前 `await`（P05）。
+- 游船原来停在驳岸外 2.3 米（v −2.3），驳岸挪出去 3 米后压在草地上，改到 v −5.6。
+- 补景点卡 `docs/research/张公祠.md`（原来没写，代码注释里引了它），`design/README.md` 加一节和表格一行，图放 `design/张公祠/`。
+- 版本：设计稿 1 改 8 轮、主地图地基 4 轮、v2 全套 1 轮，一共 13 次（另 1 次合并）。明细见 `design/README.md` 张公祠一节。
+
+---
+
 ## 2026-12-06 之江大学主地图打地基
 
 - 用户："可以了。先在main 3D上打一下地基。"

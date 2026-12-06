@@ -43,6 +43,7 @@ import { placeFanghe } from './landmarks/fanghePlace';
 import { placeJianpao } from './landmarks/jianpaoPlace';
 import { placeBaoqing } from './landmarks/baoqingPlace';
 import { placeZhanggongci } from './landmarks/zhanggongciPlace';
+import { ZG_TAIHU } from './landmarks/zhanggongci';
 import { placeGuyun } from './landmarks/guyunPlace';
 import { placeBaopu } from './landmarks/baopuPlace';
 import { placeTianzhu, placeTianzhuRoad } from './landmarks/tianzhuPlace';
@@ -276,7 +277,7 @@ async function build() {
   const guoRocks = guozhuangRocks(guozhuangData as unknown as GuoData & { pools: { name: string; rect: number[] }[] }).map((r) => [r.h, r.seed] as [number, number]);
   const yuRocks = yulouRocks(yulouData);
   const wlRocks = wenlangeRocks(wenlanData as unknown as WenlanData);
-  prebuildTaihu([...santanRocks, ...huagangRocks, ...jiangRocks, ...liulangRocks, ...guoRocks, ...yuRocks, ...wlRocks, ...BAOPU_ROCKS, ...LJ_ROCKS]);
+  prebuildTaihu([...santanRocks, ...huagangRocks, ...jiangRocks, ...liulangRocks, ...guoRocks, ...yuRocks, ...wlRocks, ...BAOPU_ROCKS, ...LJ_ROCKS, ...ZG_TAIHU.map(([, , h, sd]) => [h, sd] as [number, number])]);
   setMaxAnisotropy(renderer.capabilities.getMaxAnisotropy());
   // 后面要用的贴图、数据一开始就同时发出请求（12-03 加载优化：原来一批下完再下一批，石径贴图还在生成断桥以后才开始下），下面照原来的顺序 await
   const preStone = Promise.all([
@@ -2040,7 +2041,9 @@ async function build() {
   tmark('抱青别墅');
   // 张公祠（今望湖楼址，约 1915；2026-12-05 用户审过设计稿 design/zhanggongci.html 设计稿 1："可以了。3D main先打地基"）：断桥北口往东湖边，
   // 整片压成湖面上 1 米平地、30 米缓坡接回（DEM 这一带被树冠顶高，用户选"压低成照片的样子"）。第一步只打地基：驳岸、湖边小路、铺地、方池、曲桥、台明台阶、正殿月台。?nozg 调试对照
-  const zhanggongci = query.has('nozg') ? new THREE.Group() : placeZhanggongci(terrain, [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])], { foundation: true });
+  // 12-06 用户："把张公祠盖起来，然后merge to main"——放全套（房子、墙、树、太湖石、船），?zgbase 只看地基
+  if (!query.has('nozg') && !query.has('zgbase')) await prebuildTaihu(ZG_TAIHU.map(([, , h, sd]) => [h, sd] as [number, number]));
+  const zhanggongci = query.has('nozg') ? new THREE.Group() : placeZhanggongci(terrain, [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])], { foundation: query.has('zgbase') });
   // 断桥碑亭：张公祠把北岸削到 1 米后，亭子还在原地面高度，台基露出一截、台阶悬空（12-05 晚用户："断桥的亭子太高了，楼梯都悬浮了……压低这个亭子"）。按削低后的地面整座往下挪
   if (pav && zhanggongci.userData.groundAt) {
     const gA = zhanggongci.userData.groundAt as (x: number, z: number) => number;

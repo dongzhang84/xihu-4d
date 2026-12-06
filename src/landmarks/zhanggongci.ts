@@ -453,7 +453,7 @@ export function createZhanggongci(H: (x: number, z: number) => number, label?: (
     for (const zs of [1, -1]) boat.add(new THREE.Mesh(new THREE.PlaneGeometry(5.6, 0.8).rotateY(zs > 0 ? 0 : Math.PI).translate(-0.3, 1.45, zs * 1.012), latMat));
     const roof = new THREE.CylinderGeometry(1.25, 1.25, 6.6, 16, 1, false, -0.85, 1.7).rotateZ(Math.PI / 2).scale(1, 0.4, 1).translate(-0.3, 1.95, 0);
     boat.add(new THREE.Mesh(roof, new THREE.MeshStandardMaterial({ color: '#4d4537', roughness: 0.9, side: THREE.DoubleSide })));
-    boat.position.set(13.6, 0, 2.3); boat.name = '游船（东门口）'; grp.add(boat);
+    boat.position.set(13.6, 0, 5.6); /* 12-06 驳岸往湖里挪了 3 米（小路外一条草地），船跟着挪出去，停在驳岸外 */ boat.name = '游船（东门口）'; grp.add(boat);
   }
 
   // ---------------- 太湖石（池北碎石场、小院）----------------
