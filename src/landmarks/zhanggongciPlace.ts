@@ -18,11 +18,20 @@ export function placeZhanggongci(terrain: { mesh: THREE.Mesh; meta: { nx: number
     return at(i, j) * (1 - a) * (1 - b) + at(i + 1, j) * a * (1 - b) + at(i, j + 1) * (1 - a) * b + at(i + 1, j + 1) * a * b;
   };
   const dem = (x: number, z: number) => sample(x, z, pa, 1);
-  const G0 = zgGround(dem);
+  const sm0 = THREE.MathUtils.smoothstep;
+  // 12-05 用户："这里岸也不长，从断桥的亭子到护城河，都给我压低海拔到张公祠的海拔……后面的斜坡也太突兀，要缓缓地倾斜"：
+  // DEM 沿北岸是一道 4–13 米的假土埂（树冠没扣干净），埂后城外平地本来就只有 0.8 米。断桥碑亭（49, −51）以东到西护城河口（551, −201）这一条湖岸，
+  // 削到不高于张公祠园子（1 米），往北到 zN(x)；西头（碑亭往西）60 米、北边 70 米、东头 30 米缓缓接回原地形。碑亭脚下原来 1.6 米，削到 1 米，台基往下本来埋到 −1.5，不悬空。
+  const SHORE = { x0: 55, x1: 545, Z: [[60, -300], [170, -300], [200, -245], [330, -245], [370, -290], [560, -290]] as [number, number][] };
+  const zN = (x: number) => { const Z = SHORE.Z; if (x <= Z[0][0]) return Z[0][1]; for (let k = 0; k + 1 < Z.length; k++) if (x <= Z[k + 1][0]) return Z[k][1] + ((Z[k + 1][1] - Z[k][1]) * (x - Z[k][0])) / (Z[k + 1][0] - Z[k][0]); return Z[Z.length - 1][1]; };
+  const shoreW = (x: number, z: number) => (1 - sm0(SHORE.x0 - x, 0, 60)) * (1 - sm0(x - SHORE.x1, 0, 30)) * (1 - sm0(zN(x) - z, 0, 70));
+  const demS = (x: number, z: number) => { const h = dem(x, z), w = shoreW(x, z); return w > 0 ? h + (Math.min(h, 1.0) - h) * w : h; };
+  const G0 = zgGround(demS);
 
   // 范围：ZG_REGION 的外接框，对齐主地形格线，外加 1 格
   let X0 = 1e9, X1 = -1e9, Z0 = 1e9, Z1 = -1e9;
   for (const u of [ZG_REGION.u0, ZG_REGION.u1]) for (const v of [ZG_REGION.v0, ZG_REGION.v1]) { const [x, z] = zgToW(u, v); X0 = Math.min(X0, x); X1 = Math.max(X1, x); Z0 = Math.min(Z0, z); Z1 = Math.max(Z1, z); }
+  X0 = Math.min(X0, SHORE.x0 - 60); X1 = Math.max(X1, SHORE.x1 + 30); Z0 = Math.min(Z0, -300 - 70); Z1 = Math.max(Z1, -20); // 加上整条北岸（湖里那边到 −20 已经全是水）
   const i0 = Math.floor((X0 - mt.x0) / mt.cell) - 1, i1 = Math.ceil((X1 - mt.x0) / mt.cell) + 1, j0 = Math.floor((Z0 - mt.z0) / mt.cell) - 1, j1 = Math.ceil((Z1 - mt.z0) / mt.cell) + 1;
   X0 = mt.x0 + i0 * mt.cell; X1 = mt.x0 + i1 * mt.cell; Z0 = mt.z0 + j0 * mt.cell; Z1 = mt.z0 + j1 * mt.cell;
   const S = 1.0, NX = Math.round((X1 - X0) / S), NZ = Math.round((Z1 - Z0) / S);
@@ -56,7 +65,7 @@ export function placeZhanggongci(terrain: { mesh: THREE.Mesh; meta: { nx: number
     }
     const land = new THREE.Mesh(g, terrain.mesh.material); land.name = '张公祠局部地面（1 米）'; land.receiveShadow = true; grp.add(land);
   }
-  grp.add(createZhanggongci(dem, undefined, opt));
+  grp.add(createZhanggongci(demS, undefined, opt));
 
   // 随机树：外墙里（志水堂到祠堂，湖边到北墙）缩成 0；其余范围里跟着地面上下挪（压地形以前算）
   {
