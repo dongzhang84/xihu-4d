@@ -6,7 +6,7 @@ import { DEFAULT_TIME, parseLocalTime, sunPosition } from '../scene/sun';
 import { fetchTerrainData } from '../scene/terrain';
 import { createHubinPark, hubinLines, HUBIN } from '../landmarks/hubinPark';
 import { createWater } from '../scene/water';
-import { createGableHouse } from '../generators/gableHouse';
+import { createXinshichang } from './hubinBackdrop';
 import { pavedRibbon } from '../generators/paving';
 
 /**
@@ -58,13 +58,7 @@ scene.add(createHubinPark(ground, H));
   const roadTex = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}textures/ground/path.jpg`); roadTex.colorSpace = THREE.SRGBColorSpace; roadTex.wrapS = roadTex.wrapT = THREE.RepeatWrapping; roadTex.repeat.set(0.3, 0.3);
   const rib = pavedRibbon(dense, 10, (x, z) => Math.max(H(x, z), 1.0), 0.12, 0);
   scene.add(Object.assign(new THREE.Mesh(rib.surface, new THREE.MeshStandardMaterial({ map: roadTex, color: '#b8b2a6', roughness: 1 })), { name: '湖滨路', receiveShadow: true }));
-  let sd = 5; const r = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
-  for (let k = 0; k < 26; k++) { // 新房（两层、白墙黑瓦，零零星星）+ 工棚（矮、无窗）
-    const i = 1 + Math.floor(r() * (dense.length - 3)), [ax, az] = dense[i], [bx, bz] = dense[i + 1], L = Math.hypot(bx - ax, bz - az), nx = (bz - az) / L, nz = -(bx - ax) / L; // 朝城（东）
-    const off = 14 + r() * 70, x = ax + nx * off, z = az + nz * off, shed = r() < 0.35;
-    const h = createGableHouse(shed ? { width: 8 + r() * 4, depth: 4, wallHeight: 2.4, roofHeight: 1.0, front: 'wall', back: 'wall', wallColor: '#8f8475' } : { width: 9 + r() * 6, depth: 7, wallHeight: 6.2, roofHeight: 2.4, front: 'row', doors: 2, back: 'wall', wallColor: r() < 0.5 ? '#8c8578' : '#7d7466' }); // 工棚灰褐板墙；新房灰白、旧一点（纯白像玩具）
-    h.position.set(x, H(x, z), z); h.rotation.y = Math.atan2(-nx, -nz); scene.add(h); // 正面朝湖滨路
-  }
+  scene.add(createXinshichang(HUBIN.road, H)); // 新市场木店屋（照 Turner 新城街景照片）
 }
 const normals = await new THREE.TextureLoader().loadAsync(`${import.meta.env.BASE_URL}textures/waternormals.jpg`);
 const water = createWater({ width: 1600, depth: 1600, normals, sunDir: atmo.sunDir, waterColor: new THREE.Color('#3b4a42') });

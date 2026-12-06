@@ -233,7 +233,7 @@ export function createHubinPark(G: (x: number, z: number) => number, H: (x: numb
     }
     const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx); geo.computeVertexNormals();
     grp.add(Object.assign(new THREE.Mesh(geo, fmat), { name: '竹篱笆' }));
-    const brick = new THREE.MeshStandardMaterial({ color: '#8a8378', roughness: 0.95 }), piers: THREE.BufferGeometry[] = [];
+    const brick = new THREE.MeshStandardMaterial({ color: '#6b6257', roughness: 0.95 }), piers: THREE.BufferGeometry[] = [];
     for (const s of HUBIN.streets) for (const dz of [-3.8, 3.8]) {
       const i = Math.round((s.z + dz - HUBIN.z0) / 3); if (i < 0 || i >= n) continue; const [x, z] = east[i], y = surf(x, z) - 0.05;
       piers.push(new THREE.BoxGeometry(0.5, 1.6, 0.5).translate(x, y + 0.75, z), new THREE.BoxGeometry(0.62, 0.1, 0.62).translate(x, y + 1.6, z));
