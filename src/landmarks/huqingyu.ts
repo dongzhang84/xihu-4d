@@ -6,7 +6,7 @@ import { createStelePavilion } from '../generators/pavilion';
 import { tileTexture } from '../generators/pavilion';
 import { latticeTexture } from '../generators/hall';
 import { agedWallTexture, wallUV } from '../generators/gardenWall';
-import { meterUV, treeAt } from './siteKit';
+import { meterUV, stoneSlabTexture, treeAt } from './siteKit';
 import { xilingStone } from './xiling';
 
 /**
@@ -17,7 +17,7 @@ import { xilingStone } from './xiling';
  *
  * 照片依据（pictures/胡庆余堂/，Commons 现状照片）：
  * - 东面大井巷石库门楼：整面青石斜方块（菱形）贴面，两头石柱、顶上一道檐口和一排小格，"慶餘堂"金字黑底大匾，石框门洞（c49、c00、c23、c37）。
- * - 北面河坊街白封火墙，黑色大字"胡慶餘堂國藥號"，从左往右写（c22 照片、c42 馆内模型），"胡"字左边小字"戊寅年夏月"（戊寅 = 1878）。
+ * - 北面河坊街白封火墙，黑色大字"胡慶餘堂國藥號"，从右往左写（12-06 用户：墙上几个字要从右向左写；现状照片 c22、馆内模型 c42 是从左往右，按老规矩改），"胡"字左边小字"戊寅年夏月"（戊寅 = 1878）。
  * - 营业大厅：两层木构围着天井，楼上一圈走马廊栏杆，天井上盖玻璃天棚（c02、c26、c27、c45）。今天屋架里的金属件不做（1915 是木构）。
  * - 第二进：两层四合院，深色木格扇、楼上回廊，四面屋顶连成一圈（c30、c31、c35、c44），后面小花园白墙（c29）。
  * - 馆内模型（c42）：四周高封火墙、墙头一道瓦檐、墙顶分段高低；门楼一头窄条长廊；两大组天井院。
@@ -74,6 +74,12 @@ function verticalTexture(text: string, fg: string, bg?: string): THREE.CanvasTex
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 
+/** 带门洞的一整块墙（不拼块，免得块与块之间出共面）：外框 z0–z1 × y0–y1，洞 hz0–hz1 × hy0–hy1，厚度 x 从 xa 到 xb */
+const holedSlab = (z0: number, z1: number, y0: number, y1: number, hz0: number, hz1: number, hy0: number, hy1: number, xa: number, xb: number) => {
+  const sh = new THREE.Shape([new THREE.Vector2(-z1, y0), new THREE.Vector2(-z0, y0), new THREE.Vector2(-z0, y1), new THREE.Vector2(-z1, y1)]);
+  sh.holes.push(new THREE.Path([new THREE.Vector2(-hz1, hy0), new THREE.Vector2(-hz1, hy1), new THREE.Vector2(-hz0, hy1), new THREE.Vector2(-hz0, hy0)]));
+  return new THREE.ExtrudeGeometry(sh, { depth: xb - xa, bevelEnabled: false }).rotateY(Math.PI / 2).translate(xa, 0, 0); // 形状 x = −z；绕 y 转 90° 后挤出方向成 +x
+};
 const box = (sx: number, sy: number, sz: number, x: number, y: number, z: number) => new THREE.BoxGeometry(sx, sy, sz).translate(x, y, z);
 
 export function createHuqingyu(H: HFn, label?: (t: string, x: number, y: number, z: number) => void): THREE.Group {
@@ -97,11 +103,13 @@ export function createHuqingyu(H: HFn, label?: (t: string, x: number, y: number,
     second: [-80, -56.5, 0.4, 43.6], // 第二进：制丸散膏丹工场
     third: [-96.6, -80, 0.4, 43.6], // 第三进：药材仓库 [推测]
   } as const;
+  // 院里地面：青灰石板，冷灰、平整（12-06 用户给的门内照片：地面灰白，不是原来的米黄条石；颜色略偏暖，免得背阴处被天光染成藏青）
+  const floorMat = new THREE.MeshStandardMaterial({ map: stoneSlabTexture(11), color: '#cfccc6', roughness: 0.9, userData: { envScale: 0.2 } });
   const FL: Record<keyof typeof ZONES, number> = {} as never;
   for (const [k, [x0, x1, z0, z1]] of Object.entries(ZONES) as [keyof typeof ZONES, readonly number[]][]) {
     const top = Math.round((maxG(x0, x1, z0, z1) + 0.15) * 20) / 20, bot = minG(x0, x1, z0, z1) - 0.4;
     FL[k] = top;
-    add(meterUV(box(x1 - x0, top - bot, z1 - z0, (x0 + x1) / 2, (top + bot) / 2, (z0 + z1) / 2), 3), M.slab, `地坪（${k}）`, false);
+    add(meterUV(box(x1 - x0, top - bot, z1 - z0, (x0 + x1) / 2, (top + bot) / 2, (z0 + z1) / 2), 4), floorMat, `地坪（${k}）`, false);
   }
 
   // ---- 封火墙：四周一圈，墙脚到原地面下 0.5，墙顶分段高低（馆内模型 c42），墙头一道瓦檐 ----
@@ -151,15 +159,15 @@ export function createHuqingyu(H: HFn, label?: (t: string, x: number, y: number,
   }
   add(mergeGeometries(capGeos.map((g) => g.index ? g.toNonIndexed() : g).map((g) => { if (!g.getAttribute('uv')) meterUV(g, 1); return g; })), tileMat, '墙头瓦檐');
 
-  // ---- 河坊街大字"胡慶餘堂國藥號"（墙外皮外 3 厘米；从左往右，照片 c22、模型 c42）----
+  // ---- 河坊街大字"胡慶餘堂國藥號"（墙外皮外 3 厘米；从右往左，落款"戊寅年夏月"在左手末尾）----
   {
     const zf = -(T + 0.06) / 2 - 0.03, cw = 4.6, gap = 3.55, n = 7, Ltot = n * cw + (n - 1) * gap, xc = -46, yc = north12 - 6.2;
-    const tex = charsTexture('胡慶餘堂國藥號', { dir: 'ltr', fg: '#151515', px: 220 });
+    const tex = charsTexture('胡慶餘堂國藥號', { dir: 'rtl', fg: '#151515', px: 220 });
     // 一张大贴图拉不出字距：每个字一块
     [...'胡慶餘堂國藥號'].forEach((ch, i) => {
       const t = charsTexture(ch, { dir: 'ltr', fg: '#141414', px: 256 });
       const m = add(new THREE.PlaneGeometry(cw, cw), new THREE.MeshStandardMaterial({ map: t, transparent: true, roughness: 0.95, depthWrite: false }), `墙字 ${ch}`, false);
-      m.rotation.y = Math.PI; m.position.set(xc + Ltot / 2 - cw / 2 - i * (cw + gap), yc, zf); // 朝北（−z）：站河坊街往南看，左手是东——"胡"在东头
+      m.rotation.y = Math.PI; m.position.set(xc - Ltot / 2 + cw / 2 + i * (cw + gap), yc, zf); // 朝北（−z）：站河坊街往南看，右手是西——从右往左写，"胡"在西头、"號"在东头
     });
     tex.dispose();
     const ins = add(new THREE.PlaneGeometry(0.55, 2.6), new THREE.MeshStandardMaterial({ map: verticalTexture('戊寅年夏月', '#222'), transparent: true, depthWrite: false, roughness: 0.95 }), '墙字落款', false);
@@ -169,11 +177,12 @@ export function createHuqingyu(H: HFn, label?: (t: string, x: number, y: number,
   // ---- 东面大井巷石库门楼：整面斜方块青石贴面，宽 16.8、高约 10.5，两头石柱、顶上檐口和一排小格，"慶餘堂"大匾（从右往左），石框门 ----
   {
     const z0 = 13.6, z1 = 30.4, zc = (z0 + z1) / 2, W = z1 - z0, foot = minG(0, 0, z0, z1), top = Math.round((foot + 10.5) * 10) / 10;
-    const stoneTex = diamondStoneTexture(); stoneTex.repeat.set(W / 2.4, (top - foot) / 2.4); // 照片 c49 一块对角约 0.6 米
+    const stoneTex = diamondStoneTexture(); // 照片 c49 一块对角约 0.6 米；贴图 2.4 米一张，UV 按米（meterUV），门洞四边接得上
     const face = new THREE.MeshStandardMaterial({ map: stoneTex, roughness: 0.92, userData: { envScale: 0.3 } });
     const pillar = new THREE.MeshStandardMaterial({ color: '#6f6d66', roughness: 0.95, userData: { envScale: 0.3 } });
-    const wallG = box(0.9, top - 0.1 - foot + 0.5, W, -0.25, (top - 0.1 + foot - 0.5) / 2, zc); // 墙顶藏进檐口 10 厘米（Z01）
-    add(wallG, face, '门楼石墙');
+    const dw = 2.3, dh = 3.6, sill = foot + 0.15;
+    // 12-06 用户："门在反面没有了"——原来门洞只是贴在街面一块黑板，墙里面一侧没门。改：墙上真开一个穿透的门洞，两面都看得见门、看得进去
+    add(meterUV(holedSlab(z0, z1, foot - 0.5, top - 0.1, zc - dw / 2 - 0.05, zc + dw / 2 + 0.05, sill, sill + dh, -0.7, 0.2), 2.4), face, '门楼石墙'); // 墙顶藏进檐口 10 厘米（Z01）
     for (const z of [z0 + 0.45, z1 - 0.45]) add(meterUV(box(1.3, top - foot + 0.8, 1.0, 0.0, (top + foot - 0.2) / 2 + 0.1, z), 2), pillar, '门楼石柱');
     add(meterUV(box(1.1, 0.5, W - 1.6, 0.02, top - 1.55, zc), 2), pillar, '门楼腰线');
     // 檐口下一排小格（c49 顶上一排长方小格）
@@ -192,9 +201,10 @@ export function createHuqingyu(H: HFn, label?: (t: string, x: number, y: number,
     }
     // 门：石框（米黄）+ 深色门洞，门槛离街 0.15
     const tan = new THREE.MeshStandardMaterial({ color: '#b7a886', roughness: 0.95, userData: { envScale: 0.3 } });
-    const dw = 2.3, dh = 3.6, sill = foot + 0.15;
-    add(meterUV(box(0.14, 5.0, 4.6, 0.25, sill + 2.5 - 0.15, zc), 2), tan, '门框石');
-    add(box(0.1, dh, dw, 0.36, sill + dh / 2, zc), new THREE.MeshStandardMaterial({ color: '#16100c', roughness: 1 }), '门洞', false);
+    // 街面石框：比墙上的洞每边收进 5 厘米，底下一道门槛石高出 3 厘米；墙里面一侧也做一圈石框（照片里门内是同样的青石门框）
+    add(meterUV(holedSlab(zc - 2.3, zc + 2.3, sill - 0.15, sill + 4.85, zc - dw / 2, zc + dw / 2, sill + 0.03, sill + dh - 0.05, 0.18, 0.32), 2), tan, '门框石');
+    add(meterUV(holedSlab(zc - 1.9, zc + 1.9, sill - 0.15, sill + dh + 0.55, zc - dw / 2, zc + dw / 2, sill + 0.03, sill + dh - 0.05, -0.8, -0.66), 2), pillar, '门框石（里）');
+    add(meterUV(box(0.2, 0.4, 2.5, -0.75, sill - 0.01 - 0.2, zc), 2), M.slab, '门里垫石'); // 墙里皮到第一级踏步之间的空当
     // 匾：慶餘堂（从右往左），金字黑底金框，墙外 0.12
     const plWood = new THREE.MeshStandardMaterial({ color: '#2e2a24', roughness: 0.8 });
     const pl = add(new THREE.BoxGeometry(0.14, 2.6, 6.2), [new THREE.MeshStandardMaterial({ map: charsTexture('慶餘堂', { dir: 'rtl', fg: '#d8b24a', bg: '#2e2a24', frame: '#c9a043', px: 200 }), roughness: 0.6, metalness: 0.2 }), plWood, plWood, plWood, plWood, plWood], '慶餘堂匾', false); // +x 面（朝街）是字
@@ -216,7 +226,7 @@ export function createHuqingyu(H: HFn, label?: (t: string, x: number, y: number,
     const pav = createStelePavilion({ sides: 4, span: 3.6, columnHeight: 3.1, overhang: 1.1, roofHeight: 2.2, baseHeight: 0.3, content: 'none' }, -0.3, 0);
     pav.position.set(-17.5, y, 12); pav.name = '角亭'; root.add(pav);
     // 门楼区小天井里两棵树
-    root.add(treeAt('mid', 41, 0.75, -15, 30, y), treeAt('broad', 43, 0.7, -6, 36, y));
+    root.add(treeAt('mid', 41, 1.35, -15, 30, y), treeAt('broad', 43, 1.3, -6, 36, y)); // 12-06 用户：两棵树太小（0.75、0.7 → 1.35、1.3）
     label?.('鹤颈长廊、角亭', -11, y + 7, 17);
   }
 
