@@ -68,6 +68,7 @@ import { placeZhijiang } from './landmarks/zhijiangPlace';
 import { placeHubinPark, inHubinPark, hubinReserve } from './landmarks/hubinPlace';
 import { placeWushan, wushanReserve } from './landmarks/wushanPlace';
 import { createHuxueyan, huxueyanReserve, hxyInside } from './landmarks/huxueyan';
+import { placeHuqingyu, huqingyuReserve, inHuqingyu } from './landmarks/huqingyuPlace';
 /** 城里留地（cityHouses 的 reserve）合并：湖滨公园、吴山 */
 type Reserve = { box: [number, number, number, number]; at: (x: number, z: number) => boolean };
 function joinReserve(...rs: (Reserve | undefined)[]): Reserve | undefined {
@@ -1689,9 +1690,12 @@ async function build() {
     const inLake = pip(lakeRing); // 点在西湖里：分带加速（原来每次过 1,197 条边，加载时 3.3 秒），结果逐位相同（geo/pip.ts）
     const cityWallTop = (bridgeMats.deck as THREE.MeshStandardMaterial).clone();
     cityWallTop.color.multiplyScalar(0.85); cityWallTop.side = THREE.DoubleSide; // 城墙顶：桥面那张铺地条石，和城墙一样旧暗一点
-    const city = await createCity(cityData as unknown as CityData, { yieldFn, heightAt: vegHeightAt, wallMat: cityWall, wallTopMat: cityWallTop, terrainMeta: terrain.meta, terrainMesh: terrain.mesh, inLake, reserve: joinReserve(query.has('nohubin') ? undefined : hubinReserve(terrain.heightAt), query.has('nows') ? undefined : wushanReserve(terrain.heightAt), query.has('nohxy') ? undefined : huxueyanReserve()), lakeRings: geo.lake.outer as [number, number][][], canalWater: water.calmMaterial(), innerWaterExternal: true, roadTex: { dirt: cwTex.dirt, dirtNormal: cwTex.dirtNormal, worn: cwTex.worn } }); // 原始地面高：河道格子挖下去了，城墙、城门、地面按原来的高度放
+    const city = await createCity(cityData as unknown as CityData, { yieldFn, heightAt: vegHeightAt, wallMat: cityWall, wallTopMat: cityWallTop, terrainMeta: terrain.meta, terrainMesh: terrain.mesh, inLake, reserve: joinReserve(query.has('nohubin') ? undefined : hubinReserve(terrain.heightAt), query.has('nows') ? undefined : wushanReserve(terrain.heightAt), query.has('nohxy') ? undefined : huxueyanReserve(), query.has('nohqy') ? undefined : huqingyuReserve()), laneAvoid: query.has('nohqy') ? undefined : inHuqingyu, lakeRings: geo.lake.outer as [number, number][][], canalWater: water.calmMaterial(), innerWaterExternal: true, roadTex: { dirt: cwTex.dirt, dirtNormal: cwTex.dirtNormal, worn: cwTex.worn } }); // 原始地面高：河道格子挖下去了，城墙、城门、地面按原来的高度放
     scene.add(city);
     citySurfaceAt = city.userData.surfaceAt;
+    // 胡庆余堂（约 1915；12-06 用户审过 design/huqingyu.html 设计稿 3 后："在 3D main 上找到胡庆余堂的位置，打地基"；看过地基："弄完以后直接在地基上盖房子"）：
+    // 门楼、封火墙、鹤颈长廊角亭、营业大厅天井、长生弄、第二进、第三进 [推测]。?nohqy 调试对照
+    if (!query.has('nohqy')) scene.add(placeHuqingyu(city.userData.groundAt as (x: number, z: number) => number));
     { // 南山路 + 湖滨路涌金段（1913 拆城后在城基上修的碎石马路）、涌金闸、闸前湖湾驳岸（12-03，data/features/nanshanlu.json）
       const nd = nanshanData as unknown as NanshanData;
       const cd = cityData as unknown as CityData;
@@ -2336,6 +2340,9 @@ async function build() {
       view: { position: V(2078, 75, 2463), target: V(2040, 9, 2368) } },
     { name: '吴山', x: 1270, z: 2500, radius: 150,
       view: { position: V(1290, 89, 2724), target: V(1261, 77, 2650) } },
+    // 胡庆余堂：河坊街东头上空往西南看北封火墙、大井巷门楼、各进地坪（2026-12-06 打地基）
+    { name: '胡庆余堂', x: 1630, z: 2085, radius: 70,
+      view: { position: V(1712, 55, 2012), target: V(1632, 8, 2084) } },
     // 湖滨公园：湖上离岸约 70 米往东看（设计页 lake 机位），草坪、驳岸、码头、路东一排木店屋（2026-12-05）
     { name: '湖滨公园', x: 900, z: 500, radius: 120,
       view: { position: V(809.2, 5, 521.7), target: V(877.9, 2, 480.8) } },
@@ -2345,9 +2352,9 @@ async function build() {
     // 昭庆寺：湖上东南往北看青莲池、天王殿和中轴（2026-12-05 打地基）
     { name: '昭庆寺', x: 250, z: -390, radius: 110,
       view: { position: V(330, 75, -170), target: V(250, 6, -380) } },
-    // 之江大学：钱塘江上空东南往西北看校园平台（设计页 bird 机位，12-06）
+    // 之江大学：东斋东边上空往西看，操场居中、东斋在右前、慎思堂在后、西斋在左、坡上住宅和观象台在右上、江在左边（12-06 用户截图："之江大学的tab用这个视角"）
     { name: '之江大学', x: -2470, z: 7320, radius: 150,
-      view: { position: V(-2280, 150, 7640), target: V(-2500, 40, 7300) } },
+      view: { position: V(-2310, 118, 7328), target: V(-2497, 30, 7290) } },
     { name: '三生石', x: -4716, z: 2402, radius: 25,
       view: { position: V(-4701, 85.5, 2407), target: V(-4716, 91.5, 2402) } },
     { name: '抱朴道院', x: -840, z: -140, radius: 80,
