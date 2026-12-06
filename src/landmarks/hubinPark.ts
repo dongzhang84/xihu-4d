@@ -80,18 +80,6 @@ function fenceTexture(): THREE.CanvasTexture {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; return t;
 }
 
-/** 画舫（照片里泊在岸边那条：平底长船，上面一长条船舱，一排玻璃窗，平顶） */
-function houseboat(): THREE.Group {
-  const g = new THREE.Group(); g.name = '画舫';
-  const wood = new THREE.MeshStandardMaterial({ color: '#5a4636', roughness: 0.85 }), white = new THREE.MeshStandardMaterial({ color: '#b9b3a5', roughness: 0.85 });
-  const glass = new THREE.MeshStandardMaterial({ color: '#39424a', roughness: 0.3, metalness: 0.1 }), roof = new THREE.MeshStandardMaterial({ color: '#3d3a36', roughness: 0.9 });
-  const hull = new THREE.Mesh(new THREE.BoxGeometry(15, 0.9, 3.4), wood); hull.position.y = 0.2; g.add(hull);
-  const cab = new THREE.Mesh(new THREE.BoxGeometry(11, 1.9, 2.8), white); cab.position.y = 1.6; g.add(cab);
-  for (const s of [-1, 1]) for (let k = 0; k < 9; k++) { const w = new THREE.Mesh(new THREE.PlaneGeometry(0.85, 0.8), glass); w.position.set(-4.6 + k * 1.15, 1.85, s * 1.41); if (s < 0) w.rotation.y = Math.PI; g.add(w); }
-  const top = new THREE.Mesh(new THREE.BoxGeometry(11.6, 0.14, 3.2), roof); top.position.y = 2.62; g.add(top);
-  return g;
-}
-
 export function createHubinPark(G: (x: number, z: number) => number, H: (x: number, z: number) => number): THREE.Group {
   const grp = new THREE.Group(); grp.name = '湖滨公园';
   const { east, shore, nrm } = hubinLines(H), T = HUBIN.top, n = shore.length;
@@ -113,7 +101,7 @@ export function createHubinPark(G: (x: number, z: number) => number, H: (x: numb
     }
     for (let i = 0; i + 1 < n; i++) for (let k = 0; k < M; k++) { const a = i * (M + 1) + k, b = a + M + 1; idx.push(a, a + 1, b, b, a + 1, b + 1); }
     const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx); geo.computeVertexNormals();
-    const lawn = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: tex('textures/ground/grass.jpg', 1), color: '#e6f2b4', roughness: 1, side: THREE.DoubleSide }));
+    const lawn = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: tex('textures/ground/grass.jpg', 1), color: '#a8cf78', roughness: 1, side: THREE.DoubleSide })); // 贴图偏黄褐，压绿
     lawn.name = '草坪'; lawn.receiveShadow = true; grp.add(lawn);
   }
   // 临湖步道：矮墙里侧 1.2 米宽的土路（踩实的泥土，压在草坪上 4 厘米）
@@ -151,14 +139,7 @@ export function createHubinPark(G: (x: number, z: number) => number, H: (x: numb
       for (const s of [-1, 1]) { const b = new THREE.BoxGeometry(0.35, T + 1.6 + 0.3, N * tread + 0.2); b.translate(s * 1.68, (T + 0.3 - 1.6) / 2, 0.1 + (N * tread) / 2); b.rotateY(ang); b.translate(sx, 0, sz); parts.push(b); }
     }
     grp.add(Object.assign(new THREE.Mesh(mergeGeometries(parts), st), { name: '码头石阶', castShadow: true, receiveShadow: true }));
-    // 中间那个码头（三埠）泊一条画舫，一埠泊两条小划子（简化：平底小船）
-    const j3 = HUBIN.jetties[1], i3 = Math.round((j3.z - HUBIN.z0) / 3), [x3, z3] = shore[i3], [nx3, nz3] = nrm[i3];
-    const hb = houseboat(); hb.position.set(x3 + nx3 * 5.5 + nz3 * 9, 0, z3 + nz3 * 5.5 - nx3 * 9); hb.rotation.y = Math.atan2(nx3, nz3) + Math.PI / 2; grp.add(hb);
-    const j1 = HUBIN.jetties[2], i1 = Math.round((j1.z - HUBIN.z0) / 3), [x1, z1] = shore[i1], [nx1, nz1] = nrm[i1];
-    const boatMat = new THREE.MeshStandardMaterial({ color: '#4e3d2f', roughness: 0.85 });
-    for (const [o, a] of [[4.5, 0.2], [6.5, -0.15]] as const) {
-      const b = new THREE.Mesh(new THREE.BoxGeometry(6, 0.45, 1.5), boatMat); b.position.set(x1 + nx1 * o - nz1 * 3, 0.12, z1 + nz1 * o + nx1 * 3); b.rotation.y = Math.atan2(nx1, nz1) + Math.PI / 2 + a; b.name = '小划子'; grp.add(b);
-    }
+    // 船不画（12-05 用户：“湖上的船别画了”）
   }
   // 沿矮墙一排新栽的细树（杆子撑着）：每 9 米一棵，离墙 2.2 米
   {
@@ -182,9 +163,11 @@ export function createHubinPark(G: (x: number, z: number) => number, H: (x: numb
     for (let p = 0; p + 1 < parks.length; p++) {
       const zm = (parks[p] + parks[p + 1]) / 2, i = Math.min(n - 1, Math.round((zm - HUBIN.z0) / 3)); if (parks[p + 1] - parks[p] < 30) continue;
       const [ex, ez] = east[i], [sx, sz] = shore[i], cx = ex + (sx - ex) * 0.5, cz = ez + (sz - ez) * 0.5, y = surf(cx, cz);
-      for (let r = 0; r < 9; r++) {
-        const a = r * 2.39 + p, rr = 0.6 + (r % 4) * 0.7, w = 0.6 + ((r * 13 + p) % 7) * 0.12;
-        rocks.push(limestone(w, w * (0.6 + (r % 3) * 0.25), w * 0.8, 300 + p * 31 + r * 7).rotateY(a).translate(cx + Math.cos(a) * rr * 1.6, y - 0.08, cz + Math.sin(a) * rr));
+      // 山石一长溜（照片：草坪当中一溜十来块，大的齐腰高），顺着岸的方向摆，约 9 米长
+      const [anx, anz] = nrm[i], tx = -anz, tz = anx; // 沿岸方向
+      for (let r = 0; r < 16; r++) {
+        const u = (r / 15 - 0.5) * 9 + Math.sin(r * 3.1 + p) * 0.6, v = Math.sin(r * 1.7 + p * 2) * 1.1, w = 0.7 + ((r * 13 + p) % 7) * 0.16 + (Math.abs(r - 7) < 3 ? 0.4 : 0);
+        rocks.push(limestone(w, w * (0.55 + (r % 3) * 0.2), w * 0.85, 300 + p * 31 + r * 7).rotateY(r * 2.39 + p).translate(cx + tx * u + anx * v, y - 0.1, cz + tz * u + anz * v));
       }
       for (const f of [-0.3, 0.3]) { // 两张石凳：步道里侧，面朝湖
         const ii = Math.min(n - 1, Math.max(0, i + Math.round((f * (parks[p + 1] - parks[p])) / 3))); const [nx, nz] = nrm[ii], bx = shore[ii][0] - nx * 2.0, bz = shore[ii][1] - nz * 2.0, by = surf(bx, bz), ang = Math.atan2(nx, nz) + Math.PI / 2;
@@ -194,6 +177,46 @@ export function createHubinPark(G: (x: number, z: number) => number, H: (x: numb
     }
     grp.add(Object.assign(new THREE.Mesh(mergeGeometries(rocks), limestoneMaterial()), { name: '草坪山石', castShadow: true, receiveShadow: true }));
     grp.add(Object.assign(new THREE.Mesh(mergeGeometries(bench), new THREE.MeshStandardMaterial({ map: tex('textures/stone/deck.jpg', 1), color: '#c2bcb0', roughness: 0.9 })), { name: '石凳', castShadow: true }));
+  }
+  // 砖边花坛（照片前景：两三层砖高的矮墙围一块，接着门垛；文字“杂植花卉”）：每个路口门里两边各一个，每园当中再一个；里面种矮花
+  {
+    const brick = new THREE.MeshStandardMaterial({ color: '#7f786d', roughness: 0.95 }), soil = new THREE.MeshStandardMaterial({ color: '#5e5040', roughness: 1 });
+    const walls: THREE.BufferGeometry[] = [], soils: THREE.BufferGeometry[] = [], flowers: { p: THREE.Vector3; c: number }[] = [];
+    const COLS = [0xc23a48, 0xe0a33a, 0xe8e2d0, 0xb0569c, 0xd9682e]; let sd = 7; const r = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+    const bed = (i: number, off: number, L: number, Wd: number) => { // i 第几个断面，off 离路边往园里多远（米），L 沿岸长，Wd 宽
+      const [ex, ez] = east[i], [nx, nz] = nrm[i], tx = -nz, tz = nx, cx = ex + nx * (off + Wd / 2), cz = ez + nz * (off + Wd / 2), y = surf(cx, cz), ang = Math.atan2(tx, tz) - Math.PI / 2;
+      const t = 0.24, h = 0.32;
+      for (const [w, d, ox, oz] of [[L, t, 0, -Wd / 2], [L, t, 0, Wd / 2], [t, Wd, -L / 2, 0], [t, Wd, L / 2, 0]] as const) walls.push(new THREE.BoxGeometry(w + (w === t ? 0 : t), h + 0.2, d).translate(ox, y + h / 2 - 0.1, oz).rotateY(ang).translate(cx - cx, 0, 0).translate(0, 0, 0).applyMatrix4(new THREE.Matrix4().makeTranslation(cx, 0, cz)));
+      soils.push(new THREE.BoxGeometry(L - t, 0.1, Wd - t).translate(0, y + h - 0.1, 0).rotateY(ang).translate(cx, 0, cz));
+      for (let k = 0; k < L * Wd * 3.2; k++) { const u = (r() - 0.5) * (L - 0.5), v = (r() - 0.5) * (Wd - 0.5); flowers.push({ p: new THREE.Vector3(cx + Math.cos(-ang) * u - Math.sin(-ang) * v, y + h - 0.05, cz + Math.sin(-ang) * u + Math.cos(-ang) * v), c: COLS[Math.floor(r() * COLS.length)] }); }
+    };
+    for (const st of HUBIN.streets) for (const dz of [-9, 9]) { const i = Math.round((st.z + dz - HUBIN.z0) / 3); if (i > 1 && i < n - 2) bed(i, 1.5, 7, 3); }
+    const parks = [HUBIN.z0, ...HUBIN.streets.map((s2) => s2.z), HUBIN.z1].sort((a, b) => a - b);
+    for (let p = 0; p + 1 < parks.length; p++) { if (parks[p + 1] - parks[p] < 60) continue; for (const f of [0.28, 0.72]) { const i = Math.round((parks[p] + (parks[p + 1] - parks[p]) * f - HUBIN.z0) / 3); bed(i, 4, 5, 2.4); } }
+    grp.add(Object.assign(new THREE.Mesh(mergeGeometries(walls), brick), { name: '花坛砖边', castShadow: true, receiveShadow: true }));
+    grp.add(Object.assign(new THREE.Mesh(mergeGeometries(soils), soil), { name: '花坛土', receiveShadow: true }));
+    // 花：一簇簇矮花（绿叶团 + 顶上一点花色），实例化
+    const leafG = new THREE.IcosahedronGeometry(0.16, 0).scale(1, 0.7, 1), flowerG = new THREE.IcosahedronGeometry(0.07, 0);
+    const lm = new THREE.InstancedMesh(leafG, new THREE.MeshStandardMaterial({ color: '#4d6a34', roughness: 0.9, flatShading: true }), flowers.length);
+    const fm = new THREE.InstancedMesh(flowerG, new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.8 }), flowers.length);
+    const m4 = new THREE.Matrix4(), col = new THREE.Color();
+    flowers.forEach((f, k) => { m4.makeTranslation(f.p.x, f.p.y + 0.12, f.p.z); lm.setMatrixAt(k, m4); m4.makeTranslation(f.p.x, f.p.y + 0.26, f.p.z); fm.setMatrixAt(k, m4); fm.setColorAt(k, col.setHex(f.c)); });
+    lm.name = '花叶'; fm.name = '花'; grp.add(lm, fm);
+  }
+  // 老树（旗营时代留下来的：照片右边一棵粗老树，远处成丛）：靠路一侧 3–9 米、路口两边成丛；靠湖一侧只有新栽的小树
+  {
+    const bark = barkMaterial(), kinds = ['camphor', 'sweetgum', 'camphor', 'kuzhu'] as const, mats = new Map<string, THREE.Material>();
+    let sd = 19; const r = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+    const isGate = (z: number) => HUBIN.streets.some((s2) => Math.abs(s2.z - z) < 6), nearBed = (z: number) => HUBIN.streets.some((s2) => Math.abs(Math.abs(s2.z - z) - 9) < 5);
+    let k = 0;
+    for (let z = HUBIN.z0 + 6; z < HUBIN.z1 - 4; z += 7 + r() * 9) {
+      if (isGate(z) || nearBed(z) || nearJetty(z, 6)) continue;
+      const near = HUBIN.streets.some((s2) => Math.abs(s2.z - z) < 30); if (!near && r() < 0.45) continue; // 路口一带成丛，园中间稀
+      const i = Math.round((z - HUBIN.z0) / 3), [ex, ez] = east[i], [nx, nz] = nrm[i], off = 3 + r() * 6, x = ex + nx * off, zz = ez + nz * off;
+      const kind = kinds[Math.floor(r() * kinds.length)]; if (!mats.has(kind)) mats.set(kind, createLeafMaterial(SPECIES[kind].tint, speciesLeafTexture(kind)));
+      const { trunk, leaves } = buildSpeciesTree(kind, 8800 + k * 17, { height: 10 + r() * 7, detail: 'high' });
+      const t = new THREE.Group(); t.add(new THREE.Mesh(trunk, bark), new THREE.Mesh(leaves, mats.get(kind)!)); t.position.set(x, surf(x, zz) - 0.1, zz); t.rotation.y = k * 1.9; t.name = `老树·${kind}`; grp.add(t); k++;
+    }
   }
   // 靠路一侧竹篱笆（高 1 米），路口断开立两根砖门垛
   {
