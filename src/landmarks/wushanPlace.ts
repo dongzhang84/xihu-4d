@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { recomputeTerrainNormals } from '../scene/terrainNormals';
 import { createWushan, WS_BOX } from './wushan';
+import { paintWushanGround, type WushanCover } from './wushanGround';
 
 /**
  * 吴山（城隍山）山上民居、大樟树、山顶小庙放进主地图（2026-12-05 用户审过 design/wushan.html 设计稿 4："加点窗和门之后，就可以直接 merge 到 3D 的那个 main branch 了"）。
@@ -30,6 +31,7 @@ export function placeWushan(terrain: Terrain, vegGroups: THREE.Object3D[]): THRE
   const dem = (x: number, z: number) => sample(x, z, pa, 1);
   const site = createWushan(dem);
   const G = site.userData.G as (x: number, z: number) => number, clearVeg = site.userData.clearVeg as (x: number, z: number) => boolean;
+  const cover = site.userData.cover as (x: number, z: number) => WushanCover;
 
   const i0 = Math.floor((WS_BOX.x0 - mt.x0) / mt.cell), i1 = Math.ceil((WS_BOX.x1 - mt.x0) / mt.cell);
   const j0 = Math.floor((WS_BOX.z0 - mt.z0) / mt.cell), j1 = Math.ceil((WS_BOX.z1 - mt.z0) / mt.cell);
@@ -57,6 +59,7 @@ export function placeWushan(terrain: Terrain, vegGroups: THREE.Object3D[]): THRE
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(patchPos, 3)); g.setAttribute('color', new THREE.BufferAttribute(cc, 3)); g.setAttribute('splat', new THREE.BufferAttribute(ss, 4));
     g.setIndex(idx); g.computeVertexNormals();
+    paintWushanGround(g, cover); // 12-05 晚设计稿（用户："可以，并入main吧"）：荒草坡、墨绿灌丛带、石灰岩、踩出来的土
     { // 高度没动过的地方法线照抄主地形，整平过的地方用自己的
       const gn = g.getAttribute('normal') as THREE.BufferAttribute, mn = geo.getAttribute('normal') as THREE.BufferAttribute, v3 = new THREE.Vector3(), v4 = new THREE.Vector3();
       for (let k = 0; k < gn.count; k++) {
@@ -78,7 +81,8 @@ export function placeWushan(terrain: Terrain, vegGroups: THREE.Object3D[]): THRE
       for (let i = 0; i < o.count; i++) {
         o.getMatrixAt(i, m4); p.setFromMatrixPosition(m4);
         if (p.x < WS_BOX.x0 || p.x > WS_BOX.x1 || p.z < WS_BOX.z0 || p.z > WS_BOX.z1) continue;
-        if (clearVeg(p.x, p.z)) { o.setMatrixAt(i, zero); ch = true; }
+        // 12-05 晚：山上着色的范围（cover.a > 0.3）随机树全清，山上的树只用吴山自己种的（墨绿带里不种、草坡上 120 棵）
+        if (clearVeg(p.x, p.z) || cover(p.x, p.z).a > 0.3) { o.setMatrixAt(i, zero); ch = true; }
       }
       if (ch) { o.instanceMatrix.needsUpdate = true; o.computeBoundingSphere(); }
     });

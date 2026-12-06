@@ -8,6 +8,12 @@
 
 ---
 
+## 2026-12-05 吴山着色进主地图（v3）
+
+用户："可以，并入main吧"。`wushanPlace.ts`：山上 0.5 米局部地面建好后 `paintWushanGround(g, site.userData.cover)`；着色范围（cover.a > 0.3）里的随机树全清，山上只留吴山自己种的。主地图截图 `docs/research/wushan-main-v3.jpg`（东北鸟瞰、湖边、吴山按钮视角、俯视），和城接缝看不出。design/README、README 版本表、CHANGELOG、构件库、踩坑 G33 更新。
+
+---
+
 ## 2026-12-05 吴山：边界抹平、墨绿带里不种树（设计页，待审）
 
 用户截图："这样的格子化的去掉，要smooth边界。另外墨绿色的部分是不是不用画树了，再淡绿色的地方再多画一些树"。
