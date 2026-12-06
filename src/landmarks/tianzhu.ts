@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createHall, type HallParams } from '../generators/hall';
 import { createGableHouse } from '../generators/gableHouse';
 import { createGardenWall, wallUV } from '../generators/gardenWall';
+import { createLotus } from '../generators/lotus';
 import { pavedRibbon } from '../generators/paving';
 import { treeAt, slopeSteps, meterUV } from './siteKit';
 import { xilingStone, rubbleWall } from './xiling';
@@ -26,7 +27,7 @@ type P2 = [number, number];
 type TreeKind = 'big' | 'tall' | 'broad' | 'mid' | 'young';
 export interface TzHall { name: string; s: number; hall: HallParams; pad?: number; stepW?: number; rail?: boolean; label?: string }
 export interface TzHouse { name: string; s: number; u: number; w: number; d: number; wallH?: number; front?: 'row' | 'door' | 'doorWindows'; label?: boolean }
-export interface TzWater { name: string; s0: number; s1: number; u0: number; u1: number; bridge?: boolean }
+export interface TzWater { name: string; s0: number; s1: number; u0: number; u1: number; bridge?: boolean; /** 荷叶盖住水面的比例（12-05 昭庆寺青莲池） */ lotus?: number }
 export interface TzSpec {
   name: string;
   /** 山门中心（世界）、中轴往里的方向（单位向量） */
@@ -284,6 +285,11 @@ export function createTianzhu(S: TzSpec, H: (x: number, z: number) => number, la
       const e0 = F.toW(w.s0 - COPING - 0.2, 0), e1 = F.toW(w.s1 + COPING + 0.2, 0), ty = Math.max(H(...e0), H(...e1)) + 0.33, L = w.s1 - w.s0 + 2 * COPING + 0.4, [mx, mz] = F.toW((w.s0 + w.s1) / 2, 0);
       const b = new THREE.Mesh(meterUV(new THREE.BoxGeometry(3.0, 0.4, L), 2), M.slab); b.position.set(mx, ty - 0.2, mz); b.rotation.y = F.rot(F.f[0], F.f[1]); b.name = `${w.name}石板桥`; root.add(b);
       for (const sg of [-1, 1]) { const q = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.45, L - 0.4), stone); q.position.set(mx + F.r[0] * sg * 1.3, ty + 0.2, mz + F.r[1] * sg * 1.3); q.rotation.y = b.rotation.y; q.name = `${w.name}桥栏`; root.add(q); }
+    }
+    if (w.lotus && !FD) { // 荷叶：桥两边各一片水面（避开中轴桥 2.5 米）
+      const ss = (w.s0 + w.s1) / 2, hl = (w.s1 - w.s0) / 2 - 0.3;
+      for (const [ua, ub] of (w.bridge && w.u0 < 0 && w.u1 > 0 ? [[w.u0 + 0.3, -2.5], [2.5, w.u1 - 0.3]] : [[w.u0 + 0.3, w.u1 - 0.3]])) {
+        const [x, z] = F.toW(ss, (ua + ub) / 2); root.add(createLotus({ center: [x, z], rot: F.rot(F.f[0], F.f[1]), halfL: (ub - ua) / 2, halfW: hl, y: w.y, cover: w.lotus, seed: 11 + Math.abs(Math.round(ua)) * 7 })); }
     }
     label?.(w.name, ...((): [number, number, number] => { const [x, z] = F.toW((w.s0 + w.s1) / 2, w.u1 - 3); return [x, w.y + 5, z]; })());
   }
