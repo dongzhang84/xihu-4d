@@ -1702,8 +1702,9 @@ async function build() {
     if (!query.has('nohqy')) scene.add(placeHuqingyu(city.userData.groundAt as (x: number, z: number) => number));
     // 城站（1910 年的城内车站，约 1915；12-06 用户审过 design/chengzhan.html 设计稿 1："你现在在杭州城里面找到正确的位置，先把这个地基打好，包括铁路后面的位置都找对"）：
     // 第一步只打地基（广场、花坛绿篱、站房石台基和石阶、站台、道床），城里院落、巷子让开站房广场和铁路带（chengzhanReserve）。?nocz 调试对照
+    // 12-06 地基第二版贴城墙后用户："可以，你现在把城站火车站直接造好，然后并入到 main branch 吧"——放全套（站房、钟楼、匾、钟面、花坛树），?czbase 只看地基。铁轨只铺站台前后一段，全线以后再做
     if (!query.has('nocz')) {
-      const cz = placeChengzhan({ groundAt: city.userData.groundAt as (x: number, z: number) => number, city, terrainMesh: terrain.mesh }); scene.add(cz); tmark('城站');
+      const cz = placeChengzhan({ groundAt: city.userData.groundAt as (x: number, z: number) => number, city, terrainMesh: terrain.mesh, foundation: query.has('czbase') }); scene.add(cz); tmark('城站');
       // 自查：叠面（只查不同网格之间）、城里院落实例落进站房广场和铁路带的个数（应为 0）
       (window as unknown as { __czCheck: () => unknown }).__czCheck = () => {
         const hits = coplanarCheck(cz); const m4 = new THREE.Matrix4(), p = new THREE.Vector3(); const inside: Record<string, number> = {};
@@ -2401,8 +2402,8 @@ async function build() {
       view: { position: V(1290, 89, 2724), target: V(1261, 77, 2650) } },
     // 胡庆余堂：河坊街东头上空往西南看北封火墙、大井巷门楼、各进地坪（2026-12-06 打地基）
     // 城站：站前广场西北上空往东南看站房地基、站台、铁轨、后面的城墙和贴沙河（2026-12-06 打地基）
-    { name: '城站', x: 3058, z: 1511, radius: 90,
-      view: { position: V(2960, 70, 1451), target: V(3095, 2, 1536) } },
+    { name: '城站', x: 3116, z: 1530, radius: 90, // 12-06 第二版：整组往城墙平移 61.9 米，机位跟着挪
+      view: { position: V(3019, 70, 1470), target: V(3154, 2, 1555) } },
     { name: '胡庆余堂', x: 1630, z: 2085, radius: 70,
       view: { position: V(1712, 55, 2012), target: V(1632, 8, 2084) } },
     // 湖滨公园：湖上离岸约 70 米往东看（设计页 lake 机位），草坪、驳岸、码头、路东一排木店屋（2026-12-05）
