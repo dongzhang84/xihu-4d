@@ -8,6 +8,12 @@
 
 ---
 
+## 2026-12-05 昭庆寺寺墙去白线脚
+
+`createGardenWall` 加 `band`（檐下白粉线脚，默认有），TzSpec.wall 加 `noBand`，昭庆寺去掉。叠面 0。
+
+---
+
 ## 2026-12-05 昭庆寺设计稿 1
 
 新页 design/zhaoqing.html（`zhaoqing.ts` 一份 TzSpec，借三天竺生成器）：青莲池万善桥、天王殿、过廊、重檐大雄宝殿石台、万寿戒坛、千佛阁、藏经阁、钟鼓楼、配堂、红墙。叠面 0（gableHouse 进深 9 米有叠面，改 8 米）。tianzhuPreview 补开倒影图层（G27）。

@@ -27,7 +27,7 @@ export const ZQ: TzSpec = {
     { name: '东寮房', s: 158, u: 38, w: 24, d: 8 }, { name: '西寮房', s: 158, u: -38, w: 24, d: 8 },
   ],
   waters: [{ name: '青莲池', s0: -28, s1: -9, u0: -17, u1: 17, bridge: true }], // 寺外放生池，池上万善桥（照 1925；桥做成石板桥 [简化]）
-  wall: { s0: 0, s1: 200, u: 50, color: red },
+  wall: { s0: 0, s1: 200, u: 50, color: red, noBand: true }, // 12-05 用户："屋檐下白色的一条是什么，去掉"
   path: { s0: -48, s1: 196, w: 4 },
   yard: true, brickU: 22,
   censers: [[44, 0]],
