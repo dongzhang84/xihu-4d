@@ -6,7 +6,7 @@ import { DEFAULT_TIME, parseLocalTime, sunPosition } from '../scene/sun';
 import { fetchTerrainData } from '../scene/terrain';
 import { installCoplanar } from './coplanarCheck';
 import { createWater } from '../scene/water';
-import { createZhijiang, ZJ } from '../landmarks/zhijiang';
+import { createZhijiang, zhijiangGround, ZJ } from '../landmarks/zhijiang';
 
 /**
  * 之江大学设计稿（design/zhijiang.html，2026-12-05，约 1915）。独立页面，不进主地图。景点卡 docs/research/之江大学.md。
@@ -33,12 +33,13 @@ controls.maxPolarAngle = Math.PI / 2 - 0.02;
 
 const [meta, buf] = await fetchTerrainData(import.meta.env.BASE_URL);
 const raw = new Int16Array(buf);
-const H = (x: number, z: number) => {
+const H0 = (x: number, z: number) => {
   const fi = (x - meta.x0) / meta.cell, fj = (z - meta.z0) / meta.cell, i = Math.floor(fi), j = Math.floor(fj), u = fi - i, w = fj - j;
   const at = (ii: number, jj: number) => raw[jj * meta.nx + ii] * meta.unit;
   return at(i, j) * (1 - u) * (1 - w) + at(i + 1, j) * u * (1 - w) + at(i, j + 1) * (1 - u) * w + at(i + 1, j + 1) * u * w;
 };
 const RIVER = -3;
+const H = zhijiangGround(H0); // 校园一带地形修正（慎思堂一带 DEM 虚高）
 const landH = (x: number, z: number) => { const h = H(x, z); return h < 1.3 ? RIVER - 1.5 : h; }; // 江边压到水下
 const X0 = -2860, X1 = -2200, Z0 = 7020, Z1 = 7760;
 {
