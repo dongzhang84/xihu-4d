@@ -309,7 +309,13 @@ export function createHuxueyan(H: HFn, label?: (t: string, x: number, y: number,
     const sideLen = D - 2 * d + 0.8;
     wing(sideLen, h - 0.2, -hw + d / 2 + 0.06, 0, Math.PI / 2);
     wing(sideLen, h - 0.2, hw - d / 2 - 0.06, 0, -Math.PI / 2);
-    g.add(treeAt('young', seed, 0.6, 2, 1, 0));
+    // 正厅（北排）前两侧角上一对桂花，种在条石方花台里；天井中间空着（江南大宅天井正中不种树。用户 12-06："那个时候一般有钱人在院子里种什么树"）
+    for (const sx of [-1, 1]) {
+      const px = sx * (hw - d - 3.4), pz = -hd + d + 3.6;
+      const pl = new THREE.Mesh(meterUV(box(1.8, 0.75, 1.8, px, 0.45 - 0.375, pz), 1), M.slab); pl.castShadow = true; pl.receiveShadow = true; pl.name = '花台'; g.add(pl);
+      const soil = new THREE.Mesh(box(1.5, 0.05, 1.5, px, 0.45 + 0.01, pz), new THREE.MeshStandardMaterial({ color: '#4a3d2e', roughness: 1 })); soil.name = '花台土'; g.add(soil);
+      g.add(treeAt('osmanthus', seed + (sx > 0 ? 7 : 0), 1.0, px, pz, 0.47, '#3f5a32'));
+    }
     return g;
   };
   court(92.5, -20, 33, 31, 6.5, 7.2, '东院一进', 81);
@@ -379,11 +385,19 @@ export function createHuxueyan(H: HFn, label?: (t: string, x: number, y: number,
   // 芝园东北：戏台 [推测：英文维基图注有 performance stage，位置不知]
   hall({ width: 7.5, depth: 6.5, bays: 1, storeys: 1, storey1: 4.0, roofOver: 1.1, roofHeight: 2.8, lift: 0.8, front: 'open', back: 'wall', sides: 'open' }, 36, -55, '戏台 [推测]');
   // 芝园、天井里的树
-  if (B) root.add(
-    treeAt('broad', 91, 0.9, 36, -10, FLg), treeAt('mid', 92, 0.85, 3.5, -46, FLg), treeAt('mid', 93, 0.8, 34, -46, FLg + 0.3),
-    treeAt('young', 94, 0.7, 10, -12, FLg), treeAt('willow', 95, 0.55, 34, -33, FLg), treeAt('mid', 96, 0.7, GX + 7, -20.5, FL), treeAt('mid', 97, 0.7, GX - 7, -20.5, FL),
-    treeAt('young', 98, 0.6, GX - 7, -42, FL), treeAt('young', 99, 0.6, GX + 7, -42, FL),
-  );
+  // 树（用户 12-06："为什么那两棵树这么小……种几棵大一点的树"）：中轴轿厅后一对玉兰、百狮楼后一对海棠（花台里）；芝园原有的放大，西南角加一棵大香樟做主树。
+  // 原来池南楼厅台明上还压着一棵小树（10, −12），去掉
+  if (B) {
+    const planter = (x: number, z: number, y: number) => { add(meterUV(box(1.8, 0.75, 1.8, x, y + 0.45 - 0.375, z), 1), M.slab, '花台'); add(box(1.5, 0.05, 1.5, x, y + 0.46, z), new THREE.MeshStandardMaterial({ color: '#4a3d2e', roughness: 1 }), '花台土', false); };
+    for (const sx of [-1, 1]) {
+      planter(GX + sx * 7.5, -19.8, FL); root.add(treeAt('magnolia', 96 + sx, 1.0, GX + sx * 7.5, -19.8, FL + 0.47, '#7f9c58')); // 玉兰
+      planter(GX + sx * 5, -40.6, FL); root.add(treeAt('young', 98 + sx, 0.9, GX + sx * 5, -40.6, FL + 0.47, '#5f7d42')); // 海棠
+    }
+    root.add(
+      treeAt('broad', 91, 1.15, 36, -10, FLg), treeAt('mid', 92, 1.05, 3.5, -46, FLg), treeAt('mid', 93, 1.0, 34, -46, FLg + 0.3),
+      treeAt('willow', 95, 0.75, 34, -33, FLg), treeAt('big', 90, 1.0, 4, -7, FLg, '#556f3c'), // 西南角大香樟
+    );
+  }
   // 芝园地面：泥地 + 几片草和青苔（用户 12-06："应该是泥地 + 铺石小路吧"），高出地坪 5 厘米（Z01）
   {
     const mudTex = (() => {

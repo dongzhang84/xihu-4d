@@ -74,6 +74,10 @@ export const SHAPES: Record<string, TreeShape> = {
   tall: { height: 15, crownCenter: 0.66, crownRadius: 2.6, crownSquash: 1.6, trunkRadius: 0.26, cards: 85, cardSize: 1.8, branches: 5 },
   // 垂柳
   willow: { height: 10, crownCenter: 0.64, crownRadius: 4, crownSquash: 0.85, trunkRadius: 0.3, cards: 130, cardSize: 1.5, branches: 6, droop: 0.8 },
+  // 桂花（2026-12-06 胡雪岩故居天井，用户："种几棵大一点的树"）：矮干、圆而密的常绿树冠，配深绿 tint（#3f5a32）
+  osmanthus: { height: 6, crownCenter: 0.56, crownRadius: 2.3, crownSquash: 1.05, trunkRadius: 0.14, cards: 95, cardSize: 1.25, branches: 4 },
+  // 玉兰（同上，中轴院子）：直干、卵形偏高的树冠，配浅绿 tint（#7f9c58），不做花
+  magnolia: { height: 9, crownCenter: 0.63, crownRadius: 2.5, crownSquash: 1.4, trunkRadius: 0.2, cards: 80, cardSize: 1.6, branches: 5 },
   // 山上的灌木
   shrub: { height: 1.8, crownCenter: 0.5, crownRadius: 1.2, crownSquash: 0.7, trunkRadius: 0, cards: 16, cardSize: 1.2, branches: 0 },
 };

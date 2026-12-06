@@ -21,7 +21,7 @@ const H = (x: number, z: number) => {
   return at(i, j) * (1 - u) * (1 - w) + at(i + 1, j) * u * (1 - w) + at(i, j + 1) * (1 - u) * w + at(i + 1, j + 1) * u * w;
 };
 await rocksReady;
-const site = createHuxueyan(H, (t, x, y, z) => { const [wx, wz] = hxyToW(x, z); label(t, wx, y, wz, 2.2); }, { foundation: query.get('mode') === 'foundation' }); // ?mode=foundation 只看地基（同主地图第一步） scene.add(site);
+const site = createHuxueyan(H, (t, x, y, z) => { const [wx, wz] = hxyToW(x, z); label(t, wx, y, wz, 2.2); }, { foundation: query.get('mode') === 'foundation' }); scene.add(site); // ?mode=foundation 只看地基（同主地图第一步）；12-06 原来这行注释吞了 scene.add(site)，设计页地基以后一直空着
 const [CX, CZ] = hxyToW(56, -36);
 {
   const pit = site.userData.pit as { poly: [number, number][]; y: number } | undefined;
@@ -47,7 +47,7 @@ views({
   top: [L(56, FL + 170, -36.01), L(56, FL, -36)],
   street: [L(49, FL + 1.7, 2.3), L(58, FL + 3.8, -3)], // 元宝街上往东北看大门
   garden: [L(26, FL + 2.2, -17.8), L(17, FL + 5, -48)], // 池南楼厅前往北看假山楼阁（c54 的角度）
-  axis: [L(67, FL + 2, -16.5), L(55, FL + 6, -32)], // 轿厅后东侧回廊口看百狮楼
+  axis: [L(58, FL + 1.8, -16.2), L(58, FL + 6, -32)], // 轿厅后看百狮楼、两边玉兰
   court: [L(88, FL + 1.7, -14), L(97, FL + 5, -30)], // 东院一进天井
   side: [L(80, FL + 1.7, 3), L(92.5, FL + 3.5, -3)], // 元宝街看东院侧门
   back: [L(80, FL + 30, -110), L(80, FL, -50)], // 北面高处看后门、东院
