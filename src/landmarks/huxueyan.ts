@@ -8,6 +8,7 @@ import { createGardenWall, agedWallTexture, wallUV } from '../generators/gardenW
 import { createArchBridge } from '../generators/archBridge';
 import { createTaihuStone } from '../generators/taihuStone';
 import { createStonePath } from '../generators/stonePath';
+import { createLotus } from '../generators/lotus';
 import { meterUV, treeAt } from './siteKit';
 import { xilingStone } from './xiling';
 
@@ -107,7 +108,8 @@ export function createHuxueyan(H: HFn, label?: (t: string, x: number, y: number,
     const t = new THREE.ShapeGeometry(new THREE.Shape(POND.map(([x, z]) => new THREE.Vector2(x, z))));
     const p = t.getAttribute('position') as THREE.BufferAttribute, idx = t.getIndex()!, tris: number[] = [];
     for (let k = 0; k < idx.count; k++) { const i = idx.getX(k), [wx, wz] = hxyToW(p.getX(i), p.getY(i)); tris.push(wx, waterY, wz); }
-    root.userData.waters = [{ tris }];
+    // 水色调清、反光调强（用户 12-06："注意公园的水质，要可以倒映和反光"）：原来本色 #3b4a42 占 0.35，池小墙高，看着一池黑水
+    root.userData.waters = [{ tris, color: '#56705f', rough: { distortion: 0.015, size: 10, normalXZ: 0.04, speed: 0.3, body: 0.12, refl: 1.8 } }];
   }
 
   // ---- 封火墙：外圈 9 米（c51 比两层楼高），墙头一道小瓦檐；中轴和东院之间一道 8.5 米 ----
@@ -368,6 +370,9 @@ export function createHuxueyan(H: HFn, label?: (t: string, x: number, y: number,
     const sp = createStonePath(paths, 1.2, (x, z) => (inPond(x, z) ? null : FL + 0.07), M.slab);
     if (sp) { sp.name = '芝园铺石小路'; root.add(sp); }
   }
+  // 荷叶（用户 12-06："可以铺一些荷叶或者莲叶"）：池西一大片、池东桥边一小片；桥下、楼厅正前、桥两侧留空水面照倒影。先不放花 [季节未定]
+  root.add(createLotus({ center: [12.4, -29], rot: 0, halfL: 3.7, halfW: 3.7, y: waterY, cover: 0.45, seed: 41 }));
+  root.add(createLotus({ center: [30.4, -27.2], rot: 0, halfL: 2.2, halfW: 2.0, y: waterY, cover: 0.3, seed: 43 }));
   label?.('芝园（水池照 OSM）', 19, FL + 7, -27);
 
   // 墙外不做东西（用户 12-06："院子外面不要动"）；街道等主地图

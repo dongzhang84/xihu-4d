@@ -35,7 +35,7 @@ const [CX, CZ] = hxyToW(56, -36);
 // 芝园水池：和西湖同一套反光水
 const normals = await new THREE.TextureLoader().loadAsync(`${import.meta.env.BASE_URL}textures/waternormals.jpg`);
 atmo.sky.layers.enable(3); site.traverse((o) => o.layers.enable(3)); scene.getObjectByName('地形')?.layers.enable(3);
-for (const w of site.userData.waters as { tris: number[] }[]) scene.add(createCanalWater(w.tris, { normals, sunDir: atmo.sunDir, waterColor: new THREE.Color('#3b4a42'), layer: 3, near: () => true }));
+for (const w of site.userData.waters as { tris: number[]; color: string; rough: Parameters<typeof createCanalWater>[1]['rough'] }[]) scene.add(createCanalWater(w.tris, { normals, sunDir: atmo.sunDir, waterColor: new THREE.Color(w.color), layer: 3, near: () => true, rough: w.rough }));
 installCoplanar(site);
 labels.visible = query.get('labels') === '1' || (query.get('labels') !== '0' && ['bird', 'top', null].includes(query.get('view')) && !query.get('cam'));
 const FL = site.userData.floor as number;
