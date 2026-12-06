@@ -64,6 +64,7 @@ import { placeBeigaofeng } from './landmarks/beigaofengPlace';
 import { placeSanshengshi } from './landmarks/sanshengshiPlace';
 import { placeHubinPark, inHubinPark, hubinReserve } from './landmarks/hubinPlace';
 import { placeLongjing } from './landmarks/longjingPlace';
+import { ZQ } from './landmarks/zhaoqing';
 import { LJ_ROCKS } from './landmarks/longjing';
 import { placeLyTgPath } from './landmarks/lyTgPath';
 import baochuSurround from '../data/features/baochu-surround.json';
@@ -2042,6 +2043,15 @@ async function build() {
     water.hideInReflection.push(...tzs.flatMap((t) => t.waterMeshes));
     tmark('三天竺');
   }
+  // 昭庆寺（大昭庆律寺，钱塘门外，约 1915；2026-12-05 用户审过设计稿 design/zhaoqing.html 设计稿 2："可以了，你那个在原来的 3D 图上打地基吧 昭庆寺"）：
+  // 借三天竺的放法（tianzhuPlace.ts）：第一步只打地基——台基、石阶、甬道、青莲池池岸和水、石板桥；殿、房、墙、树、荷叶看过再放。?nozq 调试对照
+  if (!query.has('nozq')) {
+    const zq = placeTianzhu(ZQ, terrain, [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])], { normals, sunDir: atmo.sunDir, color: WATER, layer: TZ_REFLECT, create: createCanalWater }, { foundation: true });
+    scene.add(zq.group, ...zq.waterMeshes);
+    for (const o of [atmo.sky, terrain.mesh, vegGroup, zq.group]) o.traverse((c) => c.layers.enable(TZ_REFLECT));
+    water.hideInReflection.push(...zq.waterMeshes);
+    tmark('昭庆寺');
+  }
   // 三生石（下天竺寺后、莲花峰东麓，约 1915；2026-12-05 用户审过设计稿 design/sanshengshi.html v3："可以，并入3D图吧，tab加在下天竺后面"）：
   // 一整块风化石灰岩 + 六块小石、篆书刻字、垂藤、泥路接下天竺西边、林子；不改地貌，贴主地形网格（sanshengshiPlace.ts）。?nosss 调试对照
   if (!query.has('nosss')) { scene.add(placeSanshengshi(terrain, [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])])); tmark('三生石'); }
@@ -2258,6 +2268,9 @@ async function build() {
     // 湖滨公园：湖上离岸约 70 米往东看（设计页 lake 机位），草坪、驳岸、码头、路东一排木店屋（2026-12-05）
     { name: '湖滨公园', x: 900, z: 500, radius: 120,
       view: { position: V(809.2, 5, 521.7), target: V(877.9, 2, 480.8) } },
+    // 昭庆寺：湖上东南往北看青莲池、天王殿和中轴（2026-12-05 打地基）
+    { name: '昭庆寺', x: 250, z: -390, radius: 110,
+      view: { position: V(330, 75, -170), target: V(250, 6, -380) } },
     { name: '三生石', x: -4716, z: 2402, radius: 25,
       view: { position: V(-4701, 85.5, 2407), target: V(-4716, 91.5, 2402) } },
     { name: '抱朴道院', x: -840, z: -140, radius: 80,
