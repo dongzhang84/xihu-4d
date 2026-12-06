@@ -22,7 +22,10 @@ const WALL_A: [number, number] = [3183.5, 1444.6], WALL_B: [number, number] = [3
 const U = (() => { const dx = WALL_B[0] - WALL_A[0], dz = WALL_B[1] - WALL_A[1], l = Math.hypot(dx, dz); return [dx / l, dz / l] as [number, number]; })(); // 沿墙往南
 const N: [number, number] = [-U[1], U[0]]; // 法线：(−0.952, −0.306)，朝城里
 /** 站房中心（局部原点） */
-export const CZ_ORIGIN: [number, number] = [3057.5, 1510.7];
+// 12-06 第二版：用户给 1930 年代地图（城站—两股铁轨—城墙—贴沙河，铁轨紧贴城墙里侧），"这个铁路非常非常近啊"——
+// 整组顺法线往城墙平移 61.9 米：(3057.5, 1510.7) → (3116.4, 1529.6)。外侧股道离主地图城墙中线 12–16.7 米（墙底厚 7 米 → 离里皮 8.5–13 米），站房中心离墙线 40 米。
+// 1915 日本铁道院图、1923《浙江省城全图》也画铁路沿墙里侧走。上一版压在今天 1 道上：今天站场是拆墙后往东扩的，1 道不等于 1910 年的正线
+export const CZ_ORIGIN: [number, number] = [3116.4, 1529.6];
 /** 组的 rotation.y：局部 +z → 世界 N */
 export const CZ_ROT = Math.atan2(N[0], N[1]);
 export const czToW = (lx: number, lz: number): [number, number] => { const c = Math.cos(CZ_ROT), s = Math.sin(CZ_ROT); return [CZ_ORIGIN[0] + lx * c + lz * s, CZ_ORIGIN[1] - lx * s + lz * c]; };
