@@ -19,8 +19,8 @@ export const XZ = {
   /** 院子范围（墙中线）：x ±22，z 4（临湖墙）到 40（后墙） */
   wall: { x: 22, z0: 4, z1: 40, h: 3.4 },
   gate: { z: 4, width: 9, depth: 5.6 },
-  hall: { z: 21, width: 13, depth: 10 },
-  back: { z: 33.5, width: 15, depth: 8, terrace: 1.2 },
+  hall: { z: 19.5, width: 13, depth: 10 }, // 12-06 往前挪 1.5 米：后面留出后门踏步和到后楼的甬道
+  back: { z: 34.5, width: 15, depth: 8, terrace: 1.2 },
   wings: [{ x: -15.5, z: 13 }, { x: 15.5, z: 13 }],
 };
 
@@ -65,12 +65,16 @@ export function createXizhaosi(o: { stone: THREE.Material; ground?: (x: number, 
     const a = XZ.gate.z + XZ.gate.depth / 2 + 0.9, b = XZ.hall.z - XZ.hall.depth / 2 - 1.4;
     mesh([box(2.2, 0.2, b - a, 0, Y + 0.04, (a + b) / 2, 4)], slab, '甬道');
   }
-  // 大殿：三开间单檐，前面格扇门（关着），两山、背面白墙。殿名没有资料，不挂匾
+  // 大殿：三开间单檐，前面格扇门（关着），两山白墙，背面白墙当中开一樘门（通后楼）。殿名没有资料，不挂匾
   {
-    const H = XZ.hall, hall = createHall({ width: H.width, depth: H.depth, bays: 3, storeys: 1, storey1: 4.6, roofOver: 1.4, roofHeight: 3.6, lift: 0.6, front: 'lattice', back: 'wall', frontBays: ['kanchuang', 'geshan', 'kanchuang'], wallColor: WHITE, aged: 0.4, agedSeed: 72 });
+    const H = XZ.hall, hall = createHall({ width: H.width, depth: H.depth, bays: 3, storeys: 1, storey1: 4.6, roofOver: 1.4, roofHeight: 3.6, lift: 0.6, front: 'lattice', back: 'wall', frontBays: ['kanchuang', 'geshan', 'kanchuang'], plainBack: ['wall', 'door', 'wall'] /* 12-06 用户："大殿为什么没有后门？没有后门你怎么走到第二个房子里面去" */, wallColor: WHITE, aged: 0.4, agedSeed: 72 });
     hall.position.set(0, Y + 0.75, H.z); hall.rotation.y = Math.PI; hall.name = '大殿'; shadow(hall); grp.add(hall);
     mesh([box(H.width + 1.2, 1.2, H.depth + 1.2, 0, Y + 0.15, H.z)], ashlar, '大殿台基'); // 台面 Y+0.75，往下埋 0.45
     mesh([0, 1].map((k) => box(3.6, 0.25 * (k + 1) + 0.3, 0.4, 0, Y + 0.125 * (k + 1) - 0.15, H.z - H.depth / 2 - 0.6 - 0.8 + k * 0.4, 4)), slab, '大殿踏步');
+    mesh([0, 1].map((k) => box(3.0, 0.25 * (k + 1) + 0.3, 0.4, 0, Y + 0.125 * (k + 1) - 0.15, H.z + H.depth / 2 + 0.6 + 0.8 - k * 0.4, 4)), slab, '大殿后门踏步');
+    // 后门踏步到后楼台阶一段条石甬道
+    const a2 = H.z + H.depth / 2 + 0.6 + 1.0, b2 = XZ.back.z - XZ.back.depth / 2 - 1.2 - 1.4;
+    if (b2 > a2) mesh([box(2.2, 0.2, b2 - a2, 0, Y + 0.04, (a2 + b2) / 2, 4)], slab, '后院甬道');
   }
   // 东西厢房（寮房）：硬山白墙，门窗朝院里
   for (const w of XZ.wings) {

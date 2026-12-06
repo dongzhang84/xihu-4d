@@ -85,6 +85,7 @@ const VIEWS: Record<string, [THREE.Vector3, THREE.Vector3]> = {
   gate: [V(4, 2.2, -10), V(0, 4, 4)],
   yard: [V(-12, 4, 8), V(4, 4, 24)],
   back: [V(34, 14, 66), V(0, 4, 26)],
+  backyard: [V(11, 3.5, 28.2), V(0, 1.8, 25)], // 大殿后门、后院甬道、后楼台阶（12-06 用户："大殿为什么没有后门"）
 };
 const setCam = (p: THREE.Vector3, t: THREE.Vector3) => { camera.position.copy(p); controls.target.copy(t); camera.lookAt(t); controls.update(); };
 const camArg = query.get('cam')?.split(',').map(Number);
