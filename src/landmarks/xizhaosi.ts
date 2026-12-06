@@ -5,7 +5,8 @@ import { createGableHouse } from '../generators/gableHouse';
 import { createGardenWall } from '../generators/gardenWall';
 import { buildTree, SHAPES } from '../generators/tree';
 import { leafMaterial, barkMaterial } from '../scene/vegetation';
-import { createStonePath } from '../generators/stonePath';
+import { stoneSlabTexture, meterUV } from './siteKit';
+import { gravelTexture, ashlarTexture } from './zhanggongci';
 
 /**
  * 雷峰夕照寺（约 1915）设计稿 1（2026-12-06，用户："你这个夕照寺只能靠想象力了。我们来建个模吧。注意啊，它是个寺庙，可能就是一个小的寺庙，是白墙的，不是那种黄颜色的大寺庙"）。
@@ -27,54 +28,60 @@ export function createXizhaosi(o: { stone: THREE.Material; ground?: (x: number, 
   const grp = new THREE.Group(); grp.name = '夕照寺';
   const Y = XZ.Y, ground = o.ground ?? (() => Y), WHITE = '#d6d1c5';
   const shadow = (obj: THREE.Object3D) => obj.traverse((m) => { if (m instanceof THREE.Mesh) { m.castShadow = true; m.receiveShadow = true; } });
-  const box = (w: number, h: number, d: number, x: number, y: number, z: number) => new THREE.BoxGeometry(w, h, d).translate(x, y, z).toNonIndexed();
+  // 石头质感（12-06 用户："甬道和房子的基座，应该是石头质感的，你现在完全是灰色的色块"）：台基、台壁、驳岸用条石错缝台壁（张公祠同一张），
+  // 踏步、甬道、石埠头面用长条石铺面，院子满铺浅灰细碎石（"院子里怎么还是有外面的草地……要么铺砖，要么是那种碎石的"）
+  const ashlar = new THREE.MeshStandardMaterial({ map: ashlarTexture(41), color: '#8d8a83', roughness: 0.95 });
+  const slab = new THREE.MeshStandardMaterial({ map: stoneSlabTexture(17), color: '#8e8a83', roughness: 0.93 });
+  const gravel = new THREE.MeshStandardMaterial({ map: gravelTexture(), color: '#aaa69d', roughness: 0.97 });
+  const box = (w: number, h: number, d: number, x: number, y: number, z: number, scale = 1) => meterUV(new THREE.BoxGeometry(w, h, d).translate(x, y, z).toNonIndexed(), scale);
+  const mesh = (parts: THREE.BufferGeometry[], mat: THREE.Material, name: string) => { const m = new THREE.Mesh(mergeGeometries(parts), mat); m.name = name; shadow(m); grp.add(m); return m; };
 
-  // 临湖条石驳岸（砌到水下 1.5）、门前石埠头（三级下到水面）
+  // 临湖条石驳岸（砌到水下 1.5）、门前石埠头（三级下到水面，长条石）、埠头到山门一段条石路
   {
-    const parts = [box(52, Y + 1.5, 0.8, 0, (Y - 1.5) / 2, 0.4)];
-    for (let k = 0; k < 3; k++) parts.push(box(5, Y + 1.5 - k * 0.33, 0.6, 0, (Y - k * 0.33 - 1.5) / 2, -0.3 - k * 0.6)); // 每级砌到水下
-    const m = new THREE.Mesh(mergeGeometries(parts.map((g) => { g.deleteAttribute('uv'); return g; })), o.stone); m.name = '驳岸、石埠头'; shadow(m); grp.add(m);
+    mesh([box(52, Y + 1.5, 0.8, 0, (Y - 1.5) / 2, 0.4)], ashlar, '驳岸');
+    const st: THREE.BufferGeometry[] = [];
+    for (let k = 0; k < 3; k++) st.push(box(5, Y + 1.5 - k * 0.33, 0.6, 0, (Y - k * 0.33 - 1.5) / 2, -0.3 - k * 0.6, 4)); // 每级砌到水下
+    mesh(st, slab, '石埠头');
+    const z0 = 0.8, z1 = XZ.gate.z - XZ.gate.depth / 2 - 0.9;
+    mesh([box(3.2, 0.14, z1 - z0, 0, Y + 0.02, (z0 + z1) / 2, 4)], slab, '门前条石路');
   }
   // 山门：三开间白墙门屋，当中一樘门（关着），匾"夕照寺"（从右往左）。createHall 正面朝 +z，转 180° 朝湖
   {
     const G = XZ.gate, hall = createHall({ width: G.width, depth: G.depth, bays: 3, storeys: 1, storey1: 3.6, roofOver: 1.0, roofHeight: 2.4, lift: 0.35, front: 'lattice', back: 'lattice', plainFront: ['wall', 'door', 'wall'], plainBack: ['wall', 'door', 'wall'], plaque: '夕照寺', wallColor: WHITE, aged: 0.45, agedSeed: 71 });
     hall.position.set(0, Y + 0.45, G.z); hall.rotation.y = Math.PI; hall.name = '山门'; shadow(hall); grp.add(hall);
-    const pl = new THREE.Mesh(box(G.width + 0.8, 0.5, G.depth + 0.8, 0, Y + 0.2, G.z), o.stone); pl.name = '山门台基'; shadow(pl); grp.add(pl);
-    const st = new THREE.Mesh(mergeGeometries([box(3.2, 0.3, 0.5, 0, Y + 0.15, G.z - G.depth / 2 - 0.65), box(3.2, 0.3, 0.5, 0, Y + 0.15, G.z + G.depth / 2 + 0.65)].map((g) => { g.deleteAttribute('uv'); return g; })), o.stone);
-    st.name = '山门踏步'; shadow(st); grp.add(st);
+    mesh([box(G.width + 0.8, 0.9, G.depth + 0.8, 0, Y, G.z)], ashlar, '山门台基'); // 往下埋 0.45
+    mesh([box(3.2, 0.3, 0.5, 0, Y + 0.15, G.z - G.depth / 2 - 0.65, 4), box(3.2, 0.3, 0.5, 0, Y + 0.15, G.z + G.depth / 2 + 0.65, 4)], slab, '山门踏步');
   }
   // 院墙：从山门东山墙绕院子一圈到西山墙，墙线走山门进深正中，两头各伸进山墙 0.1（规矩：院墙和山门不留缝）
   {
     const W = XZ.wall, gx = XZ.gate.width / 2 - 0.1;
     grp.add(createGardenWall({ path: [[gx, W.z0], [W.x, W.z0], [W.x, W.z1], [-W.x, W.z1], [-W.x, W.z0], [-gx, W.z0]], height: W.h, thick: 0.45, seed: 61, aged: 0.6 }, ground));
   }
-  // 院里方砖地（比地面高 6 厘米），中轴石板甬道
+  // 院子：院墙里面满铺浅灰细碎石（比地面高 6 厘米），中轴条石甬道（山门到大殿踏步，比碎石高 8 厘米）
   {
-    const W = XZ.wall, d = XZ.back.z - XZ.back.depth / 2 - 1 - (W.z0 + 0.3);
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(2 * W.x - 0.6, d).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#66645e', roughness: 0.95 }));
-    floor.position.set(0, Y + 0.06, W.z0 + 0.3 + d / 2); floor.receiveShadow = true; floor.name = '方砖地'; grp.add(floor);
-    const m = createStonePath([[[0, XZ.gate.z + XZ.gate.depth / 2 + 0.9], [0, XZ.hall.z - XZ.hall.depth / 2 - 1.2]]], 2.2, () => Y + 0.12, o.stone);
-    if (m) { m.name = '甬道'; grp.add(m); }
+    const W = XZ.wall, t = 0.225, x0 = -W.x + t, x1 = W.x - t, z0 = W.z0 + t, z1 = W.z1 - t;
+    const g = meterUV(new THREE.PlaneGeometry(x1 - x0, z1 - z0).rotateX(-Math.PI / 2).translate(0, Y + 0.06, (z0 + z1) / 2), 1);
+    const fl = new THREE.Mesh(g, gravel); fl.receiveShadow = true; fl.name = '碎石铺地'; grp.add(fl);
+    const a = XZ.gate.z + XZ.gate.depth / 2 + 0.9, b = XZ.hall.z - XZ.hall.depth / 2 - 1.4;
+    mesh([box(2.2, 0.2, b - a, 0, Y + 0.04, (a + b) / 2, 4)], slab, '甬道');
   }
   // 大殿：三开间单檐，前面格扇门（关着），两山、背面白墙。殿名没有资料，不挂匾
   {
     const H = XZ.hall, hall = createHall({ width: H.width, depth: H.depth, bays: 3, storeys: 1, storey1: 4.6, roofOver: 1.4, roofHeight: 3.6, lift: 0.6, front: 'lattice', back: 'wall', frontBays: ['kanchuang', 'geshan', 'kanchuang'], wallColor: WHITE, aged: 0.4, agedSeed: 72 });
     hall.position.set(0, Y + 0.75, H.z); hall.rotation.y = Math.PI; hall.name = '大殿'; shadow(hall); grp.add(hall);
-    const pl = new THREE.Mesh(box(H.width + 1.2, 0.8, H.depth + 1.2, 0, Y + 0.35, H.z), o.stone); pl.name = '大殿台基'; shadow(pl); grp.add(pl);
-    const st = new THREE.Mesh(mergeGeometries([0, 1].map((k) => box(3.6, 0.25 * (k + 1), 0.4, 0, Y + 0.125 * (k + 1), H.z - H.depth / 2 - 0.6 - 0.8 + k * 0.4)).map((g) => { g.deleteAttribute('uv'); return g; })), o.stone);
-    st.name = '大殿踏步'; shadow(st); grp.add(st);
+    mesh([box(H.width + 1.2, 1.2, H.depth + 1.2, 0, Y + 0.15, H.z)], ashlar, '大殿台基'); // 台面 Y+0.75，往下埋 0.45
+    mesh([0, 1].map((k) => box(3.6, 0.25 * (k + 1) + 0.3, 0.4, 0, Y + 0.125 * (k + 1) - 0.15, H.z - H.depth / 2 - 0.6 - 0.8 + k * 0.4, 4)), slab, '大殿踏步');
   }
   // 东西厢房（寮房）：硬山白墙，门窗朝院里
   for (const w of XZ.wings) {
-    const h = createGableHouse({ width: 10, depth: 5, wallHeight: 3.2, roofHeight: 1.6, front: 'doorWindows', back: 'wall', wallColor: WHITE, base: 0.3, sink: 0.6, aged: 0.5, agedSeed: w.x > 0 ? 73 : 74, pier: false, sideWindows: true }, o.stone);
+    const h = createGableHouse({ width: 10, depth: 5, wallHeight: 3.2, roofHeight: 1.6, front: 'doorWindows', back: 'wall', wallColor: WHITE, base: 0.3, sink: 0.6, aged: 0.5, agedSeed: w.x > 0 ? 73 : 74, pier: false, sideWindows: true }, ashlar);
     h.position.set(w.x, Y + 0.3, w.z); h.rotation.y = w.x < 0 ? Math.PI / 2 : -Math.PI / 2; h.name = '厢房'; shadow(h); grp.add(h);
   }
   // 后楼：两层白墙楼，坐在靠山的条石台上（明信片墙中段那块高出来的白色屋身 [推测]）
   {
     const B = XZ.back, top = Y + B.terrace;
-    const t = new THREE.Mesh(box(B.width + 2, B.terrace + 0.6, B.depth + 2.4, 0, top - (B.terrace + 0.6) / 2, B.z), o.stone); t.name = '后楼台'; shadow(t); grp.add(t);
-    const sd = new THREE.Mesh(mergeGeometries([0, 1, 2, 3].map((k) => box(2.8, (k + 1) * 0.3, 0.35, 0, Y + ((k + 1) * 0.3) / 2, B.z - B.depth / 2 - 1.2 - 0.35 * (4 - k) + 0.175)).map((g) => { g.deleteAttribute('uv'); return g; })), o.stone);
-    sd.name = '后楼台阶'; shadow(sd); grp.add(sd);
+    mesh([box(B.width + 2, B.terrace + 0.6, B.depth + 2.4, 0, top - (B.terrace + 0.6) / 2, B.z)], ashlar, '后楼台');
+    mesh([0, 1, 2, 3].map((k) => box(2.8, (k + 1) * 0.3 + 0.3, 0.35, 0, Y + ((k + 1) * 0.3) / 2 - 0.15, B.z - B.depth / 2 - 1.2 - 0.35 * (4 - k) + 0.175, 4)), slab, '后楼台阶');
     const hall = createHall({ width: B.width, depth: B.depth, bays: 5, storeys: 2, storey1: 3.6, storey2: 3.2, upperInset: 0, skirtOver: 0.9, roofOver: 1.2, roofHeight: 3.0, lift: 0.5, front: 'lattice', back: 'wall', plainFront: ['win', 'wall', 'door', 'wall', 'win'], plainBack: ['wall', 'wall', 'wall', 'wall', 'wall'], upperPlain: true, upperWin: { front: 'all', back: 'alt' }, wallColor: WHITE, aged: 0.45, agedSeed: 75 });
     hall.position.set(0, top, B.z); hall.rotation.y = Math.PI; hall.name = '后楼'; shadow(hall); grp.add(hall);
   }

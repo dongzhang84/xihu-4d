@@ -80,7 +80,7 @@ export function zgGround(H: (x: number, z: number) => number): (x: number, z: nu
 export const ZG_TAIHU: [number, number, number, number][] = [[-16.5, 19.0, 2.4, 31], [-12.2, 20.2, 1.6, 33], [-3.0, 19.4, 2.0, 35], [1.6, 20.6, 1.4, 32], [9.2, 21.0, 2.6, 34], [17.8, 15.5, 2.0, 36], [10.0, 13.6, 1.3, 30]];
 
 /** 园里满铺的细碎石（伯施曼 1914、弗利尔 1910：浅灰细碎石，散铺，不分格、不嵌瓦）—— 一张贴图 1 米 */
-function gravelTexture(): THREE.CanvasTexture {
+export function gravelTexture(): THREE.CanvasTexture {
   const c = document.createElement('canvas'); c.width = c.height = 512; const g = c.getContext('2d')!;
   let sd = 61; const r = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
   g.fillStyle = '#6f6b63'; g.fillRect(0, 0, 512, 512);
@@ -103,7 +103,7 @@ function lakePathTexture(): THREE.CanvasTexture {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.ClampToEdgeWrapping; t.anisotropy = 8; return t;
 }
 /** 条石砌台壁（弗利尔 1910 正殿台基：一层层 30 厘米高的灰条石，长短错缝，石面深浅不一、有雨水竖向污痕，墙脚发暗）—— 一张贴图 2 米 */
-function ashlarTexture(seed = 37): THREE.CanvasTexture {
+export function ashlarTexture(seed = 37): THREE.CanvasTexture {
   const S = 512, pm = S / 2, c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d')!;
   let sd = seed; const r = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
   g.fillStyle = '#34322e'; g.fillRect(0, 0, S, S);
