@@ -129,7 +129,7 @@ import cityData from '../data/geo/city-1915.json';
 
 const BASE = import.meta.env.BASE_URL;
 
-const WATER = new THREE.Color('#5b6e66'); // water-light 分支：水体底色调淡一档（原 #3b4a42）
+const WATER = new THREE.Color('#3b4a42'); // water-light 第二版：底色撤回原来的（第一版调灰绿，用户："成了脏水了"）
 const FOG_DENSITY = 0.00012; // 晴天：0.00024 → 0.00012，远山不再被雾吞成白色
 
 interface Geo {
@@ -2276,9 +2276,10 @@ async function build() {
     // 龙井：亭前下坡东北往西南看过溪亭、石阶、泉台（2026-12-05 打地基）
     { name: '龙井', x: -3845, z: 4088, radius: 70,
       view: { position: V(-3751, 135, 4016), target: V(-3845, 95, 4090) } },
-    // 吴山：东北方山腰上空往西南看山脊上的民居、大樟树和樟树下小院，远处山顶小庙（2026-12-05）
+    // 吴山：12-05 用户给的截图视角——山顶小庙后上方往北偏西看，近处小庙和石灰岩、山脊路上的民居，远处满城屋顶、西湖、宝石山保俶塔
+    //（原来：东北方山腰上空往西南看，position (1440, 140, 2330)、target (1268, 62, 2490)）
     { name: '吴山', x: 1270, z: 2500, radius: 150,
-      view: { position: V(1440, 140, 2330), target: V(1268, 62, 2490) } },
+      view: { position: V(1290, 89, 2724), target: V(1261, 77, 2650) } },
     // 湖滨公园：湖上离岸约 70 米往东看（设计页 lake 机位），草坪、驳岸、码头、路东一排木店屋（2026-12-05）
     { name: '湖滨公园', x: 900, z: 500, radius: 120,
       view: { position: V(809.2, 5, 521.7), target: V(877.9, 2, 480.8) } },

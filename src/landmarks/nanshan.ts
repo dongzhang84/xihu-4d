@@ -16,7 +16,7 @@ export interface NanshanData {
     detours?: { x: number; z: number; shift: number; len: number }[];
     /** 不推平的圆（遗址按原地面放着） */
     noFlat?: { x: number; z: number; r: number }[];
-    /** 路尾最后 rampEnd 米慢慢抬到 G′ + 0.7（接新市场湖滨路的路面高） */
+    /** 路尾最后 rampEnd 米慢慢抬到 G′ + 0.62（接新市场湖滨路，比石板路面低 8 厘米，让石板盖住） */
     rampEnd?: number;
   };
   trees?: { citySide?: boolean };
@@ -101,7 +101,7 @@ export function createNanshanRoad(line: P2[], d: NanshanData, c: NanshanCtx): { 
     S.push(s0);
     Y.push(c.groundAt(pts[i][0], pts[i][1]) + 0.25);
   }
-  if (d.road.rampEnd) for (let i = 0; i < n; i++) { const left = S[n - 1] - S[i]; if (left < d.road.rampEnd) { const t = 1 - left / d.road.rampEnd; Y[i] += 0.45 * t * t * (3 - 2 * t); } }
+  if (d.road.rampEnd) for (let i = 0; i < n; i++) { const left = S[n - 1] - S[i]; if (left < d.road.rampEnd) { const t = 1 - left / d.road.rampEnd; Y[i] += 0.37 * t * t * (3 - 2 * t); } } // 抬到湖滨路石板路面下 8 厘米：同高的话接口处两张路面叠着，泥路三角冒到石板上（2026-12-05 用户：石头路优先，盖在泥路上面）
   // 路基比城里地面高 25 厘米（碎石马路路基、中间拱）；原来 +0.08，城内地面网格（带深度偏移）盖到路面上，路看着只剩一半宽
   const at = (i: number, off: number): P2 => [pts[i][0] + N[i][0] * off, pts[i][1] + N[i][1] * off]; // off > 0 往城里
 
