@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import { createXizhaosi, XZ } from './xizhaosi';
 import { recomputeTerrainNormals } from '../scene/terrainNormals';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { meterUV } from './siteKit';
+import { ashlarTexture } from './zhanggongci';
 
 /**
  * 主地图放雷峰夕照寺（2026-12-06，用户审过 design/xizhaosi.html 设计稿 3："感觉可以了，你去 3D 的大图上先打个地基吧"）。
@@ -25,7 +28,7 @@ export function placeXizhaosi(terrain: { mesh: THREE.Mesh; meta: { nx: number; x
   for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
     const k = j * mt.nx + i, [lx, lz] = toL(pa.getX(k), pa.getZ(k)), h = pa.getY(k);
     let y = h;
-    if (lz < 0.8) { if (Math.abs(lx) < FX && lz > -14) y = Math.min(h, -1.5); } // 驳岸外：湖
+    if (lz < 0.8) { if (Math.abs(lx) <= PAD_X + 1 && lz > -14) y = Math.min(h, -1.5); } // 驳岸外：湖（只到驳岸两头；原来压到 ±36 米，驳岸两头外面的岸削出一道陡坎，草地边露一道直坎，12-06）
     else if (lz < PAD_Z && Math.abs(lx) <= PAD_X) y = Y - 0.3; // 驳岸里侧草地面底下：压低 0.3，网格三角不从草地里钻出来
     else {
       const d = Math.max(0, Math.abs(lx) - FX, lz - FZ1); // 离整平范围的距离
@@ -52,6 +55,10 @@ export function placeXizhaosi(terrain: { mesh: THREE.Mesh; meta: { nx: number; x
     const pg = new THREE.PlaneGeometry(2 * PAD_X, PAD_Z - 0.4).rotateX(-Math.PI / 2).translate(0, Y, (PAD_Z + 0.4) / 2);
     const uv = pg.getAttribute('uv') as THREE.BufferAttribute; for (let k = 0; k < uv.count; k++) uv.setXY(k, (uv.getX(k) * 2 * PAD_X) / 6, (uv.getY(k) * (PAD_Z - 0.4)) / 6);
     const pad = new THREE.Mesh(pg, opt.grass); pad.receiveShadow = true; pad.name = '驳岸里侧草地'; g.add(pad); // 碎石院在 Y+0.06，高 6 厘米，不叠面
+    // 驳岸两头往岸里拐的条石收头（白云庵平台三面驳岸同法）：草地平台两侧边砌到水下，不悬在两头外面斜下去的岸上（12-06 盖房子时看到草地边一道直坎）
+    const T = 0.8, ends = [-1, 1].map((sx) => meterUV(new THREE.BoxGeometry(T, Y + 1.5, PAD_Z).translate(sx * (PAD_X - T / 2 + 0.0), (Y - 1.5) / 2, PAD_Z / 2).toNonIndexed(), 1));
+    const rw = new THREE.Mesh(mergeGeometries(ends), new THREE.MeshStandardMaterial({ map: ashlarTexture(43), color: '#8d8a83', roughness: 0.95 }));
+    rw.name = '驳岸收头'; rw.castShadow = true; rw.receiveShadow = true; g.add(rw);
   }
   g.position.set(ox, 0, oz); g.rotation.y = XZ_PLACE.rot;
   g.userData.terrainChanged = changed; g.userData.vegHidden = hid;
