@@ -2406,7 +2406,7 @@ async function build() {
       if (controls.target.y < gT) controls.target.y = gT;
   };
   const demoMode = query.get('demo');
-  const film = query.get('film'); // ?demo&film=shijing：视频系列第一集西湖十景；不给 = 12-01 的老演示片
+  const film = query.get('film'); // ?demo&film=shijing：视频系列第一集西湖十景；film=mingyuan：第二集西湖名园；不给 = 12-01 的老演示片
   let demo: ReturnType<typeof createDemo> | null = null;
   if (demoMode !== null) {
     const view = (n: string) => landmarks.find((x) => x.name === n)!.view;
@@ -2450,7 +2450,34 @@ async function build() {
       key(t, V(m.x, y, m.z), b.clone().setY(Math.max(b.y, 0)));
     };
 
-    if (film === 'shijing') {
+    if (film === 'mingyuan') {
+      // ---- 视频系列第二集：西湖名园（2026-12-05 用户定）----
+      // 顺序（用户）：天上俯冲到郭庄 → 刘庄 → 蒋庄 → 漪园 → 坚匏别墅 → 抱青别墅 → 孤云草舍。
+      // 每园 6 秒（用户："园子比西湖十景少，能不能压缩一下……太慢了"）：前 2.5 秒从湖上（北山三处从路边）低空推进园子到人眼高度，
+      // 后 3.5 秒原地升起、中距离转 60°。方向取各园按钮视角的方向。全片约 57 秒。字幕右边竖排园名，漪园写"漪园"。
+      const caps: { text: string; t0: number; t1: number }[] = [];
+      const gardens: [string, string][] = [['郭庄', '郭庄'], ['刘庄', '刘庄'], ['蒋庄', '蒋庄'], ['白云庵', '漪园'], ['坚匏别墅', '坚匏别墅'], ['抱青别墅', '抱青别墅'], ['孤云草舍', '孤云草舍']];
+      const transit = [1.5, 1.5, 2, 3.5, 1, 1];
+      let t = 3;
+      gardens.forEach(([name, text], gi) => {
+        const L = landmarks.find((x) => x.name === name)!, v = view(name), R = L.radius;
+        const c = V(L.x, v.target.y, L.z), d = v.position.clone().sub(v.target).setY(0).normalize();
+        const at = (r: number, y: number) => V(c.x + d.x * r, y, c.z + d.z * r);
+        if (gi === 0) { const far = at(R * 8, 0).add(V(120, 0, 160)).setY(220); key(0, far, c); }
+        else { // 转场半路：飞高一点，看着这一园（不然横穿湖面时镜头对着水面发黑）
+          const a = keys[keys.length - 1], nx = at(R * 1.6, c.y + 6), dd = Math.hypot(nx.x - a.pos.x, nx.z - a.pos.z);
+          const m = a.pos.clone().lerp(nx, 0.5); key(t - transit[gi - 1] / 2, V(m.x, Math.max(a.pos.y, nx.y) + Math.min(120, 20 + dd * 0.05), m.z), c);
+        }
+        key(t, at(R * 1.6, c.y + 6), c); // 湖上低空（北山是路边）
+        key(t + 2.5, at(R * 0.75, c.y + 3), V(c.x, c.y + 2, c.z)); // 推进到园子边上，人眼高度（推到 0.35 倍半径时郭庄钻进房子、漪园被墙和树挡住）
+        const a0 = Math.atan2(d.z, d.x), rr = R * 1.1, hy = c.y + Math.max(25, R * 0.45);
+        for (let k = 1; k <= 3; k++) { const a = a0 + THREE.MathUtils.degToRad(60) * ((k - 1) / 2); key(t + 3.5 + 1.25 * (k - 1), V(c.x + rr * Math.cos(a), hy, c.z + rr * Math.sin(a)), c); }
+        caps.push({ text, t0: t + 0.2, t1: t + 5.8 });
+        t += 6 + (transit[gi] ?? 0);
+      });
+      { const l = keys[keys.length - 1]; key(t + 2 - 0, l.pos.clone().add(l.pos.clone().sub(l.target).setY(0).multiplyScalar(0.8)).add(V(0, 60, 0)), l.target); }
+      demo = createDemo(keys, caps);
+    } else if (film === 'shijing') {
       // ---- 视频系列第一集：西湖十景（2026-12-05 用户定）----
       // 顺序（用户："从断桥开始……到双峰插云的北高峰视角结束"，按总飞行距离最短排）：断桥 → 平湖秋月 → 柳浪闻莺 → 雷峰夕照 → 南屏晚钟 →
       // 花港观鱼 → 三潭印月 → 苏堤春晓 → 曲院风荷 → 双峰插云。每景从按钮视角出发转一段弧（不转满），苏堤贴堤往北低飞，最后从北高峰拉高拉远淡出。
