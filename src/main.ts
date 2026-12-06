@@ -62,6 +62,8 @@ import { placeYuqian } from './landmarks/yuqianPlace';
 import { placeTaoguang } from './landmarks/taoguangPlace';
 import { placeBeigaofeng } from './landmarks/beigaofengPlace';
 import { placeSanshengshi } from './landmarks/sanshengshiPlace';
+import { placeLongjing } from './landmarks/longjingPlace';
+import { LJ_ROCKS } from './landmarks/longjing';
 import { placeLyTgPath } from './landmarks/lyTgPath';
 import baochuSurround from '../data/features/baochu-surround.json';
 import yulouData from '../data/features/yulou.json';
@@ -258,7 +260,7 @@ async function build() {
   const guoRocks = guozhuangRocks(guozhuangData as unknown as GuoData & { pools: { name: string; rect: number[] }[] }).map((r) => [r.h, r.seed] as [number, number]);
   const yuRocks = yulouRocks(yulouData);
   const wlRocks = wenlangeRocks(wenlanData as unknown as WenlanData);
-  prebuildTaihu([...santanRocks, ...huagangRocks, ...jiangRocks, ...liulangRocks, ...guoRocks, ...yuRocks, ...wlRocks, ...BAOPU_ROCKS]);
+  prebuildTaihu([...santanRocks, ...huagangRocks, ...jiangRocks, ...liulangRocks, ...guoRocks, ...yuRocks, ...wlRocks, ...BAOPU_ROCKS, ...LJ_ROCKS]);
   setMaxAnisotropy(renderer.capabilities.getMaxAnisotropy());
   // 后面要用的贴图、数据一开始就同时发出请求（12-03 加载优化：原来一批下完再下一批，石径贴图还在生成断桥以后才开始下），下面照原来的顺序 await
   const preStone = Promise.all([
@@ -2039,6 +2041,16 @@ async function build() {
   // 三生石（下天竺寺后、莲花峰东麓，约 1915；2026-12-05 用户审过设计稿 design/sanshengshi.html v3："可以，并入3D图吧，tab加在下天竺后面"）：
   // 一整块风化石灰岩 + 六块小石、篆书刻字、垂藤、泥路接下天竺西边、林子；不改地貌，贴主地形网格（sanshengshiPlace.ts）。?nosss 调试对照
   if (!query.has('nosss')) { scene.add(placeSanshengshi(terrain, [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])])); tmark('三生石'); }
+  // 龙井（风篁岭东坡、龙泓涧头，约 1915；寺不建；2026-12-05 用户审过设计稿 design/longjing.html 设计稿 3："你现在去3D大图上把龙井的地基打一下，merge to main"）：
+  // 第一步只打地基：泉台和圆池方池、过溪亭台基、百级石阶、亭阁台基、涤心沼、龙泓涧溪水、泥路石板桥；溪床一带铺 0.5 米局部地面（longjingPlace.ts）。?nolj 调试对照
+  if (!query.has('nolj')) {
+    if (!query.has('ljbase')) await prebuildTaihu(LJ_ROCKS); // 神运石、一片云：后台先算好
+    const lj = placeLongjing(terrain, [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])], { normals, sunDir: atmo.sunDir, color: WATER, layer: TZ_REFLECT, create: createCanalWater }, { foundation: query.has('ljbase') }); // 12-05 用户："可以在上面把整个龙井完整了"——放全套，?ljbase 只看地基
+    scene.add(lj.group, ...lj.waterMeshes);
+    for (const o of [atmo.sky, terrain.mesh, vegGroup, lj.group]) o.traverse((c) => c.layers.enable(TZ_REFLECT));
+    water.hideInReflection.push(...lj.waterMeshes);
+    tmark('龙井');
+  }
   // 孤山路（环孤山一圈的石板游步道，约 1915；2026-12-04 用户审过设计稿 design/gushanroad.html v4："画在3D大图上，并入main"）：
   // 西泠桥东南头 → 南岸经俞楼、孤山公园 → 东岸接白堤；北岸小径经放鹤亭、九曲桥 → 接白堤（gushanRoadPlace.ts）。?nogr 调试对照
   // 冯小青墓（孤山北麓，约 1915；2026-12-04 用户审过设计稿 design/fengxiaoqing.html："加到3D里"）：离北岸小径十几米，和孤山路共用一块局部地面（先路、再挖池削亭基）。?nofxq 调试对照
@@ -2236,6 +2248,9 @@ async function build() {
     { name: '下天竺', x: -4470, z: 2380, radius: 70,
       view: { position: V(-4420, 110, 2490), target: V(-4475, 62, 2400) } },
     // 三生石：石前东边泥路上往西看刻字面（2026-12-05）
+    // 龙井：亭前下坡东北往西南看过溪亭、石阶、泉台（2026-12-05 打地基）
+    { name: '龙井', x: -3845, z: 4088, radius: 70,
+      view: { position: V(-3751, 135, 4016), target: V(-3845, 95, 4090) } },
     { name: '三生石', x: -4716, z: 2402, radius: 25,
       view: { position: V(-4701, 85.5, 2407), target: V(-4716, 91.5, 2402) } },
     { name: '抱朴道院', x: -840, z: -140, radius: 80,
@@ -2406,7 +2421,7 @@ async function build() {
       if (controls.target.y < gT) controls.target.y = gT;
   };
   const demoMode = query.get('demo');
-  const film = query.get('film'); // ?demo&film=shijing：视频系列第一集西湖十景；不给 = 12-01 的老演示片
+  const film = query.get('film'); // ?demo&film=shijing：视频系列第一集西湖十景；film=mingyuan：第二集西湖名园；不给 = 12-01 的老演示片
   let demo: ReturnType<typeof createDemo> | null = null;
   if (demoMode !== null) {
     const view = (n: string) => landmarks.find((x) => x.name === n)!.view;
@@ -2450,7 +2465,39 @@ async function build() {
       key(t, V(m.x, y, m.z), b.clone().setY(Math.max(b.y, 0)));
     };
 
-    if (film === 'shijing') {
+    if (film === 'mingyuan') {
+      // ---- 视频系列第二集：西湖名园（2026-12-05 用户定）----
+      // 顺序（用户）：天上俯冲到郭庄 → 刘庄 → 蒋庄 → 漪园 → 坚匏别墅 → 抱青别墅 → 孤云草舍。
+      // 每园 6 秒（用户："园子比西湖十景少，能不能压缩一下……太慢了"）：前 2.5 秒从湖上（北山三处从路边）低空推进园子到人眼高度，
+      // 后 3.5 秒原地升起、中距离转 60°。方向取各园按钮视角的方向。全片约 57 秒。字幕右边竖排园名，漪园写"漪园"。
+      const caps: { text: string; t0: number; t1: number }[] = [];
+      const gardens: [string, string][] = [['郭庄', '郭庄'], ['刘庄', '刘庄'], ['蒋庄', '蒋庄'], ['白云庵', '漪园'], ['坚匏别墅', '坚匏别墅'], ['抱青别墅', '抱青别墅'], ['孤云草舍', '孤云草舍']];
+      const transit = [2, 2, 2.5, 4, 1.5, 1.5];
+      let t = 3;
+      gardens.forEach(([name, text], gi) => {
+        const L = landmarks.find((x) => x.name === name)!, v = view(name), R = L.radius;
+        const c = V(L.x, v.target.y, L.z), d = v.position.clone().sub(v.target).setY(0).normalize();
+        const at = (r: number, y: number) => V(c.x + d.x * r, y, c.z + d.z * r);
+        if (gi === 0) { const far = at(R * 8, 0).add(V(120, 0, 160)).setY(220); key(0, far, c); }
+        else { // 转场半路：飞高一点，看着这一园（不然横穿湖面时镜头对着水面发黑）
+          const a = keys[keys.length - 1], nx = at(R * 1.6, c.y + 6), dd = Math.hypot(nx.x - a.pos.x, nx.z - a.pos.z);
+          // 半路只比两头高一点（原来最多高 120 米，刘庄到蒋庄先蹿高再一头扎下去，用户："蒋庄的转镜太凶了，像一下子俯冲下去"）
+          const m = a.pos.clone().lerp(nx, 0.5); key(t - transit[gi - 1] / 2, V(m.x, Math.max(a.pos.y, nx.y) + Math.min(40, 10 + dd * 0.012), m.z), c);
+        }
+        // 第二版（用户："拉远景拉得非常远，而且转的秒数太少……看得我都头晕了，转要转得慢一点"）：
+        // 推进 3 秒 → 原地慢慢升 1.5 秒（不往外退）→ 贴近园子（0.7 倍半径、高 15–30 米）5.5 秒转 45°（每秒约 8°）。每园 10 秒
+        key(t, at(R * 1.6, c.y + 6), c); // 湖上低空（北山是路边）
+        key(t + 3, at(R * 0.75, c.y + 3), V(c.x, c.y + 2, c.z)); // 推进到园子边上，人眼高度（推到 0.35 倍半径时郭庄钻进房子、漪园被墙和树挡住）
+        const a0 = Math.atan2(d.z, d.x), rr = R * 0.7, hy = c.y + THREE.MathUtils.clamp(R * 0.25, 15, 30);
+        key(t + 4.5, V(c.x + rr * Math.cos(a0), hy, c.z + rr * Math.sin(a0)), c); // 慢慢升起
+        for (let k = 1; k <= 4; k++) { const a = a0 + THREE.MathUtils.degToRad(45) * (k / 4); key(t + 4.5 + 1.375 * k, V(c.x + rr * Math.cos(a), hy, c.z + rr * Math.sin(a)), c); }
+        caps.push({ text, t0: t + 0.2, t1: t + 9.8 });
+        t += 10 + (transit[gi] ?? 0);
+      });
+      // 结尾（用户："最后一个房子之后，再拉一个西湖的中景或者远景"）：从孤云草舍升到北山上空，朝南看整个西湖，慢慢漂 4 秒再淡出
+      { const lake = V(-350, 0, 1750); key(t + 3, V(-780, 150, 420), lake); key(t + 7, V(-700, 165, 470), lake); }
+      demo = createDemo(keys, caps);
+    } else if (film === 'shijing') {
       // ---- 视频系列第一集：西湖十景（2026-12-05 用户定）----
       // 顺序（用户："从断桥开始……到双峰插云的北高峰视角结束"，按总飞行距离最短排）：断桥 → 平湖秋月 → 柳浪闻莺 → 雷峰夕照 → 南屏晚钟 →
       // 花港观鱼 → 三潭印月 → 苏堤春晓 → 曲院风荷 → 双峰插云。每景从按钮视角出发转一段弧（不转满），苏堤贴堤往北低飞，最后从北高峰拉高拉远淡出。
