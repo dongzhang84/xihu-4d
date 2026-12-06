@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>之江大学设计稿 · 西湖 4D</title>
+    <style>
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #c9d3d8; }
+      canvas { display: block; }
+      #hud { position: fixed; left: 12px; bottom: 10px; font: 12px/1.5 system-ui, sans-serif; color: #2b3338; opacity: .8; pointer-events: none; }
+      #views { position: fixed; left: 12px; top: 10px; font: 13px system-ui, sans-serif; }
+      #views a { display: inline-block; margin-right: 6px; padding: 3px 8px; border-radius: 3px; background: rgba(30,34,36,.55); color: #f2efe6; text-decoration: none; }
+    </style>
+  </head>
+  <body>
+    <div id="views"></div>
+    <div id="hud">之江大学（Hangchow Christian College，约 1915）设计稿 1：慎思堂、东斋、西斋（1911）、坡上上红房、下红房、灰房（1911）、费城观象台（1913，1937 毁，形制推测）、大草坪、慎思堂前石阶 · 都克堂 1919 还没有 · 位置按今天卫星图、布局对 1911 校园规划图 · 待审，不进主场景 · ?view=bird|river|lawn|east|west|houses|top</div>
+    <script type="module" src="/src/design/zhijiangPreview.ts"></script>
+  </body>
+</html>

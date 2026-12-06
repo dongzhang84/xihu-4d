@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { tileTexture, addRoofUV } from './pavilion';
 import { ageWalls } from './gardenWall';
+import { redTileTexture } from './collegeHall';
 
 /**
  * 拱廊洋楼（2026-12-04 保俶塔边，梅藤更的疗养院、肺病院起用）：两层白粉墙西式楼，四坡瓦顶（黑瓦），盒子檐口。
@@ -36,6 +37,8 @@ export interface ArcadeVillaParams {
   wallColor?: string;
   aged?: number;
   agedSeed?: number;
+  /** 'red'：西式红平瓦、红脊（之江大学住宅）；默认小青瓦 */
+  roofTile?: 'red';
 }
 
 const canvas = (w: number, h: number) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return { c, g: c.getContext('2d')! }; };
@@ -221,7 +224,7 @@ export function createArcadeVilla(p: ArcadeVillaParams): THREE.Group {
     const pos: number[] = [], tri = (a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3) => pos.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
     tri(A, B, R2); tri(A, R2, R1); tri(C, Dd, R1); tri(C, R1, R2); tri(B, C, R2); tri(Dd, A, R1);
     const roof = new THREE.BufferGeometry(); roof.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); roof.computeVertexNormals(); addRoofUV(roof);
-    const tiles = new THREE.MeshStandardMaterial({ map: tileTexture(), roughness: 0.9, metalness: 0, userData: { envScale: 0.25, roof: true } });
+    const tiles = new THREE.MeshStandardMaterial({ map: p.roofTile === 'red' ? redTileTexture() : tileTexture(), roughness: 0.9, metalness: 0, userData: { envScale: 0.25, roof: true } });
     const rm = new THREE.Mesh(roof, tiles); rm.name = '屋面'; rm.castShadow = rm.receiveShadow = true; grp.add(rm);
     // 屋面底（深色，从下面看不透光）
     const under = roof.clone(); under.translate(0, -0.12, 0);
@@ -238,7 +241,7 @@ export function createArcadeVilla(p: ArcadeVillaParams): THREE.Group {
     // 正脊、四条垂脊（深灰方条，压在瓦面上）
     const rg = [beam(R1, R2, 0.26, 0.24), ...[[A, R1], [Dd, R1], [B, R2], [C, R2]].map(([a, b]) => beam(a.clone().add(new THREE.Vector3(0, 0.06, 0)), b.clone().add(new THREE.Vector3(0, 0.06, 0)), 0.2, 0.16))];
     if (half < 0.01) rg.shift();
-    const ridge = new THREE.Mesh(mergeGeometries(rg.map((g) => g.index ? g.toNonIndexed() : g)), new THREE.MeshStandardMaterial({ color: '#161718', roughness: 0.85, userData: { envScale: 0.25, roof: true } }));
+    const ridge = new THREE.Mesh(mergeGeometries(rg.map((g) => g.index ? g.toNonIndexed() : g)), new THREE.MeshStandardMaterial({ color: p.roofTile === 'red' ? '#7a3a2a' : '#161718', roughness: 0.85, userData: { envScale: 0.25, roof: true } }));
     ridge.name = '屋脊'; ridge.castShadow = true; grp.add(ridge);
     // 烟囱（两座，砖砌抹灰）：照片看不清，西式楼常见 [推测]
     for (const sx of [-1, 1]) {
