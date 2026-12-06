@@ -63,6 +63,7 @@ import { placeTaoguang } from './landmarks/taoguangPlace';
 import { placeBeigaofeng } from './landmarks/beigaofengPlace';
 import { placeSanshengshi } from './landmarks/sanshengshiPlace';
 import { placeLongjing } from './landmarks/longjingPlace';
+import { LJ_ROCKS } from './landmarks/longjing';
 import { placeLyTgPath } from './landmarks/lyTgPath';
 import baochuSurround from '../data/features/baochu-surround.json';
 import yulouData from '../data/features/yulou.json';
@@ -259,7 +260,7 @@ async function build() {
   const guoRocks = guozhuangRocks(guozhuangData as unknown as GuoData & { pools: { name: string; rect: number[] }[] }).map((r) => [r.h, r.seed] as [number, number]);
   const yuRocks = yulouRocks(yulouData);
   const wlRocks = wenlangeRocks(wenlanData as unknown as WenlanData);
-  prebuildTaihu([...santanRocks, ...huagangRocks, ...jiangRocks, ...liulangRocks, ...guoRocks, ...yuRocks, ...wlRocks, ...BAOPU_ROCKS]);
+  prebuildTaihu([...santanRocks, ...huagangRocks, ...jiangRocks, ...liulangRocks, ...guoRocks, ...yuRocks, ...wlRocks, ...BAOPU_ROCKS, ...LJ_ROCKS]);
   setMaxAnisotropy(renderer.capabilities.getMaxAnisotropy());
   // 后面要用的贴图、数据一开始就同时发出请求（12-03 加载优化：原来一批下完再下一批，石径贴图还在生成断桥以后才开始下），下面照原来的顺序 await
   const preStone = Promise.all([
@@ -2043,7 +2044,8 @@ async function build() {
   // 龙井（风篁岭东坡、龙泓涧头，约 1915；寺不建；2026-12-05 用户审过设计稿 design/longjing.html 设计稿 3："你现在去3D大图上把龙井的地基打一下，merge to main"）：
   // 第一步只打地基：泉台和圆池方池、过溪亭台基、百级石阶、亭阁台基、涤心沼、龙泓涧溪水、泥路石板桥；溪床一带铺 0.5 米局部地面（longjingPlace.ts）。?nolj 调试对照
   if (!query.has('nolj')) {
-    const lj = placeLongjing(terrain, [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])], { normals, sunDir: atmo.sunDir, color: WATER, layer: TZ_REFLECT, create: createCanalWater }, { foundation: true });
+    if (!query.has('ljbase')) await prebuildTaihu(LJ_ROCKS); // 神运石、一片云：后台先算好
+    const lj = placeLongjing(terrain, [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])], { normals, sunDir: atmo.sunDir, color: WATER, layer: TZ_REFLECT, create: createCanalWater }, { foundation: query.has('ljbase') }); // 12-05 用户："可以在上面把整个龙井完整了"——放全套，?ljbase 只看地基
     scene.add(lj.group, ...lj.waterMeshes);
     for (const o of [atmo.sky, terrain.mesh, vegGroup, lj.group]) o.traverse((c) => c.layers.enable(TZ_REFLECT));
     water.hideInReflection.push(...lj.waterMeshes);

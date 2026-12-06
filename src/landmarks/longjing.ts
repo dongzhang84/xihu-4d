@@ -46,6 +46,8 @@ export const LJ = {
 /** 茶园范围（局部 u0, u1, v0, v1）：茶蓬只种在这里；竹子不进茶园（外扩 1.5 米） */
 const TEA_ZONES: [number, number, number, number][] = [[-34, -11, -14, 32], [-30, -6, 38, 78], [-26, -5, 86, 122]];
 const inTea = (u: number, v: number, m = 1.5) => TEA_ZONES.some(([u0, u1, v0, v1]) => u > u0 - m && u < u1 + m && v > v0 - m && v < v1 + m);
+/** 湖石（高、种子）：神运石、一片云。主地图要先 prebuildTaihu */
+export const LJ_ROCKS: [number, number][] = [[2.2, 41], [3.2, 17]];
 export const ljToW = (u: number, v: number): P2 => [LJ.o[0] + D[0] * v - D[1] * u, LJ.o[1] + D[1] * v + D[0] * u];
 export const ljToL = (x: number, z: number): P2 => { const dx = x - LJ.o[0], dz = z - LJ.o[1]; return [-dx * D[1] + dz * D[0], dx * D[0] + dz * D[1]]; };
 const ROT = Math.atan2(D[0], D[1]); // 局部 +v（下坡）在世界里的朝向：rotation.y = ROT 时物体 +z 朝下坡

@@ -8,6 +8,12 @@
 
 ---
 
+## 2026-12-05 龙井进主场景（全套）
+
+地基审过后放全套，?ljbase 只看地基；湖石 LJ_ROCKS 预算，加载 0.87 → 0.22 秒。README 版本表 v2、CHANGELOG。
+
+---
+
 ## 2026-12-05 龙井主场景打地基
 
 `createLongjing` 加 `foundation`；新 `longjingPlace.ts`（溪床局部地面、压主地形、清树、反光水）；main 放龙井地基（?nolj 对照），南山栏加龙井，飞到视角。加载约 0.19 秒。README 版本表、CHANGELOG 新加龙井。
