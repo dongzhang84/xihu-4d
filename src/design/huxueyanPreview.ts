@@ -9,7 +9,7 @@ import { createHuxueyan, hxyToW, huxueyanRocks } from '../landmarks/huxueyan';
 
 /**
  * 胡雪岩故居（约 1915）设计稿（design/huxueyan.html，2026-12-05 设计稿 1）。独立页面，不进主地图。考据 docs/research/胡雪岩故居.md。
- * ?view=bird（东南方鸟瞰）| top（北在上）| street（元宝街看大门）| garden（池南楼厅前看芝园）| axis（中轴轿厅前）| court（东院天井）；?labels=0|1
+ * ?view=bird（东南方鸟瞰）| top（北在上）| street（元宝街看大门）| garden（池南楼厅前看芝园）| axis（中轴轿厅前）| court（东院天井）| side（东院侧门）| back（后门）| sw（西南墙角）；?labels=0|1
  */
 const { query, scene, atmo, label, labels, light, views, run, V } = setupPage();
 const rocksReady = prebuildTaihu(huxueyanRocks()); // 太湖石后台先算（P05）
@@ -47,5 +47,8 @@ views({
   garden: [L(26, FL + 2.2, -17.8), L(17, FL + 5, -48)], // 池南楼厅前往北看假山楼阁（c54 的角度）
   axis: [L(67, FL + 2, -16.5), L(55, FL + 6, -32)], // 轿厅后东侧回廊口看百狮楼
   court: [L(88, FL + 1.7, -14), L(97, FL + 5, -30)], // 东院一进天井
+  side: [L(80, FL + 1.7, 3), L(92.5, FL + 3.5, -3)], // 元宝街看东院侧门
+  back: [L(80, FL + 30, -110), L(80, FL, -50)], // 北面高处看后门、东院
+  sw: [L(-10, FL + 12, 8), L(10, FL + 4, -20)], // 西南墙角（12-06 腰檐穿墙处）
 }, 'bird');
 run(() => {});
