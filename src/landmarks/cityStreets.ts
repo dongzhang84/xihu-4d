@@ -32,6 +32,8 @@ export interface StreetsInput {
   canals: { name: string; w: number; pts: P2[] }[];
   /** 城门（旱门）：门洞中心、往城里的方向；hasStreet = 骨架里有主街穿过；bridge = 门外有过护城河的桥 */
   gates?: { name: string; x: number; z: number; ix: number; iz: number; hasStreet: boolean; bridge: boolean }[];
+  /** 不补巷子的地方（留给单独建模的院落，比如胡庆余堂；12-06） */
+  laneAvoid?: (x: number, z: number) => boolean;
   /** 泥路贴图（白堤、苏堤那几张：泥、泥的法线、踩出的旧痕）；不给就用平色块 */
   tex?: { dirt: THREE.Texture; dirtNormal: THREE.Texture; worn: THREE.Texture };
 }
@@ -95,6 +97,7 @@ export function buildStreets(c: StreetsInput) {
   // 巷子这一点能不能有：城里、平地、不在新市场、离河、离城墙、不和主街平行挨着
   const laneOK = (x: number, z: number, w: number, dx: number, dz: number) => {
     if (!c.inRing(x, z) || c.heightAt(x, z) >= 12 || inPoly(c.newmarketPoly, x, z)) return false;
+    if (c.laneAvoid?.(x, z)) return false;
     if (c.canalDist(x, z) < w / 2 + 1.5) return false;
     if (ringDist(x, z) < 14) return false;
     for (const cs of canalSegs) { // 和河几乎平行、离河 35 米以内：不补（留给沿河的房子，12-03）

@@ -17,7 +17,7 @@ import { xilingStone } from './xiling';
  *
  * 照片依据（pictures/胡庆余堂/，Commons 现状照片）：
  * - 东面大井巷石库门楼：整面青石斜方块（菱形）贴面，两头石柱、顶上一道檐口和一排小格，"慶餘堂"金字黑底大匾，石框门洞（c49、c00、c23、c37）。
- * - 北面河坊街白封火墙，黑色大字"胡慶餘堂國藥號"，从右往左写（12-06 用户：墙上几个字要从右向左写；现状照片 c22、馆内模型 c42 是从左往右，按老规矩改），"胡"字左边小字"戊寅年夏月"（戊寅 = 1878）。
+ * - 北面河坊街白封火墙，黑色大字"胡慶餘堂"，从右往左写、居中（12-06 用户：墙上几个字要从右向左写；又说不要"國藥號"三个字；现状照片 c22、馆内模型 c42 是从左往右，按老规矩改），"胡"字左边小字"戊寅年夏月"（戊寅 = 1878）。
  * - 营业大厅：两层木构围着天井，楼上一圈走马廊栏杆，天井上盖玻璃天棚（c02、c26、c27、c45）。今天屋架里的金属件不做（1915 是木构）。
  * - 第二进：两层四合院，深色木格扇、楼上回廊，四面屋顶连成一圈（c30、c31、c35、c44），后面小花园白墙（c29）。
  * - 馆内模型（c42）：四周高封火墙、墙头一道瓦檐、墙顶分段高低；门楼一头窄条长廊；两大组天井院。
@@ -82,7 +82,8 @@ const holedSlab = (z0: number, z1: number, y0: number, y1: number, hz0: number, 
 };
 const box = (sx: number, sy: number, sz: number, x: number, y: number, z: number) => new THREE.BoxGeometry(sx, sy, sz).translate(x, y, z);
 
-export function createHuqingyu(H: HFn, label?: (t: string, x: number, y: number, z: number) => void): THREE.Group {
+/** opt.foundation：只要地基（各进地坪、台阶、街面石板），主地图第一步；opt.cityStreet：主地图里河坊街由城里的街画，这里不铺 */
+export function createHuqingyu(H: HFn, label?: (t: string, x: number, y: number, z: number) => void, opt: { foundation?: boolean; cityStreet?: boolean } = {}): THREE.Group {
   const root = new THREE.Group(); root.name = '胡庆余堂（约 1915）';
   root.position.set(HQ_ORIGIN[0], 0, HQ_ORIGIN[1]); root.rotation.y = HQ_ROT;
   const G = (lx: number, lz: number) => H(...hqToW(lx, lz)); // 局部坐标的原地面
@@ -195,15 +196,15 @@ export function createHuqingyu(H: HFn, label?: (t: string, x: number, y: number,
   };
   add(mergeGeometries(capGeos.map((g) => g.index ? g.toNonIndexed() : g).map((g) => { if (!g.getAttribute('uv')) meterUV(g, 1); return g; })), tileMat, '墙头瓦檐');
 
-  // ---- 河坊街大字"胡慶餘堂國藥號"（墙外皮外 3 厘米；从右往左，落款"戊寅年夏月"在左手末尾）----
+  // ---- 河坊街大字"胡慶餘堂"（12-06 用户：从右往左、居中，不要"國藥號"三个字；墙外皮外 3 厘米，落款"戊寅年夏月"在左手末尾）----
   {
-    const zf = -(T + 0.06) / 2 - 0.03, cw = 4.6, gap = 3.55, n = 7, Ltot = n * cw + (n - 1) * gap, xc = -46, yc = north12 - 6.2;
-    const tex = charsTexture('胡慶餘堂國藥號', { dir: 'rtl', fg: '#151515', px: 220 });
+    const TXT = '胡慶餘堂', zf = -(T + 0.06) / 2 - 0.03, cw = 4.6, gap = 3.55, n = [...TXT].length, Ltot = n * cw + (n - 1) * gap, xc = -46, yc = north12 - 6.2;
+    const tex = charsTexture(TXT, { dir: 'rtl', fg: '#151515', px: 220 });
     // 一张大贴图拉不出字距：每个字一块
-    [...'胡慶餘堂國藥號'].forEach((ch, i) => {
+    [...TXT].forEach((ch, i) => {
       const t = charsTexture(ch, { dir: 'ltr', fg: '#141414', px: 256 });
       const m = add(new THREE.PlaneGeometry(cw, cw), new THREE.MeshStandardMaterial({ map: t, transparent: true, roughness: 0.95, depthWrite: false }), `墙字 ${ch}`, false);
-      m.rotation.y = Math.PI; m.position.set(xc - Ltot / 2 + cw / 2 + i * (cw + gap), yc, zf); // 朝北（−z）：站河坊街往南看，右手是西——从右往左写，"胡"在西头、"號"在东头
+      m.rotation.y = Math.PI; m.position.set(xc - Ltot / 2 + cw / 2 + i * (cw + gap), yc, zf); // 朝北（−z）：站河坊街往南看，右手是西——从右往左写，"胡"在西头、"堂"在东头；四个字在大字墙段（xc）居中
     });
     tex.dispose();
     const ins = add(new THREE.PlaneGeometry(0.55, 2.6), new THREE.MeshStandardMaterial({ map: verticalTexture('戊寅年夏月', '#222'), transparent: true, depthWrite: false, roughness: 0.95 }), '墙字落款', false);
@@ -382,13 +383,18 @@ export function createHuqingyu(H: HFn, label?: (t: string, x: number, y: number,
 
   // 封火墙外：河坊街、大井巷石板路（设计页参照用，主地图另有街）
   {
-    const pave: THREE.BufferGeometry[] = [];
-    for (let x = -100; x < 6; x += 2) { const y = G(x + 1, -3.5) + 0.06; pave.push(meterUV(box(2.02, 0.2, 6, x + 1, y - 0.1, -3.6), 2)); }
-    for (let z = -6; z < 48; z += 2) { const y = G(3.6, z + 1) + 0.06; pave.push(meterUV(box(5, 0.2, 2.02, 3.3, y - 0.1, z + 1), 2)); }
-    add(mergeGeometries(pave.map((g) => g.toNonIndexed())), M.slab, '河坊街、大井巷石板路', false);
+    const pave: THREE.BufferGeometry[] = [], lane: THREE.BufferGeometry[] = [];
+    if (!opt.cityStreet) for (let x = -100; x < 6; x += 2) { const y = G(x + 1, -3.5) + 0.06; pave.push(meterUV(box(2.02, 0.2, 6, x + 1, y - 0.1, -3.6), 2)); }
+    for (let z = -0.6; z < 48; z += 2) { const y = G(3.6, z + 1) + 0.06; lane.push(meterUV(box(5, 0.2, 2.02, 3.3, y - 0.1, z + 1), 2)); } // 大井巷从河坊街南沿起铺（不和河坊街石板叠）
+    if (pave.length) add(mergeGeometries(pave.map((g) => g.toNonIndexed())), M.slab, '河坊街石板路', false);
+    add(mergeGeometries(lane.map((g) => g.toNonIndexed())), M.slab, '大井巷石板路', false);
     label?.('河坊街', -46, G(-46, -4) + 15, -6);
     label?.('大井巷', 4, G(4, 40) + 6, 40);
   }
   root.userData.floors = FL;
+  if (opt.foundation) { // 只留地基：各进地坪、门内外台阶、街面石板
+    const keep = ['地坪', '门内踏步', '门里垫石', '门外台阶', '河坊街石板路', '大井巷石板路'];
+    for (const ch of [...root.children]) if (!keep.some((k) => ch.name.includes(k))) root.remove(ch);
+  }
   return root;
 }
