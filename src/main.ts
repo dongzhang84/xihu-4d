@@ -2457,7 +2457,7 @@ async function build() {
       // 后 3.5 秒原地升起、中距离转 60°。方向取各园按钮视角的方向。全片约 57 秒。字幕右边竖排园名，漪园写"漪园"。
       const caps: { text: string; t0: number; t1: number }[] = [];
       const gardens: [string, string][] = [['郭庄', '郭庄'], ['刘庄', '刘庄'], ['蒋庄', '蒋庄'], ['白云庵', '漪园'], ['坚匏别墅', '坚匏别墅'], ['抱青别墅', '抱青别墅'], ['孤云草舍', '孤云草舍']];
-      const transit = [1.5, 1.5, 2, 3.5, 1, 1];
+      const transit = [2, 2, 2.5, 4, 1.5, 1.5];
       let t = 3;
       gardens.forEach(([name, text], gi) => {
         const L = landmarks.find((x) => x.name === name)!, v = view(name), R = L.radius;
@@ -2468,12 +2468,15 @@ async function build() {
           const a = keys[keys.length - 1], nx = at(R * 1.6, c.y + 6), dd = Math.hypot(nx.x - a.pos.x, nx.z - a.pos.z);
           const m = a.pos.clone().lerp(nx, 0.5); key(t - transit[gi - 1] / 2, V(m.x, Math.max(a.pos.y, nx.y) + Math.min(120, 20 + dd * 0.05), m.z), c);
         }
+        // 第二版（用户："拉远景拉得非常远，而且转的秒数太少……看得我都头晕了，转要转得慢一点"）：
+        // 推进 3 秒 → 原地慢慢升 1.5 秒（不往外退）→ 贴近园子（0.7 倍半径、高 15–30 米）5.5 秒转 45°（每秒约 8°）。每园 10 秒
         key(t, at(R * 1.6, c.y + 6), c); // 湖上低空（北山是路边）
-        key(t + 2.5, at(R * 0.75, c.y + 3), V(c.x, c.y + 2, c.z)); // 推进到园子边上，人眼高度（推到 0.35 倍半径时郭庄钻进房子、漪园被墙和树挡住）
-        const a0 = Math.atan2(d.z, d.x), rr = R * 1.1, hy = c.y + Math.max(25, R * 0.45);
-        for (let k = 1; k <= 3; k++) { const a = a0 + THREE.MathUtils.degToRad(60) * ((k - 1) / 2); key(t + 3.5 + 1.25 * (k - 1), V(c.x + rr * Math.cos(a), hy, c.z + rr * Math.sin(a)), c); }
-        caps.push({ text, t0: t + 0.2, t1: t + 5.8 });
-        t += 6 + (transit[gi] ?? 0);
+        key(t + 3, at(R * 0.75, c.y + 3), V(c.x, c.y + 2, c.z)); // 推进到园子边上，人眼高度（推到 0.35 倍半径时郭庄钻进房子、漪园被墙和树挡住）
+        const a0 = Math.atan2(d.z, d.x), rr = R * 0.7, hy = c.y + THREE.MathUtils.clamp(R * 0.25, 15, 30);
+        key(t + 4.5, V(c.x + rr * Math.cos(a0), hy, c.z + rr * Math.sin(a0)), c); // 慢慢升起
+        for (let k = 1; k <= 4; k++) { const a = a0 + THREE.MathUtils.degToRad(45) * (k / 4); key(t + 4.5 + 1.375 * k, V(c.x + rr * Math.cos(a), hy, c.z + rr * Math.sin(a)), c); }
+        caps.push({ text, t0: t + 0.2, t1: t + 9.8 });
+        t += 10 + (transit[gi] ?? 0);
       });
       { const l = keys[keys.length - 1]; key(t + 2 - 0, l.pos.clone().add(l.pos.clone().sub(l.target).setY(0).multiplyScalar(0.8)).add(V(0, 60, 0)), l.target); }
       demo = createDemo(keys, caps);
