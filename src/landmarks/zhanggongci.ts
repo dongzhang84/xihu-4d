@@ -273,6 +273,20 @@ export function createZhanggongci(H: (x: number, z: number) => number, label?: (
     const u = 12.5, v = 43.4, g0 = Math.max(gU(u, v + 2), gU(u, v - 2)) + 0.2;
     const pav = createStelePavilion({ sides: 4, span: 3.0, columnHeight: 2.9, overhang: 0.95, roofHeight: 2.0, baseHeight: 1.7, steps: true, content: 'none' }, gU(u, v - 3) - 0.6, g0);
     pav.position.set(u, 0, -v); pav.name = '北亭（高台）'; grp.add(pav);
+    // 做旧（用户：北亭要做旧一点）：瓦褪成灰、木作发暗发灰、石台和台阶用带水渍的旧石
+    const oldStone = new THREE.MeshStandardMaterial({ map: agedWallTexture(171, 0.6, 0.15), color: '#c2bdb2', roughness: 0.97 }), done = new Map<THREE.Material, THREE.Material>();
+    pav.traverse((q) => {
+      if (!(q instanceof THREE.Mesh) || Array.isArray(q.material)) return;
+      const m0 = q.material as THREE.MeshStandardMaterial; if (!m0.color) return;
+      if (!done.has(m0)) {
+        let m: THREE.Material;
+        if (m0.userData?.roof) { const c = m0.clone(); c.color.lerp(new THREE.Color('#8f8d86'), 0.45); m = c; }
+        else if (!m0.map && m0.color.r + m0.color.g + m0.color.b > 1.2) m = oldStone;
+        else { const c = m0.clone(); c.color.multiplyScalar(0.78).lerp(new THREE.Color('#5a5049'), 0.35); m = c; }
+        done.set(m0, m);
+      }
+      q.material = done.get(m0)!;
+    });
     tag('北亭', u, v, g0 + 7);
   }
 
@@ -309,13 +323,59 @@ export function createZhanggongci(H: (x: number, z: number) => number, label?: (
     tag('祠堂头进、中进', cu, 18, GARDEN + 8);
   }
 
-  // ---------------- 志水堂（1909，教堂；民国初年照片只见高墙和两层屋顶）[推测] ----------------
+  // ---------------- 志水堂（1909）----------------
+  // 夏志水牧师的子女为纪念父亲出资建的教堂（马时雍《杭州的寺院教堂》）；《西湖新志》："绿柔湖舍，在张公祠西，一名志水堂，为吴兴张氏别业"。
+  // 样子只有民国初年活佛照相馆断桥北口往东那张照片（图-3）能看：高白墙里，北边一座 X 形斜撑的木架高塔（顶上小方顶，[推测] 钟架），
+  // 正中一座长长的小青瓦大屋（[推测] 礼拜堂，面朝西），屋前一个人字顶小门廊，靠湖一侧一根白色尖碑（[推测] 纪念碑）和一座浅色屋顶的楼。
+  // 尺寸都是照片里比着院墙（3.6 米）估的 [推测]。
   {
-    const a = createGableHouse({ width: 15, depth: 9, wallHeight: 6.4, roofHeight: 3.0, front: 'row', doors: 2, back: 'windows2', base: 0.4, sink: 0.6, wallColor: '#dcd8ce', aged: 0.3, agedSeed: 160, pier: false, upperWindows: true, sideWindows: true }, stoneMat);
-    a.position.set(-55, GARDEN, -24); a.name = '志水堂主楼'; grp.add(a);
-    const b = createGableHouse({ width: 10, depth: 6, wallHeight: 3.4, roofHeight: 2.0, front: 'doorWindows', back: 'windows2', base: 0.3, sink: 0.6, wallColor: '#dcd8ce', aged: 0.3, agedSeed: 161, pier: false, sideWindows: true }, stoneMat);
-    b.position.set(-46.5, GARDEN, -11.5); b.name = '志水堂平房'; grp.add(b);
-    tag('志水堂（1909，[推测]）', -55, 24, GARDEN + 13);
+    const zMat = '#dcd8ce';
+    // 礼拜堂：五开间单檐，面朝西（−u）
+    const hall = hallOnPlinth({ width: 17.5, depth: 9.6, bays: 5, storeys: 1, storey1: 4.8, roofOver: 1.1, roofHeight: 3.0, lift: 0.4, front: 'window', back: 'window', wallColor: zMat, aged: 0.45, agedSeed: 160 },
+      { plinth: 0.5, steps: 'none', stone: stoneMat, name: '志水堂礼拜堂' });
+    hall.position.set(-59.5, GARDEN, -26); hall.rotation.y = -Math.PI / 2; grp.add(hall);
+    // 堂前人字顶小门廊（照片：大屋前一个白山墙小屋顶）
+    const porch = createGableHouse({ width: 5.2, depth: 3.4, wallHeight: 3.3, roofHeight: 1.5, front: 'doorWindows', back: 'windows2', base: 0.25, sink: 0.6, wallColor: zMat, aged: 0.4, agedSeed: 161, pier: false }, stoneMat);
+    porch.position.set(-66.95, GARDEN, -26); porch.rotation.y = -Math.PI / 2; porch.name = '志水堂门廊'; grp.add(porch);
+    // 木架高塔（X 形斜撑，四柱，顶上平台和小方顶）[推测 钟架]
+    {
+      const tw = new THREE.MeshStandardMaterial({ color: '#4d3f33', roughness: 0.9 }), geos: THREE.BufferGeometry[] = [];
+      const a = 1.25, Htop = 10.5, cx = -64, cz = -39.5, y0 = GARDEN;
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) geos.push(new THREE.BoxGeometry(0.24, Htop + 0.5, 0.24).translate(cx + sx * a, y0 + (Htop - 0.5) / 2, cz + sz * a));
+      const brace = (x0: number, y0b: number, z0: number, x1: number, y1: number, z1: number) => { const L = Math.hypot(x1 - x0, y1 - y0b, z1 - z0), g = new THREE.BoxGeometry(0.12, L, 0.12); const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(x1 - x0, y1 - y0b, z1 - z0).normalize()); g.applyQuaternion(q).translate((x0 + x1) / 2, (y0b + y1) / 2, (z0 + z1) / 2); geos.push(g); };
+      const lv = [0.3, 3.7, 7.1, Htop - 0.3];
+      for (let k = 0; k + 1 < lv.length; k++) {
+        const ya = y0 + lv[k], yb = y0 + lv[k + 1];
+        for (const s of [-1, 1]) { // 四面各一对交叉斜撑（贴柱外侧 0.15）
+          brace(cx - a, ya, cz + s * (a + 0.15), cx + a, yb, cz + s * (a + 0.15)); brace(cx + a, ya, cz + s * (a + 0.17), cx - a, yb, cz + s * (a + 0.17));
+          brace(cx + s * (a + 0.15), ya, cz - a, cx + s * (a + 0.15), yb, cz + a); brace(cx + s * (a + 0.17), ya, cz + a, cx + s * (a + 0.17), yb, cz - a);
+        }
+        geos.push(new THREE.BoxGeometry(2 * a + 0.5, 0.16, 0.16).translate(cx, yb, cz - a - 0.3), new THREE.BoxGeometry(2 * a + 0.5, 0.16, 0.16).translate(cx, yb, cz + a + 0.3)); // 横枋
+      }
+      geos.push(new THREE.BoxGeometry(2 * a + 0.8, 0.14, 2 * a + 0.8).translate(cx, y0 + Htop + 0.07, cz)); // 顶上平台
+      grp.add(Object.assign(new THREE.Mesh(mergeGeometries(geos.map((q) => q.toNonIndexed())), tw), { name: '志水堂木架高塔（[推测] 钟架）' }));
+      const cap = new THREE.Group(); cap.position.set(cx, y0 + Htop + 0.14, cz);
+      for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) cap.add(new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.9, 0.14).translate(sx * (a - 0.1), 0.95, sz * (a - 0.1)), tw));
+      cap.add(new THREE.Mesh(new THREE.ConeGeometry((a + 0.7) * Math.SQRT2, 1.5, 4, 1).rotateY(Math.PI / 4).translate(0, 1.9 + 0.75, 0), new THREE.MeshStandardMaterial({ color: '#3a3a38', roughness: 0.9 })));
+      cap.add(new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.42, 0.55, 12).translate(0, 1.15, 0), new THREE.MeshStandardMaterial({ color: '#5b4a2e', roughness: 0.6, metalness: 0.5 }))); // 钟 [推测]
+      cap.name = '高塔顶'; grp.add(cap);
+    }
+    // 白色尖碑（[推测] 纪念夏志水牧师）
+    {
+      const wm = new THREE.MeshStandardMaterial({ map: agedWallTexture(172, 0.5), color: '#e2ded4', roughness: 0.9 }), cx = -61.5, cz = -13.5, y0 = GARDEN;
+      const geos = [new THREE.BoxGeometry(1.8, 0.5, 1.8).translate(cx, y0 + 0.1, cz), new THREE.BoxGeometry(1.2, 1.0, 1.2).translate(cx, y0 + 0.85, cz),
+        new THREE.CylinderGeometry(0.3 * Math.SQRT2, 0.48 * Math.SQRT2, 6.2, 4, 1).rotateY(Math.PI / 4).translate(cx, y0 + 1.35 + 3.1, cz),
+        new THREE.ConeGeometry(0.3 * Math.SQRT2, 0.8, 4, 1).rotateY(Math.PI / 4).translate(cx, y0 + 1.35 + 6.2 + 0.4, cz)];
+      grp.add(Object.assign(new THREE.Mesh(mergeGeometries(geos.map((q) => q.toNonIndexed())), wm), { name: '志水堂白尖碑（[推测]）' }));
+    }
+    // 靠湖浅色屋顶的楼（照片右边：浅色四坡顶、一长溜窗）[推测]
+    {
+      const h = createGableHouse({ width: 13, depth: 8, wallHeight: 5.6, roofHeight: 2.6, front: 'row', doors: 1, back: 'windows2', base: 0.35, sink: 0.6, wallColor: zMat, aged: 0.35, agedSeed: 162, pier: false, upperWindows: true, sideWindows: true }, stoneMat);
+      h.position.set(-49, GARDEN, -14); h.name = '志水堂浅色顶楼'; grp.add(h);
+      const pale = new Map<THREE.Material, THREE.Material>();
+      h.traverse((q) => { if (q instanceof THREE.Mesh && !Array.isArray(q.material) && (q.material as THREE.Material).userData?.roof) { const m0 = q.material as THREE.MeshStandardMaterial; if (!pale.has(m0)) { const c = m0.clone(); c.map = null; c.color.set('#b3aea4'); pale.set(m0, c); } q.material = pale.get(m0)!; } });
+    }
+    tag('志水堂（1909 教堂，[推测]）', -58, 26, GARDEN + 12);
   }
 
   // ---------------- 门前游船（湖上照片、华纳尔：带篷画舫，停在东门口）----------------
@@ -343,12 +403,12 @@ export function createZhanggongci(H: (x: number, z: number) => number, label?: (
       // 湖边一排（轿夫照片：墙外湖边小路靠水一侧高树）
       ...[-84, -66, -47, -33, -22, 40].map((u, i): Tree => ({ kind: i % 3 === 1 ? 'camphor' : 'willow', u: u + ((i * 7) % 3), v: 1.1, h: 8 + (i % 4) })), // 轿夫照片：墙外湖边小路靠水一侧几棵高树（池西楼一带）；湖上照片阁楼、祠堂前没有树
       { kind: 'camphor', u: 16.5, v: 19.0, h: 12 }, { kind: 'sweetgum', u: 9.5, v: 17.0, h: 6.5 }, // 小院
-      { kind: 'kuzhu', u: -18.5, v: 21.5, h: 5.5 }, { kind: 'sweetgum', u: -7.5, v: 20.8, h: 5 }, { kind: 'kuzhu', u: 3.0, v: 22.0, h: 4.8 }, // 碎石场矮树（弗利尔 1910）
+      { kind: 'kuzhu', u: -18.5, v: 21.5, h: 5.5 }, { kind: 'sweetgum', u: -12.0, v: 22.4, h: 5 } /* 原在北厅台阶正前（用户：挪开），挪到台阶西边 4 米 */, { kind: 'kuzhu', u: 3.0, v: 22.0, h: 4.8 }, // 碎石场矮树（弗利尔 1910）
       { kind: 'camphor', u: -30.5, v: 14.0, h: 13 }, { kind: 'kuzhu', u: -2.0, v: 37.0, h: 9 }, { kind: 'camphor', u: 4.0, v: 44.0, h: 14 }, { kind: 'pine', u: -18.0, v: 41.0, h: 10 },
       { kind: 'camphor', u: 24.6, v: 18.0, h: 11 }, { kind: 'camphor', u: 33.0, v: 18.5, h: 10 }, // 祠堂中院（华纳尔：祠堂南侧两座房子间的树）
-      { kind: 'kuzhu', u: -63, v: 34, h: 9 }, { kind: 'camphor', u: -44, v: 36, h: 12 },
+      { kind: 'kuzhu', u: -69.5, v: 33, h: 9 }, { kind: 'camphor', u: -44, v: 36, h: 12 },
     ];
-    const bark = barkMaterial(), mats = new Map<string, THREE.Material>();
+    const bark = barkMaterial(), mats = new Map<string, THREE.Material>(), pitRing: THREE.BufferGeometry[] = [], pitSoil: THREE.BufferGeometry[] = [];
     trees.forEach((t, i) => {
       const [x, z] = [t.u, -t.v], y = GL(x, z), tree = new THREE.Group();
       if (t.kind === 'willow') {
@@ -361,7 +421,18 @@ export function createZhanggongci(H: (x: number, z: number) => number, label?: (
         tree.add(new THREE.Mesh(trunk, bark), new THREE.Mesh(leaves, mats.get(t.kind)!));
       }
       tree.position.set(x, y - 0.1, z); tree.rotation.y = i * 1.9; tree.name = `树·${t.kind}`; grp.add(tree);
+      // 园里、祠堂院里的树脚下一圈圆树池（伯施曼 1914、弗利尔 1910：碎石场里的树都立在圆座里）：砖砌圈，里面是土
+      if (t.u > UW && t.u < UE && t.v > 4.5 && t.v < vN(t.u)) {
+        const R = 0.45 + t.h * 0.03;
+        pitRing.push(new THREE.CylinderGeometry(R, R + 0.04, 0.5, 20, 1, true).translate(x, y + 0.2 - 0.25 + 0.0, z), new THREE.RingGeometry(R - 0.12, R, 20).rotateX(-Math.PI / 2).translate(x, y + 0.2, z),
+          new THREE.CylinderGeometry(R - 0.12, R - 0.12, 0.5, 20, 1, true).translate(x, y + 0.2 - 0.25, z));
+        pitSoil.push(new THREE.CircleGeometry(R - 0.12, 20).rotateX(-Math.PI / 2).translate(x, y + 0.12, z));
+      }
     });
+    if (pitRing.length) {
+      grp.add(Object.assign(new THREE.Mesh(mergeGeometries(pitRing.map((q) => meterUV(q.toNonIndexed(), 1))), new THREE.MeshStandardMaterial({ color: '#6c6a64', roughness: 0.95, side: THREE.DoubleSide })), { name: '树池（砖圈）' }));
+      grp.add(Object.assign(new THREE.Mesh(mergeGeometries(pitSoil.map((q) => q.toNonIndexed())), new THREE.MeshStandardMaterial({ color: '#4a3f33', roughness: 1 })), { name: '树池土' }));
+    }
   }
 
   grp.traverse((o) => { if (o instanceof THREE.Mesh) { o.castShadow = true; o.receiveShadow = true; } });

@@ -9,7 +9,7 @@ import { prebuildTaihu } from '../generators/taihuStone';
 
 /**
  * 张公祠（今望湖楼址，约 1915）设计稿（design/zhanggongci.html，2026-12-05 设计稿 1）。独立页面，不进主地图。景点卡 docs/research/张公祠.md。
- * 机位按局部坐标 [u, v, 离地, 目标 u, v, 离地]（u 沿湖岸朝东，v 往岸里）。?view=bird|lake|kiaofu|pond|court|north|shrine|top；?cam=…；?labels=0|1
+ * 机位按局部坐标 [u, v, 离地, 目标 u, v, 离地]（u 沿湖岸朝东，v 往岸里）。?view=bird|lake|kiaofu|pond|court|north|shrine|zhishui|ting|top；?cam=…；?labels=0|1
  */
 const K = setupPage();
 const { scene, atmo, labels, V, query } = K;
@@ -51,8 +51,10 @@ const views: Record<string, [number, number, number, number, number, number]> = 
   kiaofu: [-17, 2.6, 1.7, 20, 3.2, 3.0], // 湖边小路上往东（轿夫那张）
   pond: [-22, 15.2, 1.7, 13, 8.5, 4.5], // 池西往东看阁楼、云墙（立德夫人、伯施曼、华纳尔）
   court: [-20, 23.5, 1.8, 0, 19, 2.5], // 碎石场往东（弗利尔 1910）
-  north: [-6, 18.5, 1.8, -6, 28, 3], // 池北看北厅
+  north: [-4, 13.5, 1.8, -6.6, 28, 3], // 池北看北厅
   shrine: [26.5, 32.2, 1.6, 28.9, 44, 3.2], // 祠堂正殿前（弗利尔 1910）
+  zhishui: [-95, -8, 9, -56, 24, 5], // 断桥北口往东看志水堂（活佛照相馆照片的方向）
+  ting: [3, 33, 1.7, 12.5, 43.4, 3.5], // 北亭
   top: [0, 20.01, 220, 0, 20, 0],
 };
 const VW: Record<string, [THREE.Vector3, THREE.Vector3]> = {};
