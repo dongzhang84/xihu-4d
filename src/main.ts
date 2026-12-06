@@ -109,6 +109,7 @@ import { createTaihuStone, prebuildTaihu } from './generators/taihuStone';
 import { recomputeTerrainNormals } from './scene/terrainNormals';
 import { createCorridor } from './generators/corridor';
 import { createStonePath } from './generators/stonePath';
+import { gravelTexture as zgGravelTexture } from './landmarks/zhanggongci';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { buildIslandLand } from './landmarks/santanLand';
 import padsGeo from '../data/geo/pads.json';
@@ -1810,6 +1811,24 @@ async function build() {
       if (qwD.backGate) {
         const m = createStonePath(qwApproach, qwD.backGate.approach.width, (x, z) => terrainExact(x, z) + 0.05, bridgeMats.deck);
         if (m) { m.name = '钱王祠后门甬道'; scene.add(m); }
+      }
+      // 钱王祠院里两块草地改细碎石（12-06 用户："把钱王祠院子里面那块草地改成小碎石头的地面……张公祠里面做过的那个小碎石头地面"）：
+      // 那两块是地形高出院里石板、盖住了铺地。地形不动，在院墙里凡是地形高过铺地的地方贴地铺一层细碎石（离地 4 厘米），每格 0.5 米
+      {
+        const FL = QW_FLOOR + 0.03, S = 0.5, inset = 0.3, pos: number[] = [], uv: number[] = [];
+        const yAt = (X: number, Z: number) => { const [x, z] = qwWorld(X, Z); return Math.max(FL + 0.01, terrainExact(x, z) + 0.04); };
+        const high = (X: number, Z: number) => { const [x, z] = qwWorld(X, Z); return terrainExact(x, z) > FL - 0.05; };
+        for (let X = qwX0 + inset; X < qwX1 - inset - 1e-6; X += S) for (let Z = qwZ0 + inset; Z < qwZ1 - inset - 1e-6; Z += S) {
+          const X1 = Math.min(X + S, qwX1 - inset), Z1 = Math.min(Z + S, qwZ1 - inset);
+          if (![[X, Z], [X1, Z], [X, Z1], [X1, Z1]].some(([a, b]) => high(a, b))) continue;
+          const q = [[X, Z], [X1, Z], [X1, Z1], [X, Z1]].map(([a, b]) => { const [x, z] = qwWorld(a, b); return [x, yAt(a, b), z]; });
+          for (const k of [0, 2, 1, 0, 3, 2]) { pos.push(...q[k]); uv.push(q[k][0], q[k][2]); } // 一张贴图 1 米
+        }
+        if (pos.length) {
+          const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.computeVertexNormals();
+          const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: zgGravelTexture(), color: '#aaa69d', roughness: 0.97, side: THREE.DoubleSide }));
+          m.receiveShadow = true; m.name = '钱王祠院里细碎石'; scene.add(m);
+        }
       }
       const bay = shore;
       (window as unknown as { __bay: unknown }).__bay = bay.userData; // 调试：岸线段
