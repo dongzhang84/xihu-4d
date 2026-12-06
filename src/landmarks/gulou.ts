@@ -79,7 +79,7 @@ export function createGulou(H: HFn, label?: (t: string, x: number, y: number, z:
       add(meterUV(rg, 1), M.plain, '拱圈石');
     }
     // 台顶压檐（一道条石线脚，每边出 0.2）
-    add(meterUV(box(PW + 0.4, 0.35, PD + 0.4, 0, TOP - 0.175 + 0.05, 0), 2), M.plain, '城台压顶'); // 压顶面比台身顶高 5 厘米、楼底再高 5 厘米（Z01）
+    add(meterUV(box(PW + 0.18, 0.35, PD + 0.4, -0.11, TOP - 0.175 + 0.05, 0), 2), M.plain, '城台压顶'); /* 西侧（+x，台阶那边）不出挑、和台身齐，台阶贴得上去（12-06 用户：楼梯和台子之间的缝） */ // 压顶面比台身顶高 5 厘米、楼底再高 5 厘米（Z01）
     label?.('城台门洞（御街穿过）', 0, Y0 + 3, PD / 2 + 4);
   }
 
@@ -164,14 +164,14 @@ export function createGulou(H: HFn, label?: (t: string, x: number, y: number, z:
     const X = PW / 2, Z = PD / 2;
     // 12-06 用户选 B：正面、背面（御街那两面）不做垛墙（照片里拱廊下面就是压顶线），只做东西两侧，各占满城台进深（两头缩 2 厘米）
     seg(-X + 0.02, -Z + 0.02, -X + WTh, Z - 0.02); // 东侧
-    seg(X - WTh, -Z + 0.02, X - 0.02, OPEN[0]); seg(X - WTh, OPEN[1], X - 0.02, Z - 0.02); // 西侧两段，中间是台阶口
+    seg(X - WTh, -Z + 0.02, X - 0.04, OPEN[0]); seg(X - WTh, OPEN[1], X - 0.04, Z - 0.02); // 西侧两段，中间是台阶口；外皮缩 4 厘米（压顶西边缩 2 厘米，不同平面）
   }
 
   // ---- 上台的石阶（马道）[推测：照片看不到，按城门楼常例]（用户 12-06："你这鼓楼怎么上去啊？"）：城台西侧（+x，靠吴山）贴台身一道条石台阶，
   // 从南头街面往北上，中间一个歇脚平台，最上面一个和台顶走道同高的平台贴着城台边，对着西侧垛墙的口走进台顶（用户 12-06："楼梯到台子上面的衔接好像也没衔接好"）。
   // 外沿阶梯形护墙一直接到垛墙。每级从脚下最低地面砌起，不悬空
   {
-    const x0 = PW / 2 + 0.21, w = 1.9, xc = x0 + w / 2, LT = WT; // 顶平台面 = 压顶面（台顶走道）
+    const x0 = PW / 2 - 0.05, w = 2.16, xc = x0 + w / 2, LT = WT + 0.02; /* 台阶插进台身 5 厘米，不留缝（原来让开压顶出挑留了 21 厘米，12-06 用户："楼梯和鼓楼的台子为什么还有 gap"）；顶平台比台顶走道高 2 厘米，盖过压顶边、不叠面 */
     const rise = LT - Y0, n = Math.ceil(rise / 0.16), r = rise / n, tr = 0.3, land = 1.2, half = Math.floor(n / 2), topLen = OPEN[1] - OPEN[0] + 0.6;
     const zTopEnd = OPEN[1] + 0.3, zTop0 = zTopEnd - topLen, zStart = zTop0 - ((n - 2) * tr + land);
     const pw = 0.3, px = x0 + w + pw / 2;
@@ -185,7 +185,7 @@ export function createGulou(H: HFn, label?: (t: string, x: number, y: number, z:
     for (let k = 1; k < n; k++) { const len = k === half ? land : tr; step(z, z + len, Y0 + k * r, k === half ? '台阶平台' : '台阶'); z += len; }
     // 顶平台：面和压顶面同高、紧贴压顶外沿（x 从压顶外沿 + 1 厘米起），对着垛墙口；外沿护墙接着往北，北头护墙折回贴到台身，高到垛墙底墙顶
     step(zTop0, zTopEnd, LT, '台阶顶平台');
-    { const b = footAt(zTopEnd, zTopEnd + 0.3); add(meterUV(box(w + pw, WT + WH - b, 0.3, x0 + (w + pw) / 2, (WT + WH + b) / 2, zTopEnd + 0.15), 1), M.rubble, '台阶护墙（北头折回）'); }
+    { const b = footAt(zTopEnd, zTopEnd + 0.3); add(meterUV(box(x0 + w + pw - 11.0, WT + WH - b, 0.3, (11.0 + x0 + w + pw) / 2, (WT + WH + b) / 2, zTopEnd + 0.15), 1), M.rubble, '台阶护墙（北头折回）'); /* 从垛墙外皮外 2 厘米起（不和垛墙叠面） */ }
     label?.('上台石阶 [推测]', xc + 2, Y0 + 5, 0);
   }
   // 墙外（御街、店屋）不做，主地图里有城里的街和房子

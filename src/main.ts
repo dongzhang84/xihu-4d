@@ -1788,8 +1788,8 @@ async function build() {
         tmark('胡雪岩故居');
       }
       // 鼓楼（镇海楼，约 1915；2026-12-06 用户审过 design/gulou.html v3："那你把鼓楼的地基画在 3D 图上。而且中间是要穿过御街"）：
-      // 城台骑在模型的御街（城里石板路）上，门洞对着路中心（主地图里射线量过）；第一步只打地基（城台、门洞路面、西侧上台石阶），城里院落让开。?glfull 放全套，?nogl 对照
-      if (!query.has('nogl')) { const gl = createGulou(gAt, undefined, { foundation: !query.has('glfull') }); scene.add(gl); tmark('鼓楼'); }
+      // 城台骑在模型的御街（城里石板路）上，门洞对着路中心（主地图里射线量过）；城台、门洞路面、西侧上台石阶、台上白楼、东西两侧垛墙；城里院落让开。?glbase 只看地基，?nogl 对照
+      if (!query.has('nogl')) { const gl = createGulou(gAt, undefined, { foundation: query.has('glbase') }); scene.add(gl); tmark('鼓楼'); } /* 12-06 用户："并拢之后，你就直接把房子做上去，然后合到 main"——放全套，?glbase 只看地基 */
       // 柳浪闻莺：岸带铺在它上面、岸边地形压到了水下，石板道和树按最终地面重新落地，再沿湖岸种一排柳树（12-03 用户："钱王祠前的路断了""几棵树在水里""没有很多柳树"）
       if (liulangGrp) {
         const llg = liulangGrp, band = query.has('noshore') ? null : (shore.getObjectByName('湖岸岸带') as THREE.Mesh | undefined);
