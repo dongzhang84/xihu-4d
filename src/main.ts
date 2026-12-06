@@ -64,6 +64,7 @@ import { placeYuqian } from './landmarks/yuqianPlace';
 import { placeTaoguang } from './landmarks/taoguangPlace';
 import { placeBeigaofeng } from './landmarks/beigaofengPlace';
 import { placeSanshengshi } from './landmarks/sanshengshiPlace';
+import { placeXizhaosi } from './landmarks/xizhaosiPlace';
 import { placeZhijiang } from './landmarks/zhijiangPlace';
 import { placeHubinPark, inHubinPark, hubinReserve } from './landmarks/hubinPlace';
 import { placeWushan, wushanReserve } from './landmarks/wushanPlace';
@@ -2262,6 +2263,10 @@ async function build() {
   }
   controls.update();
 
+  // 雷峰夕照寺（约 1915；12-06 用户审过 design/xizhaosi.html 设计稿 3："你去 3D 的大图上先打个地基吧"）：塔北脚小岬西北岸，第一步只打地基（xizhaosiPlace.ts）。?noxz 对照。
+  // 放在所有地形处理之后：原来放在三生石旁边，后面净慈寺寺外按 1937 年湖岸又把驳岸里侧的格点压回水下，驳岸东北头立在水里
+  if (!query.has('noxz')) { const xz = placeXizhaosi(terrain, [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])], bridgeMats.deck, { foundation: true, grass: new THREE.MeshStandardMaterial({ map: grass, roughness: 1, color: new THREE.Color().setRGB(0.95, 1.3, 0.8, THREE.LinearSRGBColorSpace) }) /* 驳岸里侧草地：同白云庵平台 */ }); scene.add(xz); console.log('[夕照寺] 改格点', xz.userData.terrainChanged, '清树', xz.userData.vegHidden); tmark('夕照寺'); }
+
   // 双击导航：景点飞到预设视角，别处以点为中心拉近，天空回全景
   const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
   const hj = THREE.MathUtils.degToRad(jd.heading);
@@ -2303,6 +2308,9 @@ async function build() {
     { name: '六和塔', x: LIUHE.x, z: LIUHE.z, radius: 90,
       // 江滩东南往西北看（同 Lockhart、二我轩老照片的方向）
       view: { position: V(LIUHE.x + 62, Math.max(3, terrain.heightAt(LIUHE.x + 62, LIUHE.z + 100) + 2), LIUHE.z + 100), target: V(LIUHE.x, liuheY + 26, LIUHE.z) } }, // 12-04 用户："六和塔的tab离开六和塔太远"，拉近到塔占画面大半
+    // 雷峰夕照寺：湖上西北往东南看，寺在岬的西北岸、背后雷峰塔（12-06）
+    { name: '夕照寺', x: -246, z: 2753, radius: 50,
+      view: { position: V(-345, 45, 2650), target: V(-240, 4, 2760) } },
     { name: '白云庵', x: byP.x0 + 15, z: byP.z0 + 25, radius: 70,
       // 布里斯托 Ar01-026 的方向：湖上看门楼、码头、沿水花窗长墙
       view: { position: V(byP.x0 - 42, 2.5, byP.z0 + 14), target: V(byP.x0 + 4, 4, byP.z0 + 18) } },

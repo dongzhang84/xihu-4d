@@ -24,9 +24,10 @@ export const XZ = {
   wings: [{ x: -15.5, z: 13 }, { x: 15.5, z: 13 }],
 };
 
-export function createXizhaosi(o: { stone: THREE.Material; ground?: (x: number, z: number) => number }): THREE.Group {
+export function createXizhaosi(o: { stone: THREE.Material; ground?: (x: number, z: number) => number; Y?: number; foundation?: boolean }): THREE.Group {
   const grp = new THREE.Group(); grp.name = '夕照寺';
-  const Y = XZ.Y, ground = o.ground ?? (() => Y), WHITE = '#d6d1c5';
+  // 主地图（2026-12-06 "去 3D 的大图上先打个地基"）：Y 给寺址整平后的地面高；foundation 只放驳岸、石埠头、条石路、台基、踏步、后楼台、碎石院和甬道，房子、院墙、树后放
+  const Y = o.Y ?? XZ.Y, FD = !!o.foundation, ground = o.ground ?? (() => Y), WHITE = '#d6d1c5';
   const shadow = (obj: THREE.Object3D) => obj.traverse((m) => { if (m instanceof THREE.Mesh) { m.castShadow = true; m.receiveShadow = true; } });
   // 石头质感（12-06 用户："甬道和房子的基座，应该是石头质感的，你现在完全是灰色的色块"）：台基、台壁、驳岸用条石错缝台壁（张公祠同一张），
   // 踏步、甬道、石埠头面用长条石铺面，院子满铺浅灰细碎石（"院子里怎么还是有外面的草地……要么铺砖，要么是那种碎石的"）
@@ -48,14 +49,14 @@ export function createXizhaosi(o: { stone: THREE.Material; ground?: (x: number, 
   // 山门：三开间白墙门屋，当中一樘门（关着），匾"夕照寺"（从右往左）。createHall 正面朝 +z，转 180° 朝湖
   {
     const G = XZ.gate, hall = createHall({ width: G.width, depth: G.depth, bays: 3, storeys: 1, storey1: 3.6, roofOver: 1.0, roofHeight: 2.4, lift: 0.35, front: 'lattice', back: 'lattice', plainFront: ['wall', 'door', 'wall'], plainBack: ['wall', 'door', 'wall'], plaque: '夕照寺', wallColor: WHITE, aged: 0.45, agedSeed: 71 });
-    hall.position.set(0, Y + 0.45, G.z); hall.rotation.y = Math.PI; hall.name = '山门'; shadow(hall); grp.add(hall);
+    if (!FD) { hall.position.set(0, Y + 0.45, G.z); hall.rotation.y = Math.PI; hall.name = '山门'; shadow(hall); grp.add(hall); }
     mesh([box(G.width + 0.8, 0.9, G.depth + 0.8, 0, Y, G.z)], ashlar, '山门台基'); // 往下埋 0.45
     mesh([box(3.2, 0.3, 0.5, 0, Y + 0.15, G.z - G.depth / 2 - 0.65, 4), box(3.2, 0.3, 0.5, 0, Y + 0.15, G.z + G.depth / 2 + 0.65, 4)], slab, '山门踏步');
   }
   // 院墙：从山门东山墙绕院子一圈到西山墙，墙线走山门进深正中，两头各伸进山墙 0.1（规矩：院墙和山门不留缝）
   {
     const W = XZ.wall, gx = XZ.gate.width / 2 - 0.1;
-    grp.add(createGardenWall({ path: [[gx, W.z0], [W.x, W.z0], [W.x, W.z1], [-W.x, W.z1], [-W.x, W.z0], [-gx, W.z0]], height: W.h, thick: 0.45, seed: 61, aged: 0.6 }, ground));
+    if (!FD) grp.add(createGardenWall({ path: [[gx, W.z0], [W.x, W.z0], [W.x, W.z1], [-W.x, W.z1], [-W.x, W.z0], [-gx, W.z0]], height: W.h, thick: 0.45, seed: 61, aged: 0.6 }, ground));
   }
   // 院子：院墙里面满铺浅灰细碎石（比地面高 6 厘米），中轴条石甬道（山门到大殿踏步，比碎石高 8 厘米）
   {
@@ -68,7 +69,7 @@ export function createXizhaosi(o: { stone: THREE.Material; ground?: (x: number, 
   // 大殿：三开间单檐，前面格扇门（关着），两山白墙，背面白墙当中开一樘门（通后楼）。殿名没有资料，不挂匾
   {
     const H = XZ.hall, hall = createHall({ width: H.width, depth: H.depth, bays: 3, storeys: 1, storey1: 4.6, roofOver: 1.4, roofHeight: 3.6, lift: 0.6, front: 'lattice', back: 'wall', frontBays: ['kanchuang', 'geshan', 'kanchuang'], plainBack: ['wall', 'door', 'wall'] /* 12-06 用户："大殿为什么没有后门？没有后门你怎么走到第二个房子里面去" */, wallColor: WHITE, aged: 0.4, agedSeed: 72 });
-    hall.position.set(0, Y + 0.75, H.z); hall.rotation.y = Math.PI; hall.name = '大殿'; shadow(hall); grp.add(hall);
+    if (!FD) { hall.position.set(0, Y + 0.75, H.z); hall.rotation.y = Math.PI; hall.name = '大殿'; shadow(hall); grp.add(hall); }
     mesh([box(H.width + 1.2, 1.2, H.depth + 1.2, 0, Y + 0.15, H.z)], ashlar, '大殿台基'); // 台面 Y+0.75，往下埋 0.45
     mesh([0, 1].map((k) => box(3.6, 0.25 * (k + 1) + 0.3, 0.4, 0, Y + 0.125 * (k + 1) - 0.15, H.z - H.depth / 2 - 0.6 - 0.8 + k * 0.4, 4)), slab, '大殿踏步');
     mesh([0, 1].map((k) => box(3.0, 0.25 * (k + 1) + 0.3, 0.4, 0, Y + 0.125 * (k + 1) - 0.15, H.z + H.depth / 2 + 0.6 + 0.8 - k * 0.4, 4)), slab, '大殿后门踏步');
@@ -78,6 +79,7 @@ export function createXizhaosi(o: { stone: THREE.Material; ground?: (x: number, 
   }
   // 东西厢房（寮房）：硬山白墙，门窗朝院里
   for (const w of XZ.wings) {
+    if (FD) { mesh([box(5.8, 0.9, 10.8, w.x, Y - 0.15, w.z)], ashlar, '厢房台基'); continue; } // 地基：台明
     const h = createGableHouse({ width: 10, depth: 5, wallHeight: 3.2, roofHeight: 1.6, front: 'doorWindows', back: 'wall', wallColor: WHITE, base: 0.3, sink: 0.6, aged: 0.5, agedSeed: w.x > 0 ? 73 : 74, pier: false, sideWindows: true }, ashlar);
     h.position.set(w.x, Y + 0.3, w.z); h.rotation.y = w.x < 0 ? Math.PI / 2 : -Math.PI / 2; h.name = '厢房'; shadow(h); grp.add(h);
   }
@@ -87,9 +89,9 @@ export function createXizhaosi(o: { stone: THREE.Material; ground?: (x: number, 
     mesh([box(B.width + 2, B.terrace + 0.6, B.depth + 2.4, 0, top - (B.terrace + 0.6) / 2, B.z)], ashlar, '后楼台');
     mesh([0, 1, 2, 3].map((k) => box(2.8, (k + 1) * 0.3 + 0.3, 0.35, 0, Y + ((k + 1) * 0.3) / 2 - 0.15, B.z - B.depth / 2 - 1.2 - 0.35 * (4 - k) + 0.175, 4)), slab, '后楼台阶');
     const hall = createHall({ width: B.width, depth: B.depth, bays: 5, storeys: 2, storey1: 3.6, storey2: 3.2, upperInset: 0, skirtOver: 0.9, roofOver: 1.2, roofHeight: 3.0, lift: 0.5, front: 'lattice', back: 'wall', plainFront: ['win', 'wall', 'door', 'wall', 'win'], plainBack: ['wall', 'wall', 'wall', 'wall', 'wall'], upperPlain: true, upperWin: { front: 'all', back: 'alt' }, wallColor: WHITE, aged: 0.45, agedSeed: 75 });
-    hall.position.set(0, top, B.z); hall.rotation.y = Math.PI; hall.name = '后楼'; shadow(hall); grp.add(hall);
+    if (!FD) { hall.position.set(0, top, B.z); hall.rotation.y = Math.PI; hall.name = '后楼'; shadow(hall); grp.add(hall); }
   }
-  // 树：院里两棵（高矮差一倍），院外山坡上几棵大树，湖边一棵柳
+  if (!FD) // 树：院里两棵（高矮差一倍），院外山坡上几棵大树，湖边一棵柳
   {
     const bark = barkMaterial(), trees: { x: number; z: number; shape: string; h: number }[] = [
       { x: -8, z: 12, shape: 'big', h: 13 }, { x: 8.5, z: 15, shape: 'mid', h: 6.5 },
