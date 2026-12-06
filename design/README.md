@@ -41,15 +41,15 @@
 | 于谦墓（约 1915） | [yuqian.html](yuqian.html) | 设计稿 3 版；主地图 v1（2026-12-04） | — | [于谦墓](../docs/research/于谦墓.md) |
 | 西泠印社早期四座（约 1915） | [xiling.html](xiling.html) | 设计稿 8 版；主地图 v2（2026-12-04，背面、山墙开窗，题襟馆抬高） | — | [西泠印社](../docs/research/西泠印社.md) |
 | 抱朴道院（葛岭，1915–1919 大修后） | [baopu.html](baopu.html) | 设计稿 5 版（4、5 是主地图地基）；主地图 v2（2026-12-05） | — | [景点卡](../docs/research/抱朴道院.md) |
-| 上天竺法喜寺（约 1915） | [shangtianzhu.html](shangtianzhu.html) | 设计稿 2，已进主场景（2026-12-05） | — | [景点卡](../docs/research/上天竺.md) |
-| 中天竺法净寺（约 1915） | [zhongtianzhu.html](zhongtianzhu.html) | 设计稿 5，已进主场景（2026-12-05） | — | [景点卡](../docs/research/中天竺.md) |
-| 下天竺法镜寺（约 1915） | [xiatianzhu.html](xiatianzhu.html) | 设计稿 2，已进主场景（2026-12-05） | — | [景点卡](../docs/research/下天竺.md) |
+| 上天竺法喜寺（约 1915） | [shangtianzhu.html](shangtianzhu.html) | 设计稿 5 版（5 是主地图地基）；主地图 v1（2026-12-05） | — | [景点卡](../docs/research/上天竺.md) |
+| 中天竺法净寺（约 1915） | [zhongtianzhu.html](zhongtianzhu.html) | 设计稿 7 版（6、7 是主地图地基）；主地图 v1（2026-12-05） | — | [景点卡](../docs/research/中天竺.md) |
+| 下天竺法镜寺（约 1915） | [xiatianzhu.html](xiatianzhu.html) | 设计稿 4 版（2 是主地图地基）；主地图 v5（2026-12-05） | — | [景点卡](../docs/research/下天竺.md) |
 | 孤云草舍（今新新饭店西楼，1912） | [guyun.html](guyun.html) | 设计稿 3 版；主地图 v1（2026-12-05） | — | [景点卡](../docs/research/孤云草舍.md) |
 | 抱青别墅（1907） | [baoqing.html](baoqing.html) | 设计稿 8 版；主地图 v1（2026-12-04） | — | [景点卡](../docs/research/抱青别墅.md) |
 | 坚匏别墅（小刘庄、小莲庄，约 1915） | [jianpao.html](jianpao.html) | 设计稿 9 版；主地图 v3（2026-12-04） | — | [景点卡](../docs/research/坚匏别墅.md) |
 | 放鹤亭、林和靖墓（约 1915） | [fanghe.html](fanghe.html) | 设计稿 8 版；主地图 v1（2026-12-04） | — | [景点卡](../docs/research/放鹤亭.md) |
-| 韬光寺（约 1915） | [taoguang.html](taoguang.html) | 设计稿 7 版（7 是主地图地基）；主地图 v2（2026-12-05） | — | [韬光寺](../docs/research/韬光寺.md) |
-| 北高峰顶：华光庙、高峰塔残塔（约 1915） | [beigaofeng.html](beigaofeng.html) | 设计稿 3，用户审过（2026-12-05）；主地图 v1 | — | [北高峰](../docs/research/北高峰.md) |
+| 韬光寺（约 1915） | [taoguang.html](taoguang.html) | 设计稿 7 版（7 是主地图地基）；主地图 v3（2026-12-05） | — | [韬光寺](../docs/research/韬光寺.md) |
+| 北高峰顶：华光庙、高峰塔残塔（约 1915） | [beigaofeng.html](beigaofeng.html) | 设计稿 3 版；主地图 v1（2026-12-05） | — | [北高峰](../docs/research/北高峰.md) |
 
 杭州城房屋样板（原根目录 `showcase.html`）、石牌坊样板 2026-12-03 从根目录挪进这里。
 
@@ -292,7 +292,7 @@
 
 ## 上天竺法喜寺（约 1915）
 
-页面 [shangtianzhu.html](shangtianzhu.html)（`?view=bird|gate|plaza|hall|second|back|side|top`），状态：**设计稿 2，已进主场景**（2026-12-05，`tianzhuPlace.ts`）。景点卡 [docs/research/上天竺.md](../docs/research/上天竺.md)。
+页面 [shangtianzhu.html](shangtianzhu.html)（`?view=bird|gate|plaza|hall|second|back|side|top`），状态：**设计稿 5 版（5 是主地图地基）；主地图 v1**（2026-12-05，`tianzhuPlace.ts`）。景点卡 [docs/research/上天竺.md](../docs/research/上天竺.md)。
 
 已进主场景（最新）：用户："可以，接下来造好上天竺，并入main，update design"。地基上放全套：山门（法喜寺）、门前广场香烛店茶点店、大树经幢、天王殿、重檐圆通大殿高台石栏、第二殿（慈航普渡）、大悲阁、东西配房、客堂、斋堂、白云堂、杏黄寺墙、院子小青砖和泥土、树；门前路接天竺香道。山门和寺墙交接处平视检查过（G26）。[3D 大图](上天竺/3D大图.jpg)、[山门](上天竺/3D大图-山门.jpg)
 
@@ -314,7 +314,7 @@ v1（最新）：用户："再做上天竺建模吧"。和下、中天竺同一�
 
 ## 中天竺法净寺（约 1915）
 
-页面 [zhongtianzhu.html](zhongtianzhu.html)（`?view=bird|front|pond|hall|back|side|top`），状态：**设计稿 1 待审**（2026-12-05，不进主场景）。景点卡 [docs/research/中天竺.md](../docs/research/中天竺.md)。
+页面 [zhongtianzhu.html](zhongtianzhu.html)（`?view=bird|front|pond|hall|back|side|top`），状态：**设计稿 7 版（6、7 是主地图地基）；主地图 v1**（2026-12-05，`tianzhuPlace.ts`）。景点卡 [docs/research/中天竺.md](../docs/research/中天竺.md)。
 
 已进主场景（最新）：用户："可以了。开始盖中天竺房子，弄完了merge in main 3D big picture"。地基上放全套：前殿（法淨寺）、金莲池石桥、重檐大殿和香炉方石座、后殿、地藏殿、摩利支天殿、配房、杏黄寺墙、院子铺砖泥土、树；门前路接天竺香道。[3D 大图](中天竺/3D大图.jpg)、[前殿](中天竺/3D大图-前殿.jpg)
 
@@ -342,7 +342,7 @@ v1（最新）：用户："我们还有usage，你再建模一下中天竺"。�
 
 ## 下天竺法镜寺（约 1915）
 
-页面 [xiatianzhu.html](xiatianzhu.html)（`?view=bird|front|court|hall|back|side|top`），状态：**设计稿 1，待审**（2026-12-05，只做设计页、不进主地图）。景点卡 [docs/research/下天竺.md](../docs/research/下天竺.md)。中天竺、上天竺只调研、没建模。
+页面 [xiatianzhu.html](xiatianzhu.html)（`?view=bird|front|court|hall|back|side|top`），状态：**设计稿 4 版（2 是主地图地基）；主地图 v5**（2026-12-05，`tianzhuPlace.ts`）。景点卡 [docs/research/下天竺.md](../docs/research/下天竺.md)。
 
 设计稿 2 已进主场景（最新）：用户："下天竺侧面的白房子，背后也要开两扇窗。做完以后直接放到3D图，update design，merge to main"。配房背面开两扇格子窗（`createGableHouse` 新 `back: 'windows2'`）；院落（泥土夹石、小青砖、青石板甬道、殿前石板、踏步石、草）一起放进主地图。[3D 大图](下天竺/3D大图.jpg)、[院落](下天竺/3D大图-院落.jpg)、[背面窗](下天竺/设计稿-2-背面窗.jpg)
 
@@ -676,7 +676,7 @@ v2（最新）：孤山西头、六一泉西、孤山路北。院子连门前孤
 
 ## 韬光寺（约 1915）
 
-页面 [taoguang.html](taoguang.html)（`?view=photo|bird|top|side|yard|pool|lou|path`），状态：**设计稿 7 版（7 是主地图地基）；主地图 v2**（2026-12-05，`taoguangPlace.ts`；v2 丹崖宝洞重做；先打地基，用户看过"没问题，开始做吧"再放房子）。考据见 [韬光寺](../docs/research/韬光寺.md)。代码 `src/landmarks/taoguang.ts`，页面 `src/design/taoguangPreview.ts`。
+页面 [taoguang.html](taoguang.html)（`?view=photo|bird|top|side|yard|pool|lou|path`），状态：**设计稿 7 版（7 是主地图地基）；主地图 v3**（2026-12-05，`taoguangPlace.ts`；v2 丹崖宝洞重做，v3 灵隐寺前路接到韬光径；先打地基，用户看过"没问题，开始做吧"再放房子）。考据见 [韬光寺](../docs/research/韬光寺.md)。代码 `src/landmarks/taoguang.ts`，页面 `src/design/taoguangPreview.ts`。
 
 设计页改了 6 版（设计稿 1–6），设计稿 7 是主地图上打地基，房子放进主地图是 v1。
 
@@ -700,7 +700,7 @@ v2（最新）：孤山西头、六一泉西、孤山路北。院子连门前孤
 
 ## 北高峰顶：华光庙、高峰塔残塔（约 1915）
 
-页面 [beigaofeng.html](beigaofeng.html)（`?view=bird|top|gate|yard|ta|lake|side`），状态：**设计稿 3，用户审过**（2026-12-05："可以，并入main和design"），已并入 main。主地图 v1（2026-12-05，用户："不要打地基了，直接把寺庙和残塔画上3D"）：`landmarks/beigaofengPlace.ts`，见 [全景](北高峰/主地图-v1-全景.jpg)、[山门](北高峰/主地图-v1-山门.jpg)、[残塔](北高峰/主地图-v1-残塔.jpg)。
+页面 [beigaofeng.html](beigaofeng.html)（`?view=bird|top|gate|yard|ta|lake|side`），状态：**设计稿 3 版；主地图 v1**（2026-12-05；设计稿 3 用户："可以，并入main和design"）。主地图 v1（2026-12-05，用户："不要打地基了，直接把寺庙和残塔画上3D"）：`landmarks/beigaofengPlace.ts`，见 [全景](北高峰/主地图-v1-全景.jpg)、[山门](北高峰/主地图-v1-山门.jpg)、[残塔](北高峰/主地图-v1-残塔.jpg)。
 
 设计稿 3（最新）：用户："那个寺庙，围墙和山门永远有gap，这个你能记录一下吗，永远是每次的buge。另外围墙上应该有瓦片？" 院墙原来是四段各自摆的方块墙，南墙两段停在山门山墙外，中间一道缝，墙顶也没瓦。改成一条折线的 `createGardenWall`（白粉墙 + 两坡小青瓦墙帽）：从山门西山墙起，西、北、东绕一圈回到山门东山墙，墙线走山门进深正中，两头各伸进山门山墙 0.1 米。从门外正面、东西两头墙外、墙内、斜上方各截一张，接缝处都没缝。记进踩坑清单 G25。
 

@@ -2389,7 +2389,17 @@ async function build() {
   // ---- 演示片（?demo 实时预览；?demo=frames 时由外部逐帧调用 window.renderAt(t)）----
   // 分镜（用户 2026-12-01 定）：俯冲断桥 → 断桥环绕 → 沿白堤到锦带桥 → 锦带桥环绕 → 到平湖秋月 → 平湖秋月环绕 →
   // 飞苏堤 → 苏堤低飞 → 飞雷峰塔、拉近环绕 → 飞保俶塔、环绕、拉开淡出。约 77 秒（白堤一段是行人视角）
+  // 镜头不钻地：机位抬到地面（灵隐寺局部地面、城里路面、河水面）上 1.5 米，目标点不低于地面。实时循环和逐帧出片共用
+  // （2026-12-05 十景出片：逐帧模式原来没做这一步，雷峰夕照机位离地只有几米，转起来钻到地下，地面不见、池墙悬空）
+  const keepCamAboveGround = () => {
+      const lyAt = lingyin.userData.surfaceAt as ((x: number, z: number) => number) | undefined, hAt = (x: number, z: number) => { const v = lyAt?.(x, z); if (v !== undefined && Number.isFinite(v)) return v; const v2 = (liuzhuang.userData.surfaceAt as ((x: number, z: number) => number) | undefined)?.(x, z); return v2 !== undefined && Number.isFinite(v2) ? v2 : terrain.heightAt(x, z); }; // 灵隐寺一带按局部地面（后院削低了十来米）
+      const gC = Math.max(hAt(camera.position.x, camera.position.z), 0, citySurfaceAt(camera.position.x, camera.position.z)) + 1.5; // 城里按路面、河水面（12-03）
+      if (camera.position.y < gC) camera.position.y = gC;
+      const gT = Math.max(hAt(controls.target.x, controls.target.z), 0, citySurfaceAt(controls.target.x, controls.target.z));
+      if (controls.target.y < gT) controls.target.y = gT;
+  };
   const demoMode = query.get('demo');
+  const film = query.get('film'); // ?demo&film=shijing：视频系列第一集西湖十景；不给 = 12-01 的老演示片
   let demo: ReturnType<typeof createDemo> | null = null;
   if (demoMode !== null) {
     const view = (n: string) => landmarks.find((x) => x.name === n)!.view;
@@ -2433,6 +2443,55 @@ async function build() {
       key(t, V(m.x, y, m.z), b.clone().setY(Math.max(b.y, 0)));
     };
 
+    if (film === 'shijing') {
+      // ---- 视频系列第一集：西湖十景（2026-12-05 用户定）----
+      // 顺序（用户："从断桥开始……到双峰插云的北高峰视角结束"，按总飞行距离最短排）：断桥 → 平湖秋月 → 柳浪闻莺 → 雷峰夕照 → 南屏晚钟 →
+      // 花港观鱼 → 三潭印月 → 苏堤春晓 → 曲院风荷 → 双峰插云。每景从按钮视角出发转一段弧（不转满），苏堤贴堤往北低飞，最后从北高峰拉高拉远淡出。
+      // 字幕：右边竖排，断桥只写"断桥"（用户：没有下雪，不说残雪）。全片约 73 秒（用户："不要太长否则没人看"）
+      // 按钮视角在实时模式里会被 OrbitControls 的俯仰限制和"不钻地"改一下（雷峰夕照：机位 y 6 → 27.9，目标 y 5 → 25.4），
+      // 用户审过的是改过以后的样子。这里照实时模式走两遍，拿到实际机位再用（2026-12-05 出片：不这样雷峰夕照钻到石板地上）
+      const eff = (v: { position: THREE.Vector3; target: THREE.Vector3 }) => {
+        camera.position.copy(v.position); controls.target.copy(v.target);
+        for (let k = 0; k < 3; k++) { controls.update(); keepCamAboveGround(); }
+        return { position: camera.position.clone(), target: controls.target.clone() };
+      };
+      const tv = (label: string) => { const v = tabViews.get(label)!; return eff({ position: V(...v.position), target: V(...v.target) }); };
+      const lv = (n: string) => eff(view(n));
+      const caps: { text: string; t0: number; t1: number }[] = [];
+      // 一景：从视角 v 出发转 sweep 度，t0 开始、停 dur 秒；字幕跟着这一景
+      const stop = (text: string, v: { position: THREE.Vector3; target: THREE.Vector3 }, sweep: number, t0: number, dur: number, steps = 3) => {
+        orbit(v, sweep, t0, dur, steps); caps.push({ text, t0: t0 + 0.2, t1: t0 + dur - 0.2 });
+      };
+      // 转场：上一景最后一帧 → 半空一点（高度按距离：越远飞得越高）→ 下一景第一帧
+      const fly = (next: THREE.Vector3, nextTarget: THREE.Vector3, t0: number, t1: number, minY = 0) => {
+        const a = keys[keys.length - 1], d = Math.hypot(next.x - a.pos.x, next.z - a.pos.z);
+        const y = Math.max(a.pos.y, next.y, minY) + Math.min(120, 20 + d * 0.05);
+        const m = a.pos.clone().lerp(next, 0.5);
+        // 半路已经看着下一景（原来看两景目标点之间，正下方是水，画面一片黑）
+        key((t0 + t1) / 2, V(m.x, y, m.z), nextTarget);
+      };
+      const first = (v: { position: THREE.Vector3; target: THREE.Vector3 }) => v.position;
+      const vDq = lv('断桥'), vPh = lv('平湖秋月'), vLl = lv('柳浪闻莺'), vLf = tv('雷峰夕照'), vJc = lv('净慈寺'),
+        vHg = lv('花港观鱼'), vSt = lv('小瀛洲'), vQy = lv('曲院风荷'), vBg = tv('双峰插云');
+      stop('断桥', vDq, 40, 0, 6);
+      fly(first(vPh), vPh.target, 6, 8.5); stop('平湖秋月', vPh, -90, 8.5, 6, 5);
+      fly(first(vLl), vLl.target, 14.5, 17.5); stop('柳浪闻莺', vLl, 40, 17.5, 4);
+      fly(first(vLf), vLf.target, 21.5, 25); stop('雷峰夕照', vLf, 25, 25, 4, 2);
+      fly(first(vJc), vJc.target, 29, 30.5); stop('南屏晚钟', vJc, 40, 30.5, 4);
+      fly(first(vHg), vHg.target, 34.5, 37); stop('花港观鱼', vHg, -40, 37, 4);
+      fly(first(vSt), vSt.target, 41, 43.5); stop('三潭印月', vSt, 60, 43.5, 5, 4);
+      // 苏堤春晓：贴着堤往北低飞过压堤桥（不环绕）
+      const ys = sudiS[yadiI], north = sudiPoint(ys + 100).z < sudiPoint(ys).z ? 1 : -1;
+      const glideN = (s: number, t: number) => { const q = sudiPoint(ys + north * s), f = sudiPoint(ys + north * (s + 80)); key(t, V(q.x - q.sx * 30, 9, q.z - q.sz * 30), V(f.x, 3, f.z)); };
+      { const q = sudiPoint(ys - north * 250); fly(V(q.x - q.sx * 30, 9, q.z - q.sz * 30), V(q.x, 3, q.z), 48.5, 50); }
+      glideN(-250, 50); glideN(-50, 52.5); glideN(150, 55);
+      caps.push({ text: '苏堤春晓', t0: 50.2, t1: 54.8 });
+      fly(first(vQy), vQy.target, 55, 56.5); stop('曲院风荷', vQy, 40, 56.5, 4);
+      fly(first(vBg), vBg.target, 60.5, 65); stop('双峰插云', vBg, -25, 65, 5, 2);
+      // 收尾：从北高峰慢慢拉高拉远，全湖入画，淡出
+      { const l = keys[keys.length - 1]; key(73, l.pos.clone().add(l.pos.clone().sub(l.target).setY(0).multiplyScalar(1.2)).add(V(0, 160, 0)), l.target.clone().lerp(V(-500, 0, 1700), 0.5)); }
+      demo = createDemo(keys, caps);
+    } else {
     // 0–4 俯冲断桥：从断桥东南半空降到断桥视角
     const dq = view('断桥');
     const out = dq.position.clone().sub(dq.target).setY(0).multiplyScalar(5);
@@ -2490,6 +2549,7 @@ async function build() {
       { text: '老雷峰塔', t0: 58, t1: 64.5 },
       { text: '保俶塔', t0: 71, t1: 76 },
     ]);
+    }
     for (const id of ['tabs', 'compass', 'hud', 'toast']) {
       const el = document.getElementById(id);
       if (el) el.style.display = 'none';
@@ -2509,10 +2569,12 @@ async function build() {
     water.update(t);
     atmo.update(t);
     demoPose(t);
+    keepCamAboveGround(); camera.lookAt(controls.target);
     csm.update();
     renderer.render(scene, camera);
   };
   (window as unknown as { DURATION: number }).DURATION = demo ? demo.duration : 0;
+  (window as unknown as { __demoCam: () => number[] }).__demoCam = () => [camera.position.x, camera.position.y, camera.position.z, controls.target.x, controls.target.y, controls.target.z].map((v) => +v.toFixed(1)); // 出片调试：当前机位和目标点
   // ---- 给自查脚本（tools/check.mjs）用的口子 ----
   {
     const orig = new Map<THREE.Object3D, boolean>();
@@ -2783,10 +2845,11 @@ async function build() {
     };
   }
   const demoStart = performance.now();
-  if (demoMode === 'frames') return; // 逐帧模式不跑实时循环
-
   (lingyin.userData.restoreNormals as (() => void) | undefined)?.(); // 灵隐寺局部地面四周主地形的法线：净慈寺等后来重算过，再还原一次
   (liuzhuang.userData.restoreNormals as (() => void) | undefined)?.();
+  // 逐帧模式不跑实时循环。加载封面（"正在生成西湖和景点……"）原来在第一帧画完时撤，逐帧模式不画那一帧，封面一直盖着，
+  // 截出来全是封面（2026-12-05 出十景静帧时发现）：这里直接撤掉；上面两处法线还原也挪到这句前面，逐帧模式也要做
+  if (demoMode === 'frames') { const el = document.getElementById('loading'); el?.remove(); loadingMsg(null); return; }
   tmark('build 结束（开始画第一帧）');
   let firstFrame = true;
   let cloudPaused = 0, pauseStart = -1; // 云的时间：只在活动档往前走。低频、定格时倒影不更新，云要停下才和倒影对得上，醒来接着走、不跳
@@ -2808,14 +2871,7 @@ async function build() {
     }
     // 不许钻到地下：相机至少在地面（或水面）以上 1.5 米，目标点不低于地面。
     // 否则往下一拖就进了山体，从背面看山是透明的，只剩树浮在空中（用户 2026-12-01）
-    {
-      const lyAt = lingyin.userData.surfaceAt as ((x: number, z: number) => number) | undefined, hAt = (x: number, z: number) => { const v = lyAt?.(x, z); if (v !== undefined && Number.isFinite(v)) return v; const v2 = (liuzhuang.userData.surfaceAt as ((x: number, z: number) => number) | undefined)?.(x, z); return v2 !== undefined && Number.isFinite(v2) ? v2 : terrain.heightAt(x, z); }; // 灵隐寺一带按局部地面（后院削低了十来米）
-      const gC = Math.max(hAt(camera.position.x, camera.position.z), 0, citySurfaceAt(camera.position.x, camera.position.z)) + 1.5; // 城里按路面、河水面（12-03）
-      if (camera.position.y < gC) camera.position.y = gC;
-      const gT = Math.max(hAt(controls.target.x, controls.target.z), 0, citySurfaceAt(controls.target.x, controls.target.z));
-      if (controls.target.y < gT) controls.target.y = gT;
-    }
-    // 按需渲染：关掉（?idle=off）、截图冻结、加载没完、演示中，一律每帧全套画（同原来）；否则按档
+    keepCamAboveGround();
     const legacy = IDLE_OFF || freezeAt !== undefined || frozen || !(window as unknown as { __xihuReady?: boolean }).__xihuReady || !!demo;
     const mode = idle.tick(legacy);
     if (mode === null) return;

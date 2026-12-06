@@ -8,6 +8,7 @@
 //   --url http://localhost:4179/xihu-4d/   --w 1920 --h 1080 --fps 30 --dir 帧目录
 //   --part 0/4 … 3/4   只渲染第 i 份（帧号 % n == i），几个进程并行分摊（软件渲染时用）；帧存 --dir
 //   --encode           不渲染，只把 --dir 里的帧合成 MP4（--dur 片长秒数）
+//   --film shijing     视频系列第一集西湖十景（2026-12-05），输出默认 videos/xihu-shijing.mp4；不给 = 12-01 的老演示片
 // 需要本机装有 Google Chrome 和 ffmpeg。
 import { spawn, spawnSync } from 'node:child_process';
 import { writeFileSync, mkdtempSync, rmSync, mkdirSync, existsSync } from 'node:fs';
@@ -18,7 +19,8 @@ const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 ?
 const flag = (k) => process.argv.includes('--' + k);
 const W = +arg('w', 1920), H = +arg('h', 1080), FPS = +arg('fps', 30);
 const URL0 = arg('url', 'http://localhost:4179/xihu-4d/');
-const out = arg('out', 'videos/xihu-demo.mp4'), stills = arg('stills', null);
+const FILM = arg('film', null);
+const out = arg('out', FILM ? `videos/xihu-${FILM}.mp4` : 'videos/xihu-demo.mp4'), stills = arg('stills', null);
 const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const PORT = 9400 + Math.floor(Math.random() * 400);
 
@@ -54,7 +56,7 @@ const ev = async (expr) => {
 try {
   await send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: 1, mobile: false });
   await send('Page.enable');
-  await send('Page.navigate', { url: URL0 + '?demo=frames' });
+  await send('Page.navigate', { url: URL0 + '?demo=frames' + (FILM ? `&film=${FILM}` : '') });
   let dur = 0;
   for (let i = 0; i < 600 && !dur; i++) { await sleep(500); try { dur = await ev('window.DURATION || 0'); } catch {} }
   if (!dur) throw new Error('页面没有准备好（window.DURATION 一直是 0）');
