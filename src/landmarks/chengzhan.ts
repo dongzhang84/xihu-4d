@@ -370,12 +370,12 @@ export function createChengzhan(): THREE.Group {
   }
 
   // ---------- 站前广场：圆形绿篱花坛（UMN）----------
-  const BED: [number, number, number] = [-9, 34, 14];
+  const BED: [number, number, number] = [-8, 24, 8]; // 12-06 用户：广场太大，进城会拆一片房子 → 广场收到 64×38 米，花坛半径 14 → 8
   {
     const sh = new THREE.Shape(); sh.absarc(0, 0, BED[2], 0, Math.PI * 2, false);
     const hole = new THREE.Path(); hole.absarc(0, 0, BED[2] - 1.3, 0, Math.PI * 2, true); sh.holes.push(hole);
     out.hedge.push(new THREE.ExtrudeGeometry(sh, { depth: 1.15, bevelEnabled: true, bevelThickness: 0.2, bevelSize: 0.25, bevelSegments: 2, curveSegments: 48 }).rotateX(-Math.PI / 2).translate(BED[0], -0.1, BED[1]));
-    const trees: [string, number, number, number, number][] = [['broad', 3, 0.9, -5, -2], ['mid', 7, 1.0, 3, 4], ['broad', 11, 0.8, 6, -5], ['mid', 13, 0.9, -3, 7], ['young', 17, 1.2, -8, 3], ['mid', 19, 0.85, 1, -8], ['young', 23, 1.1, 9, 2]];
+    const trees: [string, number, number, number, number][] = [['broad', 3, 0.8, -3, -1.5], ['mid', 7, 0.85, 2.5, 2.5], ['young', 17, 1.0, -2, 4], ['young', 23, 0.95, 3.5, -3]];
     for (const [k, sd, s, dx, dz] of trees) grp.add(treeAt(k as 'mid', sd, s, BED[0] + dx, BED[1] + dz, 0));
   }
 

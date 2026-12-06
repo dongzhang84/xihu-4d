@@ -19,7 +19,7 @@ const groundY = (z: number) => { if (z > RV.z1 + 0.5 || z < RV.z0 - 0.5) return 
   const pos = g.getAttribute('position') as THREE.BufferAttribute, n = pos.count, splat = new Float32Array(n * 4), col = new Float32Array(n * 3);
   for (let k = 0; k < n; k++) {
     const x = pos.getX(k), z = pos.getZ(k); pos.setY(k, groundY(z));
-    const square = sm(z, 6, 9) * (1 - sm(z, 95, 110)) * sm(x, -95, -80) * (1 - sm(x, 85, 100)); // 站前土广场
+    const square = sm(z, 6, 9) * (1 - sm(z, 44, 50)) * sm(x, -38, -32) * (1 - sm(x, 32, 38)); // 站前土广场
     const bed = 1 - sm(Math.hypot(x + 9, z - 34), 12, 13); // 花坛里是草
     const track = sm(z, -29, -27) * (1 - sm(z, -8, -6)); // 站台、铁轨一带
     const bank = sm(z, RV.z0 - 3, RV.z0 + 1) * (1 - sm(z, RV.z1 - 1, RV.z1 + 3)); // 河边泥
@@ -30,15 +30,15 @@ const groundY = (z: number) => { if (z > RV.z1 + 0.5 || z < RV.z0 - 0.5) return 
   g.setAttribute('splat', new THREE.BufferAttribute(splat, 4)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.computeVertexNormals();
   const land = new THREE.Mesh(g, await previewGroundMaterial()); land.receiveShadow = true; land.name = '地面'; scene.add(land);
 }
-// 站前土广场：浅黄土（UMN 照片里发白的一大片），单独一块，比地面高 2 厘米
+// 站前土广场：浅黄土（UMN 照片里发白的一片），单独一块，比地面高 2 厘米。12-06 用户：广场太大，进城会拆掉别的房子 → 180×93 米收到 64×38 米（比站房 50 米面宽两边各多 7 米）
 {
   const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d')!;
   g.fillStyle = '#b2a48a'; g.fillRect(0, 0, 256, 256);
   let sd = 3; const r = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
   for (let i = 0; i < 3000; i++) { const v = r(); g.fillStyle = `rgba(${120 + v * 80},${108 + v * 70},${84 + v * 50},0.35)`; g.fillRect(r() * 256, r() * 256, 1 + r() * 3, 1 + r() * 3); }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(30, 16);
-  const sh = new THREE.Shape([[-85, -7.4], [95, -7.4], [95, -100], [-85, -100]].map(([x, y]) => new THREE.Vector2(x, y)));
-  const hole = new THREE.Path(); hole.absarc(-9, -34, 13.6, 0, Math.PI * 2, true); sh.holes.push(hole);
+  const sh = new THREE.Shape([[-32, -7.4], [32, -7.4], [32, -45], [-32, -45]].map(([x, y]) => new THREE.Vector2(x, y)));
+  const hole = new THREE.Path(); hole.absarc(-8, -24, 7.6, 0, Math.PI * 2, true); sh.holes.push(hole);
   const sq = new THREE.Mesh(new THREE.ShapeGeometry(sh, 48).rotateX(-Math.PI / 2).translate(0, 0.02, 0), new THREE.MeshStandardMaterial({ map: t, color: '#8a8070', roughness: 1 }));
   const uv = sq.geometry.getAttribute('uv') as THREE.BufferAttribute, ps = sq.geometry.getAttribute('position') as THREE.BufferAttribute;
   for (let i = 0; i < uv.count; i++) uv.setXY(i, ps.getX(i) / 6, ps.getZ(i) / 6);
