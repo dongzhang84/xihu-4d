@@ -26,6 +26,19 @@ function withoutSunDisc<T>(fn: () => T): T {
   try { return fn(); } finally { if (u) u.value = v0; }
 }
 
+/**
+ * 天光（2026-12-05 water-light 分支，用户："西湖的水质……普遍偏黑……老的版本里面好像还是比较淡的水"）：
+ * 新画的蓝天天边偏蓝偏暗，水面斜看映的都是深蓝，近乎发黑。越斜着看（视线越贴水面），越往一种淡灰蓝的天光色过渡，像老照片里发白的西湖水。
+ * 加在 outgoingLight 算完之后；k 是最贴水面时混进去的比例。
+ */
+export const SHEEN = { color: new THREE.Color('#b9c5c7'), k: 0.5, pow: 2.5 };
+function addSkySheen(fs: string): string {
+  const c = SHEEN.color.clone().convertSRGBToLinear();
+  return fs.replace(/(vec3 outgoingLight = [^;]*;)/, `$1
+            { float graze = pow( 1.0 - clamp( normalize( eye - worldPosition.xyz ).y, 0.0, 1.0 ), ${SHEEN.pow.toFixed(2)} );
+              outgoingLight = mix( outgoingLight, vec3( ${c.r.toFixed(3)}, ${c.g.toFixed(3)}, ${c.b.toFixed(3)} ), graze * ${SHEEN.k.toFixed(2)} ); }`);
+}
+
 export interface Water {
   mesh: ThreeWater;
   update(time: number): void;
@@ -77,6 +90,7 @@ export function createWater(opts: {
     'vec3 outgoingLight = albedo;',
     'vec3 outgoingLight = mix( albedo, waterColor * 1.6, 0.35 );',
   );
+  mat.fragmentShader = addSkySheen(mat.fragmentShader); // 斜看叠天光（water-light）
   mat.fragmentShader = addSunGlint(mat.fragmentShader);
   const u = mat.uniforms;
   u.size.value = 6; // 浪纹尺度：越大越细
@@ -178,6 +192,7 @@ export function createCanalWater(pos: number[], o: { normals: THREE.Texture; sun
       // 浑水本色按浪面朝向分明暗（迎着太阳亮、背面暗），不然一整块平的颜色把浪盖住，看着发糊（12-03 用户："朦朦的就像起雾了一样"）
       ? `vec3 outgoingLight = mix( albedo, waterColor * 1.6 * ( 0.45 + 0.9 * max( dot( normalize( noise.xzy * vec3( ${(o.rough.normalXZ).toFixed(2)}, 1.0, ${(o.rough.normalXZ).toFixed(2)} ) ), sunDirection ), 0.0 ) ), ${(o.rough.body ?? 0.35).toFixed(2)} );`
       : `vec3 outgoingLight = mix( albedo, waterColor * 1.6, ${(o.rough?.body ?? 0.35).toFixed(2)} );`);
+  if (!o.rough) mat.fragmentShader = addSkySheen(mat.fragmentShader); // 池、河斜看叠天光（water-light）；浑水（钱塘江）不加
   mat.fragmentShader = addSunGlint(mat.fragmentShader);
   if (o.rough?.refl !== undefined) mat.fragmentShader = scaleReflectance(mat.fragmentShader, o.rough.refl);
   mat.uniforms.size.value = o.rough?.size ?? 10;
