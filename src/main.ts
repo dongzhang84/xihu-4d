@@ -42,6 +42,7 @@ import { placeYulou } from './landmarks/yulouPlace';
 import { placeFanghe } from './landmarks/fanghePlace';
 import { placeJianpao } from './landmarks/jianpaoPlace';
 import { placeBaoqing } from './landmarks/baoqingPlace';
+import { placeZhanggongci } from './landmarks/zhanggongciPlace';
 import { placeGuyun } from './landmarks/guyunPlace';
 import { placeBaopu } from './landmarks/baopuPlace';
 import { placeTianzhu, placeTianzhuRoad } from './landmarks/tianzhuPlace';
@@ -2037,6 +2038,20 @@ async function build() {
   const baoqing = query.has('nobq') ? new THREE.Group() : placeBaoqing(terrain, [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])]);
   scene.add(baoqing);
   tmark('抱青别墅');
+  // 张公祠（今望湖楼址，约 1915；2026-12-05 用户审过设计稿 design/zhanggongci.html 设计稿 1："可以了。3D main先打地基"）：断桥北口往东湖边，
+  // 整片压成湖面上 1 米平地、30 米缓坡接回（DEM 这一带被树冠顶高，用户选"压低成照片的样子"）。第一步只打地基：驳岸、湖边小路、铺地、方池、曲桥、台明台阶、正殿月台。?nozg 调试对照
+  const zhanggongci = query.has('nozg') ? new THREE.Group() : placeZhanggongci(terrain, [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])], { foundation: true });
+  // 断桥碑亭：张公祠把北岸削到 1 米后，亭子还在原地面高度，台基露出一截、台阶悬空（12-05 晚用户："断桥的亭子太高了，楼梯都悬浮了……压低这个亭子"）。按削低后的地面整座往下挪
+  if (pav && zhanggongci.userData.groundAt) {
+    const gA = zhanggongci.userData.groundAt as (x: number, z: number) => number;
+    // 取整个台基（方台边长 span + 1.8，按亭子朝向转）里最高的地面：12-06 用户截图"有一点到土里去了"——原来只取中心 4 米圆里，台基往岸上那一侧外圈被土盖住
+    const bp = bt.states[0].params as PavilionParams, hb = bp.span / 2 + 0.9, ca = Math.cos(pav.rotation.y), sa = Math.sin(pav.rotation.y);
+    let g2 = -Infinity; for (let i = -6; i <= 6; i++) for (let j = -6; j <= 6; j++) { const lx = (i / 6) * hb, lz = (j / 6) * hb; g2 = Math.max(g2, gA(pavPos.x + lx * ca + lz * sa, pavPos.z - lx * sa + lz * ca)); }
+    const dy = Math.max(g2, 0.3) - pavPos.y;
+    if (dy < -0.02) { pav.position.y += dy; pavPos.y += dy; }
+  }
+  scene.add(zhanggongci);
+  tmark('张公祠');
   // 孤云草舍（今新新饭店西楼，北山街 58 号，1912 年建；2026-12-05 用户审过设计稿 design/guyun.html 设计稿 2）：楼和门前整平到路面高，四周 18 米缓坡接回（guyunPlace.ts）。?nogy 调试对照
   const guyun = query.has('nogy') ? new THREE.Group() : placeGuyun(terrain, [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])]);
   scene.add(guyun);
@@ -2291,6 +2306,9 @@ async function build() {
     // 湖滨公园：湖上离岸约 70 米往东看（设计页 lake 机位），草坪、驳岸、码头、路东一排木店屋（2026-12-05）
     { name: '湖滨公园', x: 900, z: 500, radius: 120,
       view: { position: V(809.2, 5, 521.7), target: V(877.9, 2, 480.8) } },
+    // 张公祠：湖上东南往西北看临湖驳岸、园子、方池、祠堂正殿台基（2026-12-05 打地基）
+    { name: '张公祠', x: 175, z: -123, radius: 70,
+      view: { position: V(236, 45, -24), target: V(174, 1, -123) } },
     // 昭庆寺：湖上东南往北看青莲池、天王殿和中轴（2026-12-05 打地基）
     { name: '昭庆寺', x: 250, z: -390, radius: 110,
       view: { position: V(330, 75, -170), target: V(250, 6, -380) } },
