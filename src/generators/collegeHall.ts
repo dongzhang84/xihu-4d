@@ -32,6 +32,8 @@ export interface CollegeHallParams {
   balcony?: boolean;
   /** 屋顶一头烟囱（东斋 Gamble 1919） */
   chimney?: boolean;
+  /** 只做石台基（主地图打地基阶段）；userData.door 照常给 */
+  podiumOnly?: boolean;
   name?: string;
 }
 
@@ -102,6 +104,13 @@ export function createCollegeHall(p: CollegeHallParams): THREE.Group {
   // 台基（石）：比墙外皮各出 0.15，往下伸 BASE
   const PB: THREE.BufferGeometry[] = [];
   PB.push(meterUV(box(W + 0.3, PL + BASE, D + 0.3, 0, (PL - BASE) / 2 - PL, 0), 2.5), meterUV(box(CW + 0.3, PL + BASE, CP + 0.3, 0, (PL - BASE) / 2 - PL, D / 2 + CP / 2), 2.5)); // 台基：粗石墙贴图
+  if (p.podiumOnly) { // 打地基：只要台基；门的位置、宽度同下面正门（四柱 / 两柱）
+    const baseTex = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}textures/stone/wall.jpg`); baseTex.colorSpace = THREE.SRGBColorSpace; baseTex.wrapS = baseTex.wrapT = THREE.RepeatWrapping;
+    const m = new THREE.Mesh(mergeGeometries(PB.map((g) => (g.index ? g.toNonIndexed() : g))), new THREE.MeshStandardMaterial({ map: baseTex, color: '#9a9284', roughness: 0.95, userData: { envScale: 0.3 } })); m.name = '石台基'; m.castShadow = m.receiveShadow = true; grp.add(m);
+    const dw = 2.2, c0 = (p.columns ?? 2) === 4 ? dw / 2 + 1.5 : dw / 2 + 0.9;
+    grp.userData.door = { z: D / 2 + CP + 0.15, width: c0 * 2 + 1.6 };
+    return grp;
+  }
   // 腰线（一二层之间）凸 0.18、檐口凸 0.25（隅石凸 0.06 / 端头 0.11，都错开 5 厘米以上）
   S.push(box(W + 0.36, 0.32, D + 0.36, 0, fh + 0.05, 0), box(W + 0.5, 0.42, D + 0.5, 0, H - 0.16, 0));
   S.push(box(CW + 0.36, 0.32, CP + 0.36, 0, fh + 0.05, D / 2 + CP / 2 - 0.02), box(CW + 0.5, 0.38, CP + 0.5, 0, CH - 0.12, D / 2 + CP / 2 - 0.02));

@@ -78,7 +78,9 @@ export function zhijiangGround(H: (x: number, z: number) => number, opt: { noSte
     const h = H(x, z);
     const dx = x - F.c[0], dz = z - F.c[1], u = dx * f.ux + dz * f.uz, v = dx * f.nx + dz * f.nz;
     const d = Math.hypot(Math.max(TR.u0 - u, 0, u - TR.u1), Math.max(TR.v0 - v, 0, v - TR.v1));
-    let y = d >= R ? h : TR.T + (h - TR.T) * ss(d / R);
+    // 高于平台：压下来，R 米内 smoothstep 接回（原来低处也按 R 米 smoothstep 往上垫，主地图 12.5 米格子在江岸陡坡上鼓出一个尖土堆，12-06）
+    // 低于平台：1 : 2.2 缓坡往下收（起步 12 米平滑，用户要两侧缓缓过渡），碰到原地形就停；水边、水下（h < 1）一律不垫——缓坡垫土在主地图上一路铺进了钱塘江（12-06）
+    let y = h > TR.T ? (d >= R ? h : TR.T + (h - TR.T) * ss(d / R)) : h < 1 ? h : Math.max(h, TR.T - 0.45 * d * ss(d / 12));
     if (!opt.noStep) {
       const ex = x - S0.c[0], ez = z - S0.c[1], a = ex * sd.ux + ez * sd.uz, bb = ex * sd.nx + ez * sd.nz;
       const side = Math.hypot(Math.max(su0 - a, 0, a - su1), Math.max(sv0 - bb, 0));
@@ -90,7 +92,8 @@ export function zhijiangGround(H: (x: number, z: number) => number, opt: { noSte
   };
 }
 
-export function createZhijiang(H: (x: number, z: number) => number, opt: { groundMat?: THREE.Material; prepGround?: (g: THREE.BufferGeometry) => void; baseGround?: (x: number, z: number) => number } = {}): THREE.Group {
+export function createZhijiang(H: (x: number, z: number) => number, opt: { groundMat?: THREE.Material; prepGround?: (g: THREE.BufferGeometry) => void; baseGround?: (x: number, z: number) => number; foundation?: boolean } = {}): THREE.Group {
+  const FD = !!opt.foundation; // 主地图打地基：平台（地形）、操场、石台基、台阶；不放楼、石狮、树
   const grp = new THREE.Group(); grp.name = '之江大学';
   const stoneM = new THREE.MeshStandardMaterial({ color: '#8a8378', roughness: 0.95, userData: { envScale: 0.3 } });
   const range = (cx: number, cz: number, rot: number, u0: number, u1: number, v0: number, v1: number) => { const { ux, uz, nx, nz } = dirs(rot); let lo = Infinity, hi = -Infinity; for (let a = 0; a <= 4; a++) for (let b = 0; b <= 4; b++) { const u = u0 + (u1 - u0) * a / 4, v = v0 + (v1 - v0) * b / 4, h = H(cx + ux * u + nx * v, cz + uz * u + nz * v); lo = Math.min(lo, h); hi = Math.max(hi, h); } return { lo, hi }; };
@@ -143,19 +146,21 @@ export function createZhijiang(H: (x: number, z: number) => number, opt: { groun
   // ---- 学堂楼：东斋、西斋直接坐平台上；慎思堂坐台地上 ----
   ZJ.halls.forEach((s) => {
     const [cx, cz] = s.c, main = s.name === '慎思堂', ground = main ? T + STEP : T, floorY = ground + s.plinth;
-    const g = createCollegeHall({ w: s.w, d: s.d, storeys: s.storeys, floorH: s.floorH, plinth: s.plinth, base: floorY - s.plinth - Math.min(ground, range(cx, cz, s.rot, -s.w / 2, s.w / 2, -s.d / 2, s.d / 2).lo) + 1.0, centerW: s.centerW, centerProj: s.centerProj, name: s.name,
+    const g = createCollegeHall({ w: s.w, d: s.d, storeys: s.storeys, floorH: s.floorH, plinth: s.plinth, base: floorY - s.plinth - Math.min(ground, range(cx, cz, s.rot, -s.w / 2, s.w / 2, -s.d / 2, s.d / 2).lo) + 1.0, centerW: s.centerW, centerProj: s.centerProj, name: s.name, podiumOnly: FD,
       ...(main ? { columns: 4 as const, columnColor: '#e9e5dc', pediment: 'arch' as const, archWin2: true, balcony: true } : { pediment: 'gable' as const, chimney: true }) });
     g.position.set(cx, floorY, cz); g.rotation.y = s.rot; grp.add(g);
     const { ux, uz, nx, nz } = dirs(s.rot), dz = g.userData.door.z as number;
     const door = stairsDown((x, z) => surf(x, z), cx + nx * dz, cz + nz * dz, nx, nz, ux, uz, floorY - 0.06, g.userData.door.width + (main ? 1.4 : 0), stoneM, `${s.name}门前台阶`);
     grp.add(door);
     if (main) {
+      if (!FD) {
       // 门前台阶两边一对石狮（Gamble 1919 慎思堂门口）
       const lionM = new THREE.MeshStandardMaterial({ color: '#77736a', roughness: 0.95, userData: { envScale: 0.3 } }), bb = new THREE.Box3().setFromObject(door);
       const dFoot = Math.max(...[0, 1].map((k) => ((k ? bb.max : bb.min).x - cx) * nx + ((k ? bb.max : bb.min).z - cz) * nz)), off = g.userData.door.width / 2 + 1.6;
       for (const sx of [-1, 1]) { const d0 = dFoot - 0.8, x = cx + nx * d0 + ux * sx * off, z = cz + nz * d0 + uz * sx * off, y = surf(x, z);
         const l = new THREE.Group(); l.add(new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.6, 1.3).translate(0, 0.3, 0), lionM), new THREE.Mesh(new THREE.SphereGeometry(0.45, 12, 10).scale(1, 1.25, 1).translate(0, 1.0, 0.12), lionM), new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 8).translate(0, 1.4, 0.4), lionM));
         l.position.set(x, y - 0.05, z); l.rotation.y = s.rot; l.name = '石狮'; l.traverse((q) => { if (q instanceof THREE.Mesh) q.castShadow = true; }); grp.add(l); }
+      }
       // 台地前沿正对大门：嵌在草坡里一段台阶，上接台地、下接操场（地面不算台地自己）
       const e = s.d / 2 + s.centerProj + 5;
       grp.add(stairsDown(Hb, cx + nx * e, cz + nz * e, nx, nz, ux, uz, T + STEP - 0.06, 5, stoneM, '慎思堂台地下操场台阶'));
@@ -165,7 +170,11 @@ export function createZhijiang(H: (x: number, z: number) => number, opt: { groun
   for (const h of ZJ.houses) {
     const [cx, cz] = h.c, { ux, uz, nx, nz } = dirs(h.rot), fx = cx + nx * (h.d / 2 + 1.5), fz = cz + nz * (h.d / 2 + 1.5);
     const r = range(cx, cz, h.rot, -h.w / 2 - 0.5, h.w / 2 + 0.5, -h.d / 2 - 0.5, h.d / 2 + 0.5), floorY = H(fx, fz) + 1.0;
-    const v = createArcadeVilla({ width: h.w, depth: h.d, storey1: 3.6, storey2: 3.4, arches: h.arches, loggia: 2.4, plinth: Math.max(0.6, floorY - r.lo + 0.3), wallColor: h.color, roofTile: h.tile, steps: false, aged: 0.25, agedSeed: h.w * 7 });
+    const PLh = Math.max(0.6, floorY - r.lo + 0.3);
+    const v = FD ? (() => { // 打地基：同 arcadeVilla 的条石台基（W+0.8 × D+0.8，往下埋 1.5）
+      const gq = new THREE.Group(); gq.add(Object.assign(new THREE.Mesh(new THREE.BoxGeometry(h.w + 0.8, PLh + 1.5, h.d + 0.8).translate(0, -(PLh + 1.5) / 2, 0), stoneM), { name: '台基', castShadow: true, receiveShadow: true }));
+      gq.userData.door = { z: h.d / 2 + 0.4, width: h.arches > 0 ? Math.min(3.2, (h.w - 0.9 * (h.arches + 1)) / h.arches + 0.6) : 2.4 }; return gq; })()
+      : createArcadeVilla({ width: h.w, depth: h.d, storey1: 3.6, storey2: 3.4, arches: h.arches, loggia: 2.4, plinth: PLh, wallColor: h.color, roofTile: h.tile, steps: false, aged: 0.25, agedSeed: h.w * 7 });
     v.position.set(cx, floorY, cz); v.rotation.y = h.rot; v.name = h.name; grp.add(v);
     const dz = v.userData.door.z as number; grp.add(stairsDown(H, cx + nx * dz, cz + nz * dz, nx, nz, ux, uz, floorY - 0.06, v.userData.door.width, stoneM, `${h.name}门前台阶`));
   }
@@ -175,12 +184,15 @@ export function createZhijiang(H: (x: number, z: number) => number, opt: { groun
     const o = new THREE.Group(); o.name = '费城观象台';
     const brick = new THREE.MeshStandardMaterial({ color: '#a2604a', roughness: 0.9 }), dome = new THREE.MeshStandardMaterial({ color: '#8d9496', roughness: 0.4, metalness: 0.6, userData: { envScale: 0.6 } });
     o.add(Object.assign(new THREE.Mesh(new THREE.BoxGeometry(9, y - r.lo + 0.6, 9).translate(0, -(y - r.lo + 0.6) / 2, 0), stoneM), { name: '台' }));
+    if (!FD) {
     o.add(Object.assign(new THREE.Mesh(new THREE.CylinderGeometry(2.8, 2.8, 6.5, 24).translate(0, 3.2, 0), brick), { name: '圆楼' }));
     o.add(Object.assign(new THREE.Mesh(new THREE.CylinderGeometry(3.1, 3.1, 0.3, 24).translate(0, 6.55, 0), stoneM), { name: '檐' }));
     o.add(Object.assign(new THREE.Mesh(new THREE.SphereGeometry(2.7, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2).translate(0, 6.75, 0), dome), { name: '圆顶' }));
+    }
     o.position.set(cx, y, cz); o.traverse((q) => { if (q instanceof THREE.Mesh) { q.castShadow = q.receiveShadow = true; } }); grp.add(o);
     grp.add(stairsDown(H, cx, cz + 4.5, 0, 1, 1, 0, y - 0.06, 2.4, stoneM, '观象台台阶'));
   }
+  if (!FD) // 打地基阶段不种树
   // ---- 树：1919 年山上基本是光的，树在楼边（慎思堂前没有：合影楼前空地，浙大文章说的两棵大香樟 1915 年照片里看不到）；
   //      其余楼边、住宅边四成是 10–15 米的中大树、六成 5–8 米小树（用户："树为什么都这么小？某些树能大一点吗"）----
   {

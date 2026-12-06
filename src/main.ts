@@ -62,6 +62,7 @@ import { placeYuqian } from './landmarks/yuqianPlace';
 import { placeTaoguang } from './landmarks/taoguangPlace';
 import { placeBeigaofeng } from './landmarks/beigaofengPlace';
 import { placeSanshengshi } from './landmarks/sanshengshiPlace';
+import { placeZhijiang } from './landmarks/zhijiangPlace';
 import { placeHubinPark, inHubinPark, hubinReserve } from './landmarks/hubinPlace';
 import { placeWushan, wushanReserve } from './landmarks/wushanPlace';
 /** 城里留地（cityHouses 的 reserve）合并：湖滨公园、吴山 */
@@ -2070,6 +2071,9 @@ async function build() {
   // 三生石（下天竺寺后、莲花峰东麓，约 1915；2026-12-05 用户审过设计稿 design/sanshengshi.html v3："可以，并入3D图吧，tab加在下天竺后面"）：
   // 一整块风化石灰岩 + 六块小石、篆书刻字、垂藤、泥路接下天竺西边、林子；不改地貌，贴主地形网格（sanshengshiPlace.ts）。?nosss 调试对照
   if (!query.has('nosss')) { scene.add(placeSanshengshi(terrain, [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])])); tmark('三生石'); }
+  // 之江大学（Hangchow Christian College，约 1915；12-06 用户审过 design/zhijiang.html 设计稿 4："可以了。先在main 3D上打一下地基"）：
+  // 第一步只打地基——校园平台和慎思堂台地做进地形（慎思堂一带 DEM 树冠虚高，压到 37.5 米、外面 42 米平滑接回山势）、操场、石台基、门前台阶；不放楼（zhijiangPlace.ts）。?nozj 调试对照
+  if (!query.has('nozj')) { const zj = placeZhijiang(terrain, [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])], { foundation: true }); scene.add(zj); console.log('[之江大学] 改格点', zj.userData.terrainChanged, '清树', zj.userData.vegHidden); tmark('之江大学'); }
   // 龙井（风篁岭东坡、龙泓涧头，约 1915；寺不建；2026-12-05 用户审过设计稿 design/longjing.html 设计稿 3："你现在去3D大图上把龙井的地基打一下，merge to main"）：
   // 第一步只打地基：泉台和圆池方池、过溪亭台基、百级石阶、亭阁台基、涤心沼、龙泓涧溪水、泥路石板桥；溪床一带铺 0.5 米局部地面（longjingPlace.ts）。?nolj 调试对照
   if (!query.has('nolj')) {
@@ -2290,6 +2294,9 @@ async function build() {
     // 昭庆寺：湖上东南往北看青莲池、天王殿和中轴（2026-12-05 打地基）
     { name: '昭庆寺', x: 250, z: -390, radius: 110,
       view: { position: V(330, 75, -170), target: V(250, 6, -380) } },
+    // 之江大学：钱塘江上空东南往西北看校园平台（设计页 bird 机位，12-06）
+    { name: '之江大学', x: -2470, z: 7320, radius: 150,
+      view: { position: V(-2280, 150, 7640), target: V(-2500, 40, 7300) } },
     { name: '三生石', x: -4716, z: 2402, radius: 25,
       view: { position: V(-4701, 85.5, 2407), target: V(-4716, 91.5, 2402) } },
     { name: '抱朴道院', x: -840, z: -140, radius: 80,
