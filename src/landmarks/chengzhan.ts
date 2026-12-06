@@ -136,8 +136,12 @@ function wallStoneTexture(): THREE.CanvasTexture {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
 }
 
-export function createChengzhan(): THREE.Group {
-  const grp = new THREE.Group(); grp.name = '城站（设计稿 1）';
+/** 主地图用的选项：foundation 只要地基（石台基、台阶、站台、道床、绿篱圈）；noWall 不放自带的城墙（主地图城墙已有）；noTrees 不种花坛里的树 */
+export interface ChengzhanOpts { foundation?: boolean; noWall?: boolean; noTrees?: boolean }
+/** 地基这一步放的几组 */
+const FOUNDATION_KEYS = new Set(['plinth', 'platform', 'ballast', 'sleeper', 'railsteel', 'hedge']);
+export function createChengzhan(opt: ChengzhanOpts = {}): THREE.Group {
+  const grp = new THREE.Group(); grp.name = opt.foundation ? '城站（地基）' : '城站（设计稿 1）';
   const out: Record<string, THREE.BufferGeometry[]> = { brick: [], stone: [], roof: [], dome: [], dark: [], door: [], plinth: [], platform: [], ballast: [], sleeper: [], railsteel: [], wall: [], hedge: [], rail: [] };
   const brick = out.brick, stone = out.stone, dark = out.dark, door = out.door;
 
@@ -294,7 +298,7 @@ export function createChengzhan(): THREE.Group {
     stone.push(bx(x0 - 0.35, x1 + 0.35, TTOP - 0.4, TTOP, -6.35, TF + 0.3)); // 檐口
     // 匾"杭州城站"（从右往左）
     const pm = new THREE.Mesh(new THREE.BoxGeometry(4.0, 1.15, 0.1), [0, 1, 2, 3].map(() => STONE_M()).concat([new THREE.MeshStandardMaterial({ map: plaqueTexture('杭州城站'), roughness: 0.8, userData: { envScale: 0.3 } }), STONE_M()]));
-    pm.position.set(0, 10.95, TF + 0.06); pm.name = '匾'; pm.castShadow = true; grp.add(pm);
+    pm.position.set(0, 10.95, TF + 0.06); pm.name = '匾'; pm.castShadow = true; if (!opt.foundation) grp.add(pm);
     stone.push(bx(-2.2, 2.2, 10.2, 10.33, TF - 0.05, TF + 0.14), bx(-2.2, 2.2, 11.57, 11.7, TF - 0.05, TF + 0.14));
     // 背面门 [推测]
     door.push(bx(-1.3, 1.3, FL, 4.2, -6.05, -6.0)); dark.push(bx(-1.2, 1.2, 6.4, 9.0, -6.05, -6.0));
@@ -310,7 +314,7 @@ export function createChengzhan(): THREE.Group {
     stone.push(bx(-h - 0.25, h + 0.25, S1 - 0.1, S1 + 0.25, zc - h - 0.25, zc + h + 0.25), bx(-h - 0.12, h + 0.12, S0, S0 + 0.3, zc - h - 0.12, zc + h + 0.12));
     const clockM = new THREE.MeshStandardMaterial({ map: clockTexture(), roughness: 0.6, userData: { envScale: 0.3 } });
     for (const [rx, ry, px, pz] of [[Math.PI / 2, 0, 0, zc + h + 0.03], [Math.PI / 2, Math.PI, 0, zc - h - 0.03]] as [number, number, number, number][]) {
-      const cm = new THREE.Mesh(new THREE.CircleGeometry(1.0, 32), clockM); cm.rotation.set(0, ry, 0); cm.position.set(px, 14.75, pz); void rx; cm.name = '钟面'; grp.add(cm);
+      const cm = new THREE.Mesh(new THREE.CircleGeometry(1.0, 32), clockM); cm.rotation.set(0, ry, 0); cm.position.set(px, 14.75, pz); void rx; cm.name = '钟面'; if (!opt.foundation) grp.add(cm);
       stone.push(new THREE.TorusGeometry(1.06, 0.09, 8, 32).rotateY(ry).translate(px, 14.75, pz));
     }
     for (const s of [-1, 1]) { // 侧面圆饰 + 两道窄拱
@@ -358,7 +362,7 @@ export function createChengzhan(): THREE.Group {
   out.sleeper.push(...sleeperG);
 
   // ---------- 城墙（1915 年还在）----------
-  {
+  if (!opt.noWall) {
     const zi = -31, zo = -41, Hh = 8.2, L = 300;
     const sh = new THREE.Shape([new THREE.Vector2(-zi, -0.4), new THREE.Vector2(-zi, Hh - 0.2), new THREE.Vector2(-zi + 0.6, Hh), new THREE.Vector2(-zo - 0.6, Hh), new THREE.Vector2(-zo + 0.7, -0.4)].map((v) => v)); // 形状 x = −z
     const g = new THREE.ExtrudeGeometry(sh, { depth: L, bevelEnabled: false }); g.rotateY(Math.PI / 2).translate(-L / 2, 0, 0);
@@ -370,13 +374,13 @@ export function createChengzhan(): THREE.Group {
   }
 
   // ---------- 站前广场：圆形绿篱花坛（UMN）----------
-  const BED: [number, number, number] = [-9, 34, 14];
+  const BED: [number, number, number] = [-8, 24, 8]; // 12-06 用户：广场太大，进城会拆一片房子 → 广场收到 64×38 米，花坛半径 14 → 8
   {
     const sh = new THREE.Shape(); sh.absarc(0, 0, BED[2], 0, Math.PI * 2, false);
     const hole = new THREE.Path(); hole.absarc(0, 0, BED[2] - 1.3, 0, Math.PI * 2, true); sh.holes.push(hole);
     out.hedge.push(new THREE.ExtrudeGeometry(sh, { depth: 1.15, bevelEnabled: true, bevelThickness: 0.2, bevelSize: 0.25, bevelSegments: 2, curveSegments: 48 }).rotateX(-Math.PI / 2).translate(BED[0], -0.1, BED[1]));
-    const trees: [string, number, number, number, number][] = [['broad', 3, 0.9, -5, -2], ['mid', 7, 1.0, 3, 4], ['broad', 11, 0.8, 6, -5], ['mid', 13, 0.9, -3, 7], ['young', 17, 1.2, -8, 3], ['mid', 19, 0.85, 1, -8], ['young', 23, 1.1, 9, 2]];
-    for (const [k, sd, s, dx, dz] of trees) grp.add(treeAt(k as 'mid', sd, s, BED[0] + dx, BED[1] + dz, 0));
+    const trees: [string, number, number, number, number][] = [['broad', 3, 0.8, -3, -1.5], ['mid', 7, 0.85, 2.5, 2.5], ['young', 17, 1.0, -2, 4], ['young', 23, 0.95, 3.5, -3]];
+    if (!opt.noTrees && !opt.foundation) for (const [k, sd, s, dx, dz] of trees) grp.add(treeAt(k as 'mid', sd, s, BED[0] + dx, BED[1] + dz, 0));
   }
 
   // ---------- 合并、材质 ----------
@@ -401,7 +405,7 @@ export function createChengzhan(): THREE.Group {
   const UVS: Record<string, number> = { brick: 1.3, plinth: 3, platform: 3, wall: 3, hedge: 1.5, stone: 2 };
   const NAMES: Record<string, string> = { brick: '红砖墙', stone: '石线脚', roof: '屋顶', dome: '穹顶小塔', dark: '玻璃门洞', door: '木门', plinth: '石台基石阶', platform: '站台', ballast: '道砟', sleeper: '枕木', railsteel: '钢轨', wall: '城墙', hedge: '绿篱', rail: '铁栏杆' };
   for (const [k, list] of Object.entries(out)) {
-    if (!list.length) continue;
+    if (!list.length || (opt.foundation && !FOUNDATION_KEYS.has(k))) continue;
     const gs = list.map((g) => { let q = g.index ? g.toNonIndexed() : g; q = q.clone(); for (const n of Object.keys(q.attributes)) if (!['position', 'normal', 'uv'].includes(n)) q.deleteAttribute(n); if (!q.getAttribute('normal')) q.computeVertexNormals(); if (!q.getAttribute('uv')) q.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(q.getAttribute('position').count * 2), 2)); return q; });
     let g = mergeGeometries(gs)!;
     if (UVS[k]) g = meterUV(g, UVS[k]);
@@ -412,6 +416,21 @@ export function createChengzhan(): THREE.Group {
   grp.userData.bed = BED;
   grp.userData.river = { z0: -72, z1: -47, y: -0.8 };
   return grp;
+}
+
+/** 站前土广场：浅黄土（UMN 照片里发白的一片），局部坐标 x −32..32、z 7.4..45（12-06 用户：原来 180×93 太大，进城会拆掉别的房子 → 64×38），挖掉花坛圈；y = 0.02 */
+export function createChengzhanSquare(): THREE.Mesh {
+  const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d')!;
+  g.fillStyle = '#b2a48a'; g.fillRect(0, 0, 256, 256);
+  let sd = 3; const r = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < 3000; i++) { const v = r(); g.fillStyle = `rgba(${120 + v * 80},${108 + v * 70},${84 + v * 50},0.35)`; g.fillRect(r() * 256, r() * 256, 1 + r() * 3, 1 + r() * 3); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(30, 16);
+  const sh = new THREE.Shape([[-32, -7.4], [32, -7.4], [32, -45], [-32, -45]].map(([x, y]) => new THREE.Vector2(x, y)));
+  const hole = new THREE.Path(); hole.absarc(-8, -24, 7.6, 0, Math.PI * 2, true); sh.holes.push(hole);
+  const sq = new THREE.Mesh(new THREE.ShapeGeometry(sh, 48).rotateX(-Math.PI / 2).translate(0, 0.02, 0), new THREE.MeshStandardMaterial({ map: t, color: '#8a8070', roughness: 1 }));
+  const uv = sq.geometry.getAttribute('uv') as THREE.BufferAttribute, ps = sq.geometry.getAttribute('position') as THREE.BufferAttribute;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, ps.getX(i) / 6, ps.getZ(i) / 6);
+  t.repeat.set(1, 1); sq.receiveShadow = true; sq.name = '站前土广场'; return sq;
 }
 
 let STONE: THREE.MeshStandardMaterial | null = null;

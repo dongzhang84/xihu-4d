@@ -12,6 +12,8 @@ type P2 = [number, number];
 export interface NanshanData {
   road: {
     width: number; endTrim: number;
+    /** 南山路中线（清波门→涌金门，12-06 照 1929 图：在城墙外湖一侧）；不给就按城基线 */
+    pts?: P2[];
     /** 绕开：离 (x, z) 沿路 len 米以内，路中线往城里挪 shift 米（平滑过渡）。涌金门遗址在城基线湖边一侧 */
     detours?: { x: number; z: number; shift: number; len: number }[];
     /** 不推平的圆（遗址按原地面放着） */
@@ -40,6 +42,8 @@ function gravelTexture(): THREE.CanvasTexture {
 }
 
 export interface NanshanCtx {
+  /** 行道柳不种的地方（12-06：钱王祠后门甬道口） */
+  treeSkip?: (x: number, z: number) => boolean;
   /** 原始地形高（地形数据） */
   heightAt: (x: number, z: number) => number;
   /** 城里平缓地面 G′（city.userData.groundAt） */
@@ -190,6 +194,14 @@ export function createNanshanRoad(line: P2[], d: NanshanData, c: NanshanCtx): { 
         const q = nearest(x, z);
         if (q.off > hw - 0.5 && q.off < hw + 30 && !((q.i === 0 || q.i === n - 1) && Math.abs(q.along) > 2) && !c.inCanal?.(x, z) && !((c.canalEdgeDist?.(x, z) ?? Infinity) < 13)) y = c.groundAt(x, z) - 0.1;
       }
+      if (y === null) { // 城一侧路边 30 米内高出来的格点（12-06 用户："钱王祠前面为什么多了一块绿色，把南山路覆盖了，而且延伸到城墙后面了"）：
+        // 南山路改线贴着城墙走以后，城墙一侧的地形比路肩、城内地面高 0.3–0.9 米，三角面从路上、墙后冒出来。压到路面和城内地面较低者下面 15 厘米
+        const q = nearest(x, z);
+        if (q.off > hw - 0.5 && q.off < hw + 30 && !((q.i === 0 || q.i === n - 1) && Math.abs(q.along) > 2) && !c.inCanal?.(x, z) && !((c.canalEdgeDist?.(x, z) ?? Infinity) < 13)) {
+          const cap = Math.min(Y[q.i], c.groundAt(x, z)) - 0.15;
+          if (pa.getY(k) > cap) y = cap;
+        }
+      }
       if (y !== null && Math.abs(y - pa.getY(k)) > 0.005) { pa.setY(k, y); changed++; }
     }
     if (changed) { pa.needsUpdate = true; recomputeTerrainNormals(g); g.computeBoundingSphere(); }
@@ -248,7 +260,7 @@ export function createNanshanRoad(line: P2[], d: NanshanData, c: NanshanCtx): { 
     for (let s = 4, k = 0; s < S[n - 1] - 2; s += 8, k++) {
       let i = 0; while (i < n - 1 && S[i + 1] < s) i++;
       const [x, z] = at(i, -hw - 2.5); const h0 = c.heightAt(x, z);
-      if (h0 < 0.3 || d.road.noFlat?.some((q) => Math.hypot(x - q.x, z - q.z) < q.r)) continue;
+      if (h0 < 0.3 || c.treeSkip?.(x, z) || d.road.noFlat?.some((q) => Math.hypot(x - q.x, z - q.z) < q.r)) continue;
       spots.push({ x, y: heightAt(x, z) - 0.05, z, r: k * 2.3, s: 0.7 + ((k * 37) % 10) * 0.022 }); // 柳树构件高 10 米：0.7–0.9 → 7–9 米
     }
     if (d.trees?.citySide) for (let s = 8, k = 0; s < S[n - 1] - 2; s += 8, k++) {

@@ -64,11 +64,13 @@ import { placeYuqian } from './landmarks/yuqianPlace';
 import { placeTaoguang } from './landmarks/taoguangPlace';
 import { placeBeigaofeng } from './landmarks/beigaofengPlace';
 import { placeSanshengshi } from './landmarks/sanshengshiPlace';
+import { placeXizhaosi } from './landmarks/xizhaosiPlace';
 import { placeZhijiang } from './landmarks/zhijiangPlace';
 import { placeHubinPark, inHubinPark, hubinReserve } from './landmarks/hubinPlace';
 import { placeWushan, wushanReserve } from './landmarks/wushanPlace';
 import { createHuxueyan, huxueyanReserve, hxyInside, huxueyanRocks } from './landmarks/huxueyan';
 import { placeHuqingyu, huqingyuReserve, inHuqingyu } from './landmarks/huqingyuPlace';
+import { placeChengzhan, chengzhanReserve, inChengzhan } from './landmarks/chengzhanPlace';
 /** 城里留地（cityHouses 的 reserve）合并：湖滨公园、吴山 */
 type Reserve = { box: [number, number, number, number]; at: (x: number, z: number) => boolean };
 function joinReserve(...rs: (Reserve | undefined)[]): Reserve | undefined {
@@ -108,6 +110,7 @@ import { createTaihuStone, prebuildTaihu } from './generators/taihuStone';
 import { recomputeTerrainNormals } from './scene/terrainNormals';
 import { createCorridor } from './generators/corridor';
 import { createStonePath } from './generators/stonePath';
+import { gravelTexture as zgGravelTexture } from './landmarks/zhanggongci';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { buildIslandLand } from './landmarks/santanLand';
 import padsGeo from '../data/geo/pads.json';
@@ -1690,22 +1693,38 @@ async function build() {
     const inLake = pip(lakeRing); // 点在西湖里：分带加速（原来每次过 1,197 条边，加载时 3.3 秒），结果逐位相同（geo/pip.ts）
     const cityWallTop = (bridgeMats.deck as THREE.MeshStandardMaterial).clone();
     cityWallTop.color.multiplyScalar(0.85); cityWallTop.side = THREE.DoubleSide; // 城墙顶：桥面那张铺地条石，和城墙一样旧暗一点
-    const city = await createCity(cityData as unknown as CityData, { yieldFn, heightAt: vegHeightAt, wallMat: cityWall, wallTopMat: cityWallTop, terrainMeta: terrain.meta, terrainMesh: terrain.mesh, inLake, reserve: joinReserve(query.has('nohubin') ? undefined : hubinReserve(terrain.heightAt), query.has('nows') ? undefined : wushanReserve(terrain.heightAt), query.has('nohxy') ? undefined : huxueyanReserve(), query.has('nohqy') ? undefined : huqingyuReserve()), laneAvoid: query.has('nohqy') ? undefined : inHuqingyu, lakeRings: geo.lake.outer as [number, number][][], canalWater: water.calmMaterial(), innerWaterExternal: true, roadTex: { dirt: cwTex.dirt, dirtNormal: cwTex.dirtNormal, worn: cwTex.worn } }); // 原始地面高：河道格子挖下去了，城墙、城门、地面按原来的高度放
+    const city = await createCity(cityData as unknown as CityData, { yieldFn, heightAt: vegHeightAt, wallMat: cityWall, wallTopMat: cityWallTop, terrainMeta: terrain.meta, terrainMesh: terrain.mesh, inLake, reserve: joinReserve(query.has('nohubin') ? undefined : hubinReserve(terrain.heightAt), query.has('nows') ? undefined : wushanReserve(terrain.heightAt), query.has('nohxy') ? undefined : huxueyanReserve(), query.has('nohqy') ? undefined : huqingyuReserve(), query.has('nocz') ? undefined : chengzhanReserve()), laneAvoid: (x, z) => (!query.has('nohqy') && inHuqingyu(x, z)) || (!query.has('nocz') && inChengzhan(x, z, 2)), lakeRings: geo.lake.outer as [number, number][][], canalWater: water.calmMaterial(), innerWaterExternal: true, roadTex: { dirt: cwTex.dirt, dirtNormal: cwTex.dirtNormal, worn: cwTex.worn } }); // 原始地面高：河道格子挖下去了，城墙、城门、地面按原来的高度放
     scene.add(city);
     citySurfaceAt = city.userData.surfaceAt;
     // 胡庆余堂（约 1915；12-06 用户审过 design/huqingyu.html 设计稿 3 后："在 3D main 上找到胡庆余堂的位置，打地基"；看过地基："弄完以后直接在地基上盖房子"）：
     // 门楼、封火墙、鹤颈长廊角亭、营业大厅天井、长生弄、第二进、第三进 [推测]。?nohqy 调试对照
     if (!query.has('nohqy')) scene.add(placeHuqingyu(city.userData.groundAt as (x: number, z: number) => number));
+    // 城站（1910 年的城内车站，约 1915；12-06 用户审过 design/chengzhan.html 设计稿 1："你现在在杭州城里面找到正确的位置，先把这个地基打好，包括铁路后面的位置都找对"）：
+    // 第一步只打地基（广场、花坛绿篱、站房石台基和石阶、站台、道床），城里院落、巷子让开站房广场和铁路带（chengzhanReserve）。?nocz 调试对照
+    if (!query.has('nocz')) {
+      const cz = placeChengzhan({ groundAt: city.userData.groundAt as (x: number, z: number) => number, city, terrainMesh: terrain.mesh }); scene.add(cz); tmark('城站');
+      // 自查：叠面（只查不同网格之间）、城里院落实例落进站房广场和铁路带的个数（应为 0）
+      (window as unknown as { __czCheck: () => unknown }).__czCheck = () => {
+        const hits = coplanarCheck(cz); const m4 = new THREE.Matrix4(), p = new THREE.Vector3(); const inside: Record<string, number> = {};
+        city.traverse((o) => { if (!(o instanceof THREE.InstancedMesh)) return; for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, m4); if (Math.abs(m4.elements[0]) + Math.abs(m4.elements[5]) + Math.abs(m4.elements[10]) < 1e-6) continue; p.setFromMatrixPosition(m4).applyMatrix4(o.matrixWorld); if (inChengzhan(p.x, p.z, -0.5)) inside[o.name] = (inside[o.name] ?? 0) + 1; } });
+        return { coplanar: hits.reduce((s2, h) => s2 + h.pairs, 0), hits: hits.slice(0, 8), inside };
+      };
+    }
     { // 南山路 + 湖滨路涌金段（1913 拆城后在城基上修的碎石马路）、涌金闸、闸前湖湾驳岸（12-03，data/features/nanshanlu.json）
       const nd = nanshanData as unknown as NanshanData;
       const cd = cityData as unknown as CityData;
       const south = cd.wall.find((w) => w.name === '西墙临湖段南（清波门—涌金门）')!.pts as [number, number][];
       const north = cd.wall.find((w) => w.name === '西墙临湖段北（涌金门—钱塘门）')!.pts as [number, number][];
-      const line = [...south, ...north.slice(1, 4)]; // 接到新市场湖滨路南头 (1119.6, 926.2)
+      // 12-06 用户照 1929 年图：南山路不在城基上，在城墙外湖一侧、贴着钱王祠后墙走（nanshanlu.json road.pts）；城墙这一段还在
+      const roadSouth = (nd.road.pts ?? south) as [number, number][];
+      const line = [...roadSouth, ...north.slice(1, 4)]; // 接到新市场湖滨路南头 (1119.6, 926.2)
       const gAt = city.userData.groundAt as (x: number, z: number) => number;
       const inCanal = (x: number, z: number) => { const sf = citySurfaceAt(x, z); return Number.isFinite(sf) && sf < gAt(x, z) - 1; }; // surfaceAt 在城墙圈里的河上返回 G′ − 1.5、圈外返回 −∞（不是河）
       const canalEdgeDist = (x: number, z: number) => { let best = Infinity; for (const cq of cd.canals ?? []) { const w = (cq.width ?? 8) / 2; for (let k = 1; k < cq.pts.length; k++) { const [ax, az] = cq.pts[k - 1], [bx, bz] = cq.pts[k], dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2)); best = Math.min(best, Math.hypot(ax + dx * t - x, az + dz * t - z) - w); } } return best; };
-      const road = createNanshanRoad(line, nd, { heightAt: terrain.heightAt, groundAt: gAt, terrainMesh: terrain.mesh, terrainNX: terrain.meta.nx, vegGroup, stone: bridgeMats.deck, inCanal, canalEdgeDist, cityGround: ([['城内地面', 'lake'], ['河道岸带（城内）', 'city']] as const).flatMap(([nm, lim]) => { const m = city.getObjectByName(nm) as THREE.Mesh | undefined; return m ? [{ mesh: m, lim }] : []; }) });
+      // 钱王祠后门甬道（世界坐标折线）：行道柳让开 4 米
+      const qwApproach = (qwD.backGate?.approach.lines ?? []).map((ln) => ln.map(([X, Z]) => [...qwWorld(X, Z)] as [number, number]));
+      const nearApproach = (x: number, z: number) => qwApproach.some((ln) => ln.some((p, k) => { if (!k) return false; const [ax, az] = ln[k - 1], dx = p[0] - ax, dz = p[1] - az, l2 = dx * dx + dz * dz, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2)); return Math.hypot(ax + t * dx - x, az + t * dz - z) < 4; }));
+      const road = createNanshanRoad(line, nd, { treeSkip: nearApproach, heightAt: terrain.heightAt, groundAt: gAt, terrainMesh: terrain.mesh, terrainNX: terrain.meta.nx, vegGroup, stone: bridgeMats.deck, inCanal, canalEdgeDist, cityGround: ([['城内地面', 'lake'], ['河道岸带（城内）', 'city']] as const).flatMap(([nm, lim]) => { const m = city.getObjectByName(nm) as THREE.Mesh | undefined; return m ? [{ mesh: m, lim }] : []; }) });
       scene.add(road.group);
       const hw = nd.road.width / 2;
       // 涌金闸：涌金引水河中线和路临湖边的交点
@@ -1717,7 +1736,7 @@ async function build() {
       const sluice = createYongjinSluice({ gate, dir: [(p1[0] - p0[0]) / dl, (p1[1] - p0[1]) / dl], through: nd.road.width + 0.6, canalWidth: nd.sluice.canalWidth, canalWater: gAt(gate[0], gate[1]) - 1.5, topY: road.roadYAt(gate[0], gate[1]), stone: bridgeMats.deck });
       scene.add(sluice);
       // 东岸湖岸平滑（12-03 v25 用户选 B：湖滨、柳浪闻莺、南山路一带）：城墙线（湖滨路、南山路中线）城一侧和路上不动
-      const wallLine = [...south, ...north.slice(1)];
+      const wallLine = [...roadSouth, ...north.slice(1)]; // 湖岸平滑以路为界（路东不动）
       const wallOff = (x: number, z: number) => { // 到城墙线的带符号距离，> 0 城一侧
         let bd = Infinity, off = 0;
         for (let k = 1; k < wallLine.length; k++) { const [ax, az] = wallLine[k - 1], [bx, bz] = wallLine[k], dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2)), ex = x - ax - dx * t, ez = z - az - dz * t, d2 = Math.hypot(ex, ez); if (d2 < bd) { bd = d2; off = Math.sign(ex * -dz + ez * dx) * d2; } }
@@ -1799,6 +1818,29 @@ async function build() {
         const r = regroundLiulang(llg, liulangData as unknown as LiulangData, { heightAt: topAt, stone: bridgeMats.deck, treeSkip: (x, z) => qwDist(x, z) < 4 }, topAt);
         llg.traverse((o) => o.layers.enable(CITY_REFLECT));
         console.log('[柳浪闻莺] 重新落地：柳树', r.willows, '棵，挪上岸', r.moved, '，水里不种', r.dropped);
+      }
+      // 钱王祠后门外的甬道（12-06 用户：'弄一个甬道进入钱王祠，然后在南山路这个方向再开一扇门'）：后门楼外沿到南山路边，条石按压过的地形铺
+      if (qwD.backGate) {
+        const m = createStonePath(qwApproach, qwD.backGate.approach.width, (x, z) => terrainExact(x, z) + 0.05, bridgeMats.deck);
+        if (m) { m.name = '钱王祠后门甬道'; scene.add(m); }
+      }
+      // 钱王祠院里两块草地改细碎石（12-06 用户："把钱王祠院子里面那块草地改成小碎石头的地面……张公祠里面做过的那个小碎石头地面"）：
+      // 那两块是地形高出院里石板、盖住了铺地。地形不动，在院墙里凡是地形高过铺地的地方贴地铺一层细碎石（离地 4 厘米），每格 0.5 米
+      {
+        const FL = QW_FLOOR + 0.03, S = 0.5, inset = 0.3, pos: number[] = [], uv: number[] = [];
+        const yAt = (X: number, Z: number) => { const [x, z] = qwWorld(X, Z); return Math.max(FL + 0.01, terrainExact(x, z) + 0.04); };
+        const high = (X: number, Z: number) => { const [x, z] = qwWorld(X, Z); return terrainExact(x, z) > FL - 0.05; };
+        for (let X = qwX0 + inset; X < qwX1 - inset - 1e-6; X += S) for (let Z = qwZ0 + inset; Z < qwZ1 - inset - 1e-6; Z += S) {
+          const X1 = Math.min(X + S, qwX1 - inset), Z1 = Math.min(Z + S, qwZ1 - inset);
+          if (![[X, Z], [X1, Z], [X, Z1], [X1, Z1]].some(([a, b]) => high(a, b))) continue;
+          const q = [[X, Z], [X1, Z], [X1, Z1], [X, Z1]].map(([a, b]) => { const [x, z] = qwWorld(a, b); return [x, yAt(a, b), z]; });
+          for (const k of [0, 2, 1, 0, 3, 2]) { pos.push(...q[k]); uv.push(q[k][0], q[k][2]); } // 一张贴图 1 米
+        }
+        if (pos.length) {
+          const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.computeVertexNormals();
+          const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: zgGravelTexture(), color: '#aaa69d', roughness: 0.97, side: THREE.DoubleSide }));
+          m.receiveShadow = true; m.name = '钱王祠院里细碎石'; scene.add(m);
+        }
       }
       const bay = shore;
       (window as unknown as { __bay: unknown }).__bay = bay.userData; // 调试：岸线段
@@ -2262,6 +2304,10 @@ async function build() {
   }
   controls.update();
 
+  // 雷峰夕照寺（约 1915；12-06 用户审过 design/xizhaosi.html 设计稿 3："你去 3D 的大图上先打个地基吧"）：塔北脚小岬西北岸，先打地基、再盖房子（12-06 用户："把夕照寺的房子盖上"，xizhaosiPlace.ts）。?noxz 对照。
+  // 放在所有地形处理之后：原来放在三生石旁边，后面净慈寺寺外按 1937 年湖岸又把驳岸里侧的格点压回水下，驳岸东北头立在水里
+  if (!query.has('noxz')) { const xz = placeXizhaosi(terrain, [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])], bridgeMats.deck, { foundation: false, grass: new THREE.MeshStandardMaterial({ map: grass, roughness: 1, color: new THREE.Color().setRGB(0.95, 1.3, 0.8, THREE.LinearSRGBColorSpace) }) /* 驳岸里侧草地：同白云庵平台 */ }); scene.add(xz); console.log('[夕照寺] 改格点', xz.userData.terrainChanged, '清树', xz.userData.vegHidden); tmark('夕照寺'); }
+
   // 双击导航：景点飞到预设视角，别处以点为中心拉近，天空回全景
   const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
   const hj = THREE.MathUtils.degToRad(jd.heading);
@@ -2303,6 +2349,9 @@ async function build() {
     { name: '六和塔', x: LIUHE.x, z: LIUHE.z, radius: 90,
       // 江滩东南往西北看（同 Lockhart、二我轩老照片的方向）
       view: { position: V(LIUHE.x + 62, Math.max(3, terrain.heightAt(LIUHE.x + 62, LIUHE.z + 100) + 2), LIUHE.z + 100), target: V(LIUHE.x, liuheY + 26, LIUHE.z) } }, // 12-04 用户："六和塔的tab离开六和塔太远"，拉近到塔占画面大半
+    // 雷峰夕照寺：湖上西北往东南看，寺在岬的西北岸、背后雷峰塔（12-06）
+    { name: '夕照寺', x: -246, z: 2753, radius: 50, // v5 盖了房子（12-06）
+      view: { position: V(-345, 45, 2650), target: V(-240, 4, 2760) } },
     { name: '白云庵', x: byP.x0 + 15, z: byP.z0 + 25, radius: 70,
       // 布里斯托 Ar01-026 的方向：湖上看门楼、码头、沿水花窗长墙
       view: { position: V(byP.x0 - 42, 2.5, byP.z0 + 14), target: V(byP.x0 + 4, 4, byP.z0 + 18) } },
@@ -2344,6 +2393,9 @@ async function build() {
     { name: '吴山', x: 1270, z: 2500, radius: 150,
       view: { position: V(1290, 89, 2724), target: V(1261, 77, 2650) } },
     // 胡庆余堂：河坊街东头上空往西南看北封火墙、大井巷门楼、各进地坪（2026-12-06 打地基）
+    // 城站：站前广场西北上空往东南看站房地基、站台、铁轨、后面的城墙和贴沙河（2026-12-06 打地基）
+    { name: '城站', x: 3058, z: 1511, radius: 90,
+      view: { position: V(2960, 70, 1451), target: V(3095, 2, 1536) } },
     { name: '胡庆余堂', x: 1630, z: 2085, radius: 70,
       view: { position: V(1712, 55, 2012), target: V(1632, 8, 2084) } },
     // 湖滨公园：湖上离岸约 70 米往东看（设计页 lake 机位），草坪、驳岸、码头、路东一排木店屋（2026-12-05）
