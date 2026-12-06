@@ -103,8 +103,10 @@ export function createHuqingyu(H: HFn, label?: (t: string, x: number, y: number,
     second: [-80, -56.5, 0.4, 43.6], // 第二进：制丸散膏丹工场
     third: [-96.6, -80, 0.4, 43.6], // 第三进：药材仓库 [推测]
   } as const;
-  // 院里地面：青灰石板，冷灰、平整（12-06 用户给的门内照片：地面灰白，不是原来的米黄条石；颜色略偏暖，免得背阴处被天光染成藏青）
-  const floorMat = new THREE.MeshStandardMaterial({ map: stoneSlabTexture(11), color: '#cfccc6', roughness: 0.9, userData: { envScale: 0.2 } });
+  // 院里地面：青灰石板，冷灰、平整（12-06 用户给的门内照片：地面灰白，不是原来的米黄条石；12-06 第二次："还是偏黄，应该再偏青一点"）
+  // 背阴处（长生弄、门楼区）朝上的面只吃到蓝天的环境光，染成藏青：加一点中性的自发光（贴图同一张，石缝纹理不丢），背阴也是青灰
+  const floorTex = stoneSlabTexture(11);
+  const floorMat = new THREE.MeshStandardMaterial({ map: floorTex, emissiveMap: floorTex, color: '#97a4a8', emissive: '#c0cbd0', roughness: 0.9, userData: { envScale: 0 } });
   const FL: Record<keyof typeof ZONES, number> = {} as never;
   for (const [k, [x0, x1, z0, z1]] of Object.entries(ZONES) as [keyof typeof ZONES, readonly number[]][]) {
     const top = Math.round((maxG(x0, x1, z0, z1) + 0.15) * 20) / 20, bot = minG(x0, x1, z0, z1) - 0.4;
@@ -118,13 +120,17 @@ export function createHuqingyu(H: HFn, label?: (t: string, x: number, y: number,
   const whiteMat = new THREE.MeshStandardMaterial({ map: whiteTex, color: '#e2ddd2', roughness: 0.95 });
   const capGeos: THREE.BufferGeometry[] = [];
   /** 一段直墙：a→b（局部），顶高 top（绝对高度），厚 t；墙帽每边出 0.18，压进墙顶 6 厘米 */
-  const wallSeg = (a: [number, number], b: [number, number], top: number, t = T, name = '封火墙') => {
+  const wallSeg = (a: [number, number], b: [number, number], top: number, t = T, name = '封火墙', door?: { z: number; w: number; y: number; h: number }) => {
     const dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz), ang = Math.atan2(dz, dx);
     let lo = Infinity; for (let s = 0; s <= 1.0001; s += 0.05) lo = Math.min(lo, G(a[0] + dx * s, a[1] + dz * s));
     const bot = lo - 0.5, cx = (a[0] + b[0]) / 2, cz = (a[1] + b[1]) / 2;
-    const g = wallUV(new THREE.BoxGeometry(L, top - bot, t).translate(0, (top + bot) / 2, 0), bot, top - bot);
-    g.rotateY(-ang).translate(cx, 0, cz);
-    add(g, whiteMat, name);
+    if (door) { // 南北向的墙开门洞（只用于隔墙：a、b 同 x）：一整块挤出体
+      add(wallUV(holedSlab(Math.min(a[1], b[1]), Math.max(a[1], b[1]), bot, top, door.z - door.w / 2, door.z + door.w / 2, door.y, door.y + door.h, a[0] - t / 2, a[0] + t / 2), bot, top - bot), whiteMat, name);
+    } else {
+      const g = wallUV(new THREE.BoxGeometry(L, top - bot, t).translate(0, (top + bot) / 2, 0), bot, top - bot);
+      g.rotateY(-ang).translate(cx, 0, cz);
+      add(g, whiteMat, name);
+    }
     // 墙帽：两坡小瓦顶（瓦面）+ 脊
     const cw = t / 2 + 0.18, ch = 0.32, y0 = top - 0.06;
     const cap = new THREE.BufferGeometry();
@@ -154,9 +160,39 @@ export function createHuqingyu(H: HFn, label?: (t: string, x: number, y: number,
   const eTop = gTop(0, 0, 0, 44, 8.5);
   wallSeg([0, 0], [0, 13.6], eTop); wallSeg([0, 30.4], [0, 44], eTop);
   // 进与进之间的隔墙（防火）：门楼区/第一进、第一进/长生弄、长生弄/第二进、第二进/第三进
-  for (const [x, h, nm] of [[-21, 10, '隔墙（第一进东）'], [-53.5, 10.5, '隔墙（长生弄东）'], [-56.5, 10.5, '隔墙（长生弄西）'], [-80, 9.5, '隔墙（第三进东）']] as const) {
-    wallSeg([x, 0.45], [x, 43.55], gTop(x, x, 0, 44, h), 0.44, nm); // 墙帽端头离外墙里皮几厘米（Z01）
+  // 12-06 用户："只开了一扇门？"——原来隔墙是死墙，从门楼进去哪儿也走不到。每道隔墙开一个门洞（石框，两面都有），对着两边房子山墙上的门：
+  // 门楼区→第一进（角亭南边，z 7.5）、第一进→长生弄（z 8）、长生弄→第二进（z 5.8）、第二进后院→第三进（z 38，第二进西山墙离隔墙只 0.4 米放不下台阶）。
+  // 门槛按两边地坪高的那边，低的一边一段台阶（每级约 0.15 高、0.28 深，一整块挤出，不拼块）[推测：位置]
+  const frameMat = new THREE.MeshStandardMaterial({ color: '#5d5c57', roughness: 0.95, userData: { envScale: 0.3 } });
+  const PART: [number, number, string, number, keyof typeof ZONES, keyof typeof ZONES][] = [[-21, 10, '隔墙（第一进东）', 7.5, 'gate', 'first'], [-53.5, 10.5, '隔墙（长生弄东）', 8, 'first', 'lane'], [-56.5, 10.5, '隔墙（长生弄西）', 5.8, 'lane', 'second'], [-80, 9.5, '隔墙（第三进东）', 38, 'second', 'third']];
+  for (const [x, h, nm, dz, za, zb] of PART) {
+    const dy = Math.max(FL[za], FL[zb]), dw = 1.8, dh = 2.8;
+    wallSeg([x, 0.45], [x, 43.55], gTop(x, x, 0, 44, h), 0.44, nm, { z: dz, w: dw + 0.1, y: dy + 0.01, h: dh + 0.04 }); // 墙帽端头离外墙里皮几厘米（Z01）
+    for (const s of [-1, 1]) add(meterUV(holedSlab(dz - dw / 2 - 0.35, dz + dw / 2 + 0.35, dy - 0.12, dy + dh + 0.35, dz - dw / 2, dz + dw / 2, dy + 0.03, dy + dh, x + s * 0.2 - 0.06, x + s * 0.2 + 0.06), 1.5), frameMat, `${nm}门框`);
+    for (const [zk, s] of [[za, 1], [zb, -1]] as const) {
+      const lo = FL[zk], rise = dy - 0.01 - lo; if (rise < 0.04) continue;
+      const n = Math.max(1, Math.round(rise / 0.15)), X = (d: number) => x + s * d, pts: THREE.Vector2[] = [new THREE.Vector2(X(0.2), lo - 0.3), new THREE.Vector2(X(0.26 + n * 0.28), lo - 0.3)];
+      for (let k = 0; k < n; k++) { const yk = lo + ((k + 1) * rise) / n; pts.push(new THREE.Vector2(X(0.26 + (n - k) * 0.28), yk), new THREE.Vector2(X(k === n - 1 ? 0.2 : 0.26 + (n - k - 1) * 0.28), yk)); }
+      const sg = new THREE.ExtrudeGeometry(new THREE.Shape(pts), { depth: dw + 0.3, bevelEnabled: false }).translate(0, 0, dz - (dw + 0.3) / 2);
+      add(meterUV(sg, 1.5), M.slab, `${nm}门外台阶`);
+    }
   }
+  /** 房子山墙上的门（房子是封闭的盒子，门做成石框 + 深色门扇）：山墙外皮 x、朝向 dir（±1 = ±x）、门中 z、地坪 y；fancy = 第一进那道（用户给的门内照片：青石门框、两边黑底金字对联） */
+  const gableDoor = (x: number, dir: number, z: number, y: number, fancy = false) => {
+    const dw = 1.8, dh = 2.8, o = (d: number) => x + dir * d;
+    add(box(0.08, dh + 0.1, dw + 0.1, o(-0.06 + 0.04), y + 0.15 + (dh + 0.1) / 2 - 0.05, z), new THREE.MeshStandardMaterial({ color: '#1a120e', roughness: 1 }), '门扇', false);
+    add(meterUV(holedSlab(z - dw / 2 - 0.4, z + dw / 2 + 0.4, y - 0.1, y + 0.15 + dh + 0.45, z - dw / 2, z + dw / 2, y + 0.15, y + 0.15 + dh, Math.min(o(-0.03), o(0.12)), Math.max(o(-0.03), o(0.12))), 1.5), frameMat, '山墙门框');
+    if (fancy) {
+      const ct = (t: string) => new THREE.MeshStandardMaterial({ map: verticalTexture(t, '#d8b24a', '#141210'), roughness: 0.7 });
+      const black = new THREE.MeshStandardMaterial({ color: '#141210', roughness: 0.7 });
+      // 对联（照片 现状）：站门外看，右边"野山高麗東西洋參"、左边"暹邏官燕毛角鹿茸"
+      for (const [t, side] of [['野山高麗東西洋參', 1], ['暹邏官燕毛角鹿茸', -1]] as const) {
+        const zz = z + side * -dir * (dw / 2 + 0.75); // 朝 +x 看过去：右手是 −z（dir=1 时）
+        const mats = [black, black, black, black, black, black]; mats[dir > 0 ? 0 : 1] = ct(t);
+        add(new THREE.BoxGeometry(0.06, 3.0, 0.5).translate(o(0.17), y + 0.15 + 1.6, zz), mats, '对联', false);
+      }
+    }
+  };
   add(mergeGeometries(capGeos.map((g) => g.index ? g.toNonIndexed() : g).map((g) => { if (!g.getAttribute('uv')) meterUV(g, 1); return g; })), tileMat, '墙头瓦檐');
 
   // ---- 河坊街大字"胡慶餘堂國藥號"（墙外皮外 3 厘米；从右往左，落款"戊寅年夏月"在左手末尾）----
@@ -225,6 +261,21 @@ export function createHuqingyu(H: HFn, label?: (t: string, x: number, y: number,
     cor.position.y = y; cor.name = '鹤颈长廊'; root.add(cor);
     const pav = createStelePavilion({ sides: 4, span: 3.6, columnHeight: 3.1, overhang: 1.1, roofHeight: 2.2, baseHeight: 0.3, content: 'none' }, -0.3, 0);
     pav.position.set(-17.5, y, 12); pav.name = '角亭'; root.add(pav);
+    { // 12-06 用户："里面亭子做旧一点"：瓦褪灰、木作（原来粉红）发暗发灰、浅色石作换带水渍的旧石
+      const oldStone = new THREE.MeshStandardMaterial({ map: agedWallTexture(171, 0.6, 0.15), color: '#a6a39a', roughness: 0.97 }), done = new Map<THREE.Material, THREE.Material>();
+      pav.traverse((q) => {
+        if (!(q instanceof THREE.Mesh) || Array.isArray(q.material)) return;
+        const m0 = q.material as THREE.MeshStandardMaterial; if (!m0.color) return;
+        if (!done.has(m0)) {
+          let m: THREE.Material;
+          if (m0.userData?.roof) { const c = m0.clone(); c.color.lerp(new THREE.Color('#8f8d86'), 0.45); m = c; }
+          else if (!m0.map && m0.color.r + m0.color.g + m0.color.b > 1.2 && Math.abs(m0.color.r - m0.color.b) < 0.15) m = oldStone; // 浅色、不偏红的：石作
+          else { const c = m0.clone(); c.color.multiplyScalar(0.62).lerp(new THREE.Color('#4a3a33'), 0.45); m = c; } // 木作
+          done.set(m0, m);
+        }
+        q.material = done.get(m0)!;
+      });
+    }
     // 门楼区小天井里两棵树
     root.add(treeAt('mid', 41, 1.35, -15, 30, y), treeAt('broad', 43, 1.3, -6, 36, y)); // 12-06 用户：两棵树太小（0.75、0.7 → 1.35、1.3）
     label?.('鹤颈长廊、角亭', -11, y + 7, 17);
@@ -266,6 +317,7 @@ export function createHuqingyu(H: HFn, label?: (t: string, x: number, y: number,
   {
     const y = FL.first, cx = -37.2, cz = 21.5, W = 30, D = 34, d = 7.5, h = 7.4;
     court(cx, cz, W, D, d, h, y, '第一进 营业大厅', 61);
+    gableDoor(cx + W / 2, 1, 7.5, y, true); gableDoor(cx - W / 2, -1, 8, y); // 北排两头山墙：东头对角亭边的隔墙门，西头通长生弄
     // 玻璃天棚：两坡，脊沿南北，檐在 h + 0.3，脊高 1.6；木框
     const gw = W - 2 * d + 0.4, gd = D - 2 * d + 0.4, y0 = y + h + 0.35, rh = 1.6;
     const glass = new THREE.MeshStandardMaterial({ color: '#cfe0e6', transparent: true, opacity: 0.28, roughness: 0.08, metalness: 0.1, side: THREE.DoubleSide, depthWrite: false, userData: { envScale: 1 } });
@@ -293,7 +345,7 @@ export function createHuqingyu(H: HFn, label?: (t: string, x: number, y: number,
     const prof = [new THREE.Vector2(0.01, 0), new THREE.Vector2(0.42, 0.02), new THREE.Vector2(0.58, 0.45), new THREE.Vector2(0.55, 0.85), new THREE.Vector2(0.5, 0.95), new THREE.Vector2(0.53, 1.0)];
     const jg = new THREE.LatheGeometry(prof, 20);
     for (let k = 0; k < 6; k++) {
-      const z = 5 + k * 6.6, m = add(jg.clone().translate(-55.6, y + 0.02, z), jar, '太平缸');
+      const z = 11.5 + k * 6.1, m = add(jg.clone().translate(-55.6, y + 0.02, z), jar, '太平缸');
       void m; add(new THREE.CircleGeometry(0.47, 20).rotateX(-Math.PI / 2).translate(-55.6, y + 0.88, z), water, '缸里的水', false);
     }
     label?.('长生弄（防火大缸）', -55, y + 12, 24);
@@ -303,6 +355,7 @@ export function createHuqingyu(H: HFn, label?: (t: string, x: number, y: number,
   {
     const y = FL.second, cx = -68.2, cz = 15.5, W = 22.4, D = 26, d = 6, h = 6.8;
     court(cx, cz, W, D, d, h, y, '第二进 工场', 63);
+    gableDoor(cx + W / 2, 1, 5.8, y);
     // 天井里几盆、一棵小树；南边小花园
     root.add(treeAt('young', 51, 0.55, cx - 2.5, cz + 2, y), treeAt('broad', 55, 0.85, -63, 36.5, y), treeAt('mid', 57, 0.75, -72, 39, y));
     const shrub = new THREE.MeshStandardMaterial({ color: '#4c6a3a', roughness: 0.9 });
