@@ -52,7 +52,7 @@
 | 北高峰顶：华光庙、高峰塔残塔（约 1915） | [beigaofeng.html](beigaofeng.html) | 共 4 版（设计页、地基、主地图逐轮算，最近 2026-12-05）；主地图 v4 | — | [北高峰](../docs/research/北高峰.md) |
 | 吴山（城隍山）山上民居、大樟树、山顶小庙（约 1915；城隍庙不建） | [wushan.html](wushan.html) | 共 10 版（设计页、地基、主地图逐轮算，最近 2026-12-05）；主地图 v10 | — | [吴山](../docs/research/吴山.md) |
 | 胡庆余堂（约 1915，河坊街大井巷） | [huqingyu.html](huqingyu.html) | 共 5 版（设计页、地基、主地图逐轮算，最近 2026-12-06）；主地图 v5 | — | [胡庆余堂](../docs/research/胡庆余堂.md) |
-| 胡雪岩故居（约 1915，元宝街） | [huxueyan.html](huxueyan.html) | 共 10 版（每条意见一版：设计页 7 版、地基、盖房子、转正，最近 2026-12-06）；主地图 v10 | — | [胡雪岩故居](../docs/research/胡雪岩故居.md) |
+| 胡雪岩故居（约 1915，元宝街） | [huxueyan.html](huxueyan.html) | 共 11 版（每条意见一版：设计页 7 版、地基、盖房子、转正、种树，最近 2026-12-06）；主地图 v11 | — | [胡雪岩故居](../docs/research/胡雪岩故居.md) |
 | 三生石（下天竺寺后，约 1915） | [sanshengshi.html](sanshengshi.html) | 共 4 版（设计页、地基、主地图逐轮算，最近 2026-12-05）；主地图 v4 | — | — |
 | 之江大学（Hangchow Christian College，约 1915） | [zhijiang.html](zhijiang.html) | **已进主场景（2026-12-06）**，设计稿 4 + 主地图地基、江岸、盖楼 3 轮 | — | [之江大学](../docs/research/之江大学.md) |
 | 湖滨公园（一至五公园，约 1915） | [hubinpark.html](hubinpark.html) | 共 10 版（设计页、地基、主地图逐轮算，最近 2026-12-05）；主地图 v10 | — | — |
