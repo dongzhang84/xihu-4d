@@ -2466,7 +2466,8 @@ async function build() {
         if (gi === 0) { const far = at(R * 8, 0).add(V(120, 0, 160)).setY(220); key(0, far, c); }
         else { // 转场半路：飞高一点，看着这一园（不然横穿湖面时镜头对着水面发黑）
           const a = keys[keys.length - 1], nx = at(R * 1.6, c.y + 6), dd = Math.hypot(nx.x - a.pos.x, nx.z - a.pos.z);
-          const m = a.pos.clone().lerp(nx, 0.5); key(t - transit[gi - 1] / 2, V(m.x, Math.max(a.pos.y, nx.y) + Math.min(120, 20 + dd * 0.05), m.z), c);
+          // 半路只比两头高一点（原来最多高 120 米，刘庄到蒋庄先蹿高再一头扎下去，用户："蒋庄的转镜太凶了，像一下子俯冲下去"）
+          const m = a.pos.clone().lerp(nx, 0.5); key(t - transit[gi - 1] / 2, V(m.x, Math.max(a.pos.y, nx.y) + Math.min(40, 10 + dd * 0.012), m.z), c);
         }
         // 第二版（用户："拉远景拉得非常远，而且转的秒数太少……看得我都头晕了，转要转得慢一点"）：
         // 推进 3 秒 → 原地慢慢升 1.5 秒（不往外退）→ 贴近园子（0.7 倍半径、高 15–30 米）5.5 秒转 45°（每秒约 8°）。每园 10 秒
@@ -2478,7 +2479,8 @@ async function build() {
         caps.push({ text, t0: t + 0.2, t1: t + 9.8 });
         t += 10 + (transit[gi] ?? 0);
       });
-      { const l = keys[keys.length - 1]; key(t + 2 - 0, l.pos.clone().add(l.pos.clone().sub(l.target).setY(0).multiplyScalar(0.8)).add(V(0, 60, 0)), l.target); }
+      // 结尾（用户："最后一个房子之后，再拉一个西湖的中景或者远景"）：从孤云草舍升到北山上空，朝南看整个西湖，慢慢漂 4 秒再淡出
+      { const lake = V(-350, 0, 1750); key(t + 3, V(-780, 150, 420), lake); key(t + 7, V(-700, 165, 470), lake); }
       demo = createDemo(keys, caps);
     } else if (film === 'shijing') {
       // ---- 视频系列第一集：西湖十景（2026-12-05 用户定）----
