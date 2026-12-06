@@ -3,29 +3,33 @@
 //
 // 用法（在项目根目录，先 npm run build && npx vite preview --port 4179）：
 //   node videos/code/render_demo.mjs --stills 2,8,15,20,32,45,56,66   → 只出这几个时刻的 PNG（检查构图）
-//   node videos/code/render_demo.mjs                                  → 全片，输出 videos/xihu-demo.mp4（1920×1080、30 帧/秒）
+//   node videos/code/render_demo.mjs                                  → 全片，输出 videos/00-初步演示/xihu-demo.mp4（1920×1080、30 帧/秒）
 //   --gpu      用本机显卡、开窗口渲染（快很多；无头模式只能软件渲染，每帧几秒）
+//   --hgpu     无窗口、用本机显卡（--gpu 开不出页面时用）
 //   --url http://localhost:4179/xihu-4d/   --w 1920 --h 1080 --fps 30 --dir 帧目录
 //   --part 0/4 … 3/4   只渲染第 i 份（帧号 % n == i），几个进程并行分摊（软件渲染时用）；帧存 --dir
 //   --encode           不渲染，只把 --dir 里的帧合成 MP4（--dur 片长秒数）
-//   --film shijing     视频系列第一集西湖十景（2026-12-05），输出默认 videos/xihu-shijing.mp4；不给 = 12-01 的老演示片
+//   --film shijing     视频系列第一集西湖十景（2026-12-05），输出默认 videos/01-西湖十景/xihu-shijing.mp4；mingyuan → 02-西湖名园，hangzhou → 03-杭州城；不给 = 12-01 的老演示片（00-初步演示）
 // 需要本机装有 Google Chrome 和 ffmpeg。
 import { spawn, spawnSync } from 'node:child_process';
 import { writeFileSync, mkdtempSync, rmSync, mkdirSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, dirname } from 'node:path';
 
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 ? process.argv[i + 1] : d; };
 const flag = (k) => process.argv.includes('--' + k);
 const W = +arg('w', 1920), H = +arg('h', 1080), FPS = +arg('fps', 30);
 const URL0 = arg('url', 'http://localhost:4179/xihu-4d/');
 const FILM = arg('film', null);
-const out = arg('out', FILM ? `videos/xihu-${FILM}.mp4` : 'videos/xihu-demo.mp4'), stills = arg('stills', null);
+// 成片按集放（2026-12-06 用户定：videos 下按集分文件夹，00-初步演示、01-西湖十景、02-西湖名园、03-杭州城）
+const EP = { shijing: '01-西湖十景', mingyuan: '02-西湖名园', hangzhou: '03-杭州城' };
+const out = arg('out', FILM ? `videos/${EP[FILM] ?? FILM}/xihu-${FILM}.mp4` : 'videos/00-初步演示/xihu-demo.mp4'), stills = arg('stills', null);
 const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const PORT = 9400 + Math.floor(Math.random() * 400);
 
 const part = arg('part', null), encodeOnly = flag('encode');
 const encode = (dir, dur) => {
+  mkdirSync(dirname(out), { recursive: true }); // 成片按集放，文件夹不在就建
   const r = spawnSync('ffmpeg', ['-y', '-framerate', String(FPS), '-i', join(dir, 'f%05d.png'), '-frames:v', String(Math.round(dur * FPS) + 1),
     '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '20', '-preset', 'slow', '-movflags', '+faststart', out], { stdio: 'inherit' });
   if (r.status !== 0) throw new Error('ffmpeg 失败');
@@ -34,7 +38,8 @@ const encode = (dir, dur) => {
 if (encodeOnly) { encode(arg('dir', 'frames'), +arg('dur', 77)); process.exit(0); }
 
 const profile = mkdtempSync(join(tmpdir(), 'xihu-demo-chrome-'));
-const gpuArgs = flag('gpu') ? ['--use-angle=metal', '--enable-gpu-rasterization'] : ['--headless=new', '--enable-unsafe-swiftshader', '--use-angle=swiftshader'];
+// --hgpu：无窗口、但用本机显卡（12-06：Chrome 自动更新后 --gpu 开窗口模式开不出页面，脚本一直等；无窗口 + metal 和截检查图同一种方式）
+const gpuArgs = flag('hgpu') ? ['--headless=new', '--use-angle=metal', '--enable-gpu'] : flag('gpu') ? ['--use-angle=metal', '--enable-gpu-rasterization'] : ['--headless=new', '--enable-unsafe-swiftshader', '--use-angle=swiftshader'];
 const chrome = spawn(CHROME, [...gpuArgs, `--remote-debugging-port=${PORT}`, `--user-data-dir=${profile}`,
   `--window-size=${W},${H}`, '--hide-scrollbars', '--no-first-run', 'about:blank'], { stdio: 'ignore' });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
