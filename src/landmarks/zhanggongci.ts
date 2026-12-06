@@ -25,7 +25,8 @@ import { pathTexture } from './jingciTemple';
  * 局部坐标：u 沿湖岸朝东偏北 22°，v 从湖岸往里（朝北偏西）；原点 O 在今湖岸 (184, −100)。
  * 组内坐标 x = u、z = −v（正面朝湖 = +z，和 createHall 的正面一致）；组转 22°、放在 O。
  * 地面（用户 2026-12-05 选"压低成照片的样子"）：DEM 在这一带离岸 10–40 米升到 4–13 米（北山路路面都 6.5 米，树冠没扣干净），
- * 园子、临湖小路压到湖面上 1 米，v > 30 往北每米升 0.22 到石函路边；外面 22 米内平滑接回原地形。临湖一线条石驳岸取直。
+ * 园子、祠堂、临湖小路到石函路一带都是湖边平地，取湖面上 1 米（用户："那个位置都是平地"；原先往北渐升是跟着假 DEM 走，删了）。
+ * 平地一直铺过石函路，再往外 40 米内平滑接回原地形。正殿的高是石台基砌出来的，不是地势。临湖一线条石驳岸取直。
  */
 export const ZG = { O: { x: 184, z: -100 }, ang: (22 * Math.PI) / 180 };
 const C = Math.cos(ZG.ang), S = Math.sin(ZG.ang);
@@ -46,18 +47,18 @@ const sm = THREE.MathUtils.smoothstep;
 function target(u: number, v: number): number {
   if (v < SHORE_V) return LAKE_Y;
   if (u > POND.u0 && u < POND.u1 && v > POND.v0 && v < POND.v1) return -1.0; // 池底（水面 = 湖面 0）
-  return v > 30 ? GARDEN + (v - 30) * 0.22 : GARDEN;
+  return GARDEN;
 }
 /** 设计地面（世界坐标）。H 是原地形 */
 export function zgGround(H: (x: number, z: number) => number): (x: number, z: number) => number {
-  const UA = ZW0 - 4, UB = UE + 3, VA = -6;
+  const UA = ZW0 - 30, UB = UE + 30, VA = -6;
   return (x, z) => {
-    const [u, v] = zgToL(x, z), vb = vN(Math.max(UA, Math.min(UB, u))) + 3;
+    const [u, v] = zgToL(x, z), vb = vN(Math.max(UA, Math.min(UB, u))) + 30; // 过石函路
     const cu = Math.max(UA, Math.min(UB, u)), cv = Math.max(VA, Math.min(vb, v));
     const d = Math.hypot(u - cu, v - cv);
     const t = target(cu, cv);
     if (d <= 0) return t;
-    const h = H(x, z), w = sm(d, 0, 22);
+    const h = H(x, z), w = sm(d, 0, 40);
     return t + (h - t) * w;
   };
 }
@@ -247,8 +248,8 @@ export function createZhanggongci(H: (x: number, z: number) => number, label?: (
     const mid = hallOnPlinth({ width: 10.8, depth: 7.0, bays: 3, storeys: 1, storey1: 3.9, roofOver: 1.1, roofHeight: 2.6, lift: 0.6, front: 'lattice', back: 'lattice', frontBays: ['geshan', 'geshan', 'geshan'], backBays: ['geshan', 'geshan', 'geshan'], wallColor: WALL, aged: 0.35, agedSeed: 156 },
       { plinth: 0.5, steps: 'both', stepW: 3.0, stone: stoneMat, name: '祠堂中进' });
     mid.position.set(cu, GARDEN, -24.5); grp.add(mid);
-    // 正殿：台面 = 殿后最高地面 + 0.3（顺坡、不挖），前沿台高约 2.3（照片里的大台阶）
-    const vC = 43.0, d = 9.0, yTop = Math.max(gU(cu, vC + d / 2 + 0.6), gU(cu - 5, vC + d / 2 + 0.6), gU(cu + 5, vC + d / 2 + 0.6)) + 0.3, yFront = gU(cu, vC - d / 2 - 4);
+    // 正殿：平地上砌高石台，台高 2.3（弗利尔 1910 照片里的大台阶）
+    const vC = 43.0, d = 9.0, yFront = gU(cu, vC - d / 2 - 4), yTop = yFront + 2.3;
     const main = hallOnPlinth({ width: 10.8, depth: d, bays: 3, storeys: 1, storey1: 4.4, roofOver: 1.25, roofHeight: 3.1, lift: 0.55, front: 'lattice', back: 'wall', frontBays: ['kanchuang', 'geshan', 'kanchuang'], plaque: '功在生民', wallColor: WALL, aged: 0.35, agedSeed: 157 },
       { plinth: yTop - yFront, steps: 'front', stepW: 3.4, stone: stoneMat, floor: slabMat, name: '祠堂正殿' });
     main.position.set(cu, yFront, -vC); grp.add(main);
@@ -262,7 +263,7 @@ export function createZhanggongci(H: (x: number, z: number) => number, label?: (
     // 正殿前院两厢 [推测]
     for (const [su, ry] of [[23.6, Math.PI / 2], [33.8, -Math.PI / 2]] as [number, number][]) {
       const y = Math.max(gU(su, 36.5), gU(su, 30.5));
-      const h = createGableHouse({ width: 6.0, depth: 3.6, wallHeight: 3.2, roofHeight: 1.6, front: 'doorWindows', back: 'wall', base: 0.25, sink: 1.6, wallColor: WALL, aged: 0.4, agedSeed: 158, pier: false }, stoneMat);
+      const h = createGableHouse({ width: 6.0, depth: 3.6, wallHeight: 2.9, roofHeight: 1.6, front: 'doorWindows', back: 'wall', base: 0.25, sink: 1.6, wallColor: WALL, aged: 0.4, agedSeed: 158, pier: false }, stoneMat);
       h.position.set(su, y, -33.5); h.rotation.y = ry; h.name = '祠堂厢房'; grp.add(h);
     }
     tag('祠堂正殿（"功在生民"，今望湖楼位置）', cu, vC, yTop + 10);
@@ -326,6 +327,6 @@ export function createZhanggongci(H: (x: number, z: number) => number, label?: (
 
   grp.traverse((o) => { if (o instanceof THREE.Mesh) { o.castShadow = true; o.receiveShadow = true; } });
   root.userData.G = G;
-  root.userData.box = { u0: ZW0 - 70, u1: UE + 60, v0: -60, v1: 110 };
+  root.userData.box = { u0: ZW0 - 80, u1: UE + 80, v0: -60, v1: 140 };
   return root;
 }

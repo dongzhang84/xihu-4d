@@ -52,7 +52,7 @@ const views: Record<string, [number, number, number, number, number, number]> = 
   pond: [-22, 15.2, 1.7, 13, 8.5, 4.5], // 池西往东看阁楼、云墙（立德夫人、伯施曼、华纳尔）
   court: [-20, 23.5, 1.8, 0, 19, 2.5], // 碎石场往东（弗利尔 1910）
   north: [-6, 18.5, 1.8, -6, 28, 3], // 池北看北厅
-  shrine: [28.7, 27.2, 1.6, 28.7, 44, 3.8], // 祠堂正殿前（弗利尔 1910）
+  shrine: [28.7, 28.6, 1.6, 28.7, 44, 3.6], // 祠堂正殿前（弗利尔 1910）
   top: [0, 20.01, 220, 0, 20, 0],
 };
 const VW: Record<string, [THREE.Vector3, THREE.Vector3]> = {};
