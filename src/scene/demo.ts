@@ -25,7 +25,8 @@ export interface Demo {
   overlay(t: number): void;
 }
 
-export function createDemo(keys: DemoKey[], captions: DemoCaption[]): Demo {
+/** fadeIn：开头黑屏淡入的秒数（默认 0.8；十景一集开头 0.9 秒俯冲，用 0.25，不然俯冲被黑屏吃掉） */
+export function createDemo(keys: DemoKey[], captions: DemoCaption[], fadeIn = 0.8): Demo {
   const P = new THREE.CatmullRomCurve3(keys.map((k) => k.pos), false, 'centripetal');
   const T = new THREE.CatmullRomCurve3(keys.map((k) => k.target), false, 'centripetal');
   const n = keys.length, duration = keys[n - 1].t;
@@ -52,7 +53,7 @@ export function createDemo(keys: DemoKey[], captions: DemoCaption[]): Demo {
       return { pos: P.getPoint(u), target: T.getPoint(u) };
     },
     overlay(t) {
-      fade.style.opacity = String(Math.max(1 - t / 0.8, 0, (t - (duration - 1.2)) / 1.2));
+      fade.style.opacity = String(Math.max(1 - t / fadeIn, 0, (t - (duration - 1.2)) / 1.2));
       const c = captions.find((x) => t >= x.t0 && t <= x.t1);
       if (c) {
         cap.textContent = c.text;

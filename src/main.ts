@@ -2494,6 +2494,12 @@ async function build() {
       fly(first(vBg), vBg.target, 60.5, 65); stop('双峰插云', vBg, -25, 65, 5, 2);
       // 收尾：从北高峰慢慢拉高拉远，全湖入画，淡出
       { const l = keys[keys.length - 1]; key(73, l.pos.clone().add(l.pos.clone().sub(l.target).setY(0).multiplyScalar(1.2)).add(V(0, 160, 0)), l.target.clone().lerp(V(-500, 0, 1700), 0.5)); }
+      // 开头补一个俯冲（照老演示片：从断桥东南半空 220 米降到断桥视角；12-05 用户："从西湖远的地方 zoom in 到断桥……"，"老视频用了 4 秒，那你这里也用 3 秒也行"）：
+      // 整片往后挪 3 秒
+      const ZOOM = 3;
+      for (const k of keys) k.t += ZOOM;
+      for (const c of caps) { c.t0 += ZOOM; c.t1 += ZOOM; }
+      { const out = vDq.position.clone().sub(vDq.target).setY(0).multiplyScalar(5); keys.unshift({ t: 0, pos: vDq.target.clone().add(out).add(V(120, 0, 160)).setY(220), target: vDq.target.clone() }); }
       demo = createDemo(keys, caps);
     } else {
     // 0–4 俯冲断桥：从断桥东南半空降到断桥视角
