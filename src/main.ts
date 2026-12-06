@@ -2046,7 +2046,7 @@ async function build() {
   // 昭庆寺（大昭庆律寺，钱塘门外，约 1915；2026-12-05 用户审过设计稿 design/zhaoqing.html 设计稿 2："可以了，你那个在原来的 3D 图上打地基吧 昭庆寺"）：
   // 借三天竺的放法（tianzhuPlace.ts）：第一步只打地基——台基、石阶、甬道、青莲池池岸和水、石板桥；殿、房、墙、树、荷叶看过再放。?nozq 调试对照
   if (!query.has('nozq')) {
-    const zq = placeTianzhu(ZQ, terrain, [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])], { normals, sunDir: atmo.sunDir, color: WATER, layer: TZ_REFLECT, create: createCanalWater }, { foundation: true });
+    const zq = placeTianzhu(ZQ, terrain, [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])], { normals, sunDir: atmo.sunDir, color: WATER, layer: TZ_REFLECT, create: createCanalWater }, { foundation: query.has('zqbase') }); // 12-05 用户："你把昭庆寺建起来之后直接 merge 进 3D"——放全套，?zqbase 只看地基
     scene.add(zq.group, ...zq.waterMeshes);
     for (const o of [atmo.sky, terrain.mesh, vegGroup, zq.group]) o.traverse((c) => c.layers.enable(TZ_REFLECT));
     water.hideInReflection.push(...zq.waterMeshes);
