@@ -110,6 +110,7 @@ const VIEWS: Record<string, [THREE.Vector3, THREE.Vector3]> = {
   walk: [onShore(600, -1.6, 2.7), onShore(480, -1.6, 2)],
   bed: [onEast(490, 8, 1.8), onEast(496, 3, 0)], // 平海路口门里的花坛近看
 };
+(window as unknown as { __views: unknown }).__views = VIEWS; // 机位坐标（主地图 tab 照抄）
 const setCam = (p: THREE.Vector3, t: THREE.Vector3) => { camera.position.copy(p); controls.target.copy(t); camera.lookAt(t); controls.update(); };
 const camArg = query.get('cam')?.split(',').map(Number);
 if (camArg && camArg.length === 6 && camArg.every(Number.isFinite)) setCam(V(camArg[0], camArg[1], camArg[2]), V(camArg[3], camArg[4], camArg[5]));

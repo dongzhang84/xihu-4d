@@ -84,6 +84,8 @@ export interface HousesInput {
   /** 原始地形高（城墙圈外，湖边树带用）、是不是西湖湖面 */
   terrainAt: (x: number, z: number) => number;
   inLake?: (x: number, z: number) => boolean;
+  /** 留给景点的地方（框 + 判断）：不放院落、田、树（2026-12-05 湖滨公园和路东店屋） */
+  reserve?: { box: [number, number, number, number]; at: (x: number, z: number) => boolean };
   /** 窄弄的材质（和巷子同一种泥路）；不给就用平色块 */
   alleyMaterial?: THREE.Material;
 }
@@ -123,6 +125,7 @@ export function buildHouses(c: HousesInput) {
     const [ax, az] = w[k - 1], [bx, bz] = w[k], L = Math.hypot(bx - ax, bz - az), n = Math.ceil(L / 1);
     for (let q = 0; q <= n; q++) { const x = ax + ((bx - ax) * q) / n, z = az + ((bz - az) * q) / n; for (let dx = -2.5; dx <= 2.5; dx += 1) for (let dz = -2.5; dz <= 2.5; dz += 1) { const kk = oIdx(x + dx, z + dz); if (kk >= 0) occ[kk] = 1; } }
   }
+  if (c.reserve) { const [rx0, rx1, rz0, rz1] = c.reserve.box; for (let z = rz0; z <= rz1; z += OC) for (let x = rx0; x <= rx1; x += OC) { const kk = oIdx(x, z); if (kk >= 0 && c.reserve.at(x, z)) occ[kk] = 1; } }
   /** 地块（中心 C、局部 x 轴 X、正面朝向 Z、宽 W、深 D）：每 2 米取点都可建、没被占、四角高差 < 0.8 米。mark = 占上 */
   const fits = (cx: number, cz: number, Xx: number, Xz: number, Zx: number, Zz: number, W: number, D: number, mark: boolean) => {
     if (mark) { for (let s = -W / 2 + 0.5; s < W / 2; s += 1) for (let t = -D / 2 + 0.5; t < D / 2; t += 1) { const k = oIdx(cx + Xx * s + Zx * t, cz + Xz * s + Zz * t); if (k >= 0) occ[k] = 1; } return true; }
