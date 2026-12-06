@@ -6,7 +6,7 @@ import { pavedRibbon } from '../generators/paving';
 import { createGrassTufts } from '../design/terrainPatch';
 
 /**
- * 三生石（下天竺寺后、莲花峰东麓，约 1915；2026-12-05 设计稿 design/sanshengshi.html，独立页面，不进主地图）。
+ * 三生石（下天竺寺后、莲花峰东麓，约 1915；2026-12-05 设计稿 design/sanshengshi.html；12-05 用户审过 v3 并入主地图，sanshengshiPlace.ts）。
  * 考据 docs/research/三生石.md：位置是 OSM node 4756527954（法镜寺西约 200 米的坡上）；三块灰白石灰岩挤在一起，中间一块刻篆书“三生石”红字（今天现场照片说法）；
  * 1915 年的样子没有照片，高 3–4 米、刻字大小 [推测]。今天的茶室“三生堂”、2009 年简介碑不做。
  * 坐标就是世界坐标（x 东 z 南）。石头正面朝东（−x 是坡上，路从东边上来）。
