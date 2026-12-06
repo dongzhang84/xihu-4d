@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { tileTexture } from '../generators/pavilion';
+import { latticeTexture } from '../generators/hall';
 import { agedWallTexture, wallUV } from '../generators/gardenWall';
 import { meterUV } from './siteKit';
 import { xilingStone } from './xiling';
@@ -74,23 +75,33 @@ export function createGulou(H: HFn, label?: (t: string, x: number, y: number, z:
   const white = new THREE.MeshStandardMaterial({ map: agedWallTexture(1915, 0.45, 0.05, 0.5), color: '#e6e1d6', roughness: 0.95 });
   const dark = new THREE.MeshStandardMaterial({ color: '#191512', roughness: 1, userData: { envScale: 0.05 } });
   const grey = new THREE.MeshStandardMaterial({ color: '#8c8a84', roughness: 0.95, userData: { envScale: 0.3 } });
-  const BW = 20.2, BD = 9.4, H1 = 4.4, H2 = 2.6, B0 = TOP + 0.1; // 照片：楼几乎占满城台面阔；楼底比压顶高 5 厘米
+  const BW = 20.2, BD = 9.4, H1 = 3.6, H2 = 2.6, B0 = TOP + 0.1; // 照片：楼几乎占满城台面阔；楼底比压顶高 5 厘米
   const AX = [-7.35, -2.45, 2.45, 7.35]; // 四个拱、圆窗的中心
   {
     // 下层：正、背两面拱廊墙（4 个圆拱，拱宽 3.0、起拱 2.4），厚 0.45；里面退 1.5 是实墙（深色门窗洞），中间廊下地面
-    const holes: [number, number, number][] = AX.map((x) => [x, 3.5, 2.5]);
+    const holes: [number, number, number][] = AX.map((x) => [x, 3.3, 1.6]); // 12-06 用户："一层还是太高了，稍微矮一点点"——下层 4.4 → 3.6，拱起拱 2.5 → 1.6
     const loggia = new THREE.MeshStandardMaterial({ color: '#4a423b', roughness: 1, userData: { envScale: 0.1 } }); // 廊里背阴，照片里拱洞是深的
     for (const sz of [-1, 1]) {
       add(wallUV(archedSlab(BW, H1, B0, holes, 0.45, sz * (BD / 2 - 0.225)), B0, H1), white, '下层拱廊');
       add(box(BW - 0.9, H1 - 0.05, 0.3, 0, B0 + (H1 - 0.05) / 2, sz * (BD / 2 - 1.95)), loggia, '廊后实墙');
-      for (const x of AX) add(box(1.4, 2.5, 0.02, x, B0 + 1.25, sz * (BD / 2 - 1.95 + 0.16)), dark, '廊后门洞');
+      // 廊后墙上的格子门（原来是黑方块）
+      const lat = new THREE.MeshStandardMaterial({ map: latticeTexture(), color: '#6b5444', roughness: 0.9 });
+      for (const x of AX) { const d = add(new THREE.PlaneGeometry(1.5, 2.3).translate(0, 1.15, 0), lat, '廊后格子门'); d.position.set(x, B0, sz * (BD / 2 - 1.95 + 0.16)); if (sz < 0) d.rotation.y = Math.PI; }
+      // 每个拱下一道矮栏杆（照片 1934：拱洞下半截一道横栏），在拱廊墙里皮往里 0.1，栏高 0.95
+      const zr = sz * (BD / 2 - 0.45 - 0.1);
+      for (const x of AX) {
+        add(box(3.24, 0.1, 0.12, x, B0 + 0.95, zr), grey, '栏杆扶手'); add(box(3.24, 0.1, 0.12, x, B0 + 0.12, zr), grey, '栏杆下槛');
+        for (let k = 0; k < 9; k++) add(box(0.07, 0.73, 0.07, x - 1.4 + k * 0.35, B0 + 0.535, zr), grey, '栏杆望柱');
+      }
       add(box(BW - 0.9, 0.12, 1.4, 0, B0 + H1 - 0.12, sz * (BD / 2 - 1.1)), white, '廊顶');
     }
     // 两山墙（下层）：各开一樘方窗（1933 照片侧面）
     for (const sx of [-1, 1]) {
       add(box(0.45, H1, BD - 0.9, sx * (BW / 2 - 0.225), B0 + H1 / 2, 0), white, '下层山墙');
-      add(box(0.02, 1.4, 1.2, sx * (BW / 2 + 0.01), B0 + 2.2, 0), dark, '山墙方窗');
+      if (sx < 0) add(box(0.02, 1.3, 1.2, sx * (BW / 2 + 0.01), B0 + 1.9, 0), dark, '山墙方窗');
     }
+    // 西山墙（+x，对着台阶上来）开一扇门 [推测]
+    { const lat = new THREE.MeshStandardMaterial({ map: latticeTexture(), color: '#6b5444', roughness: 0.9 }); const d = add(new THREE.PlaneGeometry(1.4, 2.4).translate(0, 1.2, 0), lat, '山墙门'); d.position.set(BW / 2 + 0.1, B0, 2.6); d.rotation.y = Math.PI / 2; for (const dz of [-0.78, 0.78]) add(box(0.12, 2.55, 0.16, BW / 2 + 0.06, B0 + 1.275, 2.6 + dz), grey, '门框'); add(box(0.16, 0.16, 1.8, BW / 2 + 0.1, B0 + 2.5, 2.6), grey, '门框上槛'); /* 上槛比立柱厚 4 厘米（Z01） */ }
     // 楼层腰线
     add(meterUV(box(BW + 0.3, 0.22, BD + 0.3, 0, B0 + H1 + 0.08, 0), 1), grey, '腰线');
     // 上层：白墙箱体，正背各 4 个圆窗（对着下面的拱）、两山各 2 个
@@ -127,6 +138,27 @@ export function createGulou(H: HFn, label?: (t: string, x: number, y: number, z:
     // 檐下封檐板（深色）
     for (const sz of [-1, 1]) add(box(2 * hw, 0.18, 0.06, 0, R0 - 0.3, sz * (hd + 0.02)), ridgeMat, '封檐');
     label?.('白楼（下层四拱、上层圆窗）[1933 照片]', 0, R0 + RH + 3, 0);
+  }
+
+  // ---- 上台的石阶（马道）[推测：照片看不到，按城门楼常例]（用户 12-06："你这鼓楼怎么上去啊？"）：
+  // 城台西侧（+x，靠吴山）贴着台身一道条石台阶，从南头街面往北上到台顶西北角；中间一个平台；外沿一道阶梯形护墙。每级从脚下最低地面砌起，不悬空。
+  {
+    const x0 = PW / 2 + 0.25, w = 1.8, xc = x0 + w / 2, rise = TOP + 0.03 - Y0, n = Math.ceil(rise / 0.16), r = rise / n, tr = 0.3, land = 1.2, half = Math.floor(n / 2);
+    const run = (n - 1) * tr + land, zTop = PD / 2 - 0.4, zStart = zTop - run; // 最上一级落在台顶西北角
+    let z = zStart;
+    const step = (z0: number, z1: number, top: number, nm: string) => {
+      let lo = Infinity; for (let zz = z0; zz <= z1 + 1e-6; zz += 0.3) for (const xx of [x0, x0 + w]) lo = Math.min(lo, G(xx, zz));
+      const b = Math.min(lo, Y0) - 0.3;
+      add(meterUV(box(w, top - b, z1 - z0, xc, (top + b) / 2, (z0 + z1) / 2), 1), M.slab, nm);
+      add(meterUV(box(0.3, top + 0.95 - b, z1 - z0, x0 + w + 0.15, (top + 0.95 + b) / 2, (z0 + z1) / 2), 1), M.rubble, '台阶护墙'); // 护墙一段接一段，端面对端面（不重叠，侧面不叠面）
+    };
+    for (let k = 1; k <= n; k++) {
+      const top = Y0 + k * r - (k === n ? 0.02 : 0);
+      const len = k === half ? land : tr;
+      step(z, z + len, top, k === half ? '台阶平台' : '台阶');
+      z += len;
+    }
+    label?.('上台石阶 [推测]', xc + 2, Y0 + 5, 0);
   }
   // 墙外（御街、店屋）不做，主地图里有城里的街和房子
   root.userData.floor = Y0; root.userData.top = TOP;
