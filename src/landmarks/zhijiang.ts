@@ -79,8 +79,8 @@ export function zhijiangGround(H: (x: number, z: number) => number, opt: { noSte
     const dx = x - F.c[0], dz = z - F.c[1], u = dx * f.ux + dz * f.uz, v = dx * f.nx + dz * f.nz;
     const d = Math.hypot(Math.max(TR.u0 - u, 0, u - TR.u1), Math.max(TR.v0 - v, 0, v - TR.v1));
     // 高于平台：压下来，R 米内 smoothstep 接回（原来低处也按 R 米 smoothstep 往上垫，主地图 12.5 米格子在江岸陡坡上鼓出一个尖土堆，12-06）
-    // 低于平台：1 : 2.2 缓坡往下收（起步 12 米平滑，用户要两侧缓缓过渡），碰到原地形就停；水边、水下（h < 1）一律不垫——缓坡垫土在主地图上一路铺进了钱塘江（12-06）
-    let y = h > TR.T ? (d >= R ? h : TR.T + (h - TR.T) * ss(d / R)) : h < 1 ? h : Math.max(h, TR.T - 0.45 * d * ss(d / 12));
+    // 低于平台：1 : 2.2 缓坡往下收（起步 12 米平滑，用户要两侧缓缓过渡），碰到原地形就停；原地形低于 6 米的江岸坡上不垫、6–16 米之间渐变——缓坡垫土在主地图上一路铺进钱塘江、盖住江岸带（12-06）
+    let y = h > TR.T ? (d >= R ? h : TR.T + (h - TR.T) * ss(d / R)) : h + Math.max(0, TR.T - 0.45 * d * ss(d / 12) - h) * ss((h - 6) / 10);
     if (!opt.noStep) {
       const ex = x - S0.c[0], ez = z - S0.c[1], a = ex * sd.ux + ez * sd.uz, bb = ex * sd.nx + ez * sd.nz;
       const side = Math.hypot(Math.max(su0 - a, 0, a - su1), Math.max(sv0 - bb, 0));

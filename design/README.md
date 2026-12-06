@@ -53,7 +53,7 @@
 | 吴山（城隍山）山上民居、大樟树、山顶小庙（约 1915；城隍庙不建） | [wushan.html](wushan.html) | 设计稿 6 版；主地图 v3（2026-12-05） | — | [吴山](../docs/research/吴山.md) |
 | 胡庆余堂（约 1915，河坊街大井巷） | [huqingyu.html](huqingyu.html) | 设计稿 3（2026-12-06，待审） | — | [胡庆余堂](../docs/research/胡庆余堂.md) |
 | 三生石（下天竺寺后，约 1915） | [sanshengshi.html](sanshengshi.html) | 设计稿 3 版；主地图 v1（2026-12-05） | — | — |
-| 之江大学（Hangchow Christian College，约 1915） | [zhijiang.html](zhijiang.html) | 设计稿 5（5 是主地图地基）；主地图地基（2026-12-06） | — | [之江大学](../docs/research/之江大学.md) |
+| 之江大学（Hangchow Christian College，约 1915） | [zhijiang.html](zhijiang.html) | **已进主场景（2026-12-06）**，设计稿 4 + 主地图地基、江岸、盖楼 3 轮 | — | [之江大学](../docs/research/之江大学.md) |
 | 湖滨公园（一至五公园，约 1915） | [hubinpark.html](hubinpark.html) | 设计稿 6 版；主地图 v2（2026-12-05） | — | — |
 | 新市场木店屋（样板） | [shophouse.html](shophouse.html) | 审过（2026-12-05），湖滨公园路东在用 | — | — |
 | 昭庆寺（大昭庆律寺，钱塘门外，约 1915） | [zhaoqing.html](zhaoqing.html) | 设计稿 4 版（4 是主地图地基）；主地图 v1（2026-12-05） | — | [昭庆寺](../docs/research/昭庆寺.md) |
@@ -880,9 +880,13 @@ v2（最新）：孤山西头、六一泉西、孤山路北。院子连门前孤
 
 ## 之江大学（Hangchow Christian College，约 1915）
 
-页面 [zhijiang.html](zhijiang.html)（`?view=bird|river|lawn|photo|east|west|houses|stairS|stairE|stairW|stairH|top`），状态：**设计稿 5（5 是主地图地基）；主地图只有地基**（2026-12-05，不进主场景）。景点卡 [docs/research/之江大学.md](../docs/research/之江大学.md)。叠面检查 0。
+页面 [zhijiang.html](zhijiang.html)（`?view=bird|river|lawn|photo|east|west|houses|stairS|stairE|stairW|stairH|top`），状态：**已进主场景（2026-12-06）**（2026-12-05，不进主场景）。景点卡 [docs/research/之江大学.md](../docs/research/之江大学.md)。叠面检查 0。
 
-设计稿 5 = 主地图地基（12-06）：用户："可以了。先在main 3D上打一下地基。"——`zhijiangPlace.ts`：主地图格点按 `zhijiangGround` 改（校园平台 37.5 米、慎思堂台地、外面平滑接回山势；低处 1 : 2.2 缓坡垫土、水边水下不垫——第一次按 smoothstep 垫，12.5 米格子在江岸鼓出尖土堆，第二次缓坡一路铺进钱塘江），操场、三栋楼和六栋住宅的石台基、观象台台、门前台阶；不放楼和树。"湖外"加"之江大学"按钮（六和塔后）。?nozj 对照。江边灰色陡崖和绿色三角是钱塘江岸原有的，不是这次的。
+进主场景（12-06）：用户："可以了。把之江大学的房子盖上，然后merge to main，做好documentation"。`main.ts` 里 `placeZhijiang(..., { foundation: false })`：楼、住宅、观象台、石狮、树全放上（设计页同一套 `createZhijiang`）。设计页叠面 0。
+
+主地图江岸（12-06）：用户截图"岸边是怎么回事""你要稍微延伸一下岸，否则都是悬崖，尤其是之江大学之前的岸"。`qiantang.ts` 岸线按身后地形往江里延伸（最多 45 米）成 1 : 1.33 土坡入水，平岸不变；之江平台垫土在江岸坡上（原地形 6 米以下）不垫。
+
+主地图地基（12-06）：用户："可以了。先在main 3D上打一下地基。"——`zhijiangPlace.ts`：主地图格点按 `zhijiangGround` 改（校园平台 37.5 米、慎思堂台地、外面平滑接回山势；低处 1 : 2.2 缓坡垫土、水边水下不垫——第一次按 smoothstep 垫，12.5 米格子在江岸鼓出尖土堆，第二次缓坡一路铺进钱塘江），操场、三栋楼和六栋住宅的石台基、观象台台、门前台阶；不放楼和树。"湖外"加"之江大学"按钮（六和塔后）。?nozj 对照。江边灰色陡崖和绿色三角是钱塘江岸原有的，不是这次的。
 
 设计稿 4（12-06）：用户："操场可以画的漂亮一点吗？""两侧不要这么突兀，要缓缓地渐变到山体地势""树为什么都这么小？""事实上没有这两颗树，去掉。另外操场做出泥土的质感来"。平台和慎思堂台地直接做进地形（`zhijiangGround`：平台外 42 米 smoothstep 接回原坡，高的压、低的垫，没有折角），去掉单独的平台网格和土坡；操场 = 泥土照片贴图 + 凹凸贴图（边缘渐隐）+ 一圈煤渣跑道、白灰线、零星草丛（跑道形制推测）；楼边树四成 10–15 米；慎思堂前不种大树。[操场](之江大学/设计稿-4-操场.jpg)
 
