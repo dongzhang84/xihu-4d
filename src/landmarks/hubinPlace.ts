@@ -51,13 +51,13 @@ export function placeHubinPark(o: {
   let changed = 0;
   for (let k = 0; k < pa.count; k++) {
     const x = pa.getX(k), z = pa.getZ(k);
-    if (x < 560 || x > 1200 || z < HUBIN.z0 - 4 || z > HUBIN.z1 + 4) continue;
+    if (x < 560 || x > 1200 || z < HUBIN.z0 || z > HUBIN.z1) continue; // 和草坪南北对齐（多压 4 米，南头草坪角外露出压下去的地形）
     const d = sideOf(x, z, H);
     if (d === null) { // 路下（园东边往城里一格内）：压到路面以下，不然跨园边的地形三角斜着冒出路边、草坪边
       if (eastDist(x, z, H) > -13 && pa.getY(k) > o.groundAt(x, z) - 0.25) { pa.setY(k, o.groundAt(x, z) - 0.25); changed++; }
       continue;
     }
-    if (d > -2 && d < 40 && pa.getY(k) > -1.6) { pa.setY(k, -1.6); changed++; }
+    if (d > -14 && d < 40 && pa.getY(k) > -1.6) { pa.setY(k, -1.6); changed++; } // 岸上 14 米内也压到水下（草坪底下）：只压到 1.0 的话跨驳岸的三角在驳岸外两三米才没进水，露出绿三角（用户 12-05）
     else if (d <= -2 && pa.getY(k) > 1.0) { pa.setY(k, 1.0); changed++; } // 园里地形压到草坪底下（草坪最低是岸顶 + 0.15 = 1.1；主图地形比设计页高，路边冒出来一块）
   }
   if (changed) { pa.needsUpdate = true; recomputeTerrainNormals(tg); }
@@ -73,6 +73,15 @@ export function placeHubinPark(o: {
     if (hit) { ob.instanceMatrix.needsUpdate = true; ob.computeBoundingSphere(); }
   });
   const grp = new THREE.Group(); grp.name = '湖滨公园（主地图）';
+  if (o.city) grp.add(roadEdgeStrip(o.city, H));
+  // 城内地面网格（新市场一直铺到湖边）在园里去掉：有几处和草坪同高，从草坪里冒出浅色三角（用户 12-05）。有一个顶点进园 0.3 米以上的三角都去掉
+  const cg = o.city?.getObjectByName('城内地面') as THREE.Mesh | undefined;
+  if (cg) {
+    const gg = cg.geometry as THREE.BufferGeometry, gp = gg.getAttribute('position') as THREE.BufferAttribute, gi = gg.getIndex();
+    const inPark = (v: number) => { const x = gp.getX(v), z = gp.getZ(v); return x > 540 && x < 1250 && z > HUBIN.z0 - 4 && z < HUBIN.z1 + 4 && eastDist(x, z, H) > 0.3; };
+    if (gi) { const keep: number[] = []; for (let t = 0; t < gi.count; t += 3) { const a = gi.getX(t), b = gi.getX(t + 1), c = gi.getX(t + 2); if (!(inPark(a) || inPark(b) || inPark(c))) keep.push(a, b, c); } gg.setIndex(keep); }
+    else { for (let t = 0; t < gp.count; t += 3) if (inPark(t) || inPark(t + 1) || inPark(t + 2)) for (let q = 1; q < 3; q++) gp.setXYZ(t + q, gp.getX(t), gp.getY(t), gp.getZ(t)); gp.needsUpdate = true; }
+  }
   grp.add(createHubinPark(o.groundAt, H));
   // 城里的街巷（主图 cityStreets 的 roads）：店屋占地碰到路面（半宽 + 1 米）就不放
   type Rd = { pts: [number, number][]; width: number };
@@ -135,4 +144,42 @@ function clearOldHouses(city: THREE.Object3D, shops: THREE.Group): void {
     if (ch) { im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere(); }
   }
   console.log(`湖滨店屋：去掉碰着的老房子 ${hit.size} 处`);
+}
+
+/**
+ * 湖滨路城一侧补一条地面带（2026-12-05 用户："把路的边缘……明显人工的绿色三角形去掉"）：
+ * 路下地形压低以后，城内地面网格的锯齿边和路边之间露出地形（浅绿）。从路的城一侧边往城里 8 米铺一条，
+ * 高度 = 往下打到城内地面的高 − 6 厘米（有地面的地方藏在底下，缝里露出来补上），颜色取打到的那一点的地面色。
+ */
+function roadEdgeStrip(city: THREE.Object3D, H: (x: number, z: number) => number): THREE.Mesh {
+  const ground = city.getObjectByName('城内地面') as THREE.Mesh | undefined, L = lines(H);
+  const rc = new THREE.Raycaster(), down = new THREE.Vector3(0, -1, 0), o = new THREE.Vector3();
+  const gCol = ground?.geometry.getAttribute('color') as THREE.BufferAttribute | undefined;
+  let lastY = 2, lastC: [number, number, number] = [0.45, 0.47, 0.32];
+  const sample = (x: number, z: number): [number, [number, number, number]] => {
+    if (ground) {
+      o.set(x, 200, z); rc.set(o, down); const h = rc.intersectObject(ground, false)[0];
+      if (h && h.face) { lastY = h.point.y; if (gCol) lastC = [gCol.getX(h.face.a), gCol.getY(h.face.a), gCol.getZ(h.face.a)]; }
+    }
+    return [lastY - 0.06, lastC];
+  };
+  const W = [-9.6, -11.5, -13.5, -15.5, -17.5], pos: number[] = [], col: number[] = [], uv: number[] = [], idx: number[] = [];
+  const n = L.east.length, m = W.length;
+  for (let i = 0; i < n; i++) {
+    const [ex, ez] = L.east[i], [nx, nz] = L.nrm[i];
+    const row = W.map((w) => [ex + nx * w, ez + nz * w] as [number, number]);
+    const smp = [...row].reverse().map(([x, z]) => sample(x, z)).reverse(); // 从城里往路边取：缝里打不到地面，就用城里那一点的高和色
+    row.forEach(([x, z], k) => { pos.push(x, smp[k][0], z); col.push(...smp[k][1]); uv.push(x / 4, z / 4); });
+  }
+  for (let i = 0; i + 1 < n; i++) for (let k = 0; k + 1 < m; k++) { const a = i * m + k, b = a + 1, c = a + m, d = c + 1; idx.push(a, b, c, b, d, c); }
+  // 绕向：第一个三角朝下就整体翻过来（共用城内地面的材质，不改它的 side）
+  const p0 = new THREE.Vector3(...pos.slice(idx[0] * 3, idx[0] * 3 + 3)), p1 = new THREE.Vector3(...pos.slice(idx[1] * 3, idx[1] * 3 + 3)), p2 = new THREE.Vector3(...pos.slice(idx[2] * 3, idx[2] * 3 + 3));
+  if (p1.sub(p0).cross(p2.sub(p0)).y < 0) for (let t = 0; t < idx.length; t += 3) { const q = idx[t + 1]; idx[t + 1] = idx[t + 2]; idx[t + 2] = q; }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(pos.length).map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
+  g.setIndex(idx);
+  const mesh = new THREE.Mesh(g, ground ? ground.material : new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }));
+  mesh.name = '湖滨路城侧补地'; mesh.receiveShadow = true; mesh.userData.noCastShadow = true;
+  return mesh;
 }
