@@ -180,20 +180,27 @@ export function createHubinPark(G: (x: number, z: number) => number, H: (x: numb
   }
   // 砖边花坛（照片前景：两三层砖高的矮墙围一块，接着门垛；文字“杂植花卉”）：每个路口门里两边各一个，每园当中再一个；里面种矮花
   {
-    const brick = new THREE.MeshStandardMaterial({ color: '#7f786d', roughness: 0.95 }), soil = new THREE.MeshStandardMaterial({ color: '#5e5040', roughness: 1 });
+    const soil = new THREE.MeshStandardMaterial({ color: '#5e5040', roughness: 1 });
     const walls: THREE.BufferGeometry[] = [], soils: THREE.BufferGeometry[] = [], flowers: { p: THREE.Vector3; c: number }[] = [];
+    const STONES = Array.from({ length: 12 }, (_, k) => limestone(1, 1, 1, 900 + k * 13, { detail: 3 })); // 花坛边石样板（单位大小，下面缩放）
     const COLS = [0xc23a48, 0xe0a33a, 0xe8e2d0, 0xb0569c, 0xd9682e]; let sd = 7; const r = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
     const bed = (i: number, off: number, L: number, Wd: number) => { // i 第几个断面，off 离路边往园里多远（米），L 沿岸长，Wd 宽
       const [ex, ez] = east[i], [nx, nz] = nrm[i], tx = -nz, tz = nx, cx = ex + nx * (off + Wd / 2), cz = ez + nz * (off + Wd / 2), y = surf(cx, cz), ang = Math.atan2(tx, tz) - Math.PI / 2;
-      const t = 0.24, h = 0.32;
-      for (const [w, d, ox, oz] of [[L, t, 0, -Wd / 2], [L, t, 0, Wd / 2], [t, Wd, -L / 2, 0], [t, Wd, L / 2, 0]] as const) walls.push(new THREE.BoxGeometry(w + (w === t ? 0 : t), h + 0.2, d).translate(ox, y + h / 2 - 0.1, oz).rotateY(ang).translate(cx - cx, 0, 0).translate(0, 0, 0).applyMatrix4(new THREE.Matrix4().makeTranslation(cx, 0, cz)));
-      soils.push(new THREE.BoxGeometry(L - t, 0.1, Wd - t).translate(0, y + h - 0.1, 0).rotateY(ang).translate(cx, 0, cz));
+      const h = 0.15; // 土面比草坪高 15 厘米
+      // 一圈乱石边（半埋，大小、朝向、高低都不一样，挨着放）
+      const ca = Math.cos(ang), sa = Math.sin(ang), place = (u: number, v: number) => {
+        const sw = 0.34 + r() * 0.22, sh = 0.2 + r() * 0.16, sd = 0.28 + r() * 0.14, wx = cx + ca * u + sa * v, wz = cz - sa * u + ca * v;
+        walls.push(STONES[Math.floor(r() * STONES.length)].clone().scale(sw, sh, sd).rotateY(ang + (r() - 0.5) * 0.5).translate(wx, surf(wx, wz) + sh * 0.25 - 0.04, wz));
+      };
+      for (let u = -L / 2; u <= L / 2 + 0.01; u += 0.36 + r() * 0.08) { place(u, -Wd / 2); place(u, Wd / 2); }
+      for (let v = -Wd / 2 + 0.4; v < Wd / 2 - 0.2; v += 0.36 + r() * 0.08) { place(-L / 2, v); place(L / 2, v); }
+      soils.push(new THREE.BoxGeometry(L - 0.3, 0.25, Wd - 0.3).translate(0, y + h - 0.125, 0).rotateY(ang).translate(cx, 0, cz));
       for (let k = 0; k < L * Wd * 3.2; k++) { const u = (r() - 0.5) * (L - 0.5), v = (r() - 0.5) * (Wd - 0.5); flowers.push({ p: new THREE.Vector3(cx + Math.cos(-ang) * u - Math.sin(-ang) * v, y + h - 0.05, cz + Math.sin(-ang) * u + Math.cos(-ang) * v), c: COLS[Math.floor(r() * COLS.length)] }); }
     };
     for (const st of HUBIN.streets) for (const dz of [-9, 9]) { const i = Math.round((st.z + dz - HUBIN.z0) / 3); if (i > 1 && i < n - 2) bed(i, 1.5, 7, 3); }
     const parks = [HUBIN.z0, ...HUBIN.streets.map((s2) => s2.z), HUBIN.z1].sort((a, b) => a - b);
     for (let p = 0; p + 1 < parks.length; p++) { if (parks[p + 1] - parks[p] < 60) continue; for (const f of [0.28, 0.72]) { const i = Math.round((parks[p] + (parks[p + 1] - parks[p]) * f - HUBIN.z0) / 3); bed(i, 4, 5, 2.4); } }
-    grp.add(Object.assign(new THREE.Mesh(mergeGeometries(walls), brick), { name: '花坛砖边', castShadow: true, receiveShadow: true }));
+    grp.add(Object.assign(new THREE.Mesh(mergeGeometries(walls), limestoneMaterial()), { name: '花坛边石', castShadow: true, receiveShadow: true }));
     grp.add(Object.assign(new THREE.Mesh(mergeGeometries(soils), soil), { name: '花坛土', receiveShadow: true }));
     // 花：一簇簇矮花（绿叶团 + 顶上一点花色），实例化
     const leafG = new THREE.IcosahedronGeometry(0.16, 0).scale(1, 0.7, 1), flowerG = new THREE.IcosahedronGeometry(0.07, 0);

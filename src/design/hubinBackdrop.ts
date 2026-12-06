@@ -38,12 +38,7 @@ export function createXinshichang(road: P2[], H: (x: number, z: number) => numbe
       t += L + 2 + r() * 10; acc++;
     }
   }
-  // 再往城里：单层店屋零星（远景，修路照片里远处那样），也朝湖
-  for (let k = 0; k < 40; k++) {
-    const i = Math.floor(r() * (R.length - 1)), t = r(), [ax, az] = R[i], [bx, bz] = R[i + 1], SL = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / SL, uz = (bz - az) / SL; let fx = uz, fz = -ux; if (fx < 0) { fx = -fx; fz = -fz; }
-    const off = 45 + r() * 120, x = ax + (bx - ax) * t + fx * off, z = az + (bz - az) * t + fz * off;
-    row(x, z, ux, uz, 2 + Math.floor(r() * 3), false, 1);
-  }
+  // 再往城里的零星房子：用户 12-05 说暂时不要
   const add = (gs: THREE.BufferGeometry[], m: THREE.Material, name: string) => { if (!gs.length) return; const mesh = new THREE.Mesh(mergeGeometries(gs.map((g) => g.index ? g.toNonIndexed() : g)), m); mesh.name = name; mesh.castShadow = true; mesh.receiveShadow = true; grp.add(mesh); };
   add(bamboo, bambooM, '竹脚手架'); add(awn, awnM, '摊棚布篷');
   void acc;

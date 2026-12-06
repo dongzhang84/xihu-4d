@@ -98,6 +98,7 @@ scene.traverse((o) => {
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 const LN = hubinLines(H), idx = (z: number) => Math.max(0, Math.min(LN.east.length - 1, Math.round((z - HUBIN.z0) / 3)));
 const onShore = (z: number, d: number, up: number): THREE.Vector3 => { const i = idx(z), [sx, sz] = LN.shore[i], [nx, nz] = LN.nrm[i]; return V(sx + nx * d, up, sz + nz * d); }; // d > 0 往湖里，< 0 往园里
+const onEast = (z: number, d: number, up: number): THREE.Vector3 => { const i = idx(z), [ex, ez] = LN.east[i], [nx, nz] = LN.nrm[i]; return V(ex + nx * d, H(ex + nx * d, ez + nz * d) + up, ez + nz * d); }; // 从园东边（路边）往湖里 d 米
 const VIEWS: Record<string, [THREE.Vector3, THREE.Vector3]> = {
   bird: [onShore(620, 110, 60), onShore(470, -15, 0)],
   top: [V(880, 700, 480.01), V(880, 0, 480)],
@@ -105,6 +106,7 @@ const VIEWS: Record<string, [THREE.Vector3, THREE.Vector3]> = {
   jetty: [onShore(395, 14, 3.2), onShore(420, 0, 0.8)],
   lake: [onShore(470, 70, 5), onShore(470, -10, 2)],
   walk: [onShore(600, -1.6, 2.7), onShore(480, -1.6, 2)],
+  bed: [onEast(490, 8, 1.8), onEast(496, 3, 0)], // 平海路口门里的花坛近看
 };
 const setCam = (p: THREE.Vector3, t: THREE.Vector3) => { camera.position.copy(p); controls.target.copy(t); camera.lookAt(t); controls.update(); };
 const camArg = query.get('cam')?.split(',').map(Number);

@@ -42,8 +42,8 @@ function fbm3(x: number, y: number, z: number, s: number, oct: number): number {
  * 溶沟和裂缝：竖向窄深沟（脊状噪声取细线）；表面坑洼（中、细两档噪声）。
  * 顶点色：凹处、槽里、底部暗，凸处浅灰，黄褐水渍顺着往下流，零星青苔、地衣斑。
  */
-export function limestone(w: number, h: number, d: number, seed: number, o: { bands?: number; overhang?: number } = {}): THREE.BufferGeometry {
-  const g = new THREE.IcosahedronGeometry(1, o.bands ? 7 : 5), p = g.getAttribute('position'), col: number[] = [];
+export function limestone(w: number, h: number, d: number, seed: number, o: { bands?: number; overhang?: number; detail?: number } = {}): THREE.BufferGeometry {
+  const g = new THREE.IcosahedronGeometry(1, o.detail ?? (o.bands ? 7 : 5)), p = g.getAttribute('position'), col: number[] = [];
   const S = seed, sg = (v: number, e: number) => Math.sign(v) * Math.pow(Math.abs(v), e);
   const box = o.bands ? 0.45 : 0.6, bands = o.bands ?? 0, sc = Math.max(w, h, d);
   for (let i = 0; i < p.count; i++) {
