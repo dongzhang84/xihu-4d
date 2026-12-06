@@ -180,7 +180,11 @@ if (skyArg && skyArg.length === 3 && skyArg.every(Number.isFinite)) {
 if (query.get('clouds')) atmoOpts.clouds = Number(query.get('clouds'));
 if (query.get('skygain')) atmoOpts.skyGain = Number(query.get('skygain'));
 
-if (query.get('sky') !== 'old') atmoOpts.style = 'painted'; // 2026-12-05 sky-v2：画的蓝天白云；?sky=old 回到原来的物理天空对照
+// 天空（2026-12-05 晚，用户："白云保持不变，天空颜色改回第一版本，然后水倒映颜色也改成第一版……把你现在天空一片蓝水面也是一片蓝的称为第三版，我们回到第一版"）：
+// 默认 = 第一版的物理天空（天色、雾、环境光都是原来的）+ 现在的照片积云（物理天空自己那几缕着色器云去掉）；水照第一版原样映出来。
+// ?sky=painted 看第三版画的蓝天（git tag water-v3 是第三版连同蓝水的整套）；?sky=old 完全原来的第一版（不加照片云）
+if (query.get('sky') === 'painted') atmoOpts.style = 'painted';
+else if (query.get('sky') !== 'old') atmoOpts.photoClouds = true;
 const scene = new THREE.Scene();
 const atmo = createAtmosphere(renderer, scene, atmoOpts);
 // 调试：?linear&exp=0.1 换成线性色调映射，按线性值测亮度；?env=天光强度 ?sunI=直射光强度；?shadowtest 在 ?cam 目标处放红方块和白板看影子
