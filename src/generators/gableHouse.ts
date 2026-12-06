@@ -48,6 +48,8 @@ export interface GableHouseParams {
   pier?: boolean;
   /** 两层的房子（檐墙高 ≥ 4.5）楼上也开窗：开了门窗的那面按约 3 米一扇开小格子窗（2026-12-05 吴山，用户："房屋的窗户多加几个"） */
   upperWindows?: boolean;
+  /** 两头山墙各开一扇小格子窗（两层的楼上再一扇）。2026-12-05 吴山，用户："有一些一面墙一扇窗都没有、或者一个门都没有的房子加点窗和门" */
+  sideWindows?: boolean;
 }
 
 export function createGableHouse(p: GableHouseParams, baseMat?: THREE.Material): THREE.Group {
@@ -172,6 +174,13 @@ export function createGableHouse(p: GableHouseParams, baseMat?: THREE.Material):
   };
   face(1, p.front ?? 'door');
   face(-1, p.back ?? 'wall');
+  if (p.sideWindows) for (const sx of [1, -1]) { // 山墙窗：贴在山墙外 6 厘米，开进深正中
+    const xf = sx * (hw + 0.06), ys = H >= 4.5 ? [1.55, H - 1.2] : [1.55];
+    for (const y of ys) {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.8), lattice); m.position.set(xf, y, 0); m.rotation.y = sx * Math.PI / 2; g.add(m);
+      const fr = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 1.06), wood); fr.position.set(xf, y + 0.45, 0); g.add(fr);
+    }
+  }
   if (p.upperWindows && H >= 4.5) for (const [sz, st] of [[1, p.front ?? 'door'], [-1, p.back ?? 'wall']] as const) {
     if (st === 'wall') continue;
     const nw = Math.max(1, Math.round(p.width / 3)), zf = sz * (hd + 0.06);

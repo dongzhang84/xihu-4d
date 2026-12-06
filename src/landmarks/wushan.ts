@@ -112,7 +112,8 @@ export function createWushan(H: HFn, label?: Label): THREE.Group {
   }
   const variant = (k: number) => {
     const v = VARS[k];
-    v.g ??= createGableHouse({ width: v.w, depth: v.d, wallHeight: v.h, roofHeight: v.roof, eave: 0.55, front: v.front, doors: 2, back: k % 2 ? 'windows2' : 'wall', pier: false, upperWindows: true, aged: 0.45 + (k % 3) * 0.12, agedSeed: 300 + k });
+    v.g ??= createGableHouse({ width: v.w, depth: v.d, wallHeight: v.h, roofHeight: v.roof, eave: 0.55, front: v.front, doors: 2, back: k % 3 === 0 ? 'doorWindows' : 'windows2', pier: false, upperWindows: true, sideWindows: true, // 四面都有门窗（设计稿 4，用户：有的房子一面墙一扇窗都没有）
+      aged: 0.45 + (k % 3) * 0.12, agedSeed: 300 + k });
     return v;
   };
   const sillGeos: THREE.BufferGeometry[] = [];
@@ -291,9 +292,9 @@ export function createWushan(H: HFn, label?: Label): THREE.Group {
     const f = fT;
     rubbleWall(root, M, T.x, T.z, 10.2, 7.8, f + 0.45, f - 0.3, '小庙台明');
     { const st = stairsGeo(2.4, f + 0.45 - 0.02, f + 0.02, 0.32, 0.15, 0.3); const sm = new THREE.Mesh(st.geo, M.slab); sm.rotation.y = Math.PI; sm.position.set(T.x, 0, T.z - 3.95 - 0.02); sm.name = '小庙踏步'; sm.castShadow = sm.receiveShadow = true; root.add(sm); }
-    const hall = createHall({ width: 8.6, depth: 6.2, bays: 3, storeys: 1, storey1: 3.4, roofOver: 0.8, roofHeight: 2.0, lift: 0.35, front: 'window', back: 'wall', plainFront: ['win', 'door', 'win'], plainBack: ['wall', 'wall', 'wall'], aged: 0.6, agedSeed: 1912 });
+    const hall = createHall({ width: 8.6, depth: 6.2, bays: 3, storeys: 1, storey1: 3.4, roofOver: 0.8, roofHeight: 2.0, lift: 0.35, front: 'window', back: 'wall', plainFront: ['win', 'door', 'win'], plainBack: ['wall', 'win', 'wall'], aged: 0.6, agedSeed: 1912 });
     hall.position.set(T.x, f + 0.45, T.z); hall.rotation.y = Math.PI; hall.name = '山顶小庙'; root.add(hall); // 正面朝北（朝城）
-    const side = createGableHouse({ width: 5.2, depth: 4.2, wallHeight: 3.0, roofHeight: 1.4, eave: 0.45, front: 'door', back: 'wall', pier: false, aged: 0.6, agedSeed: 1913 }, M.slab);
+    const side = createGableHouse({ width: 5.2, depth: 4.2, wallHeight: 3.0, roofHeight: 1.4, eave: 0.45, front: 'door', back: 'windows2', pier: false, sideWindows: true, aged: 0.6, agedSeed: 1913 }, M.slab);
     side.position.set(T.x - 8.2, f + 0.15, T.z + 0.6); side.rotation.y = -Math.PI / 2; side.name = '小庙偏屋'; root.add(side);
 
     // 石灰岩石芽：小庙东边、北边一堆，竖向溶蚀纹，灰色（照灵隐飞来峰石的做法）
@@ -331,6 +332,9 @@ export function createWushan(H: HFn, label?: Label): THREE.Group {
   }
 
   root.userData.houses = houses.length;
+  /** 主地图用：这里的随机植被要清掉（路、房子、小院、樟树、小庙一带，和整平后地面动过的地方） */
+  root.userData.clearVeg = (x: number, z: number) => occ.has(key(x, z)) || built.has(key(x, z)) || Math.hypot(x - WS_CAMPHOR.x, z - WS_CAMPHOR.z) < 16 ||
+    (Math.abs(x - (T.x - 2.4)) < 14 && Math.abs(z - T.z) < 10) || Math.abs(G(x, z) - H(x, z)) > 0.15;
   if (label) {
     const ly = (x: number, z: number, d = 12) => G(x, z) + d;
     label('吴山（城隍山）民居', 1300, ly(1300, 2420, 16), 2420);
