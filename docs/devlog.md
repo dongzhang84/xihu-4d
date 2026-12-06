@@ -8,6 +8,12 @@
 
 ---
 
+## 2026-12-06 鼓楼设计稿 1（独立页面，待审，分支 gulou）
+
+用户："杭州鼓楼的老照片特别多……你自己仔细查一查吧"、"你这里做鼓楼"。调研 `docs/research/鼓楼.md`（1933、1934 照片）。`design/gulou.html`、`src/landmarks/gulou.ts`、`src/design/gulouPreview.ts`。城台用侧面轮廓挖拱洞挤出（门洞真的穿透），楼的拱廊用 `archedSlab`（墙板挖圆拱洞挤出），廊里压暗；上层圆窗、两坡瓦顶、吻兽。位置按模型御街定（局部 +z 顺街往北）。叠面 0。
+
+---
+
 ## 2026-12-06 城站设计稿 1（独立建模）
 
 用户："你是不是已经有足够的信心建模了？如果有的话，你就开始建模吧，不要建在那个 3D 的图上啊，独立建模"。新 `src/landmarks/chengzhan.ts`、`src/design/chengzhanPreview.ts`、`design/chengzhan.html`（vite 入口 chengzhan），不进主地图。
