@@ -2028,7 +2028,7 @@ async function build() {
     const vg = [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])], wopt = { normals, sunDir: atmo.sunDir, color: WATER, layer: TZ_REFLECT, create: createCanalWater };
     const tzs = [placeTianzhu(TZ_XIA, terrain, vg, wopt, { foundation: query.has('xtzbase') }),
       placeTianzhu(TZ_ZHONG, terrain, vg, wopt, { foundation: query.has('ztzbase') }),
-      placeTianzhu(TZ_SHANG, terrain, vg, wopt, { foundation: true })]; // 12-05 用户："在3D大图上把上天竺的地基打一下，然后我来看"——先只放地基 // 12-05 中天竺：先打地基、用户"可以了。开始盖中天竺房子"——放全套，?ztzbase 只看地基
+      placeTianzhu(TZ_SHANG, terrain, vg, wopt, { foundation: query.has('stzbase') })]; // 12-05 上天竺：先打地基、用户"可以，接下来造好上天竺"——放全套，?stzbase 只看地基 // 12-05 中天竺：先打地基、用户"可以了。开始盖中天竺房子"——放全套，?ztzbase 只看地基
     const road = placeTianzhuRoad(terrain, vg, (x, z) => { for (const t of tzs) { const y = t.groundAt(x, z); if (y !== null) return y; } return null; }); // 寺的局部地面范围里按局部地面贴（主地形已压下，G25） // 主地图只放下天竺 + 香道（中、上天竺只在设计页）。12-05 用户："下面开始在下天竺地基上按照建模的盖房子"——放全套，?xtzbase 只看地基
     scene.add(road, ...tzs.flatMap((t) => [t.group, ...t.waterMeshes]));
     for (const o of [atmo.sky, terrain.mesh, vegGroup, ...tzs.map((t) => t.group)]) o.traverse((c) => c.layers.enable(TZ_REFLECT));
