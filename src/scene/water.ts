@@ -31,7 +31,7 @@ function withoutSunDisc<T>(fn: () => T): T {
  * 新画的蓝天天边偏蓝偏暗，水面斜看映的都是深蓝，近乎发黑。越斜着看（视线越贴水面），越往一种淡灰蓝的天光色过渡，像老照片里发白的西湖水。
  * 加在 outgoingLight 算完之后；k 是最贴水面时混进去的比例。
  */
-export const SHEEN = { color: new THREE.Color('#a9c0d6'), k: 0.4, pow: 2.5, refl: 1.15 }; // 12-05 第二版（用户："成了脏水了"）：天光改淡天蓝（照 12-01 演示片天边水色），倒影提亮 1.15
+export const SHEEN = { color: new THREE.Color('#a9c0d6'), k: 0.45, pow: 2.0, refl: 1.3 }; // 12-05 第二版（用户："成了脏水了"）：天光改淡天蓝（照 12-01 演示片天边水色），倒影提亮 1.15
 function addSkySheen(fs: string): string {
   const c = SHEEN.color.clone().convertSRGBToLinear();
   fs = fs.replace('vec3 reflectionSample = vec3( texture2D( mirrorSampler, mirrorCoord.xy / mirrorCoord.w + distortion ) );', `vec3 reflectionSample = vec3( texture2D( mirrorSampler, mirrorCoord.xy / mirrorCoord.w + distortion ) ) * ${SHEEN.refl.toFixed(2)};`);

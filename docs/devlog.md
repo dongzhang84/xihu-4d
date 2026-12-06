@@ -8,6 +8,12 @@
 
 ---
 
+## 2026-12-05 水色第二版（water-light 分支，待审）
+
+用户看第一版："成了脏水了……改了之后变得黑不溜秋的，好像是污水"，要对照换天空之前的水（12-01 演示片 `videos/xihu-demo.mp4`，截图 `docs/research/water-dec01-demo.jpg`：干净的蓝，天边淡蓝灰，近处深蓝但清）。改：底色撤回 #3b4a42；天光改淡天蓝 #a9c0d6（混 0.45、pow 2）；倒影整体提亮 1.3。对比 `docs/research/water-light-compare-2.jpg`（上：12-01 演示片；中：现在 main；下：分支第二版）。
+
+---
+
 ## 2026-12-05 水色偏黑（water-light 分支，待审）
 
 用户："西湖的水质，包括池塘、好多小水池……普遍偏黑"。原因：下午换的新天空天边偏蓝偏暗，水面倒影映成深蓝近黑（`?sky=old` 对比，`docs/research/water-sky-new-vs-old.jpg`）。分支上做用户选的 1 + 3：水底色 #3b4a42 → #5b6e66；斜看叠淡灰蓝天光（`SHEEN`，最贴水面混 0.5，pow 2.5），西湖、河、池塘都加，钱塘江浑水不加。对比 `docs/research/water-light-compare.jpg`（上：现在 main；中：分支；下：旧天空）。
