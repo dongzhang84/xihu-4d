@@ -5,11 +5,11 @@ import { previewGroundMaterial, addGroundAttributes } from './previewGround';
 import { fetchTerrainData } from '../scene/terrain';
 import { createCanalWater } from '../scene/water';
 import { prebuildTaihu } from '../generators/taihuStone';
-import { createHuxueyan, hxyToW, huxueyanRocks } from '../landmarks/huxueyan';
+import { createHuxueyan, hxyToW, huxueyanRocks, hxyInside } from '../landmarks/huxueyan';
 
 /**
  * 胡雪岩故居（约 1915）设计稿（design/huxueyan.html，2026-12-05 设计稿 1）。独立页面，不进主地图。考据 docs/research/胡雪岩故居.md。
- * ?view=bird（东南方鸟瞰）| top（北在上）| street（元宝街看大门）| garden（池南楼厅前看芝园）| axis（中轴轿厅前）| court（东院天井）| side（东院侧门）| back（后门）| sw（西南墙角）；?labels=0|1
+ * ?view=bird（东南方鸟瞰）| top（北在上）| street（元宝街看大门）| garden（池南楼厅前看芝园）| axis（中轴轿厅前）| court（东院天井）| side（东院侧门）| back（后门）| sw（西南墙角）| pit（后门里台阶井）| path（芝园小路）；?labels=0|1
  */
 const { query, scene, atmo, label, labels, light, views, run, V } = setupPage();
 const rocksReady = prebuildTaihu(huxueyanRocks()); // 太湖石后台先算（P05）
@@ -24,9 +24,11 @@ await rocksReady;
 const site = createHuxueyan(H, (t, x, y, z) => { const [wx, wz] = hxyToW(x, z); label(t, wx, y, wz, 2.2); }); scene.add(site);
 const [CX, CZ] = hxyToW(56, -36);
 {
+  const pit = site.userData.pit as { poly: [number, number][]; y: number } | undefined;
+  const inPit = (x: number, z: number) => { if (!pit) return false; let c = false; const P = pit.poly; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { if ((P[i][1] > z) !== (P[j][1] > z) && x < ((P[j][0] - P[i][0]) * (z - P[i][1])) / (P[j][1] - P[i][1]) + P[i][0]) c = !c; } return c; };
   const R = 170, g = new THREE.PlaneGeometry(2 * R, 2 * R, 2 * R, 2 * R).rotateX(-Math.PI / 2);
   const pos = g.getAttribute('position') as THREE.BufferAttribute;
-  for (let k = 0; k < pos.count; k++) { const x = pos.getX(k) + CX, z = pos.getZ(k) + CZ; pos.setXYZ(k, x, H(x, z), z); }
+  for (let k = 0; k < pos.count; k++) { const x = pos.getX(k) + CX, z = pos.getZ(k) + CZ; pos.setXYZ(k, x, inPit(x, z) ? Math.min(H(x, z), pit!.y) : H(x, z) - (hxyInside(x, z, 1.5) ? 4 : 0), z); } // 墙里 1.5 米以内压低 4 米、后门台阶井压到井底以下（都藏在地坪、台阶下面），墙外不动
   g.computeVertexNormals(); addGroundAttributes(g);
   const land = new THREE.Mesh(g, await previewGroundMaterial()); land.receiveShadow = true; land.name = '地形'; scene.add(land);
 }
@@ -49,6 +51,8 @@ views({
   court: [L(88, FL + 1.7, -14), L(97, FL + 5, -30)], // 东院一进天井
   side: [L(80, FL + 1.7, 3), L(92.5, FL + 3.5, -3)], // 元宝街看东院侧门
   back: [L(80, FL + 30, -110), L(80, FL, -50)], // 北面高处看后门、东院
-  sw: [L(-10, FL + 12, 8), L(10, FL + 4, -20)], // 西南墙角（12-06 腰檐穿墙处）
+  sw: [L(-10, FL + 12, 8), L(10, FL + 4, -20)], // 西南墙角
+  pit: [L(100, FL + 3.6, -69.2), L(92, FL - 1.2, -70.5)], // 后门里台阶井
+  path: [L(41, FL + 11, -21), L(24, FL, -32)], // 芝园泥地、铺石小路
 }, 'bird');
 run(() => {});
