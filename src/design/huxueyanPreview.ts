@@ -21,7 +21,7 @@ const H = (x: number, z: number) => {
   return at(i, j) * (1 - u) * (1 - w) + at(i + 1, j) * u * (1 - w) + at(i, j + 1) * (1 - u) * w + at(i + 1, j + 1) * u * w;
 };
 await rocksReady;
-const site = createHuxueyan(H, (t, x, y, z) => { const [wx, wz] = hxyToW(x, z); label(t, wx, y, wz, 2.2); }); scene.add(site);
+const site = createHuxueyan(H, (t, x, y, z) => { const [wx, wz] = hxyToW(x, z); label(t, wx, y, wz, 2.2); }, { foundation: query.get('mode') === 'foundation' }); // ?mode=foundation 只看地基（同主地图第一步） scene.add(site);
 const [CX, CZ] = hxyToW(56, -36);
 {
   const pit = site.userData.pit as { poly: [number, number][]; y: number } | undefined;

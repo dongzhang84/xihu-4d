@@ -67,6 +67,7 @@ import { placeSanshengshi } from './landmarks/sanshengshiPlace';
 import { placeZhijiang } from './landmarks/zhijiangPlace';
 import { placeHubinPark, inHubinPark, hubinReserve } from './landmarks/hubinPlace';
 import { placeWushan, wushanReserve } from './landmarks/wushanPlace';
+import { createHuxueyan, huxueyanReserve, hxyInside } from './landmarks/huxueyan';
 /** 城里留地（cityHouses 的 reserve）合并：湖滨公园、吴山 */
 type Reserve = { box: [number, number, number, number]; at: (x: number, z: number) => boolean };
 function joinReserve(...rs: (Reserve | undefined)[]): Reserve | undefined {
@@ -1688,7 +1689,7 @@ async function build() {
     const inLake = pip(lakeRing); // 点在西湖里：分带加速（原来每次过 1,197 条边，加载时 3.3 秒），结果逐位相同（geo/pip.ts）
     const cityWallTop = (bridgeMats.deck as THREE.MeshStandardMaterial).clone();
     cityWallTop.color.multiplyScalar(0.85); cityWallTop.side = THREE.DoubleSide; // 城墙顶：桥面那张铺地条石，和城墙一样旧暗一点
-    const city = await createCity(cityData as unknown as CityData, { yieldFn, heightAt: vegHeightAt, wallMat: cityWall, wallTopMat: cityWallTop, terrainMeta: terrain.meta, terrainMesh: terrain.mesh, inLake, reserve: joinReserve(query.has('nohubin') ? undefined : hubinReserve(terrain.heightAt), query.has('nows') ? undefined : wushanReserve(terrain.heightAt)), lakeRings: geo.lake.outer as [number, number][][], canalWater: water.calmMaterial(), innerWaterExternal: true, roadTex: { dirt: cwTex.dirt, dirtNormal: cwTex.dirtNormal, worn: cwTex.worn } }); // 原始地面高：河道格子挖下去了，城墙、城门、地面按原来的高度放
+    const city = await createCity(cityData as unknown as CityData, { yieldFn, heightAt: vegHeightAt, wallMat: cityWall, wallTopMat: cityWallTop, terrainMeta: terrain.meta, terrainMesh: terrain.mesh, inLake, reserve: joinReserve(query.has('nohubin') ? undefined : hubinReserve(terrain.heightAt), query.has('nows') ? undefined : wushanReserve(terrain.heightAt), query.has('nohxy') ? undefined : huxueyanReserve()), lakeRings: geo.lake.outer as [number, number][][], canalWater: water.calmMaterial(), innerWaterExternal: true, roadTex: { dirt: cwTex.dirt, dirtNormal: cwTex.dirtNormal, worn: cwTex.worn } }); // 原始地面高：河道格子挖下去了，城墙、城门、地面按原来的高度放
     scene.add(city);
     citySurfaceAt = city.userData.surfaceAt;
     { // 南山路 + 湖滨路涌金段（1913 拆城后在城基上修的碎石马路）、涌金闸、闸前湖湾驳岸（12-03，data/features/nanshanlu.json）
@@ -1733,6 +1734,32 @@ async function build() {
       // 吴山（城隍山）山上民居、大樟树、山顶小庙（约 1915；2026-12-05 用户审过 design/wushan.html 设计稿 4："就可以直接 merge 到 3D 的那个 main branch 了"）：
       // 房子造在整平的地上、四周平滑接回原坡，山上铺 0.5 米局部地面（landmarks/wushanPlace.ts）。?nows 调试对照
       if (!query.has('nows')) { scene.add(placeWushan(terrain, [vegGroup, hillDetGroup].filter((g): g is THREE.Object3D => !!g), { roads: city.userData.streets?.roads, wallRing: (cityData as unknown as { wall: { pts: [number, number][] }[] }).wall.flatMap((w) => w.pts) })); tmark('吴山'); }
+      // 胡雪岩故居（元宝街，约 1915；2026-12-06 用户审过 design/huxueyan.html 设计稿 5："可以了。去杭州城里找到正确位置，开始打地基，然后并入main"）：
+      // 位置照 OSM 轮廓。第一步只打地基（芝园、中轴、东院三块地坪按城里地面各自取平、芝园水池和水、台明、甬道、园地小路、后门台阶井、各门踏步）；
+      // 城里院落让开（huxueyanReserve）。?hxyfull 放全套（房子、墙、门、假山、树），?nohxy 调试对照
+      if (!query.has('nohxy')) {
+        const hxy = createHuxueyan(gAt, undefined, { foundation: !query.has('hxyfull') });
+        hxy.traverse((o) => o.layers.enable(CITY_REFLECT)); atmo.sky.layers.enable(CITY_REFLECT); // 芝园池里映出假山、墙、天
+        scene.add(hxy);
+        { // 城里地面、河道岸带在芝园池子范围里（外放 1.5 米）的顶点压到池底以下，不从水面冒出来（12-06）
+          const pd = hxy.userData.pond as { poly: [number, number][]; bed: number }, P = pd.poly;
+          const inP = (x: number, z: number) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) if ((P[i][1] > z) !== (P[j][1] > z) && x < ((P[j][0] - P[i][0]) * (z - P[i][1])) / (P[j][1] - P[i][1]) + P[i][0]) c = !c; return c; };
+          const near = (x: number, z: number) => inP(x, z) || [[1.5, 0], [-1.5, 0], [0, 1.5], [0, -1.5]].some(([dx, dz]) => inP(x + dx, z + dz));
+          // 城里街巷（自动生成的弄、泥路、石板路）穿过故居墙里的段：顶点压到地坪下面（12-06 主地图截图：一条泥路斜穿芝园和池子）
+          const lowY = Math.min(...Object.values(hxy.userData.floors as Record<string, number>)) - 1;
+          city.traverse((o) => { if (!(o instanceof THREE.Mesh) || !/路|弄|街/.test(o.name)) return; const pa = o.geometry.getAttribute('position') as THREE.BufferAttribute; let n = 0;
+            for (let k = 0; k < pa.count; k++) { const x = pa.getX(k), z = pa.getZ(k); if (hxyInside(x, z, 0)) { pa.setY(k, Math.min(pa.getY(k), lowY)); n++; } }
+            if (n) { pa.needsUpdate = true; o.geometry.computeBoundingSphere(); console.log('[胡雪岩故居] 压低街巷', o.name, n); } });
+          city.traverse((o) => { if (!(o instanceof THREE.Mesh) || !['城内地面', '河道岸带（城内）'].includes(o.name)) return; const pa = o.geometry.getAttribute('position') as THREE.BufferAttribute; let n = 0;
+            for (let k = 0; k < pa.count; k++) { const x = pa.getX(k), z = pa.getZ(k); if (x > 1980 && x < 2025 && z > 2340 && z < 2380 && near(x, z)) { pa.setY(k, Math.min(pa.getY(k), pd.bed - 0.3)); n++; } }
+            if (n) { pa.needsUpdate = true; o.geometry.computeBoundingSphere(); } });
+        }
+        for (const w of hxy.userData.waters as { tris: number[]; color: string; rough: Parameters<typeof createCanalWater>[1]['rough'] }[]) {
+          const pond = createCanalWater(w.tris, { normals, sunDir: atmo.sunDir, waterColor: new THREE.Color(w.color), layer: CITY_REFLECT, near: (p) => p.y < 200 && Math.hypot(p.x - 2000, p.z - 2360) < 300, rough: w.rough });
+          pond.name = '胡雪岩故居芝园水面'; scene.add(pond); water.hideInReflection.push(pond);
+        }
+        tmark('胡雪岩故居');
+      }
       // 柳浪闻莺：岸带铺在它上面、岸边地形压到了水下，石板道和树按最终地面重新落地，再沿湖岸种一排柳树（12-03 用户："钱王祠前的路断了""几棵树在水里""没有很多柳树"）
       if (liulangGrp) {
         const llg = liulangGrp, band = query.has('noshore') ? null : (shore.getObjectByName('湖岸岸带') as THREE.Mesh | undefined);
@@ -2304,6 +2331,9 @@ async function build() {
       view: { position: V(-3751, 135, 4016), target: V(-3845, 95, 4090) } },
     // 吴山：12-05 用户给的截图视角——山顶小庙后上方往北偏西看，近处小庙和石灰岩、山脊路上的民居，远处满城屋顶、西湖、宝石山保俶塔
     //（原来：东北方山腰上空往西南看，position (1440, 140, 2330)、target (1268, 62, 2490)）
+    // 胡雪岩故居：元宝街东南上空往西北看（设计页 bird 机位，12-06 打地基）
+    { name: '胡雪岩故居', x: 2044, z: 2370, radius: 80,
+      view: { position: V(2078, 75, 2463), target: V(2040, 9, 2368) } },
     { name: '吴山', x: 1270, z: 2500, radius: 150,
       view: { position: V(1290, 89, 2724), target: V(1261, 77, 2650) } },
     // 湖滨公园：湖上离岸约 70 米往东看（设计页 lake 机位），草坪、驳岸、码头、路东一排木店屋（2026-12-05）
