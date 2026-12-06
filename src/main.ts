@@ -1750,6 +1750,7 @@ async function build() {
         { // 城里地面、河道岸带在芝园池子范围里（外放 1.5 米）的顶点压到池底以下，不从水面冒出来（12-06）
           const pd = hxy.userData.pond as { poly: [number, number][]; bed: number }, P = pd.poly;
           const inP = (x: number, z: number) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) if ((P[i][1] > z) !== (P[j][1] > z) && x < ((P[j][0] - P[i][0]) * (z - P[i][1])) / (P[j][1] - P[i][1]) + P[i][0]) c = !c; return c; };
+          const bx0 = Math.min(...P.map((q) => q[0])) - 3, bx1 = Math.max(...P.map((q) => q[0])) + 3, bz0 = Math.min(...P.map((q) => q[1])) - 3, bz1 = Math.max(...P.map((q) => q[1])) + 3; // 池子外接框粗筛
           const near = (x: number, z: number) => inP(x, z) || [[1.5, 0], [-1.5, 0], [0, 1.5], [0, -1.5]].some(([dx, dz]) => inP(x + dx, z + dz));
           // 城里街巷（自动生成的弄、泥路、石板路）穿过故居墙里的段：顶点压到地坪下面（12-06 主地图截图：一条泥路斜穿芝园和池子）
           const lowY = Math.min(...Object.values(hxy.userData.floors as Record<string, number>)) - 1;
@@ -1757,7 +1758,7 @@ async function build() {
             for (let k = 0; k < pa.count; k++) { const x = pa.getX(k), z = pa.getZ(k); if (hxyInside(x, z, 0)) { pa.setY(k, Math.min(pa.getY(k), lowY)); n++; } }
             if (n) { pa.needsUpdate = true; o.geometry.computeBoundingSphere(); console.log('[胡雪岩故居] 压低街巷', o.name, n); } });
           city.traverse((o) => { if (!(o instanceof THREE.Mesh) || !['城内地面', '河道岸带（城内）'].includes(o.name)) return; const pa = o.geometry.getAttribute('position') as THREE.BufferAttribute; let n = 0;
-            for (let k = 0; k < pa.count; k++) { const x = pa.getX(k), z = pa.getZ(k); if (x > 1980 && x < 2025 && z > 2340 && z < 2380 && near(x, z)) { pa.setY(k, Math.min(pa.getY(k), pd.bed - 0.3)); n++; } }
+            for (let k = 0; k < pa.count; k++) { const x = pa.getX(k), z = pa.getZ(k); if (x > bx0 && x < bx1 && z > bz0 && z < bz1 && near(x, z)) { pa.setY(k, Math.min(pa.getY(k), pd.bed - 0.3)); n++; } }
             if (n) { pa.needsUpdate = true; o.geometry.computeBoundingSphere(); } });
         }
         for (const w of hxy.userData.waters as { tris: number[]; color: string; rough: Parameters<typeof createCanalWater>[1]['rough'] }[]) {

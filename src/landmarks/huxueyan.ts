@@ -26,8 +26,11 @@ import { xilingStone } from './xiling';
  *   高白封火墙、黑瓦压顶，比两层楼还高（c51、c50）；东侧两层走马楼院子，楼上一圈蓝玻璃格窗（c01、c10、c30）；云墙（c46、c85）。
  * [推测]：各厅堂的具体位置和尺寸（没有平面图）、大门样子（1915 年街门没有照片）、东侧两进院子的排法、拱桥做成单孔（照片三孔）、假山溶洞只做外形。
  */
-export const HXY_ORIGIN: [number, number] = [1978.8, 2384.3];
-export const HXY_ROT = -0.3467; // 局部 +x → 世界 (0.9405, 0.3399)
+// 12-06 用户（主地图截图）："胡雪岩故居为什么是斜的，和别人方向都不一样，甚至和河流的方向不一样"：原来照今天 OSM 的元宝街偏 19.9°，
+// 模型里的城（1915 老地图复原）院落、街巷按城轴 8.9° 排（city-1915.json extent.axis_bearing_deg），差 11°。以故居中心（局部 56, −36 = 世界 2043.7, 2369.5）为轴转到 8.9°，
+// 原点跟着挪；墙里布局不变。外墙角离今天的 OSM 轮廓最多约 6 米
+export const HXY_ROT = -(8.9 * Math.PI) / 180; // 局部 +x → 世界 (0.988, 0.155)
+export const HXY_ORIGIN: [number, number] = [2043.707 - (56 * Math.cos(HXY_ROT) - 36 * Math.sin(HXY_ROT)), 2369.478 - (-56 * Math.sin(HXY_ROT) - 36 * Math.cos(HXY_ROT))];
 
 type HFn = (x: number, z: number) => number;
 
@@ -41,24 +44,24 @@ export function hxyToW(lx: number, lz: number): [number, number] {
 export function hxyInside(wx: number, wz: number, inset: number): boolean {
   const c = Math.cos(HXY_ROT), s = Math.sin(HXY_ROT), dx = wx - HXY_ORIGIN[0], dz = wz - HXY_ORIGIN[1];
   const lx = dx * c - dz * s, lz = dx * s + dz * c;
-  return lz < -3 - inset && lz > northZ(lx) + inset && lx > 0.5 + inset && lx < 108 - inset;
+  return lz < -3 - inset && lz > northZ(lx) + inset && lx > 0.5 + inset && lx < 111.8 - inset;
 }
 
 /** 主地图：城里院落让开故居（外墙外放 2 米）；给 createCity 的 reserve */
 export function huxueyanReserve(): { box: [number, number, number, number]; at: (x: number, z: number) => boolean } {
-  const pts = [[-2, -1], [114, -1], [110, -75], [-3, -66]].map(([x, z]) => hxyToW(x, z));
+  const pts = [[-1.5, -1], [113.8, -1], [113.8, -73], [-1.5, -73]].map(([x, z]) => hxyToW(x, z));
   const xs = pts.map((p) => p[0]), zs = pts.map((p) => p[1]);
   const c = Math.cos(HXY_ROT), s = Math.sin(HXY_ROT);
   return { box: [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)], at: (x, z) => {
     const dx = x - HXY_ORIGIN[0], dz = z - HXY_ORIGIN[1], lx = dx * c - dz * s, lz = dx * s + dz * c;
-    return lz < -1 && lz > northZ(lx) - 2 && lx > -2 && lx < 113.8 - ((-1 - lz) / 71) * 3.8;
+    return lz < -1 && lz > -73 && lx > -1.5 && lx < 113.8;
   } };
 }
 
 /** 外墙四角（局部）：西南、东南、东北、西北。照 OSM 轮廓，南边退离街中线 3 米 */
-const OUT: [number, number][] = [[0.5, -3], [111.8, -3], [108.2, -72.5], [-0.6, -64]];
+const OUT: [number, number][] = [[0.5, -3], [111.8, -3], [111.8, -71], [0.5, -71]]; // 12-06 转到城轴以后改成规整长方形（原来北墙、东墙照 OSM 斜 4.5°，和墙外街不平行）
 /** 北墙在 x 处的 z */
-const northZ = (x: number) => -64 - ((x + 0.6) / 108.8) * 8.5;
+const northZ = (_x: number) => -71;
 /** 芝园水池（照 OSM，东头收一个腰好架桥） */
 const POND: [number, number][] = [[5, -35], [4, -30], [8, -25.5], [7, -19.5], [19, -18.5], [24, -22], [30, -21], [34.5, -24.5], [33.5, -31], [25, -32], [19, -37], [11, -36.5]];
 
@@ -156,10 +159,10 @@ export function createHuxueyan(H: HFn, label?: (t: string, x: number, y: number,
   };
   const TOP = FLmax + 8.8, GX = 58; // 中轴 x；墙顶一个高度，三块地坪上都在 8.8 米以上
   // 南墙（元宝街）：大门两边断开；门段由门楼自己做
-  wallSeg(OUT[0], [GX - 2.9, -3], TOP, 0.5, '南封火墙（元宝街）'); wallSeg([GX + 2.9, -3], OUT[1], TOP, 0.5, '南封火墙（元宝街）'); // 两头伸进门墙 0.3（端面不和门墙侧面同平面）
-  wallSeg(OUT[1], OUT[2], TOP + 0.14, 0.56, '东封火墙（牛羊司巷）'); // 交角处墙顶错 14 厘米：墙帽底（顶 − 0.06）不和南北墙顶同高（Z01）
-  wallSeg(OUT[2], OUT[3], TOP, 0.5, '北封火墙');
-  wallSeg(OUT[3], OUT[0], TOP + 0.14, 0.56, '西封火墙（袁井巷）');
+  wallSeg([OUT[0][0] + 0.03, -3], [GX - 2.9, -3], TOP, 0.5, '南封火墙（元宝街）'); wallSeg([GX + 2.9, -3], [OUT[1][0] - 0.03, -3], TOP, 0.5, '南封火墙（元宝街）'); // 端头缩进东西墙里 3 厘米（不和地坪侧面同平面） // 两头伸进门墙 0.3（端面不和门墙侧面同平面）
+  wallSeg([OUT[1][0], OUT[1][1] + 0.27], [OUT[2][0], OUT[2][1] - 0.27], TOP + 0.14, 0.56, '东封火墙（牛羊司巷）'); // 两头伸过南北墙外皮 2 厘米：端面不和地坪侧面、南北墙外皮同平面 // 交角处墙顶错 14 厘米：墙帽底（顶 − 0.06）不和南北墙顶同高（Z01）
+  wallSeg([OUT[2][0] - 0.03, OUT[2][1]], [OUT[3][0] + 0.03, OUT[3][1]], TOP, 0.5, '北封火墙');
+  wallSeg([OUT[3][0], OUT[3][1] - 0.27], [OUT[0][0], OUT[0][1] + 0.27], TOP + 0.14, 0.56, '西封火墙（袁井巷）');
   wallSeg([74, -3.3], [74, northZ(74) + 0.3], TOP - 0.3, 0.44, '隔墙（中轴 / 东院）');
   if (B) add(mergeGeometries(capGeos.map((g) => (g.index ? g.toNonIndexed() : g))), tileMat, '墙头瓦檐');
 
