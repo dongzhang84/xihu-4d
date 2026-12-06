@@ -1713,7 +1713,7 @@ async function build() {
       if (!query.has('noshore')) scene.add(shore); // ?noshore：调试对照（地形格点、植被照样改了，只是不画岸带和驳岸）
       // 湖滨公园（一至五公园，约 1915；2026-12-05 用户审过 design/hubinpark.html："可以了，加到 3D 原图上面去，然后 merge to main"）：
       // 草坪、条石驳岸和矮墙、码头石阶、新栽小树、山石、砖门垛、乱石边花坛、靠路老树；路东一排木店屋（createShophouse）。?nohubin 调试对照
-      if (!query.has('nohubin')) { scene.add(placeHubinPark({ heightAt: terrain.heightAt, groundAt: gAt, terrainMesh: terrain.mesh, vegGroups: [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])] })); tmark('湖滨公园'); }
+      if (!query.has('nohubin')) { scene.add(placeHubinPark({ heightAt: terrain.heightAt, groundAt: gAt, terrainMesh: terrain.mesh, city, vegGroups: [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])] })); tmark('湖滨公园'); }
       // 柳浪闻莺：岸带铺在它上面、岸边地形压到了水下，石板道和树按最终地面重新落地，再沿湖岸种一排柳树（12-03 用户："钱王祠前的路断了""几棵树在水里""没有很多柳树"）
       if (liulangGrp) {
         const llg = liulangGrp, band = query.has('noshore') ? null : (shore.getObjectByName('湖岸岸带') as THREE.Mesh | undefined);
