@@ -75,25 +75,19 @@ export function createGulou(H: HFn, label?: (t: string, x: number, y: number, z:
   const white = new THREE.MeshStandardMaterial({ map: agedWallTexture(1915, 0.45, 0.05, 0.5), color: '#e6e1d6', roughness: 0.95 });
   const dark = new THREE.MeshStandardMaterial({ color: '#191512', roughness: 1, userData: { envScale: 0.05 } });
   const grey = new THREE.MeshStandardMaterial({ color: '#8c8a84', roughness: 0.95, userData: { envScale: 0.3 } });
-  const BW = 20.2, BD = 9.4, H1 = 3.6, H2 = 2.6, B0 = TOP + 0.1; // 照片：楼几乎占满城台面阔；楼底比压顶高 5 厘米
+  const BW = 19.6, BD = 9.4, H1 = 3.6, H2 = 2.6, B0 = TOP + 0.1; // 照片：楼几乎占满城台面阔；楼底比压顶高 5 厘米
   const AX = [-7.35, -2.45, 2.45, 7.35]; // 四个拱、圆窗的中心
   {
     // 下层：正、背两面拱廊墙（4 个圆拱，拱宽 3.0、起拱 2.4），厚 0.45；里面退 1.5 是实墙（深色门窗洞），中间廊下地面
     const holes: [number, number, number][] = AX.map((x) => [x, 3.3, 1.6]); // 12-06 用户："一层还是太高了，稍微矮一点点"——下层 4.4 → 3.6，拱起拱 2.5 → 1.6
-    const loggia = new THREE.MeshStandardMaterial({ color: '#4a423b', roughness: 1, userData: { envScale: 0.1 } }); // 廊里背阴，照片里拱洞是深的
+    // 12-06 用户（对照 1934 照片）："有黑色的拱门，拱门之间还有一条黑色的竖线"：拱洞里一片黑（去掉廊后格子门、栏杆），每根方柱正中一道黑竖条
+    const black = new THREE.MeshStandardMaterial({ color: '#0d0b0a', roughness: 1, userData: { envScale: 0.02 } });
     for (const sz of [-1, 1]) {
       add(wallUV(archedSlab(BW, H1, B0, holes, 0.45, sz * (BD / 2 - 0.225)), B0, H1), white, '下层拱廊');
-      add(box(BW - 0.9, H1 - 0.05, 0.3, 0, B0 + (H1 - 0.05) / 2, sz * (BD / 2 - 1.95)), loggia, '廊后实墙');
-      // 廊后墙上的格子门（原来是黑方块）
-      const lat = new THREE.MeshStandardMaterial({ map: latticeTexture(), color: '#6b5444', roughness: 0.9 });
-      for (const x of AX) { const d = add(new THREE.PlaneGeometry(1.5, 2.3).translate(0, 1.15, 0), lat, '廊后格子门'); d.position.set(x, B0, sz * (BD / 2 - 1.95 + 0.16)); if (sz < 0) d.rotation.y = Math.PI; }
-      // 每个拱下一道矮栏杆（照片 1934：拱洞下半截一道横栏），在拱廊墙里皮往里 0.1，栏高 0.95
-      const zr = sz * (BD / 2 - 0.45 - 0.1);
-      for (const x of AX) {
-        add(box(3.24, 0.1, 0.12, x, B0 + 0.95, zr), grey, '栏杆扶手'); add(box(3.24, 0.1, 0.12, x, B0 + 0.12, zr), grey, '栏杆下槛');
-        for (let k = 0; k < 9; k++) add(box(0.07, 0.73, 0.07, x - 1.4 + k * 0.35, B0 + 0.535, zr), grey, '栏杆望柱');
-      }
-      add(box(BW - 0.9, 0.12, 1.4, 0, B0 + H1 - 0.12, sz * (BD / 2 - 1.1)), white, '廊顶');
+      add(box(BW - 0.9, H1 - 0.05, 0.3, 0, B0 + (H1 - 0.05) / 2, sz * (BD / 2 - 1.95)), black, '廊后实墙');
+      add(box(BW - 0.9, 0.12, 1.4, 0, B0 + H1 - 0.12, sz * (BD / 2 - 1.1)), black, '廊顶');
+      add(box(BW - 0.9, 0.06, 1.4, 0, B0 + 0.03, sz * (BD / 2 - 1.1)), black, '廊地');
+      for (const x of [-9.4, -4.9, 0, 4.9, 9.4]) add(box(0.15, H1 - 0.35, 0.02, x, B0 + (H1 - 0.35) / 2 + 0.05, sz * (BD / 2 + 0.01)), black, '方柱黑竖线');
     }
     // 两山墙（下层）：各开一樘方窗（1933 照片侧面）
     for (const sx of [-1, 1]) {
@@ -101,7 +95,7 @@ export function createGulou(H: HFn, label?: (t: string, x: number, y: number, z:
       if (sx < 0) add(box(0.02, 1.3, 1.2, sx * (BW / 2 + 0.01), B0 + 1.9, 0), dark, '山墙方窗');
     }
     // 西山墙（+x，对着台阶上来）开一扇门 [推测]
-    { const lat = new THREE.MeshStandardMaterial({ map: latticeTexture(), color: '#6b5444', roughness: 0.9 }); const d = add(new THREE.PlaneGeometry(1.4, 2.4).translate(0, 1.2, 0), lat, '山墙门'); d.position.set(BW / 2 + 0.1, B0, 2.6); d.rotation.y = Math.PI / 2; for (const dz of [-0.78, 0.78]) add(box(0.12, 2.55, 0.16, BW / 2 + 0.06, B0 + 1.275, 2.6 + dz), grey, '门框'); add(box(0.16, 0.16, 1.8, BW / 2 + 0.1, B0 + 2.5, 2.6), grey, '门框上槛'); /* 上槛比立柱厚 4 厘米（Z01） */ }
+    { const lat = new THREE.MeshStandardMaterial({ map: latticeTexture(), color: '#6b5444', roughness: 0.9 }); const d = add(new THREE.PlaneGeometry(1.4, 2.4).translate(0, 1.2, 0), lat, '山墙门'); d.position.set(BW / 2 + 0.1, B0, 3.6); d.rotation.y = Math.PI / 2; for (const dz of [-0.78, 0.78]) add(box(0.12, 2.55, 0.16, BW / 2 + 0.06, B0 + 1.275, 3.6 + dz), grey, '门框'); add(box(0.16, 0.16, 1.8, BW / 2 + 0.1, B0 + 2.5, 3.6), grey, '门框上槛'); /* 上槛比立柱厚 4 厘米（Z01） */ }
     // 楼层腰线
     add(meterUV(box(BW + 0.3, 0.22, BD + 0.3, 0, B0 + H1 + 0.08, 0), 1), grey, '腰线');
     // 上层：白墙箱体，正背各 4 个圆窗（对着下面的拱）、两山各 2 个
@@ -140,24 +134,46 @@ export function createGulou(H: HFn, label?: (t: string, x: number, y: number, z:
     label?.('白楼（下层四拱、上层圆窗）[1933 照片]', 0, R0 + RH + 3, 0);
   }
 
-  // ---- 上台的石阶（马道）[推测：照片看不到，按城门楼常例]（用户 12-06："你这鼓楼怎么上去啊？"）：
-  // 城台西侧（+x，靠吴山）贴着台身一道条石台阶，从南头街面往北上到台顶西北角；中间一个平台；外沿一道阶梯形护墙。每级从脚下最低地面砌起，不悬空。
+  // ---- 台顶垛墙（用户 12-06："台子上面没有城垛子"）：沿城台四边一圈，底墙高 1.0、上面垛子 0.6（垛宽 0.9、垛口 0.5），厚 0.45，外皮和台身外皮齐（压顶出 0.2 在外）；
+  // 西侧（+x）对着台阶顶平台开口。楼和垛墙之间留一圈走道
+  const WT = TOP + 0.05, WH = 1.0, MH = 0.6, WTh = 0.45, OPEN: [number, number] = [3.0, 5.2]; // 西侧开口的 z 范围
   {
-    const x0 = PW / 2 + 0.25, w = 1.8, xc = x0 + w / 2, rise = TOP + 0.03 - Y0, n = Math.ceil(rise / 0.16), r = rise / n, tr = 0.3, land = 1.2, half = Math.floor(n / 2);
-    const run = (n - 1) * tr + land, zTop = PD / 2 - 0.4, zStart = zTop - run; // 最上一级落在台顶西北角
-    let z = zStart;
-    const step = (z0: number, z1: number, top: number, nm: string) => {
-      let lo = Infinity; for (let zz = z0; zz <= z1 + 1e-6; zz += 0.3) for (const xx of [x0, x0 + w]) lo = Math.min(lo, G(xx, zz));
-      const b = Math.min(lo, Y0) - 0.3;
-      add(meterUV(box(w, top - b, z1 - z0, xc, (top + b) / 2, (z0 + z1) / 2), 1), M.slab, nm);
-      add(meterUV(box(0.3, top + 0.95 - b, z1 - z0, x0 + w + 0.15, (top + 0.95 + b) / 2, (z0 + z1) / 2), 1), M.rubble, '台阶护墙'); // 护墙一段接一段，端面对端面（不重叠，侧面不叠面）
+    const seg = (x0: number, z0: number, x1: number, z1: number) => { // 一段垛墙（轴对齐）：底墙 + 垛子（垛子比底墙窄 4 厘米、往下插 2 厘米，不同平面）
+      const lx = x1 - x0, lz = z1 - z0, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+      add(meterUV(box(lx, WH + 0.05, lz, cx, WT - 0.05 + (WH + 0.05) / 2, cz), 2), stoneMat, '垛墙');
+      const along = lx > lz ? lx : lz, nM = Math.max(1, Math.floor((along + 0.5) / 1.4));
+      const start = -(nM * 1.4 - 0.5) / 2;
+      for (let k = 0; k < nM; k++) {
+        const o = start + k * 1.4 + 0.45;
+        if (lx > lz) add(meterUV(box(0.9, MH + 0.02, lz - 0.04, cx + o, WT + WH + MH / 2 - 0.01, cz), 1), stoneMat, '垛子');
+        else add(meterUV(box(lx - 0.04, MH + 0.02, 0.9, cx, WT + WH + MH / 2 - 0.01, cz + o), 1), stoneMat, '垛子');
+      }
     };
-    for (let k = 1; k <= n; k++) {
-      const top = Y0 + k * r - (k === n ? 0.02 : 0);
-      const len = k === half ? land : tr;
-      step(z, z + len, top, k === half ? '台阶平台' : '台阶');
-      z += len;
-    }
+    const X = PW / 2, Z = PD / 2;
+    seg(-X, Z - WTh, X, Z); seg(-X, -Z, X, -Z + WTh); // 北、南（正面、背面）全长
+    seg(-X + 0.02, -Z + WTh, -X + WTh, Z - WTh); // 东侧：夹在南北两段之间，外皮缩 2 厘米
+    seg(X - WTh, -Z + WTh, X - 0.02, OPEN[0]); seg(X - WTh, OPEN[1], X - 0.02, Z - WTh); // 西侧两段，中间是台阶口
+  }
+
+  // ---- 上台的石阶（马道）[推测：照片看不到，按城门楼常例]（用户 12-06："你这鼓楼怎么上去啊？"）：城台西侧（+x，靠吴山）贴台身一道条石台阶，
+  // 从南头街面往北上，中间一个歇脚平台，最上面一个和台顶走道同高的平台贴着城台边，对着西侧垛墙的口走进台顶（用户 12-06："楼梯到台子上面的衔接好像也没衔接好"）。
+  // 外沿阶梯形护墙一直接到垛墙。每级从脚下最低地面砌起，不悬空
+  {
+    const x0 = PW / 2 + 0.21, w = 1.9, xc = x0 + w / 2, LT = WT; // 顶平台面 = 压顶面（台顶走道）
+    const rise = LT - Y0, n = Math.ceil(rise / 0.16), r = rise / n, tr = 0.3, land = 1.2, half = Math.floor(n / 2), topLen = OPEN[1] - OPEN[0] + 0.6;
+    const zTopEnd = OPEN[1] + 0.3, zTop0 = zTopEnd - topLen, zStart = zTop0 - ((n - 2) * tr + land);
+    const pw = 0.3, px = x0 + w + pw / 2;
+    const footAt = (z0: number, z1: number) => { let lo = Infinity; for (let zz = z0; zz <= z1 + 1e-6; zz += 0.3) for (const xx of [x0, x0 + w + pw]) lo = Math.min(lo, G(xx, zz)); return Math.min(lo, Y0) - 0.3; };
+    const step = (z0: number, z1: number, top: number, nm: string) => {
+      const b = footAt(z0, z1);
+      add(meterUV(box(w, top - b, z1 - z0, xc, (top + b) / 2, (z0 + z1) / 2), 1), M.slab, nm);
+      add(meterUV(box(pw, top + 0.95 - b, z1 - z0, px, (top + 0.95 + b) / 2, (z0 + z1) / 2), 1), M.rubble, '台阶护墙'); // 一段接一段，端面对端面
+    };
+    let z = zStart;
+    for (let k = 1; k < n; k++) { const len = k === half ? land : tr; step(z, z + len, Y0 + k * r, k === half ? '台阶平台' : '台阶'); z += len; }
+    // 顶平台：面和压顶面同高、紧贴压顶外沿（x 从压顶外沿 + 1 厘米起），对着垛墙口；外沿护墙接着往北，北头护墙折回贴到台身，高到垛墙底墙顶
+    step(zTop0, zTopEnd, LT, '台阶顶平台');
+    { const b = footAt(zTopEnd, zTopEnd + 0.3); add(meterUV(box(w + pw, WT + WH - b, 0.3, x0 + (w + pw) / 2, (WT + WH + b) / 2, zTopEnd + 0.15), 1), M.rubble, '台阶护墙（北头折回）'); }
     label?.('上台石阶 [推测]', xc + 2, Y0 + 5, 0);
   }
   // 墙外（御街、店屋）不做，主地图里有城里的街和房子

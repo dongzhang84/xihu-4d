@@ -7,7 +7,7 @@ import { createGulou, glToW } from '../landmarks/gulou';
 
 /**
  * 杭州鼓楼（约 1915）设计稿（design/gulou.html，2026-12-06 设计稿 1）。独立页面，不进主地图。考据 docs/research/鼓楼.md。
- * ?view=bird | north（御街北边往南看，1933 照片的角度）| front（正面近看，1934 照片）| side | top；?labels=0|1
+ * ?view=bird | north（御街北边往南看，1933 照片的角度）| front（正面近看，1934 照片）| side | stair（台阶顶接台）| top；?labels=0|1
  */
 const { query, scene, label, labels, light, views, run, V } = setupPage();
 const [meta, buf] = await fetchTerrainData(import.meta.env.BASE_URL);
@@ -38,6 +38,7 @@ views({
   north: [L(-3, Y + 1.7, 32), L(0, Y + 9, 0)], // 御街北边往南看（1933 照片）
   front: [L(0, Y + 3, 24), L(0, Y + 11, 0)], // 正面近看（1934 照片）
   side: [L(30, Y + 6, 4), L(0, Y + 10, 0)],
+  stair: [L(22, Y + 15, 12), L(11, Y + 8.5, 3)], // 西侧台阶顶、垛墙口（12-06）
   top: [L(0, Y + 80, 0.01), L(0, Y, 0)],
 }, 'bird');
 run(() => {});
