@@ -36,6 +36,8 @@ export interface GardenWallParams {
   aged?: number;
   /** 云墙（波浪形墙顶，2026-12-05 抱朴道院"龙墙"）：墙顶按沿墙弧长起伏，amp 起伏高、len 一个波的长度；墙线改成每 0.5 米取一点 */
   wave?: { amp: number; len: number };
+  /** 檐下白粉线脚（不给 = 有）。2026-12-05 昭庆寺（用户："屋檐下白色的一条是什么，去掉"）给 false */
+  band?: boolean;
 }
 
 /**
@@ -285,7 +287,7 @@ export function createGardenWall(p: GardenWallParams, groundAt: (x: number, z: n
     // 檐下白粉线脚。断头处往里收 6 厘米：原来和墙身端面同平面会闪（2026-12-04，Z01）；闭合的一圈（首尾同点）不收
     const shut = pts.length > 2 && pts[0][0] === pts[pts.length - 1][0] && pts[0][1] === pts[pts.length - 1][1];
     const cut = (q: [number, number][], s: number): [number, number][] => { if (shut || q.length < 2) return q; const r2 = q.map((v) => [v[0], v[1]] as [number, number]); for (const [e, o] of [[0, 1], [r2.length - 1, r2.length - 2]]) { const l = Math.hypot(r2[o][0] - r2[e][0], r2[o][1] - r2[e][1]) || 1; r2[e] = [r2[e][0] + ((r2[o][0] - r2[e][0]) / l) * s, r2[e][1] + ((r2[o][1] - r2[e][1]) / l) * s]; } return r2; };
-    corbels.push(wallBody(cut(pts, 0.06), T / 2 + 0.05, gs.map((y) => y + H - 0.14), gs.map((y) => y + H - 0.04)));
+    if (p.band !== false) corbels.push(wallBody(cut(pts, 0.06), T / 2 + 0.05, gs.map((y) => y + H - 0.14), gs.map((y) => y + H - 0.04)));
     const cap = gableCap(pts, gs.map((y) => y + H), EAVE, RISE);
     roofs.push(cap.roof); unders.push(cap.under); ridges.push(cap.ridge);
     // 草：墙脚成丛（两侧），墙帽上偶尔几根
