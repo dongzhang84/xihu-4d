@@ -35,8 +35,9 @@ export function createDemo(keys: DemoKey[], captions: DemoCaption[], fadeIn = 0.
   // 地名：画面最右边，竖排从上往下，大字；白字、笔画外描一圈黑边，没有框和底板
   // （用户 2026-12-01：原来左下角的小字没人看得到；"黑框白底"指白字黑描边，不是方框）
   cap.style.cssText = 'position:fixed;right:5vw;top:50%;transform:translateY(-50%);writing-mode:vertical-rl;text-orientation:upright;' +
-    'color:#fff;font:700 7vh/1 "Songti SC","STSong","Noto Serif CJK SC",serif;letter-spacing:.3em;' +
-    '-webkit-text-stroke:0.55vh #000;paint-order:stroke fill;text-shadow:0 0 0.6vh rgba(0,0,0,.35);opacity:0;pointer-events:none;z-index:9';
+    'color:#fff;font:700 10vh/1 "Songti SC","STSong","Noto Serif CJK SC",serif;letter-spacing:.3em;' +
+    // 12-06 第三集杭州城（用户："字还是写得太小了……白房子比较多，看不太清"，选 A）：7vh → 10vh，描边 0.55 → 1.1，外面一圈半透明黑柔光
+    'white-space:nowrap;-webkit-text-stroke:1.1vh #000;paint-order:stroke fill;text-shadow:0 0 1.5vh rgba(0,0,0,.6),0 0 0.6vh rgba(0,0,0,.5);opacity:0;pointer-events:none;z-index:9';
   const fade = document.createElement('div');
   fade.style.cssText = 'position:fixed;inset:0;background:#000;opacity:1;pointer-events:none;z-index:10';
   document.body.append(cap, fade);
