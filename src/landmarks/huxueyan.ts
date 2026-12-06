@@ -174,6 +174,8 @@ export function createHuxueyan(H: HFn, label?: (t: string, x: number, y: number,
     capGeos.length = 0; wallSeg([cx - ux * W / 2, cz - uz * W / 2], [cx + ux * W / 2, cz + uz * W / 2], top, 0.7, name, false); // 门墙顶瓦檐
     add(mergeGeometries(capGeos.map((q) => (q.index ? q.toNonIndexed() : q))), tileMat, name + '瓦檐');
     label?.(name + ' [推测]', cx + (-uz) * 3, top + 2.5, cz + ux * 3);
+    // 门墙里面也要有门（用户 12-06："你的围墙的门，在围墙内没有门"）：里皮上画门框、板门，门底 = 院里地坪，门顶和外面同高。门里差得多的（后门）门画在台阶井里
+    if (FL - S < 0.5) paintDoor(cx + uz * 0.35, cz - ux * 0.35, uz, -ux, dw, S + dh - FL, name + '（里面）');
   };
   wallGate(OUT[0], OUT[1], (92.5 - OUT[0][0]) / (OUT[1][0] - OUT[0][0]), 4.6, FL + 9.6, 1.5, 2.8, '东院侧门（元宝街）'); // 对着东院一进
   wallGate(OUT[2], OUT[3], BK.t, 4.2, FL + 9.6, 1.4, 2.7, '后门（北墙）'); // 对着东院二进，挑水运柴
@@ -208,6 +210,7 @@ export function createHuxueyan(H: HFn, label?: (t: string, x: number, y: number,
     const grey = new THREE.MeshStandardMaterial({ color: '#77756e', roughness: 0.95, userData: { envScale: 0.3 } });
     add(meterUV(box(3.2, 4.2, 0.2, GX, S + 2.1 - 0.02, -2.55), 1), grey, '青砖门框');
     add(box(2.1, 3.3, 0.02, GX, S + 1.65, -2.43), doorDark, '黑漆板门');
+    paintDoor(GX, -3.35, 0, -1, 2.1, S + 3.3 - FL, '大门（里面）'); // 门墙里皮（厚 0.7）上画门，门底 = 院里地坪（用户 12-06）
     add(meterUV(box(4.6, 1.6, 0.34, GX, S + 5.0, -3 + 0.5), 1), grey, '砖雕门罩');
     add(meterUV(box(5.4, 0.22, 0.9, GX, S + 5.95, -3 + 0.6), 1), grey, '门罩檐口');
     const L = 5.8, y0 = S + 6.05, ch = 0.5, cw = 0.8, z0 = -3 + 0.62;

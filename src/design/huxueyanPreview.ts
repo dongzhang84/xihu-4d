@@ -9,7 +9,7 @@ import { createHuxueyan, hxyToW, huxueyanRocks, hxyInside } from '../landmarks/h
 
 /**
  * 胡雪岩故居（约 1915）设计稿（design/huxueyan.html，2026-12-05 设计稿 1）。独立页面，不进主地图。考据 docs/research/胡雪岩故居.md。
- * ?view=bird（东南方鸟瞰）| top（北在上）| street（元宝街看大门）| garden（池南楼厅前看芝园）| axis（中轴轿厅前）| court（东院天井）| side（东院侧门）| back（后门）| sw（西南墙角）| pit（后门里台阶井）| path（芝园小路）；?labels=0|1
+ * ?view=bird（东南方鸟瞰）| top（北在上）| street（元宝街看大门）| garden（池南楼厅前看芝园）| axis（中轴轿厅前）| court（东院天井）| side（东院侧门）| back（后门）| sw（西南墙角）| pit（后门里台阶井）| path（芝园小路）| gatein（大门里面）| sidein（侧门里面）；?labels=0|1
  */
 const { query, scene, atmo, label, labels, light, views, run, V } = setupPage();
 const rocksReady = prebuildTaihu(huxueyanRocks()); // 太湖石后台先算（P05）
@@ -54,5 +54,7 @@ views({
   sw: [L(-10, FL + 12, 8), L(10, FL + 4, -20)], // 西南墙角
   pit: [L(100, FL + 3.6, -69.2), L(92, FL - 1.2, -70.5)], // 后门里台阶井
   path: [L(41, FL + 11, -21), L(24, FL, -32)], // 芝园泥地、铺石小路
+  gatein: [L(51, FL + 1.8, -5.6), L(58, FL + 2, -3.3)], // 大门里面
+  sidein: [L(86, FL + 1.7, -3.9), L(92.5, FL + 1.5, -3.3)], // 东院侧门里面（墙和东院南排之间的夹弄）
 }, 'bird');
 run(() => {});
