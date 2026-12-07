@@ -7,3 +7,4 @@ videos/frames/
 videos/*.mp4
 checks/
 dist-prof
+.worktrees/
