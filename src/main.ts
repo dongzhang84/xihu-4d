@@ -285,7 +285,13 @@ async function build() {
   const guoRocks = guozhuangRocks(guozhuangData as unknown as GuoData & { pools: { name: string; rect: number[] }[] }).map((r) => [r.h, r.seed] as [number, number]);
   const yuRocks = yulouRocks(yulouData);
   const wlRocks = wenlangeRocks(wenlanData as unknown as WenlanData);
-  prebuildTaihu([...santanRocks, ...huagangRocks, ...jiangRocks, ...liulangRocks, ...guoRocks, ...yuRocks, ...wlRocks, ...BAOPU_ROCKS, ...LJ_ROCKS, ...ZG_TAIHU.map(([, , h, sd]) => [h, sd] as [number, number]), ...huxueyanRocks()]);
+  { // ?stream 时张公祠在核心里（断桥碑亭），它的太湖石排到三潭后面先算，不然核心要干等后台把前面八处的石头算完（2026-12-07 实测多等 1.4 秒）。石头形状只由 (高, 种子) 定，先后不影响结果
+    const zgR = ZG_TAIHU.map(([, , h, sd]) => [h, sd] as [number, number]);
+    const streamOrder = query.has('stream') && !query.has('demo') && !query.has('nostage');
+    prebuildTaihu(streamOrder
+      ? [...santanRocks, ...zgR, ...huagangRocks, ...jiangRocks, ...liulangRocks, ...guoRocks, ...yuRocks, ...wlRocks, ...BAOPU_ROCKS, ...LJ_ROCKS, ...huxueyanRocks()]
+      : [...santanRocks, ...huagangRocks, ...jiangRocks, ...liulangRocks, ...guoRocks, ...yuRocks, ...wlRocks, ...BAOPU_ROCKS, ...LJ_ROCKS, ...zgR, ...huxueyanRocks()]);
+  }
   setMaxAnisotropy(renderer.capabilities.getMaxAnisotropy());
   // 后面要用的贴图、数据一开始就同时发出请求（12-03 加载优化：原来一批下完再下一批，石径贴图还在生成断桥以后才开始下），下面照原来的顺序 await
   const preStone = Promise.all([
@@ -799,7 +805,8 @@ async function build() {
   tmark('随机植被清理、白堤大树');
   // ?stream（2026-12-06 性能 Part IV 小步 5，用户选做法 C）：第一帧之前只生成核心部分，其余景点（连同它们改地形、清树）第一帧以后在后台一个个补。用户看过再改成默认
   const STREAM = query.has('stream') && !query.has('demo') && !query.has('nostage');
-  const STREAM_CORE = new Set(['平湖秋月', '等后台太湖石', '三潭印月', '湖心亭、阮公墩', '保俶塔', '保俶塔周边', '雷峰塔、南屏碑亭']);
+  // 张公祠也进核心（2026-12-07 第二方测：它补上来时削低北岸、断桥碑亭在开场画面前面往下沉约一米。用户：“只修碑亭”）
+  const STREAM_CORE = new Set(['平湖秋月', '等后台太湖石', '三潭印月', '湖心亭、阮公墩', '保俶塔', '保俶塔周边', '雷峰塔、南屏碑亭', '张公祠']);
   const later: { name: string; run: () => Promise<void> }[] = [];
   /** ?stream 后台补景点时，大景点内部分段让一帧（小步 7） */
   const streamSlice = () => new Promise<void>((r) => requestAnimationFrame(() => setTimeout(r, 0)));
