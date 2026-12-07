@@ -8,6 +8,12 @@
 
 ---
 
+## 2026-12-06 文档全面对齐；规矩 17 改成不开新文件夹
+
+用户："你看一下所有的 documentation 都 up to date"、"你尽量不要再开新的文件夹了"。`check:docs` 原来 1 错 5 提醒：杭州城 README v38、DAILY 只到 v37；DAILY 没有城站、铁路；上天竺、中天竺、放鹤亭 design/README 放的是设计稿图。补 DAILY 三行、杭州城 v39（随鼓楼，鼓楼进主地图时院落让开没记）、主地图截三张（`?go=景点`）、docs/README 补 `flow/`。现在 0 错 0 提醒。规矩 17 从"工作目录开在 .worktrees/、用完删"改成"不开，就在 xihu-4d 里做、只 add 自己的文件、推前 pull --rebase"，这次就是这样做的。
+
+---
+
 ## 2026-12-06 清理 26 个工作目录、规矩 17
 
 用户："去 Projects 看，怎么多出了那么多 xihu 的暂时的 project 文件夹，怎么回事？""删除这些文件夹之前，你要告诉我为什么"。原因：几个会话同时做景点，一个目录不能同时签出几个分支，每个会话就 `git worktree add ../xihu-4d-景点` 开一个；规矩只写了"在分支上做"，没写合并后删，开在 `~/Projects` 根下（没用 Claude Code 自带的工作目录功能）。12-03 开 3 个、12-04 9 个、12-05 5 个、12-06 7 个（其中 huxueyan、gulou、docflow 三个是我开的）。处理：删 21 个已合并且干净的（逐个用 `git worktree remove`，有改动的会拒绝）；留 render、baiyunan、main。规矩 17：开在 `.worktrees/`、合并后删、只删自己的。
