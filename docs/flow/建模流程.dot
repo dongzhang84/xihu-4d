@@ -1,0 +1,58 @@
+digraph G {
+  graph [rankdir=TB, fontname="Hiragino Sans GB", nodesep=0.35, ranksep=0.32, pad=0.3, bgcolor="white"];
+  node [fontname="Hiragino Sans GB", fontsize=12, style="filled,rounded", penwidth=1.4, margin="0.18,0.08"];
+  edge [fontname="Hiragino Sans GB", fontsize=11, color="#555555", arrowsize=0.8];
+  open [label="在 xihu-4d 目录\n开一个 Claude Code 会话", shape=box, fillcolor="#fce5cd", color="#b45f06", style="filled,rounded"];
+  claude [label="自动读入 CLAUDE.md（规矩）\n中文；改之前先复述；每轮一版（规矩 11）；\ndesign/README 最多三张图（13）；禁止挖山（16）……", shape=box, fillcolor="#e8e8e8", color="#666666", style="filled,rounded"];
+  ask [label="用户说：\"/new-landmark 鼓楼\"\n或\"研究某某，然后建模\"\"做某某景点\"", shape=box, fillcolor="#fce5cd", color="#b45f06", style="filled,rounded"];
+  is_new [label="是新建 / 重做景点？", shape=diamond, fillcolor="#e8e8e8", color="#666666", style="filled"];
+  other [label="别的事：照 CLAUDE.md 规矩做", shape=box, fillcolor="#e8e8e8", color="#666666", style="filled,rounded"];
+  skill [label="加载 /new-landmark 技能\n.claude/skills/new-landmark/SKILL.md\n（通用做法 + 本项目约定）", shape=box, fillcolor="#e8e8e8", color="#666666", style="filled,rounded"];
+  s1 [label="① 调研卡\n老照片、OSM 定位、文献\ndocs/research/景点名.md", shape=box, fillcolor="#cfe2f3", color="#1155cc", style="filled,rounded"];
+  w1 [label="用户看调研结论\n说\"开始建模\"", shape=box, fillcolor="#fff2cc", color="#bf9000", style="filled,rounded"];
+  s2 [label="② 设计页（不进主地图）\ndesign/景点.html\n和老照片同角度截图对照", shape=box, fillcolor="#cfe2f3", color="#1155cc", style="filled,rounded"];
+  c2 [label="自查：叠面 0、\n各机位截图看一遍、页面不报错", shape=box, fillcolor="#d9ead3", color="#38761d", style="filled,rounded"];
+  w2 [label="用户审设计页", shape=box, fillcolor="#fff2cc", color="#bf9000", style="filled,rounded"];
+  r2 [label="复述 → 用户说\"改\" → 改\n（每一轮算一版）", shape=box, fillcolor="#cfe2f3", color="#1155cc", style="filled,rounded"];
+  s3 [label="③ 主地图打地基\n在主地图里量地面、路、河；\n周围院落让开；只垫不挖", shape=box, fillcolor="#cfe2f3", color="#1155cc", style="filled,rounded"];
+  w3 [label="用户看地基", shape=box, fillcolor="#fff2cc", color="#bf9000", style="filled,rounded"];
+  s4 [label="④ 盖房子\n主地图放全套，合进 main", shape=box, fillcolor="#cfe2f3", color="#1155cc", style="filled,rounded"];
+  w4 [label="用户在主地图里看", shape=box, fillcolor="#fff2cc", color="#bf9000", style="filled,rounded"];
+  s5 [label="⑤ 之后每轮意见\n复述 → 改 → 自查（每轮一版）", shape=box, fillcolor="#cfe2f3", color="#1155cc", style="filled,rounded"];
+  docs [label="每一版都做：四份文档同步\nREADME 版本表 · CHANGELOG · DAILY · design/README\n+ devlog", shape=box, fillcolor="#d9ead3", color="#38761d", style="filled,rounded"];
+  cd [label="npm run check:docs\n有 ✗ 吗？", shape=diamond, fillcolor="#d9ead3", color="#38761d", style="filled"];
+  fix [label="先改掉 ✗，不提交、不推", shape=box, fillcolor="#d9ead3", color="#38761d", style="filled,rounded"];
+  push [label="提交、合进 main、推上去", shape=box, fillcolor="#d9ead3", color="#38761d", style="filled,rounded"];
+  open -> claude;
+  claude -> ask;
+  ask -> is_new;
+  is_new -> skill [label=" 是 "];
+  is_new -> other [label=" 不是 "];
+  skill -> s1;
+  s1 -> w1;
+  w1 -> s2;
+  s2 -> c2;
+  c2 -> w2;
+  w2 -> r2 [label=" 有意见 "];
+  r2 -> c2 [label=" 改完 "];
+  w2 -> s3 [label=" 可以了，打地基 "];
+  s3 -> w3;
+  w3 -> s3 [label=" 有意见，改 "];
+  w3 -> s4 [label=" 地基对了 "];
+  s4 -> w4;
+  w4 -> s5 [label=" 有意见 "];
+  s5 -> w4 [label=" 改完上线 "];
+  cd -> fix [label=" 有 "];
+  fix -> cd;
+  cd -> push [label=" 没有 "];
+  r2 -> docs [style=dashed, color="#38761d", constraint=false];
+  s3 -> docs [style=dashed, color="#38761d", constraint=false];
+  s4 -> docs [style=dashed, color="#38761d", constraint=false];
+  s5 -> docs [style=dashed, color="#38761d", constraint=false];
+  docs -> cd [color="#38761d"];
+  { rank=same; is_new; other; }
+  { rank=same; w2; r2; }
+  { rank=same; s5; docs; }
+  legend [shape=plaintext, style="", label=<<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="3"><TR><TD COLSPAN="2"><B>图例</B></TD></TR><TR><TD BGCOLOR="#e8e8e8" WIDTH="18"> </TD><TD ALIGN="LEFT"> Claude Code 自动做</TD></TR><TR><TD BGCOLOR="#fce5cd" WIDTH="18"> </TD><TD ALIGN="LEFT"> 用户</TD></TR><TR><TD BGCOLOR="#cfe2f3" WIDTH="18"> </TD><TD ALIGN="LEFT"> /new-landmark 技能里的步骤</TD></TR><TR><TD BGCOLOR="#fff2cc" WIDTH="18"> </TD><TD ALIGN="LEFT"> 停下来等用户</TD></TR><TR><TD BGCOLOR="#d9ead3" WIDTH="18"> </TD><TD ALIGN="LEFT"> 自查、记账</TD></TR><TR><TD>⇢</TD><TD ALIGN="LEFT"> 虚线：每一版都要做的记账</TD></TR></TABLE>>];
+  { rank=same; open; legend; }
+}
