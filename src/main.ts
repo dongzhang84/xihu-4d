@@ -797,6 +797,9 @@ async function build() {
   }
 
   tmark('随机植被清理、白堤大树');
+  // 生成任务（2026-12-06 性能 Part IV 小步 2，docs/性能诊断和优化-2026-12-06.md 第 20 节）：每个景点一段，现在仍按原顺序立刻做完，以后改成先出核心、后台补、插队
+  const seg = async <T,>(name: string, run: () => Promise<T> | T): Promise<T> => { const r = await run(); tmark(name); return r; };
+  await seg('平湖秋月', async () => {
   // 平湖秋月（1915 年前后；data/features/pinghuqiuyue.json、docs/research/平湖秋月.md）
   {
     const pq = pinghu.placement, rotY = (pq.headingDeg * Math.PI) / 180;
@@ -846,9 +849,11 @@ async function build() {
     });
   }
 
-  tmark('平湖秋月');
+  });
+  await seg('等后台太湖石', async () => {
   await prebuildTaihu(santanRocks);
-  tmark('等后台太湖石');
+  });
+  let { bridgeJoints, headCheck, railJoints, santanGrp, yudaiCheck } = await seg('三潭印月', async () => {
   // 三潭印月（小瀛洲）：三座石塔、曲桥平桥、亭、厅堂、九狮石、岛上的树（data/features/santanyinyue.json、docs/research/三潭印月.md）
   // 自查用：每座桥两头接没接上（[桥名, 哪头, 离接点 / 陆地的距离（米）]），check.mjs 读，> 0.1 米报错（踩坑清单 B01）
   const bridgeJoints: [string, string, number][] = [];
@@ -1306,10 +1311,13 @@ async function build() {
     if (pond) plant(pond as [number, number][], -4, 16, () => { const u = rr(); return u < 0.35 ? ['big', 0.75 + rr() * 0.3] : u < 0.6 ? ['broad', 0.8 + rr() * 0.3] : u < 0.8 ? ['willow', 0.8 + rr() * 0.3] : ['tall', 0.8 + rr() * 0.2]; });
   }
 
-  tmark('三潭印月');
+  return { bridgeJoints, headCheck, railJoints, santanGrp, yudaiCheck };
+  });
+  await seg('等后台太湖石（花港）', async () => {
   // 花港观鱼（约 1915 年：康熙御碑亭一带的半荒小园；data/features/huagang.json、docs/research/花港观鱼.md）
   await prebuildTaihu(huagangRocks);
-  tmark('等后台太湖石（花港）');
+  });
+  const { huagangGrp, yudaiGrp } = await seg('花港观鱼、玉带桥、金沙堤', async () => {
   const huagangGrp = createHuagang(huagangData as unknown as HuagangData, { heightAt: terrain.heightAt, stone: bridgeMats.deck, wallStone: bridgeMats.wall, grass,
     // 定香桥落岸（R2-2）：苏堤堤面上返回堤面高，岸上返回地形高，水里 null
     landAt: (x, z) => {
@@ -1485,7 +1493,9 @@ async function build() {
     }
   }
 
-  tmark('花港观鱼、玉带桥、金沙堤');
+  return { huagangGrp, yudaiGrp };
+  });
+  const { HX } = await seg('湖心亭、阮公墩', async () => {
   // 湖心亭、阮公墩（12-03 用户审过设计稿 design/huxin.html："放进 3D 大图吧"）：模型原来的两个岛是今天的大小（OSM，1982、1991–93 年扩过），
   // 整个压到水下 1.5 米（岛外 15 米内也压，免得 12.5 米格子的斜面露出水面），再放按 1937 年面积缩小的两个岛；岛上和周围的随机树缩成 0（T03）
   const HX = huxinData as unknown as HuxinData;
@@ -1511,7 +1521,9 @@ async function build() {
     console.log('[湖心亭] 压低格点', n, '清树', hid, '湖心亭树', hx.userData.trees);
   }
 
-  tmark('湖心亭、阮公墩');
+  return { HX };
+  });
+  const { LIUHE, liuheY } = await seg('六和塔', async () => {
   // 六和塔（12-03 用户审过样板 design/liuhe.html："可以，画到 3D 大图上吧"）：月轮山半坡，OSM way 159184108 的位置，一面朝南对江。
   // 塔基顶面取塔心地面高；半径 19 米内的地形格点整平到塔基下面（西边挖、东边填），19–36 米顺回原坡；随机树：塔基外 7 米内缩成 0，顺坡区的跟着地面挪（T03）
   const LIUHE = { x: -1961.3, z: 6957.5 };
@@ -1546,7 +1558,9 @@ async function build() {
     console.log('[六和塔] 塔基', liuheY.toFixed(1), '米，通高', (pg.userData.height as number).toFixed(1), '整平格点', n, '清树', hid, '挪树', moved);
   }
 
-  tmark('六和塔');
+  return { LIUHE, liuheY };
+  });
+  await seg('钱塘江', async () => {
   // 钱塘江（12-03 用户："北岸的东西暂时不做，只画钱塘江。按规矩用和西湖同一套反光倒影的水，但是水的波涛要比西湖猛很多"）：
   // 1937 日本 1:20000 图描的江面（data/features/qiantang.json），水面比西湖低 3 米；同一套 Water（反光、倒影、太阳碎闪），浪大：
   // 法线水平分量 2.2（西湖 0.45）、浪纹尺度 1.6（西湖 6，越小浪越大）、倒影扭曲 3.5（西湖 0.35）、浪走得快一倍。倒影图 512（浪碎，看不出分辨率），镜头离江 6 公里内才更新
@@ -1565,7 +1579,8 @@ async function build() {
     console.log('[钱塘江] 岸线', Math.round(qt.group.userData.bankLen), '米，压低格点', qt.group.userData.terrainChanged, '清树', qt.group.userData.vegHidden);
   }
 
-  tmark('钱塘江');
+  });
+  await seg('六和塔上山路', async () => {
   // 六和塔上山石阶路（12-03 用户："六和塔是不是有一条小路从江边一直到塔下面？"→ 考证后"改"）：1891 Moule 照片里从江边之字形绕上山坡到塔脚的石砌台阶路，
   // 路边一段段挡土墙（景点卡 docs/research/六和塔.md 第 14 节）。走法 [推测]：塔基东南出来，往西南斜下 → 折回东北 → 折向西南 → 下到江边，每段顺坡斜着走。
   // 要在钱塘江、六和塔两处改完地形以后做（按地形网格当前的高度铺）
@@ -1611,7 +1626,8 @@ async function build() {
     console.log('[六和塔] 上山路', Math.round(line.length * 0.5), '米，挡土墙', wallG.length, '段，清树', hid, '，高差', roadY(...W[0]).toFixed(1), '→', roadY(...W[W.length - 1]).toFixed(1));
   }
 
-  tmark('六和塔上山路');
+  });
+  let { QW_FLOOR, liulangGrp, qianwangci, qwD, qwDist, qwWorld, qwX0, qwX1, qwZ0, qwZ1, terrainExact } = await seg('柳浪闻莺', async () => {
   // 钱王祠（表忠观，约 1915；2026-12-03 设计稿 design/qianwangci.html 审过后放进主地图；考据 docs/research/钱王祠.md）：
   // 按 1928 年 1:5000 图。原点 = 柳浪闻莺的祠门，Z 沿中轴往里（东南偏东），X 往北。院子整平到门口高（地面约 2.3 米），
   // 院墙外一圈 12.5 米同高，再往外每米最多升 0.3 米接回原地形（同白云庵，不出陡坎）。运行时压地形，不改高度图
@@ -1683,7 +1699,8 @@ async function build() {
     scene.add(pond);
     water.hideInReflection.push(pond);
   }
-  tmark('柳浪闻莺');
+  return { QW_FLOOR, liulangGrp, qianwangci, qwD, qwDist, qwWorld, qwX0, qwX1, qwZ0, qwZ1, terrainExact };
+  });
   // 杭州城（1915 年前后，C 类背景）第 1 步：城墙、城门、城内地面（data/geo/city-1915.json；2026-12-02 用户：先勾勒范围和街道，不急着上房屋）
   // 分阶段出图（12-03 加载优化）：默认西湖、景点先出来、能拖动，杭州城在后面分段生成（每段之间让出主线程画一帧）；
   // 视频逐帧出片（?demo）和 ?nostage 一口气生成，顺序和原来一样
@@ -1906,16 +1923,20 @@ async function build() {
     });
   };
   if (!stageCity) { await buildCityStage(); tmark('杭州城'); }
+  const { pagoda } = await seg('保俶塔', async () => {
 
   // 保俶塔（1933 年重修以前；data/features/baochuta.json）
   const pagoda = createBaochuPagoda(baochuta.states[0].params as BaochuParams);
   pagoda.position.set(geo.baochuta.x, terrain.heightAt(geo.baochuta.x, geo.baochuta.z), geo.baochuta.z);
   scene.add(pagoda);
-  tmark('保俶塔');
+  return { pagoda };
+  });
+  await seg('保俶塔周边', async () => {
   // 保俶塔边的楼和亭（约 1915；2026-12-04 用户审过设计稿 design/baochu.html："可以了……建模并入 3D 大图"）：塔西山脊拱廊洋楼、塔脚白楼、塔东白屋、
   // 山顶方亭、山脊路和下山路。楼一带铺 0.5 米局部地面压成台地，山上的立体树、岩石让开（landmarks/baochuPlace.ts）。?nobc 调试对照
   if (!query.has('nobc')) scene.add(placeBaochuSurround(baochuSurround as unknown as BaochuSite, terrain, [hillDetGroup, vegGroup].filter((g): g is THREE.Object3D => !!g)));
-  tmark('保俶塔周边');
+  });
+  const { leifeng, lfGrp } = await seg('雷峰塔、南屏碑亭', async () => {
 
   // 雷峰塔残塔芯（1924 年倒塌前；data/features/leifengta.json）。地形在原址削平成台（data/geo/pads.json）
   const leifeng = createLeifengRuin(leifengta.states[0].params as LeifengParams);
@@ -1937,7 +1958,9 @@ async function build() {
     lfGrp.add(createScreenWall({ x: np.x + lx * sw.left - fx * sw.back, z: np.z + lz * sw.left - fz * sw.back, facing: [fx, fz], length: sw.length, height: sw.height, tablets: sw.tablets }, (x, z) => terrain.heightAt(x, z)));
   }
   scene.add(lfGrp);
-  tmark('雷峰塔、南屏碑亭');
+  return { leifeng, lfGrp };
+  });
+  const { baiyunan, byP } = await seg('白云庵', async () => {
   // 白云庵（漪园，1915；2026-12-03 用户审过设计稿 design/baiyunan.html 后放进主地图；data/features/baiyunan.json）：雷峰塔西脚临湖，
   // 门楼朝西、长墙往南。雷峰塔西脚这一段湖岸改回 1937 年的水边（运行时压地形，不改高度图）
   const byD = baiyunanData as unknown as BaiyunanData & { placement: { x0: number; z0: number; shore1937: [number, number][] } };
@@ -2016,7 +2039,9 @@ async function build() {
       if (ch) { o.instanceMatrix.needsUpdate = true; o.computeBoundingSphere(); }
     });
   }
-  tmark('白云庵');
+  return { baiyunan, byP };
+  });
+  const { quyuan } = await seg('曲院风荷', async () => {
   // 曲院风荷（1915；2026-12-03 用户审过设计稿 design/quyuan.html 后放进主地图；data/features/quyuan.json）：跨虹桥西头岸边的御碑亭，
   // 岳湖北岸一排白墙房子、临水白色矮栏、两层格窗楼、翘角小亭。岸线用模型里的岳湖北岸
   const qyD = quyuanData as unknown as QuyuanData;
@@ -2036,19 +2061,24 @@ async function build() {
       if (ch) o.instanceMatrix.needsUpdate = true;
     });
   }
-  tmark('曲院风荷');
+  return { quyuan };
+  });
+  await seg('等后台太湖石（郭庄）', async () => {
   // 郭庄（1915 年叫宋庄、端友别墅；2026-12-04 用户审过设计稿 design/guozhuang.html 后放进主地图；data/features/guozhuang.json）：
   // 西里湖西岸、卧龙桥北头。园子四周铺一块 0.5 米一格的局部地面（同设计稿的整平、削低），主地形压到它下面（guozhuangPlace.ts）
   // ?nogz：调试对照（不放郭庄、不动地形）
   await prebuildTaihu(guoRocks);
-  tmark('等后台太湖石（郭庄）');
+  });
+  const { dem0, guozhuang } = await seg('郭庄', async () => {
   // 孤山路要按各景点整平以前的地形算路面（同设计稿）：先存一份主地形顶点高度
   const dem0 = Float32Array.from({ length: (terrain.mesh.geometry.getAttribute('position') as THREE.BufferAttribute).count }, (_, k) => (terrain.mesh.geometry.getAttribute('position') as THREE.BufferAttribute).getY(k));
   const guozhuang = query.has('nogz') ? new THREE.Group() : placeGuozhuang(guozhuangData as unknown as YueData & GuoData, terrain, vegGroup);
   scene.add(guozhuang);
   // 灵隐寺地基（2026-12-04 lingyin 分支，用户："先在 3D 大图上画好灵隐寺的地基，正确找对位置和尺寸"；设计页 design/lingyin.html?mode=foundation 同一套、同一份 data/features/lingyin.json）：
   // 寺院四周铺一块 1 米一格的局部地面接主地形，主地形压到下面，随机树清理和下移（lingyinPlace.ts）；冷泉溪水面单独一面镜子只画 LY_REFLECT 图层。?nolingyin：调试对照
-  tmark('郭庄');
+  return { dem0, guozhuang };
+  });
+  let { lingyin, liuzhuang, yuewang } = await seg('岳王庙', async () => {
   let lingyin = new THREE.Group();
   if (!query.has('nolingyin')) {
     const ly = placeLingyin(lingyinData as unknown as LingyinData, terrain, vegGroup, { normals, sunDir: atmo.sunDir, color: WATER, layer: LY_REFLECT, create: createCanalWater }, { grass: query.has('lygrass') ? +query.get('lygrass')! : LY_GRASS, merge: query.get('lymerge') !== '0' });
@@ -2074,37 +2104,45 @@ async function build() {
   // 整平只在庙区外 14 米以内，岳湖对岸曲院风荷的房子脚下不动（yuewangPlace.ts）。?noyw 调试对照
   const yuewang = query.has('noyw') ? new THREE.Group() : placeYuewang(yuewangData as unknown as YueData, terrain, vegGroup, water.calmMaterial());
   scene.add(yuewang);
-  tmark('岳王庙');
+  return { lingyin, liuzhuang, yuewang };
+  });
+  const { yulou } = await seg('俞楼', async () => {
   // 俞楼（今俞曲园纪念馆，约 1915；2026-12-04 用户审过设计稿 design/yulou.html v2："直接把俞园楼画到main 3D图上"）：孤山西头、六一泉西、孤山路北。
   // 院子连门前孤山路削到 2.5 米平地（孤山地形数据含树冠），泥地院子中轴青石板路（yulouPlace.ts）。?noyl 调试对照
   await prebuildTaihu(yuRocks);
   const yulou = query.has('noyl') ? new THREE.Group() : placeYulou(yulouData as unknown as YueData & YulouData, terrain, vegGroup, water.calmMaterial());
   scene.add(yulou);
-  tmark('俞楼');
+  return { yulou };
+  });
+  await seg('于谦墓', async () => {
   // 西泠印社早期四座（约 1915；2026-12-04 用户审过设计稿 design/xiling.html 设计稿 7："可以了。并入3D图并merge main"）：
   // 山顶四照阁（1914，今华严经塔址一带）、题襟馆（1914），山腰台地上仰贤亭（1905）、宝印山房（1912）。地形不挖，山腰台地只垫，毛石石磡（landmarks/xilingPlace.ts）。?noxl 调试对照
   if (!query.has('noxl')) scene.add(placeXiling(terrain, [vegGroup, hillDetGroup].filter((g): g is THREE.Object3D => !!g)));
   // 于谦墓（约 1915；2026-12-04 用户审过设计稿 design/yuqian.html 设计稿 2："可以了。加入3D图，并入main"）：三台山东麓，照二我轩 1908–1910 老照片。
   // 墓园整成平地、四周缓坡接回原地形（用户要求）；白粉墙三拱门墓门、两座碑亭、七座坟、方石柱、白石石像生、石板墓道（landmarks/yuqianPlace.ts）。?noyq 调试对照
   if (!query.has('noyq')) scene.add(placeYuqian(terrain, [vegGroup, hillDetGroup].filter((g): g is THREE.Object3D => !!g)));
-  tmark('于谦墓');
+  });
+  await seg('韬光寺', async () => {
   // 韬光寺（约 1915；2026-12-05 用户审过设计稿 design/taoguang.html 设计稿 6："接下来你在那个真的 3D 图上把地基先打一下"）：灵隐西北北高峰南坡山坳。
   // 第一步只打地基；12-05 用户："看到地基了，没问题，开始做吧"，放全套：寺门、大殿、观海楼、僧房、金莲池小院、观海亭、潜龙池、丹崖宝洞、毛竹、寺里的树。
   // 台地只垫不挖、毛石台帮、石阶和栏杆，寺址和韬光径铺局部地面（landmarks/taoguangPlace.ts）。?notg 调试对照
   if (!query.has('notg')) scene.add(placeTaoguang(terrain, [vegGroup, hillDetGroup].filter((g): g is THREE.Object3D => !!g)));
-  tmark('韬光寺');
+  });
+  await seg('北高峰', async () => {
   // 北高峰顶（约 1915；2026-12-05 用户审过设计稿 design/beigaofeng.html 设计稿 3，"不要打地基了，直接把寺庙和残塔画上3D"）：
   // 峰顶华光庙（一进小庙，今灵顺寺）、高峰塔残段（白石小塔，剩三层、顶层断）；庙台只垫不挖，铺局部地面（landmarks/beigaofengPlace.ts）。?nobgf 调试对照
   if (!query.has('nobgf')) scene.add(placeBeigaofeng(terrain, [vegGroup, hillDetGroup].filter((g): g is THREE.Object3D => !!g)));
-  tmark('北高峰');
+  });
+  await seg('灵隐到韬光接路', async () => {
   // 灵隐寺前路西头 → 韬光径的接路（2026-12-05 用户："灵隐的那条路和韬光寺上山的路……衔接起来……渐渐地从灵隐的路变成韬光的路"）：OSM 韬光寺路下半截，路面样式渐变（lyTgPath.ts）。?nolt 调试对照
   if (!query.has('nolt')) {
     const LD = lingyinData as unknown as LingyinData, F = lingyinFrame(LD), r = LD.road, a = F.toWorld(...r[r.length - 2]), b = F.toWorld(...r[r.length - 1]), l = Math.hypot(b[0] - a[0], b[1] - a[1]);
     const lyU = lingyin.userData as { box?: { X0: number; X1: number; Z0: number; Z1: number } }, lyPatch = lingyin.children[0];
     scene.add(placeLyTgPath(terrain, dem0, lyU.box && lyPatch instanceof THREE.Mesh ? { patch: lyPatch, box: lyU.box } : null, b, [(b[0] - a[0]) / l, (b[1] - a[1]) / l], [vegGroup, hillDetGroup].filter((g): g is THREE.Object3D => !!g)));
   }
-  tmark('灵隐到韬光接路');
+  });
   tmark('西泠印社');
+  const { gushanPark } = await seg('孤山公园', async () => {
   // 孤山公园和湖边“日月光華”牌坊（清行宫遗址，约 1915；2026-12-04 用户审过设计稿 design/gushanpark.html）：孤山南麓正中，牌坊立在湖边御码头上。
   // 门前孤山路和院子整平（gushanParkPlace.ts）。?nogp 调试对照
   // 文澜阁（1880 重建，约 1915；2026-12-04 用户审过设计稿 design/wenlange.html："填入3D大图"）：紧挨孤山公园东墙、和公园平行，共用公园那块局部地面。?nowl 调试对照
@@ -2116,20 +2154,26 @@ async function build() {
       ...(query.has('nozj') ? [] : [{ name: '浙江图书馆孤山馆舍', D: zjlibData as unknown as YueData, build: (mats: Parameters<ParkNeighbor['build']>[0], G: Parameters<ParkNeighbor['build']>[1], shown: Parameters<ParkNeighbor['build']>[2]) => [createZjlib(zjlibData as unknown as YueData & ZjlibData, mats, G, shown)] }])]); // 12-05 用户审过地基：“在地基上盖楼”
   scene.add(gushanPark);
   (window as unknown as { __gushanCoplanar: () => unknown }).__gushanCoplanar = () => { const hits = coplanarCheck(gushanPark); return { total: hits.reduce((s2, h) => s2 + h.pairs, 0), hits }; }; // 孤山公园 + 文澜阁叠面检查（踩坑 Z01）
-  tmark('孤山公园');
+  return { gushanPark };
+  });
+  const { fanghe } = await seg('放鹤亭', async () => {
   // 放鹤亭、林和靖墓、九曲桥（孤山东北麓，约 1915；2026-12-04 用户审过设计稿 design/fanghe.html 设计稿 7："并入3D大图"）：
   // 四周铺 0.5 米局部地面接主地形（fanghePlace.ts），亭前石径平地、墓台、九曲桥下的水。?nofh 调试对照
   const fanghe = query.has('nofh') ? new THREE.Group() : placeFanghe(terrain, vegGroup);
   scene.add(fanghe);
-  tmark('放鹤亭');
+  return { fanghe };
+  });
+  await seg('坚匏别墅', async () => {
   // 坚匏别墅（小刘庄、小莲庄，宝石山南麓，约 1915；2026-12-04 用户审过设计稿 design/jianpao.html）：不挖山，房子坐顺坡台基（jianpaoPlace.ts）。?nojp 调试对照
   const jianpao = query.has('nojp') ? new THREE.Group() : placeJianpao(terrain, [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])], water.calmMaterial());
   scene.add(jianpao);
-  tmark('坚匏别墅');
+  });
+  await seg('抱青别墅', async () => {
   // 抱青别墅（北山街 38–40 号，1907 年建；2026-12-04 用户审过设计稿 design/baoqing.html 设计稿 7）：楼和门前整平到路面高，四周 18 米缓坡接回（baoqingPlace.ts）。?nobq 调试对照
   const baoqing = query.has('nobq') ? new THREE.Group() : placeBaoqing(terrain, [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])]);
   scene.add(baoqing);
-  tmark('抱青别墅');
+  });
+  await seg('张公祠', async () => {
   // 张公祠（今望湖楼址，约 1915；2026-12-05 用户审过设计稿 design/zhanggongci.html 设计稿 1："可以了。3D main先打地基"）：断桥北口往东湖边，
   // 整片压成湖面上 1 米平地、30 米缓坡接回（DEM 这一带被树冠顶高，用户选"压低成照片的样子"）。第一步只打地基：驳岸、湖边小路、铺地、方池、曲桥、台明台阶、正殿月台。?nozg 调试对照
   // 12-06 用户："把张公祠盖起来，然后merge to main"——放全套（房子、墙、树、太湖石、船），?zgbase 只看地基
@@ -2145,16 +2189,19 @@ async function build() {
     if (dy < -0.02) { pav.position.y += dy; pavPos.y += dy; }
   }
   scene.add(zhanggongci);
-  tmark('张公祠');
+  });
+  await seg('孤云草舍', async () => {
   // 孤云草舍（今新新饭店西楼，北山街 58 号，1912 年建；2026-12-05 用户审过设计稿 design/guyun.html 设计稿 2）：楼和门前整平到路面高，四周 18 米缓坡接回（guyunPlace.ts）。?nogy 调试对照
   const guyun = query.has('nogy') ? new THREE.Group() : placeGuyun(terrain, [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])]);
   scene.add(guyun);
-  tmark('孤云草舍');
+  });
+  await seg('抱朴道院', async () => {
   // 抱朴道院（葛岭，1915–1919 大修后；2026-12-05 先打地基、再上房子，用户："可以在上面造房子了"）：地形不挖，台基顺坡砌（baopuPlace.ts）。?nobp 调试对照，?bpbase 只看地基
   if (!query.has('nobp') && !query.has('bpbase')) await prebuildTaihu(BAOPU_ROCKS);
   const baopu = query.has('nobp') ? new THREE.Group() : placeBaopu(terrain, [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])], query.has('bpbase'));
   scene.add(baopu);
-  tmark('抱朴道院');
+  });
+  await seg('孤山路', async () => {
   // 三天竺（下天竺法镜寺、中天竺法净寺、上天竺法喜寺，约 1915）+ 天竺香道（2026-12-05：下天竺先打地基、用户"可以"；香道定位后"开始做，做完了直接加入3D merge to main"）：
   // 地形不挖，台基顺坡砌；下天竺门前葛洪川、中天竺金莲池铺 0.5 米局部地面压出水床、反光水（tianzhuPlace.ts）；香道贴地、陡处踏步（tianzhuRoad.ts）。?notz 调试对照
   if (!query.has('notz')) {
@@ -2207,7 +2254,8 @@ async function build() {
     },
     clear: (x, z) => Math.hypot(x - FXQ.pav.x, z - (FXQ.pav.z - 2)) < 10,
   } : {}));
-  tmark('孤山路');
+  });
+  const { jcBase, jcD, jingci } = await seg('净慈寺', async () => {
   // 净慈寺（2026-12-03 用户审过设计稿 design/jingci.html 后入库；data/features/jingcisi.json 的 design）：本地原点 = 北墙正中，
   // 路面高度取门前广场北边的地形；寺院范围里的地形压到各级台面以下（carveTerrainForTemple）
   const jcD = (jingcisi as unknown as { design: JingciDesign & { origin: [number, number] } }).design;
@@ -2220,7 +2268,9 @@ async function build() {
   jingci.position.set(jcD.origin[0], jcBase, jcD.origin[1]);
   scene.add(jingci);
   carveTerrainForTemple(jcD, terrain.mesh, terrain.meta, jcD.origin, jcBase);
-  tmark('净慈寺');
+  return { jcBase, jcD, jingci };
+  });
+  await seg('净慈寺外、清树', async () => {
   // 寺外：湖边土路、万工池、碑亭前石板路、上塔石阶路、东院石板路、寺后树林（data/features/jingcisi.json 的 surround）
   const jcS = (jingcisi as unknown as { surround: JingciSurround }).surround;
   {
@@ -2279,7 +2329,7 @@ async function build() {
     scene.add(box, plate);
   }
 
-  tmark('净慈寺外、清树');
+  });
   // 所有 PBR 材质接上级联阴影；桥、塔、亭、堤都投影和受影
   // 静态网格按材质合并（2026-12-06 性能第 2 步，docs/性能诊断和优化-2026-12-06.md；scene/mergeScene.ts）。要在接阴影材质之前：接过 CSM 的材质各带自己的 onBeforeCompile，就按对象分不能按参数合了。
   // ?nomerge 不合（主地图自查按一栋栋房子找，check.mjs、__xihu.coplanar 用它）
