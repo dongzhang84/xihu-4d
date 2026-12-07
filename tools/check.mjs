@@ -19,7 +19,7 @@ const args = process.argv.slice(2);
 const flag = (k) => args.includes('--' + k);
 const name = args.find((a) => !a.startsWith('--'));
 const W = 1200, H = 800;
-const URL0 = 'http://localhost:4179/xihu-4d/?nostage'; // 一口气生成（12-03 分阶段出图以后：软件渲染下每段之间画一帧要好几秒）
+const URL0 = 'http://localhost:4179/xihu-4d/?nostage&nomerge'; // nomerge：自查按一栋栋房子（userData.kind）找，合并网格后找不到（2026-12-06 性能第 2 步）。一口气生成（12-03 分阶段出图以后：软件渲染下每段之间画一帧要好几秒）
 const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const PORT = 9400 + Math.floor(Math.random() * 400);
 if (!name && !flag('global')) { console.log('用法：node tools/check.mjs <景点名> | --global [--update-baseline] [--gpu]'); process.exit(1); }

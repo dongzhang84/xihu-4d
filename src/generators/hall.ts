@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { memoTex } from './texMemo';
 import { agedWallTexture, wallUV } from './gardenWall';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { addRoofUV, tileTexture } from './pavilion';
@@ -80,7 +81,8 @@ export interface HallParams {
 }
 
 /** 关着的格扇一扇（寺院做法）：上 62% 格心（深色木格、后面衬米灰窗纸），腰串，下面裙板；四边木框 */
-function geshanTexture(): THREE.CanvasTexture {
+function geshanTexture(): THREE.CanvasTexture { return memoTex('hall.geshanTexture', draw_geshanTexture); }
+function draw_geshanTexture(): THREE.CanvasTexture {
   const c = document.createElement('canvas'); c.width = 64; c.height = 256;
   const g = c.getContext('2d')!;
   g.fillStyle = '#4a2219'; g.fillRect(0, 0, 64, 256); // 木
@@ -93,7 +95,8 @@ function geshanTexture(): THREE.CanvasTexture {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 /** 横披、槛窗：深色木格衬窗纸，横向一张 */
-function paperLatticeTexture(): THREE.CanvasTexture {
+function paperLatticeTexture(): THREE.CanvasTexture { return memoTex('hall.paperLatticeTexture', draw_paperLatticeTexture); }
+function draw_paperLatticeTexture(): THREE.CanvasTexture {
   const c = document.createElement('canvas'); c.width = 128; c.height = 64;
   const g = c.getContext('2d')!;
   g.fillStyle = '#4a2219'; g.fillRect(0, 0, 128, 64);
@@ -104,7 +107,8 @@ function paperLatticeTexture(): THREE.CanvasTexture {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
 }
 /** 实木板门：竖拼木板、横排门钉 */
-function plankDoorTexture(): THREE.CanvasTexture {
+function plankDoorTexture(): THREE.CanvasTexture { return memoTex('hall.plankDoorTexture', draw_plankDoorTexture); }
+function draw_plankDoorTexture(): THREE.CanvasTexture {
   const c = document.createElement('canvas'); c.width = 64; c.height = 128;
   const g = c.getContext('2d')!;
   g.fillStyle = '#4b1e15'; g.fillRect(0, 0, 64, 128);
@@ -115,7 +119,8 @@ function plankDoorTexture(): THREE.CanvasTexture {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 
-export function latticeTexture(): THREE.CanvasTexture {
+export function latticeTexture(): THREE.CanvasTexture { return memoTex('hall.latticeTexture', draw_latticeTexture); }
+function draw_latticeTexture(): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = 128;
   c.height = 256;
@@ -139,7 +144,8 @@ export function latticeTexture(): THREE.CanvasTexture {
 }
 
 /** 格子窗（没有裙板，槛墙上面用） */
-function windowTexture(): THREE.CanvasTexture {
+function windowTexture(): THREE.CanvasTexture { return memoTex('hall.windowTexture', draw_windowTexture); }
+function draw_windowTexture(): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = 128;
   c.height = 128;

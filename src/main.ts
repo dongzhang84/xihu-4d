@@ -136,6 +136,7 @@ import { createSmoothShore } from './landmarks/shore';
 import nanshanData from '../data/features/nanshanlu.json';
 import { HOUSE_LAYER } from './landmarks/cityHouses';
 import cityData from '../data/geo/city-1915.json';
+import { mergeScene } from './scene/mergeScene';
 
 const BASE = import.meta.env.BASE_URL;
 
@@ -2280,6 +2281,19 @@ async function build() {
 
   tmark('净慈寺外、清树');
   // 所有 PBR 材质接上级联阴影；桥、塔、亭、堤都投影和受影
+  // 静态网格按材质合并（2026-12-06 性能第 2 步，docs/性能诊断-2026-12-06.md；scene/mergeScene.ts）。要在接阴影材质之前：接过 CSM 的材质各带自己的 onBeforeCompile，就按对象分不能按参数合了。
+  // ?nomerge 不合（主地图自查按一栋栋房子找，check.mjs、__xihu.coplanar 用它）
+  const mergeDone = new WeakSet<THREE.Object3D>();
+  const mergeNow = (label: string) => {
+    if (query.has('nomerge')) return;
+    const exclude = new Set<THREE.Object3D>([terrain.mesh, vegGroup, atmo.sky, water.mesh, ...(hillDetGroup ? [hillDetGroup] : [])]);
+    scene.traverse((o) => { if (o.name === '积云') exclude.add(o); });
+    const st = mergeScene(scene, { exclude, done: mergeDone, label, cell: +(query.get('mcell') ?? 50), coarse: +(query.get('mcoarse') ?? 1500), heavyTris: +(query.get('mheavy') ?? 30000), pickables: [bridge, jdb, xlb, tomb, pagoda, leifeng, jingci, quyuan, yuewang, yulou, gushanPark, guozhuang, baiyunan, qianwangci, sudiBridges, hall, santanGrp, huagangGrp, yudaiGrp, ...(pav ? [pav] : [])] });
+    console.log(`[合并] ${label} ` + JSON.stringify(st));
+    (window as unknown as { __mergeStats: unknown[] }).__mergeStats = [...((window as unknown as { __mergeStats?: unknown[] }).__mergeStats ?? []), [label, st]];
+  };
+  mergeNow('西湖');
+  tmark('合并网格');
   const done = new Set<THREE.Material>();
   const setupShadows = () => scene.traverse((o) => { // 杭州城后加进来时再调一次（同一个 done 集合，材质不会接两次）
     if (!(o instanceof THREE.Mesh) || o === water.mesh || o === atmo.sky) return;
@@ -3152,6 +3166,7 @@ async function build() {
   if (demoMode === 'frames') { const el = document.getElementById('loading'); el?.remove(); loadingMsg(null); return; }
   tmark('build 结束（开始画第一帧）');
   let firstFrame = true;
+  const DBG_NOREFL = query.get('dbg') === 'norefl' || query.get('dbg') === 'none', DBG_NOSHADOW = query.get('dbg') === 'noshadow' || query.get('dbg') === 'none'; // 性能调试：倒影、阴影不更新（2026-12-06，只用来量各占多少）
   let cloudPaused = 0, pauseStart = -1; // 云的时间：只在活动档往前走。低频、定格时倒影不更新，云要停下才和倒影对得上，醒来接着走、不跳
   renderer.setAnimationLoop(() => {
     const t = clock.getElapsedTime();
@@ -3183,8 +3198,8 @@ async function build() {
       if (full) atmo.update(t - cloudPaused);
     }
     // 低频档：倒影（所有水面）、阴影都不重算——镜头没动，上一帧的倒影图、阴影图仍然对
-    reflections.paused = !full;
-    renderer.shadowMap.autoUpdate = full;
+    reflections.paused = !full || DBG_NOREFL;
+    renderer.shadowMap.autoUpdate = full && !DBG_NOSHADOW;
     compass.update();
     if (full) csm.update();
     renderer.render(scene, camera);
@@ -3200,6 +3215,8 @@ async function build() {
     (lingyin.userData.restoreNormals as (() => void) | undefined)?.();
     (liuzhuang.userData.restoreNormals as (() => void) | undefined)?.();
     tmark('杭州城');
+    mergeNow('杭州城');
+    tmark('合并网格（杭州城）');
     setupShadows();
     setupEnvScale();
   }

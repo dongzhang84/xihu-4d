@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { memoTex } from './texMemo';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 /**
@@ -46,7 +47,8 @@ export const DEFAULT_PAVILION: PavilionParams = {
 };
 
 /** 屋面底板：一根根椽子（圆木）排在望板下面，用代码画 */
-function rafterTexture(): THREE.CanvasTexture {
+function rafterTexture(): THREE.CanvasTexture { return memoTex('pavilion.rafterTexture', draw_rafterTexture); }
+function draw_rafterTexture(): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = 64;
   c.height = 64;
@@ -90,7 +92,8 @@ export function addRoofUV(g: THREE.BufferGeometry): THREE.BufferGeometry {
   return g;
 }
 
-export function tileTexture(): THREE.CanvasTexture {
+export function tileTexture(): THREE.CanvasTexture { return memoTex('pavilion.tileTexture', draw_tileTexture); }
+function draw_tileTexture(): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = 64;
   c.height = 256;

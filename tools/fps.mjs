@@ -57,6 +57,7 @@ const long = await ev('window.__perf.long');
 const longest = long.reduce((m, l) => Math.max(m, l[1]), 0);
 console.log(`页面 ${URL0}（${DPR} 倍像素）`);
 console.log(`能拖动 ${(drag / 1000).toFixed(1)} 秒 · 全部生成完 ${(ready / 1000).toFixed(1)} 秒 · 最长卡顿 ${longest} 毫秒（共 ${long.length} 个长任务）`);
+const ms = await ev('window.__mergeStats ?? null'); if (ms) console.log('合并：' + JSON.stringify(ms));
 
 // 全场：显存估算、网格数、材质个数（对象 / 参数）
 const census = await ev(`(() => {
@@ -99,6 +100,23 @@ if (flag('hash')) {
   if (flag('hashonly')) { killChrome(); process.exit(0); }
 }
 
+// --texdup：贴图内容重复（2026-12-06 诊断）：每张贴图缩成 8×8 取指纹，按“尺寸 + 指纹”分组，看有多少张其实是同一种
+if (flag('texdup')) {
+  const r = await ev(`(() => {
+    const scene = window.__three.scenes.sort((a, b) => b.children.length - a.children.length)[0];
+    const texs = new Set(); scene.traverse((o) => { const ms = [].concat(o.material || []); for (const m of ms) for (const k in m) { const v = m[k]; if (v && v.isTexture) texs.add(v); } });
+    const c = document.createElement('canvas'); c.width = c.height = 8; const g = c.getContext('2d', { willReadFrequently: true });
+    const groups = new Map(); let n = 0, srcs = new Set();
+    for (const t of texs) { const im = t.image; if (!im || !(im.width > 0)) continue; n++; srcs.add(t.source.uuid);
+      let fp = ''; try { g.clearRect(0, 0, 8, 8); g.drawImage(im, 0, 0, 8, 8); fp = Array.from(g.getImageData(0, 0, 8, 8).data).join(','); } catch (e) { fp = 'x' + t.uuid; }
+      const k = im.width + 'x' + im.height + '|' + fp; const e = groups.get(k) || { n: 0, src: new Set(), name: t.name || (t.userData && t.userData.srcKey) || '', size: im.width + 'x' + im.height, users: new Set() }; e.n++; e.src.add(t.source.uuid); groups.set(k, e); t.__grp = e; }
+    scene.traverse((o) => { const ms = [].concat(o.material || []); for (const m of ms) for (const k in m) { const v = m[k]; if (v && v.isTexture && v.__grp && v.__grp.users.size < 6) v.__grp.users.add(k + ':' + (o.name || o.parent?.name || '') + '/' + (m.name || m.color?.getHexString())); } });
+    const top = [...groups.values()].filter((e) => e.src.size > 1).sort((a, b) => b.src.size - a.src.size).slice(0, 12).map((e) => [e.src.size, e.size, e.name, [...e.users].join(' ; ')]);
+    return { 贴图: n, 不同Source: srcs.size, 按内容分组: groups.size, 重复最多的: top };
+  })()`);
+  console.log('贴图内容重复：' + JSON.stringify(r));
+}
+
 // 逐个机位
 const all = await ev('__xihu.landmarks.map((l) => l.name)');
 const vs = opt('views', 'key');
@@ -107,8 +125,22 @@ const rows = [];
 console.log('机位\t第一帧ms\t帧率\t中位ms\t最长ms\t每帧调用\t三角形(万)');
 for (const n of views) {
   const first = await ev(`new Promise((res) => { const l = __xihu.landmarks.find((x) => x.name === ${JSON.stringify(n)}); const v = l ? l.view : { position: [700, 2200, 3000], target: [-600, 0, 1300] }; const a = performance.now(); __xihu.setCam(v.position, v.target); requestAnimationFrame(() => requestAnimationFrame(() => res(Math.round(performance.now() - a)))); })`);
+  if (flag('profile')) { await send('Profiler.enable'); await send('Profiler.setSamplingInterval', { interval: 200 }); await send('Profiler.start'); }
   const f = await ev(`new Promise((res) => { const d = []; let last = performance.now(); const end = last + 3000; const step = () => { __xihu.invalidate(); const n = performance.now(); d.push(n - last); last = n; if (n < end) requestAnimationFrame(step); else { d.shift(); d.sort((a, b) => a - b); res({ fps: +(1000 * d.length / 3000).toFixed(1), p50: +d[d.length >> 1].toFixed(1), max: Math.round(d[d.length - 1]) }); } }; requestAnimationFrame(step); })`);
+  if (flag('profile')) {
+    const { result } = await send('Profiler.stop'); const p = result.profile, by = new Map(p.nodes.map((x) => [x.id, x])), self = new Map(); let tot = 0;
+    for (let k = 0; k < p.samples.length; k++) { const nd = by.get(p.samples[k]), dt = (p.timeDeltas[k + 1] ?? 0) / 1000; tot += dt; const key = `${nd.callFrame.functionName || '(匿名)'} ${nd.callFrame.url.split('/').pop()}:${nd.callFrame.lineNumber + 1}`; self.set(key, (self.get(key) ?? 0) + dt); }
+    console.log('   CPU 自身耗时前 12（共 ' + Math.round(tot) + ' ms）：' + [...self.entries()].sort((a, b) => b[1] - a[1]).slice(0, 12).map(([k, v]) => `${Math.round(v)} ${k}`).join(' | '));
+  }
   const fi = await ev('__xihu.framePasses()');
+  if (flag('passes')) console.log('   ' + JSON.stringify(fi.passes));
+  if (flag('low')) { // 降档（只画主画面，不画倒影、阴影）时一次 render 多久：先停 1.2 秒等它降档
+    await sleep(1200); const lt = await ev(`new Promise((res) => { const r = window.__three.renderers[0], r0 = r.render, times = []; let depth = 0; r.render = function (...a) { depth++; const t = performance.now(); r0.apply(this, a); depth--; if (!depth) times.push(+(performance.now() - t).toFixed(1)); }; setTimeout(() => { r.render = r0; res(times.slice(0, 12)); }, 2500); })`); console.log('   降档时每次 render（毫秒）：' + JSON.stringify(lt) + '，档位 ' + (await ev('__xihu.idleMode()')));
+  }
+  if (flag('cpu')) { // 一帧里 renderer.render 在 CPU 上花多久（含阴影、倒影）：接近帧时间 = CPU 卡；远小于 = 显卡卡
+    const c = await ev(`new Promise((res) => { const r = window.__three.renderers[0], r0 = r.render; let acc = 0, n = 0; r.render = function (...a) { const t = performance.now(); r0.apply(this, a); acc += performance.now() - t; }; const d = []; let last = performance.now(); const step = () => { __xihu.invalidate(); const now = performance.now(); d.push([now - last, acc]); acc = 0; last = now; if (d.length < 40) requestAnimationFrame(step); else { r.render = r0; d.splice(0, 2); res({ frame: +(d.reduce((s, x) => s + x[0], 0) / d.length).toFixed(1), cpu: +(d.reduce((s, x) => s + x[1], 0) / d.length).toFixed(1) }); } }; requestAnimationFrame(step); })`);
+    console.log(`   帧 ${c.frame} ms，其中 renderer.render 在 CPU 上 ${c.cpu} ms`);
+  }
   const row = { view: n, first, ...f, calls: fi.total.calls, mtris: +(fi.total.ktris / 10).toFixed(0) };
   rows.push(row);
   console.log([n, first, f.fps, f.p50, f.max, row.calls, row.mtris].join('\t'));

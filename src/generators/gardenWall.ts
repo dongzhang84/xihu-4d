@@ -58,6 +58,7 @@ export function agedWallTexture(seed: number, strength = 1, buried = 0.25, desat
   const t = new THREE.CanvasTexture(c);
   t.wrapS = THREE.RepeatWrapping;
   t.colorSpace = THREE.SRGBColorSpace;
+  t.userData.srcKey = 'aged|' + key; // 内容的身份（2026-12-06 性能第 2 步）：同参数的画布逐像素相同，合并网格时按它认作同一张（scene/mergeScene.ts）
   return t;
 }
 const agedCache = new Map<string, HTMLCanvasElement>();
