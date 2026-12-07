@@ -11,7 +11,7 @@
 //   node tools/perf.mjs --live           线上 GitHub Pages
 //   node tools/perf.mjs --cpu            加 CPU 采样（本地未压缩版：先 npx vite build --minify false --outDir dist-prof，再 npx vite preview --outDir dist-prof --port 4181，用 --prof）
 //   node tools/perf.mjs --slow           模拟一般网速（20 Mbps 下行、40 毫秒延迟，关缓存），看下载的影响
-//   node tools/perf.mjs --json out.json  结果另存一份 JSON（docs/加载优化.md 记数字用）
+//   node tools/perf.mjs --json out.json  结果另存一份 JSON（docs/加载优化-2026-12-03.md 记数字用）
 // 默认无头 Chrome + Metal（和用户的机器接近）；--soft 用软件渲染。
 import { spawn } from 'node:child_process';
 import { writeFileSync, mkdtempSync, rmSync } from 'node:fs';
@@ -27,7 +27,7 @@ const PORT = 9800 + Math.floor(Math.random() * 150);
 const profile = mkdtempSync(join(tmpdir(), 'xihu-perf-chrome-'));
 const gpu = flag('soft') ? ['--enable-unsafe-swiftshader', '--use-angle=swiftshader'] : ['--use-angle=metal', '--enable-gpu'];
 const chrome = spawn(CHROME, ['--headless=new', ...gpu, `--remote-debugging-port=${PORT}`, `--user-data-dir=${profile}`, '--window-size=1400,900', '--no-first-run', '--disable-background-timer-throttling', 'about:blank'], { stdio: 'ignore' });
-// 不留没人管的 Chrome（2026-12-04，docs/proposal-gpu.md 3.8）：进程退出、被中断时都关掉；总超时 10 分钟，卡住自动关掉退出
+// 不留没人管的 Chrome（2026-12-04，docs/proposal-gpu-2026-12-04.md 3.8）：进程退出、被中断时都关掉；总超时 10 分钟，卡住自动关掉退出
 const killChrome = () => { try { chrome.kill('SIGKILL'); } catch {} };
 process.on('exit', killChrome);
 for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { killChrome(); process.exit(130); });

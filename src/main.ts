@@ -2569,7 +2569,7 @@ async function build() {
   }
 
   const clock = new THREE.Clock();
-  // 按需渲染（2026-12-04，docs/proposal-gpu.md）：停下 1 秒降到每秒 10 帧（只画主画面），10 秒后定格；?idle=off 回到原来每帧全套画
+  // 按需渲染（2026-12-04，docs/proposal-gpu-2026-12-04.md）：停下 1 秒降到每秒 10 帧（只画主画面），10 秒后定格；?idle=off 回到原来每帧全套画
   const qn = (k: string, d: number) => (query.get(k) !== null && Number.isFinite(Number(query.get(k))) ? Number(query.get(k)) : d);
   const IDLE_OFF = query.get('idle') === 'off';
   const idle = createIdleRender(camera, { lowAfter: qn('idleLow', 1000), stopAfter: qn('idleStop', 10000), lowFps: qn('lowFps', 10), maxFps: qn('maxFps', 60) }, controls.target, () => renderer.domElement.clientHeight);

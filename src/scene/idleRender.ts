@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 /**
- * 按需渲染（2026-12-04，docs/proposal-gpu.md）：镜头不动、没人操作时少画或不画，GPU 不再一直满载。
+ * 按需渲染（2026-12-04，docs/proposal-gpu-2026-12-04.md）：镜头不动、没人操作时少画或不画，GPU 不再一直满载。
  *
  * 三档：
  * - 'full' 活动：有操作、镜头在动，以及停下后 lowAfter 毫秒以内。全套（水、云、阴影、倒影、主画面），帧率上限 maxFps。

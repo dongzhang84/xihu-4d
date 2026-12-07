@@ -42,7 +42,7 @@ export interface Water {
  * 西湖是平静的内湖，不是海：浪要细、扰动要小，水色偏灰绿。
  */
 /**
- * 所有水面倒影的统一开关（2026-12-04 按需渲染，docs/proposal-gpu.md）：paused 时各水面不重画倒影图，用上一次的。
+ * 所有水面倒影的统一开关（2026-12-04 按需渲染，docs/proposal-gpu-2026-12-04.md）：paused 时各水面不重画倒影图，用上一次的。
  * 镜头没动时倒影图、镜像矩阵、相机位置都还对；水波靠 time uniform，照样动。
  */
 export const reflections = { paused: false };

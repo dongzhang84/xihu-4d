@@ -23,7 +23,7 @@ mkdirSync(OUT, { recursive: true });
 const profile = mkdtempSync(join(tmpdir(), 'xihu-showcase-chrome-'));
 const gpuArgs = flag('gpu') ? ['--use-angle=metal', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling'] : ['--headless=new', '--enable-unsafe-swiftshader', '--use-angle=swiftshader'];
 const chrome = spawn(CHROME, [...gpuArgs, `--remote-debugging-port=${PORT}`, `--user-data-dir=${profile}`, `--window-size=${W},${H}`, '--hide-scrollbars', '--no-first-run', 'about:blank'], { stdio: 'ignore' });
-// 不留没人管的 Chrome（2026-12-04，docs/proposal-gpu.md 3.8）：进程退出、被中断时都关掉；总超时 15 分钟，卡住自动关掉退出
+// 不留没人管的 Chrome（2026-12-04，docs/proposal-gpu-2026-12-04.md 3.8）：进程退出、被中断时都关掉；总超时 15 分钟，卡住自动关掉退出
 const killChrome = () => { try { chrome.kill('SIGKILL'); } catch {} };
 process.on('exit', killChrome);
 for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { killChrome(); process.exit(130); });

@@ -134,7 +134,7 @@ West Lake in Hangzhou as a 4D model: 3D space plus time. v1 rebuilds the 1910s B
 | [`docs/README.md`](docs/README.md) | 文档索引：每份提案做什么、什么时候加的 |
 | [`docs/proposal-v1.md`](docs/proposal-v1.md) | v1 总提案、里程碑、进展表 |
 | [`docs/造城记.md`](docs/造城记.md) | 杭州城是怎么建出来的：过程、算法和参数、用户在哪里改了方向、踩的坑、以后改从哪里下手 |
-| [`docs/proposal-gpu.md`](docs/proposal-gpu.md) | 按需渲染提案：页面开着时 GPU 满载、风扇转的原因和改法（待审，未改代码） |
+| [`docs/proposal-gpu-2026-12-04.md`](docs/proposal-gpu-2026-12-04.md) | 按需渲染提案：页面开着时 GPU 满载、风扇转的原因和改法（待审，未改代码） |
 | [`docs/proposal-city.md`](docs/proposal-city.md) | 杭州城（C 类城市背景）提案：定下来的做法、进度、数据和代码 |
 | [`docs/proposal-basemap.md`](docs/proposal-basemap.md) | 底图提案：1910 年代的湖形和山形 |
 | [`CHANGELOG.md`](CHANGELOG.md) | 更新记录：每个景点每一版看得见的变化 |
