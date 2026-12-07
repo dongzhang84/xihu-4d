@@ -7,6 +7,8 @@
 //   node tools/fps.mjs [--url http://localhost:4179/xihu-4d/] [--dpr 2] [--views 断桥,吴山|all|key] [--json out.json] [--blocks]
 //   --views key（默认）：全景 + 9 个代表机位；all：全部景点
 //   --hash [--hashout f.json] [--hashonly]：几何指纹（每块一个哈希），只改速度的步骤前后必须相同
+//   --budget：性能预算，超了退出码 1（新景点上线前跑，CLAUDE.md 第 15 条）
+//   --passes / --cpu / --low / --profile：每遍调用、render 的 CPU 时间、降档时一次 render 多久、帧的 CPU 采样
 //   --blocks：打印每块（scene 直接子物件）的网格数、材质对象数、材质参数种类
 // 默认无头 Chrome + Metal，窗口 1728×1000、两倍像素（和用户的 Retina 笔记本一样）。
 import { spawn } from 'node:child_process';
@@ -55,6 +57,7 @@ const ready = Date.now() - t0;
 await sleep(1500);
 const long = await ev('window.__perf.long');
 const longest = long.reduce((m, l) => Math.max(m, l[1]), 0);
+if (flag('long')) console.log('长任务（开始毫秒, 时长）> 500：' + JSON.stringify(long.filter((l) => l[1] > 500)) + ' · 能拖动在 ' + drag + ' 毫秒左右');
 console.log(`页面 ${URL0}（${DPR} 倍像素）`);
 console.log(`能拖动 ${(drag / 1000).toFixed(1)} 秒 · 全部生成完 ${(ready / 1000).toFixed(1)} 秒 · 最长卡顿 ${longest} 毫秒（共 ${long.length} 个长任务）`);
 const ms = await ev('window.__mergeStats ?? null'); if (ms) console.log('合并：' + JSON.stringify(ms));
@@ -144,6 +147,18 @@ for (const n of views) {
   const row = { view: n, first, ...f, calls: fi.total.calls, mtris: +(fi.total.ktris / 10).toFixed(0) };
   rows.push(row);
   console.log([n, first, f.fps, f.p50, f.max, row.calls, row.mtris].join('\t'));
+}
+// --budget：性能预算（2026-12-06 性能第 4 步，docs/性能诊断-2026-12-06.md）。12-04 到 12-06 景点一个个加、没人看总量，每帧调用从 1 万涨到 6 万。
+// 新景点上线前跑一次（CLAUDE.md 第 15 条），超了就报错（退出码 1）
+const BUDGET = { 每帧调用: 20000, 网格: 4500, 显卡贴图: 800, 能拖动秒: 14 };
+if (flag('budget')) {
+  const bad = [];
+  for (const r of rows) if (r.calls > BUDGET.每帧调用) bad.push(`${r.view} 每帧调用 ${r.calls} > ${BUDGET.每帧调用}`);
+  if (census.meshes > BUDGET.网格) bad.push(`网格 ${census.meshes} > ${BUDGET.网格}（新景点的网格没合并？看 console 的 [合并] 那行）`);
+  if ((census.gl?.textures ?? 0) > BUDGET.显卡贴图) bad.push(`显卡上的贴图 ${census.gl.textures} > ${BUDGET.显卡贴图}（同一种贴图每次重画？用 generators/texMemo.ts）`);
+  if (drag / 1000 > BUDGET.能拖动秒) bad.push(`能拖动 ${(drag / 1000).toFixed(1)} 秒 > ${BUDGET.能拖动秒}（本地生产构建）`);
+  console.log(bad.length ? '✗ 超预算：\n  ' + bad.join('\n  ') : `✓ 预算内（每帧调用 ≤ ${BUDGET.每帧调用}、网格 ≤ ${BUDGET.网格}、显卡贴图 ≤ ${BUDGET.显卡贴图}、能拖动 ≤ ${BUDGET.能拖动秒} 秒）`);
+  if (bad.length) { killChrome(); process.exit(1); }
 }
 if (opt('json')) writeFileSync(opt('json'), JSON.stringify({ url: URL0, dpr: DPR, drag, ready, longest, census, rows }, null, 1));
 killChrome();
