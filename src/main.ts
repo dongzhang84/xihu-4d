@@ -154,7 +154,12 @@ interface Geo {
 
 // 对数深度缓冲：近 0.5 米、远 60 公里，普通深度缓冲在 5 公里外分不清 3 米以内的前后，拉远时山、堤、建筑来回闪（用户 2026-12-01）
 const renderer = new THREE.WebGLRenderer({ antialias: true, logarithmicDepthBuffer: true });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+// 像素倍数（2026-12-07 省内存第 3 项，docs/普通电脑和手机优化-2026-12-07.md）：电脑最高 2 倍不变。手机、平板（手指操作）最高 1.5 倍，
+// 2 倍比 1 倍多占显卡内存约 0.5–0.65 GB（画面缓冲、倒影）。?dpr=1.5 之类可以手动指定（测试用）
+const DPR_Q = Number(new URLSearchParams(location.search).get('dpr'));
+renderer.setPixelRatio(DPR_Q > 0 ? DPR_Q : Math.min(window.devicePixelRatio, window.matchMedia('(pointer: coarse)').matches ? 1.5 : 2));
+// 几何数据传上显卡时做个标记（省内存第 2 项）：全部出齐以后，已经传上去的在 JS 里那份可以放掉
+(THREE.BufferAttribute.prototype as unknown as { onUploadCallback: () => void }).onUploadCallback = function (this: { __up?: boolean }) { this.__up = true; };
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = Number(new URLSearchParams(location.search).get('exposure') ?? 0.42);
@@ -3342,6 +3347,61 @@ async function build() {
     renderer.render(scene, camera);
     renderCount++;
   });
+  /**
+   * 全部出齐以后放掉 JS 里用不到的那份（2026-12-07 省内存第 1、2 项，docs/普通电脑和手机优化-2026-12-07.md Part II）：
+   * - 程序画的贴图背后的画布：传上显卡以后就用不到了（实测约 0.9 GB，网页和显卡那边各一份）。同一张画布被几张贴图用，要几张都传完才放。
+   * - 几何数据：传上显卡以后 JS 里那份只剩打射线、读高度用（实测约 0.9 GB）。留下：能点的景点（双击飞过去打射线）、
+   *   灵隐刘庄局部地面（镜头不钻地每帧读）、主地形、实例网格、积云、会变的。放之前先算好包围球、包围盒（判断在不在画面里要用）。
+   * 还没传上显卡的（还没被画到的），等传完再放。生成过程中各景点要互相读，所以只能等全部出齐。
+   * 代价：浏览器把显卡数据清掉（内存紧时可能发生）以后没法重传，只能整页刷新。
+   * ?keepcpu、?nostage、?nomerge、?demo 不放（几何指纹、自查、出片要读）
+   */
+  const releaseCpuCopies = () => {
+    if (query.has('keepcpu') || query.has('nostage') || query.has('nomerge') || query.has('demo')) return;
+    const keepObj = new Set<THREE.Object3D>(), keepGeo = new Set<THREE.BufferGeometry>();
+    for (const o of pickList()) o.traverse((c) => keepObj.add(c));
+    keepObj.add(terrain.mesh);
+    for (const g of [lingyin, liuzhuang]) { const pch = g?.children[0]; if (pch) keepObj.add(pch); }
+    scene.traverse((o) => { if (o.name === '积云') o.traverse((c) => keepObj.add(c)); });
+    for (const o of keepObj) { const g = (o as THREE.Mesh).geometry; if (g) keepGeo.add(g); }
+    type Arr = THREE.TypedArray & { constructor: new (n: number) => THREE.TypedArray };
+    let geoN = 0, geoMB = 0, geoLater = 0;
+    const freeAttr = (a: THREE.BufferAttribute) => { const b = a.array.byteLength; a.array = new (a.array as Arr).constructor(0); return b; };
+    const seen = new Set<THREE.BufferGeometry>();
+    scene.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh || (o as THREE.InstancedMesh).isInstancedMesh || keepObj.has(o)) return;
+      const g = m.geometry;
+      if (!g || seen.has(g) || keepGeo.has(g)) return;
+      seen.add(g);
+      if (Object.keys(g.morphAttributes).length) return;
+      const attrs = [...Object.values(g.attributes), ...(g.index ? [g.index] : [])] as THREE.BufferAttribute[];
+      if (attrs.some((a) => (a as unknown as { isInterleavedBufferAttribute?: boolean }).isInterleavedBufferAttribute || a.usage !== THREE.StaticDrawUsage)) return;
+      if (!g.boundingSphere) g.computeBoundingSphere();
+      if (!g.boundingBox) g.computeBoundingBox();
+      for (const a of attrs) {
+        if ((a as unknown as { __up?: boolean }).__up) geoMB += freeAttr(a);
+        else { a.onUploadCallback = function (this: THREE.BufferAttribute) { freeAttr(this); }; geoLater++; }
+      }
+      geoN++;
+    });
+    // 画布：按画布分组，组里每张贴图都传上显卡了才放（还没传的每 2 秒再看一次）
+    const groups = new Map<HTMLCanvasElement, Set<THREE.Texture>>();
+    scene.traverse((o) => {
+      for (const mat of ([] as THREE.Material[]).concat((o as THREE.Mesh).material ?? [])) {
+        if (!mat) continue;
+        for (const k in mat) { const t = (mat as unknown as Record<string, unknown>)[k] as THREE.Texture | undefined; if (t?.isTexture && t.image instanceof HTMLCanvasElement) { let st = groups.get(t.image); if (!st) groups.set(t.image, (st = new Set())); st.add(t); } }
+      }
+    });
+    const uploaded = (t: THREE.Texture) => (renderer.properties.get(t) as { __version?: number }).__version === t.version;
+    let cvN = 0, cvMB = 0;
+    const sweep = () => { for (const [cv, ts] of groups) if ([...ts].every(uploaded)) { cvMB += cv.width * cv.height * 4; cv.width = cv.height = 1; groups.delete(cv); cvN++; } return groups.size; };
+    sweep();
+    const stat = () => ({ 几何个数: geoN, 几何MB: Math.round(geoMB / 1048576), 几何等传完: geoLater, 画布张数: cvN, 画布MB: Math.round(cvMB / 1048576), 画布等传完: groups.size });
+    (window as unknown as { __cpuRelease: () => unknown }).__cpuRelease = stat;
+    console.log('[省内存] 全部出齐后放掉 JS 那份', JSON.stringify(stat()));
+    if (groups.size) { const iv = setInterval(() => { if (!sweep()) clearInterval(iv); }, 2000); }
+  };
   if (stageCity) {
     // 杭州城后加载：先等西湖头两帧画出来，再分段生成；每段之间等一帧（浏览器先画一帧、处理拖动，再接着生成）
     const nextFrame = () => new Promise<void>((r) => requestAnimationFrame(() => setTimeout(r, 0)));
@@ -3424,6 +3484,7 @@ async function build() {
       setupEnvScale();
     }
   }
+  releaseCpuCopies();
   (window as unknown as { __xihuReady: boolean }).__xihuReady = true;
   loadingMsg(null);
 }

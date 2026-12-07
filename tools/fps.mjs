@@ -49,7 +49,8 @@ await send('Page.addScriptToEvaluateOnNewDocument', { source: `
   window.__THREE_DEVTOOLS__ = new EventTarget();
   window.__three = { scenes: [], renderers: [] };
   window.__THREE_DEVTOOLS__.addEventListener('observe', (e) => { const o = e.detail; if (o && o.isScene) window.__three.scenes.push(o); else if (o && o.isWebGLRenderer) window.__three.renderers.push(o); });` });
-await send('Page.navigate', { url: URL0 });
+// 带 keepcpu（2026-12-07）：全部出齐以后程序会放掉 JS 里的几何数据和画布（省内存），几何指纹、显存估算要读它们
+await send('Page.navigate', { url: URL0 + (URL0.includes('?') ? '&' : '?') + 'keepcpu' });
 const t0 = Date.now();
 let drag = null;
 while (!(await ev('!!window.__xihuReady'))) { if (drag === null && (await ev('!!window.__xihu'))) drag = Date.now() - t0; await sleep(200); if (Date.now() - t0 > 300e3) throw new Error('5 分钟没生成完'); }
