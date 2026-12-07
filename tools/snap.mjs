@@ -61,6 +61,13 @@ try {
   await send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: 1, mobile: false });
   await send('Page.enable');
   await send('Page.navigate', { url: URL0 });
+  // JUMP=分组/标签（2026-12-07，?stream 小步 6）：能拖动以后马上点这个标签，让它插队先补，再等全部补完截图，查插队打乱顺序以后画面对不对
+  if (process.env.JUMP) {
+    for (let i = 0; i < 600; i++) { await sleep(50); if (await ev('!!window.__xihu').catch(() => false)) break; }
+    await sleep(300);
+    const [grp, tab] = process.env.JUMP.split('/');
+    await ev(`(() => { const f = (t) => [...document.querySelectorAll('#tabs button')].find((e) => e.textContent.trim() === t); f(${JSON.stringify(grp)})?.click(); f(${JSON.stringify(tab)})?.click(); })()`);
+  }
   for (let i = 0; i < 600; i++) { await sleep(200); const ok = await ev('!!window.__xihu && (!("__xihuReady" in window) || !!window.__xihuReady)').catch(() => false); if (ok) break; }
   await sleep(1000);
   await ev(`for (const id of ['tabs','compass','hud','toast','loading','loading-msg']) { const e = document.getElementById(id); if (e) e.style.display = 'none'; } window.__xihuFreezeAt = 12;`);

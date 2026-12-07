@@ -801,6 +801,20 @@ async function build() {
   const STREAM = query.has('stream') && !query.has('demo') && !query.has('nostage');
   const STREAM_CORE = new Set(['平湖秋月', '等后台太湖石', '三潭印月', '湖心亭、阮公墩', '保俶塔', '保俶塔周边', '雷峰塔、南屏碑亭']);
   const later: { name: string; run: () => Promise<void> }[] = [];
+  /** 插队时要先做的（小步 6）：等后台太湖石、孤山路和灵隐到韬光接路要用郭庄那时存的 dem0、读俞楼孤山公园放鹤亭灵隐的局部地面 */
+  const STREAM_DEPS: Record<string, string[]> = {
+    '花港观鱼、玉带桥、金沙堤': ['等后台太湖石（花港）'], '郭庄': ['等后台太湖石（郭庄）'], '六和塔上山路': ['六和塔', '钱塘江'],
+    '孤山路': ['郭庄', '俞楼', '孤山公园', '放鹤亭'], '灵隐到韬光接路': ['郭庄', '灵隐寺', '韬光寺'], '净慈寺外、清树': ['净慈寺'],
+  };
+  /** 标签名 → 生成它的那一段（同名的不用列） */
+  const STREAM_TAB_TASK: Record<string, string> = {
+    '蒋庄': '花港观鱼、玉带桥、金沙堤', '花港观鱼': '花港观鱼、玉带桥、金沙堤', '玉带桥': '花港观鱼、玉带桥、金沙堤', '钱王祠': '柳浪闻莺',
+    '文澜阁': '孤山公园', '浙江图书馆': '孤山公园', '冯小青墓': '孤山路', '孤山': '孤山路', '净慈寺': '净慈寺外、清树',
+    '上天竺': '三天竺', '中天竺': '三天竺', '下天竺': '三天竺', '天竺香道': '三天竺',
+    '鼓楼': '杭州城', '胡雪岩宅': '杭州城', '吴山': '杭州城', '城站': '杭州城', '铁路': '杭州城', '艮山门站': '杭州城', '南星桥站': '杭州城', '胡庆余堂': '杭州城', '湖滨公园': '杭州城',
+  };
+  /** 点标签时调：?stream 下那个景点还没补就插到最前面先补（第一帧以后才接上） */
+  let jumpTo: (name: string) => void = () => {};
   // 生成任务（2026-12-06 性能 Part IV 小步 2，docs/性能诊断和优化-2026-12-06.md 第 20 节）：每个景点一段，现在仍按原顺序立刻做完，以后改成先出核心、后台补、插队
   const seg = async <T,>(name: string, run: () => Promise<T> | T, assign?: (r: T) => void): Promise<T> => {
     if (STREAM && !STREAM_CORE.has(name)) { later.push({ name, run: async () => { const r = await run(); assign?.(r); tmark(name); } }); return {} as T; } // ?stream：非核心的先排队，第一帧以后在后台补（小步 5）
@@ -2084,7 +2098,7 @@ async function build() {
   // 寺院四周铺一块 1 米一格的局部地面接主地形，主地形压到下面，随机树清理和下移（lingyinPlace.ts）；冷泉溪水面单独一面镜子只画 LY_REFLECT 图层。?nolingyin：调试对照
   return { dem0, guozhuang };
   }, (r) => ({ dem0, guozhuang } = r));
-  let { lingyin, liuzhuang, yuewang } = await seg('岳王庙', async () => {
+  let { lingyin } = await seg('灵隐寺', async () => {
   let lingyin = new THREE.Group();
   if (!query.has('nolingyin')) {
     const ly = placeLingyin(lingyinData as unknown as LingyinData, terrain, vegGroup, { normals, sunDir: atmo.sunDir, color: WATER, layer: LY_REFLECT, create: createCanalWater }, { grass: query.has('lygrass') ? +query.get('lygrass')! : LY_GRASS, merge: query.get('lymerge') !== '0' });
@@ -2092,8 +2106,10 @@ async function build() {
     for (const o of [atmo.sky, terrain.mesh, lingyin, vegGroup]) o.traverse((c) => c.layers.enable(LY_REFLECT));
     water.hideInReflection.push(ly.waterMesh);
     (window as unknown as { __lingyinCoplanar: () => unknown }).__lingyinCoplanar = () => { const hits = coplanarCheck(lingyin.getObjectByName('灵隐寺')!); return { total: hits.reduce((s2, h) => s2 + h.pairs, 0), hiddenDown: (hits as unknown as { hiddenDown: number }).hiddenDown, hits }; }; // 新算法（离原点远也不误报），踩坑 Z04；只查不同网格之间，要在不合并的版本上跑（?lymerge=0）
-    tmark('灵隐寺');
   }
+  return { lingyin };
+  }, (r) => ({ lingyin } = r));
+  let { liuzhuang } = await seg('刘庄', async () => {
   // 刘庄（水竹居）地基（2026-12-04 liuzhuang 分支，用户批准"先打地基，位置要对"；设计页 design/liuzhuang.html?mode=foundation 同一套、同一份 data/features/liuzhuang.json）：
   // 园子四周铺约 1 米一格的局部地面接主地形，主地形压到下面，随机树清理和下移（liuzhuangPlace.ts）；园中大水面就是西湖本身；月华池单独一面镜子只画 LZ_REFLECT 图层。?noliu：调试对照
   let liuzhuang = new THREE.Group();
@@ -2104,14 +2120,16 @@ async function build() {
     for (const o of [atmo.sky, terrain.mesh, liuzhuang, vegGroup]) o.traverse((c) => c.layers.enable(LZ_REFLECT));
     water.hideInReflection.push(lz.waterMesh);
     (window as unknown as { __liuCoplanar: () => unknown }).__liuCoplanar = () => { const hits = coplanarCheck(liuzhuang.getObjectByName('刘庄')!); /* 只查不同网格之间：用 ?lzmerge=0 */ return { total: hits.reduce((s2, h) => s2 + h.pairs, 0), hiddenDown: (hits as unknown as { hiddenDown: number }).hiddenDown, hits }; };
-    tmark('刘庄');
   }
+  return { liuzhuang };
+  }, (r) => ({ liuzhuang } = r));
+  let { yuewang } = await seg('岳王庙', async () => {
   // 岳王庙（约 1915；设计稿 design/yuewang.html）：2026-12-04 先打地基（用户审过："地基没有问题"），再放建筑、墓园、树。
   // 整平只在庙区外 14 米以内，岳湖对岸曲院风荷的房子脚下不动（yuewangPlace.ts）。?noyw 调试对照
   const yuewang = query.has('noyw') ? new THREE.Group() : placeYuewang(yuewangData as unknown as YueData, terrain, vegGroup, water.calmMaterial());
   scene.add(yuewang);
-  return { lingyin, liuzhuang, yuewang };
-  }, (r) => ({ lingyin, liuzhuang, yuewang } = r));
+  return { yuewang };
+  }, (r) => ({ yuewang } = r));
   let { yulou } = await seg('俞楼', async () => {
   // 俞楼（今俞曲园纪念馆，约 1915；2026-12-04 用户审过设计稿 design/yulou.html v2："直接把俞园楼画到main 3D图上"）：孤山西头、六一泉西、孤山路北。
   // 院子连门前孤山路削到 2.5 米平地（孤山地形数据含树冠），泥地院子中轴青石板路（yulouPlace.ts）。?noyl 调试对照
@@ -2120,10 +2138,12 @@ async function build() {
   scene.add(yulou);
   return { yulou };
   }, (r) => ({ yulou } = r));
-  await seg('于谦墓', async () => {
+  await seg('西泠印社', async () => {
   // 西泠印社早期四座（约 1915；2026-12-04 用户审过设计稿 design/xiling.html 设计稿 7："可以了。并入3D图并merge main"）：
   // 山顶四照阁（1914，今华严经塔址一带）、题襟馆（1914），山腰台地上仰贤亭（1905）、宝印山房（1912）。地形不挖，山腰台地只垫，毛石石磡（landmarks/xilingPlace.ts）。?noxl 调试对照
   if (!query.has('noxl')) scene.add(placeXiling(terrain, [vegGroup, hillDetGroup].filter((g): g is THREE.Object3D => !!g)));
+  });
+  await seg('于谦墓', async () => {
   // 于谦墓（约 1915；2026-12-04 用户审过设计稿 design/yuqian.html 设计稿 2："可以了。加入3D图，并入main"）：三台山东麓，照二我轩 1908–1910 老照片。
   // 墓园整成平地、四周缓坡接回原地形（用户要求）；白粉墙三拱门墓门、两座碑亭、七座坟、方石柱、白石石像生、石板墓道（landmarks/yuqianPlace.ts）。?noyq 调试对照
   if (!query.has('noyq')) scene.add(placeYuqian(terrain, [vegGroup, hillDetGroup].filter((g): g is THREE.Object3D => !!g)));
@@ -2147,7 +2167,6 @@ async function build() {
     scene.add(placeLyTgPath(terrain, dem0, lyU.box && lyPatch instanceof THREE.Mesh ? { patch: lyPatch, box: lyU.box } : null, b, [(b[0] - a[0]) / l, (b[1] - a[1]) / l], [vegGroup, hillDetGroup].filter((g): g is THREE.Object3D => !!g)));
   }
   });
-  tmark('西泠印社');
   let { gushanPark } = await seg('孤山公园', async () => {
   // 孤山公园和湖边“日月光華”牌坊（清行宫遗址，约 1915；2026-12-04 用户审过设计稿 design/gushanpark.html）：孤山南麓正中，牌坊立在湖边御码头上。
   // 门前孤山路和院子整平（gushanParkPlace.ts）。?nogp 调试对照
@@ -2207,7 +2226,7 @@ async function build() {
   const baopu = query.has('nobp') ? new THREE.Group() : placeBaopu(terrain, [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])], query.has('bpbase'));
   scene.add(baopu);
   });
-  await seg('孤山路', async () => {
+  await seg('三天竺', async () => {
   // 三天竺（下天竺法镜寺、中天竺法净寺、上天竺法喜寺，约 1915）+ 天竺香道（2026-12-05：下天竺先打地基、用户"可以"；香道定位后"开始做，做完了直接加入3D merge to main"）：
   // 地形不挖，台基顺坡砌；下天竺门前葛洪川、中天竺金莲池铺 0.5 米局部地面压出水床、反光水（tianzhuPlace.ts）；香道贴地、陡处踏步（tianzhuRoad.ts）。?notz 调试对照
   if (!query.has('notz')) {
@@ -2219,8 +2238,9 @@ async function build() {
     scene.add(road, ...tzs.flatMap((t) => [t.group, ...t.waterMeshes]));
     for (const o of [atmo.sky, terrain.mesh, vegGroup, ...tzs.map((t) => t.group)]) o.traverse((c) => c.layers.enable(TZ_REFLECT));
     water.hideInReflection.push(...tzs.flatMap((t) => t.waterMeshes));
-    tmark('三天竺');
   }
+  });
+  await seg('昭庆寺', async () => {
   // 昭庆寺（大昭庆律寺，钱塘门外，约 1915；2026-12-05 用户审过设计稿 design/zhaoqing.html 设计稿 2："可以了，你那个在原来的 3D 图上打地基吧 昭庆寺"）：
   // 借三天竺的放法（tianzhuPlace.ts）：先打地基、再盖楼（12-06 用户："把之江大学的房子盖上"）——台基、石阶、甬道、青莲池池岸和水、石板桥；殿、房、墙、树、荷叶看过再放。?nozq 调试对照
   if (!query.has('nozq')) {
@@ -2228,14 +2248,19 @@ async function build() {
     scene.add(zq.group, ...zq.waterMeshes);
     for (const o of [atmo.sky, terrain.mesh, vegGroup, zq.group]) o.traverse((c) => c.layers.enable(TZ_REFLECT));
     water.hideInReflection.push(...zq.waterMeshes);
-    tmark('昭庆寺');
   }
+  });
+  await seg('三生石', async () => {
   // 三生石（下天竺寺后、莲花峰东麓，约 1915；2026-12-05 用户审过设计稿 design/sanshengshi.html v3："可以，并入3D图吧，tab加在下天竺后面"）：
   // 一整块风化石灰岩 + 六块小石、篆书刻字、垂藤、泥路接下天竺西边、林子；不改地貌，贴主地形网格（sanshengshiPlace.ts）。?nosss 调试对照
-  if (!query.has('nosss')) { scene.add(placeSanshengshi(terrain, [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])])); tmark('三生石'); }
+  if (!query.has('nosss')) { scene.add(placeSanshengshi(terrain, [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])])); }
+  });
+  await seg('之江大学', async () => {
   // 之江大学（Hangchow Christian College，约 1915；12-06 用户审过 design/zhijiang.html 设计稿 4："可以了。先在main 3D上打一下地基"）：
   // 先打地基、再盖楼（12-06 用户："把之江大学的房子盖上"）——校园平台和慎思堂台地做进地形（慎思堂一带 DEM 树冠虚高，压到 37.5 米、外面 42 米平滑接回山势）、操场、石台基、门前台阶；不放楼（zhijiangPlace.ts）。?nozj 调试对照
-  if (!query.has('nozj')) { const zj = placeZhijiang(terrain, [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])], { foundation: false }); scene.add(zj); console.log('[之江大学] 改格点', zj.userData.terrainChanged, '清树', zj.userData.vegHidden); tmark('之江大学'); }
+  if (!query.has('nozj')) { const zj = placeZhijiang(terrain, [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])], { foundation: false }); scene.add(zj); console.log('[之江大学] 改格点', zj.userData.terrainChanged, '清树', zj.userData.vegHidden); }
+  });
+  await seg('龙井', async () => {
   // 龙井（风篁岭东坡、龙泓涧头，约 1915；寺不建；2026-12-05 用户审过设计稿 design/longjing.html 设计稿 3："你现在去3D大图上把龙井的地基打一下，merge to main"）：
   // 第一步只打地基：泉台和圆池方池、过溪亭台基、百级石阶、亭阁台基、涤心沼、龙泓涧溪水、泥路石板桥；溪床一带铺 0.5 米局部地面（longjingPlace.ts）。?nolj 调试对照
   if (!query.has('nolj')) {
@@ -2244,8 +2269,9 @@ async function build() {
     scene.add(lj.group, ...lj.waterMeshes);
     for (const o of [atmo.sky, terrain.mesh, vegGroup, lj.group]) o.traverse((c) => c.layers.enable(TZ_REFLECT));
     water.hideInReflection.push(...lj.waterMeshes);
-    tmark('龙井');
   }
+  });
+  await seg('孤山路', async () => {
   // 孤山路（环孤山一圈的石板游步道，约 1915；2026-12-04 用户审过设计稿 design/gushanroad.html v4："画在3D大图上，并入main"）：
   // 西泠桥东南头 → 南岸经俞楼、孤山公园 → 东岸接白堤；北岸小径经放鹤亭、九曲桥 → 接白堤（gushanRoadPlace.ts）。?nogr 调试对照
   // 冯小青墓（孤山北麓，约 1915；2026-12-04 用户审过设计稿 design/fengxiaoqing.html："加到3D里"）：离北岸小径十几米，和孤山路共用一块局部地面（先路、再挖池削亭基）。?nofxq 调试对照
@@ -2611,6 +2637,7 @@ async function build() {
   // 景点标签栏：两级，分组在 scene/tabGroups.ts（2026-12-04：按区域 + 西湖十景 + 名园）
   const overview = { position: V(700, 2200, 3000), target: V(-600, 0, 1300) };
   const goTo = (name: string) => {
+    jumpTo(name);
     if (name === '全景') return nav.flyTo(overview.position, overview.target, '全景');
     const l = landmarks.find((x) => x.name === name);
     if (l) nav.flyTo(l.view.position, l.view.target, l.name);
@@ -2628,6 +2655,7 @@ async function build() {
       nav.flyTo(V(cx + span * 0.5, span * 0.42, cz + span * 1.1), V(cx, 0, cz), null);
     },
     item(_g, key, label) {
+      jumpTo(key); if (label !== key) jumpTo(label);
       const v = tabViews.get(key);
       if (v) nav.flyTo(V(...v.position), V(...v.target), label); else goTo(key);
     },
@@ -3279,30 +3307,56 @@ async function build() {
     window.addEventListener('keydown', touch, true);
     const busy = () => pressing || nav.flying || performance.now() - lastInput < 800;
     const yieldBusy = async () => { await nextFrame(); while (busy()) await nextFrame(); }; // 杭州城分段之间也一样
-    if (later.length) { // ?stream：西湖其余景点一个个补，每个补完合并、接阴影和天光、让一帧
+    if (STREAM) { // ?stream：西湖其余景点和杭州城排成一队在后台补；点标签时那个景点插到最前面（小步 6）
+      type Task = { name: string; run: () => Promise<void>; done: boolean };
+      let jumping = false;
+      const cityYield = () => (jumping ? nextFrame() : yieldBusy()); // 插队补杭州城时不等用户停手
+      const queue: Task[] = [...later.map((t) => ({ ...t, done: false })),
+        { name: '杭州城', done: false, run: async () => { tmark('开始生成杭州城（西湖已能拖动）'); await buildCityStage(cityYield); tmark('杭州城'); } }];
+      const byName = new Map(queue.map((t) => [t.name, t] as const));
+      const finish = (name: string) => {
+        mergeNow(name); setupShadows(); setupEnvScale(); navPick.splice(0, navPick.length, ...pickList());
+        const bt = landmarks.find((l) => l.name === '碑亭'); if (bt) { bt.view.position.copy(pavPos).add(V(14, 4, 12)); bt.view.target.copy(pavPos).add(V(0, 2, 0)); } // 张公祠按自己的地面把碑亭往下挪过（pavPos），镜头按挪过的重算，同不分批时
+      };
+      const runOne = async (t: Task): Promise<void> => {
+        if (t.done) return;
+        t.done = true;
+        for (const d of STREAM_DEPS[t.name] ?? []) { const dt = byName.get(d); if (dt) await runOne(dt); }
+        const left = queue.filter((q) => !q.done).length;
+        loadingMsg(jumping ? `正在生成 ${t.name}……` : `正在生成 ${t.name}（还剩 ${left} 处）……`);
+        await t.run();
+        finish(t.name);
+      };
+      let chain: Promise<void> = Promise.resolve();
+      const exclusive = (f: () => Promise<void>) => (chain = chain.then(f).catch((e) => console.error('[后台补景点]', e))); // 一次只补一个
+      jumpTo = (name) => {
+        const t = byName.get(STREAM_TAB_TASK[name] ?? name);
+        if (!t || t.done) return;
+        void exclusive(async () => { jumping = true; try { await runOne(t); } finally { jumping = false; } });
+      };
       tmark('开始后台补景点');
-      for (let k = 0; k < later.length; k++) {
+      for (const t of queue) {
+        if (t.done) continue;
         while (busy()) await nextFrame();
-        loadingMsg(`正在生成景点 ${k + 1} / ${later.length}……`);
-        await later[k].run();
-        mergeNow(later[k].name); setupShadows(); setupEnvScale(); navPick.splice(0, navPick.length, ...pickList());
+        await exclusive(() => runOne(t));
         await nextFrame();
       }
+      await chain;
       (lingyin?.userData.restoreNormals as (() => void) | undefined)?.();
       (liuzhuang?.userData.restoreNormals as (() => void) | undefined)?.();
-      { const bt = landmarks.find((l) => l.name === '碑亭'); if (bt) { bt.view.position.copy(pavPos).add(V(14, 4, 12)); bt.view.target.copy(pavPos).add(V(0, 2, 0)); } } // 张公祠按自己的地面把碑亭往下挪过（pavPos），镜头按挪过的重算，同不分批时
       tmark('后台补景点完');
+    } else {
+      loadingMsg('正在生成杭州城……');
+      tmark('开始生成杭州城（西湖已能拖动）');
+      await buildCityStage(nextFrame);
+      (lingyin?.userData.restoreNormals as (() => void) | undefined)?.();
+      (liuzhuang?.userData.restoreNormals as (() => void) | undefined)?.();
+      tmark('杭州城');
+      mergeNow('杭州城');
+      tmark('合并网格（杭州城）');
+      setupShadows();
+      setupEnvScale();
     }
-    loadingMsg('正在生成杭州城……');
-    tmark('开始生成杭州城（西湖已能拖动）');
-    await buildCityStage(STREAM ? yieldBusy : nextFrame);
-    (lingyin?.userData.restoreNormals as (() => void) | undefined)?.();
-    (liuzhuang?.userData.restoreNormals as (() => void) | undefined)?.();
-    tmark('杭州城');
-    mergeNow('杭州城');
-    tmark('合并网格（杭州城）');
-    setupShadows();
-    setupEnvScale();
   }
   (window as unknown as { __xihuReady: boolean }).__xihuReady = true;
   loadingMsg(null);
