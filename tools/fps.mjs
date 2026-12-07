@@ -1,0 +1,118 @@
+// 帧率、绘制次数、显存、材质种类测量（2026-12-06 性能诊断 Part II 第 0 步，docs/性能诊断-2026-12-06.md）
+//   - 加载：能拖动（__xihu 出现）、全部生成完（__xihuReady）、最长卡顿（longtask）
+//   - 全场：__xihu.memStats()（几何体、贴图、渲染目标、阴影图）、网格数、材质个数（按对象 / 按参数）、每块网格数和材质种类
+//   - 逐个机位：__xihu.setCam 切过去，第一帧耗时，然后每帧 invalidate() 满档画 3 秒：帧率、帧时间中位数、最长一帧；每帧绘制调用、三角形
+//
+// 用法：
+//   node tools/fps.mjs [--url http://localhost:4179/xihu-4d/] [--dpr 2] [--views 断桥,吴山|all|key] [--json out.json] [--blocks]
+//   --views key（默认）：全景 + 9 个代表机位；all：全部景点
+//   --hash [--hashout f.json] [--hashonly]：几何指纹（每块一个哈希），只改速度的步骤前后必须相同
+//   --blocks：打印每块（scene 直接子物件）的网格数、材质对象数、材质参数种类
+// 默认无头 Chrome + Metal，窗口 1728×1000、两倍像素（和用户的 Retina 笔记本一样）。
+import { spawn } from 'node:child_process';
+import { writeFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+const args = process.argv.slice(2);
+const opt = (k, d) => { const i = args.indexOf('--' + k); return i >= 0 ? args[i + 1] : d; };
+const flag = (k) => args.includes('--' + k);
+const URL0 = opt('url', 'http://localhost:4179/xihu-4d/');
+const DPR = opt('dpr', '2');
+const KEY = ['断桥', '三潭印月', '杭州城', '吴山', '北高峰', '郭庄', '龙井', '灵隐寺', '城站'];
+const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+const PORT = 9600 + Math.floor(Math.random() * 150);
+const profile = mkdtempSync(join(tmpdir(), 'xihu-fps-chrome-'));
+const chrome = spawn(CHROME, ['--headless=new', '--use-angle=metal', '--enable-gpu', `--remote-debugging-port=${PORT}`, `--user-data-dir=${profile}`, '--window-size=1728,1000', `--force-device-scale-factor=${DPR}`, '--no-first-run', '--disable-background-timer-throttling', 'about:blank'], { stdio: 'ignore' });
+const killChrome = () => { try { chrome.kill('SIGKILL'); } catch {} try { rmSync(profile, { recursive: true, force: true }); } catch {} };
+process.on('exit', killChrome);
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { killChrome(); process.exit(130); });
+setTimeout(() => { console.error('超时 12 分钟，关掉 Chrome 退出'); killChrome(); process.exit(2); }, 12 * 60_000).unref();
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+let targets;
+for (let i = 0; i < 80 && !targets; i++) { await sleep(250); try { targets = await (await fetch(`http://localhost:${PORT}/json`)).json(); } catch {} }
+const ws = new WebSocket(targets.find((t) => t.type === 'page').webSocketDebuggerUrl);
+await new Promise((r) => (ws.onopen = r));
+let id = 0; const pend = {};
+ws.onmessage = (m) => { const d = JSON.parse(m.data); if (pend[d.id]) { pend[d.id](d); delete pend[d.id]; } };
+const send = (method, params = {}) => new Promise((r) => { const i = ++id; pend[i] = r; ws.send(JSON.stringify({ id: i, method, params })); });
+const ev = async (expr) => { const d = await send('Runtime.evaluate', { expression: expr, returnByValue: true, awaitPromise: true }); if (d.result?.exceptionDetails) throw new Error(JSON.stringify(d.result.exceptionDetails).slice(0, 400)); return d.result?.result?.value; };
+
+await send('Page.enable');
+// 页面脚本跑之前：长任务观察；three.js 的 devtools 钩子拿 scene、renderer（只读，不改场景）
+await send('Page.addScriptToEvaluateOnNewDocument', { source: `
+  window.__perf = { long: [] };
+  try { new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__perf.long.push([Math.round(e.startTime), Math.round(e.duration)]); }).observe({ type: 'longtask', buffered: true }); } catch {}
+  window.__THREE_DEVTOOLS__ = new EventTarget();
+  window.__three = { scenes: [], renderers: [] };
+  window.__THREE_DEVTOOLS__.addEventListener('observe', (e) => { const o = e.detail; if (o && o.isScene) window.__three.scenes.push(o); else if (o && o.isWebGLRenderer) window.__three.renderers.push(o); });` });
+await send('Page.navigate', { url: URL0 });
+const t0 = Date.now();
+let drag = null;
+while (!(await ev('!!window.__xihuReady'))) { if (drag === null && (await ev('!!window.__xihu'))) drag = Date.now() - t0; await sleep(200); if (Date.now() - t0 > 300e3) throw new Error('5 分钟没生成完'); }
+const ready = Date.now() - t0;
+await sleep(1500);
+const long = await ev('window.__perf.long');
+const longest = long.reduce((m, l) => Math.max(m, l[1]), 0);
+console.log(`页面 ${URL0}（${DPR} 倍像素）`);
+console.log(`能拖动 ${(drag / 1000).toFixed(1)} 秒 · 全部生成完 ${(ready / 1000).toFixed(1)} 秒 · 最长卡顿 ${longest} 毫秒（共 ${long.length} 个长任务）`);
+
+// 全场：显存估算、网格数、材质个数（对象 / 参数）
+const census = await ev(`(() => {
+  const scene = window.__three.scenes.sort((a, b) => b.children.length - a.children.length)[0];
+  const tex = (t) => t ? t.uuid : '';
+  const sig = (m) => [m.type, m.color?.getHexString(), m.emissive?.getHexString(), m.roughness, m.metalness, tex(m.map), tex(m.normalMap), tex(m.roughnessMap), tex(m.aoMap), tex(m.alphaMap), tex(m.bumpMap), m.alphaTest, m.transparent, m.opacity, m.side, m.vertexColors, m.flatShading, m.polygonOffset, m.polygonOffsetFactor, m.depthWrite, m.envMapIntensity, JSON.stringify(m.userData || {})].join('|');
+  const allObj = new Set(), allSig = new Set(); let meshes = 0, inst = 0;
+  const blocks = [];
+  for (const ch of scene.children) {
+    const o1 = new Set(), s1 = new Set(); let n = 0;
+    ch.traverse((o) => { if (!o.isMesh) return; n++; meshes++; if (o.isInstancedMesh) inst++; for (const m of [].concat(o.material)) { if (!m) continue; o1.add(m); s1.add(sig(m)); allObj.add(m); allSig.add(sig(m)); } });
+    if (n) blocks.push({ name: ch.name || ch.type, meshes: n, mats: o1.size, kinds: s1.size });
+  }
+  blocks.sort((a, b) => b.meshes - a.meshes);
+  const r = window.__three.renderers[0];
+  return { meshes, inst, mats: allObj.size, kinds: allSig.size, blocks, gl: r ? { geometries: r.info.memory.geometries, textures: r.info.memory.textures, programs: r.info.programs?.length } : null, mem: window.__xihu.memStats() };
+})()`);
+const m = census.mem;
+console.log(`显存估算：几何体 ${m.几何体MB} MB（${m.几何体个数} 个）、贴图 ${m.贴图MB} MB（${m.贴图个数} 张）、倒影渲染目标 ${m.倒影渲染目标MB} MB、阴影图 ${m.阴影图MB} MB · 已上传：几何体 ${census.gl?.geometries}、贴图 ${census.gl?.textures}、着色器 ${census.gl?.programs}`);
+console.log(`网格 ${census.meshes} 个（实例化 ${census.inst}）· 材质对象 ${census.mats} 个 · 按参数 ${census.kinds} 种`);
+if (flag('blocks')) { console.log('块\t网格\t材质对象\t材质参数种类'); for (const b of census.blocks.slice(0, 60)) console.log(`${b.name}\t${b.meshes}\t${b.mats}\t${b.kinds}`); }
+
+// --hash：几何指纹（2026-12-06）。每块（scene 直接子物件）把所有网格的世界矩阵、顶点属性、索引、实例矩阵按遍历顺序做 FNV 哈希。
+// 只改速度不改结果的步骤（第 1、3 步）前后指纹必须逐块相同
+if (flag('hash')) {
+  const h = await ev(`(() => {
+    const scene = window.__three.scenes.sort((a, b) => b.children.length - a.children.length)[0];
+    scene.updateMatrixWorld(true);
+    const fnv = (h, arr) => { const u = new Uint8Array(arr.buffer, arr.byteOffset, arr.byteLength); for (let i = 0; i < u.length; i++) { h ^= u[i]; h = Math.imul(h, 16777619) >>> 0; } return h; };
+    const out = {}; let all = 2166136261;
+    for (const ch of scene.children) {
+      let hh = 2166136261, n = 0;
+      ch.traverse((o) => { if (!o.isMesh && !o.isLine && !o.isPoints) return; n++; hh = fnv(hh, new Float32Array(o.matrixWorld.elements)); const g = o.geometry; for (const k of Object.keys(g.attributes).sort()) hh = fnv(hh, g.attributes[k].array); if (g.index) hh = fnv(hh, g.index.array); if (o.isInstancedMesh) hh = fnv(hh, o.instanceMatrix.array); });
+      const key = (ch.name || ch.type) + '#' + n; out[key] = (out[key] ? out[key] + ',' : '') + hh.toString(16); if (ch.name !== '积云') all = Math.imul(all ^ hh, 16777619) >>> 0; // 云随时间飘，不进总指纹
+    }
+    return { all: all.toString(16), out };
+  })()`);
+  console.log('几何指纹 ' + h.all);
+  if (opt('hashout')) writeFileSync(opt('hashout'), JSON.stringify(h, null, 1));
+  if (flag('hashonly')) { killChrome(); process.exit(0); }
+}
+
+// 逐个机位
+const all = await ev('__xihu.landmarks.map((l) => l.name)');
+const vs = opt('views', 'key');
+const views = ['全景', ...(vs === 'all' ? all : vs === 'key' ? KEY : vs.split(','))];
+const rows = [];
+console.log('机位\t第一帧ms\t帧率\t中位ms\t最长ms\t每帧调用\t三角形(万)');
+for (const n of views) {
+  const first = await ev(`new Promise((res) => { const l = __xihu.landmarks.find((x) => x.name === ${JSON.stringify(n)}); const v = l ? l.view : { position: [700, 2200, 3000], target: [-600, 0, 1300] }; const a = performance.now(); __xihu.setCam(v.position, v.target); requestAnimationFrame(() => requestAnimationFrame(() => res(Math.round(performance.now() - a)))); })`);
+  const f = await ev(`new Promise((res) => { const d = []; let last = performance.now(); const end = last + 3000; const step = () => { __xihu.invalidate(); const n = performance.now(); d.push(n - last); last = n; if (n < end) requestAnimationFrame(step); else { d.shift(); d.sort((a, b) => a - b); res({ fps: +(1000 * d.length / 3000).toFixed(1), p50: +d[d.length >> 1].toFixed(1), max: Math.round(d[d.length - 1]) }); } }; requestAnimationFrame(step); })`);
+  const fi = await ev('__xihu.framePasses()');
+  const row = { view: n, first, ...f, calls: fi.total.calls, mtris: +(fi.total.ktris / 10).toFixed(0) };
+  rows.push(row);
+  console.log([n, first, f.fps, f.p50, f.max, row.calls, row.mtris].join('\t'));
+}
+if (opt('json')) writeFileSync(opt('json'), JSON.stringify({ url: URL0, dpr: DPR, drag, ready, longest, census, rows }, null, 1));
+killChrome();
+process.exit(0);

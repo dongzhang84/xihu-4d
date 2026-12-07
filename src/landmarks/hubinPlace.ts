@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { createHubinPark, hubinLines, HUBIN } from './hubinPark';
 import { createXinshichang } from '../design/hubinBackdrop';
 import { recomputeTerrainNormals } from '../scene/terrainNormals';
+import { downRayIndex } from '../geo/downRay';
 
 /**
  * 主地图放湖滨公园（一至五公园，约 1915；2026-12-05 用户审过 design/hubinpark.html："可以了，加到 3D 原图上面去，然后 merge to main"）。
@@ -153,12 +154,12 @@ function clearOldHouses(city: THREE.Object3D, shops: THREE.Group): void {
  */
 function roadEdgeStrip(city: THREE.Object3D, H: (x: number, z: number) => number): THREE.Mesh {
   const ground = city.getObjectByName('城内地面') as THREE.Mesh | undefined, L = lines(H);
-  const rc = new THREE.Raycaster(), down = new THREE.Vector3(0, -1, 0), o = new THREE.Vector3();
+  const gRay = ground ? downRayIndex(ground) : null; // 2026-12-06 提速：分桶索引，结果和 three.js 射线逐位相同（geo/downRay.ts）
   const gCol = ground?.geometry.getAttribute('color') as THREE.BufferAttribute | undefined;
   let lastY = 2, lastC: [number, number, number] = [0.45, 0.47, 0.32];
   const sample = (x: number, z: number): [number, [number, number, number]] => {
     if (ground) {
-      o.set(x, 200, z); rc.set(o, down); const h = rc.intersectObject(ground, false)[0];
+      const h = gRay!.first(x, z, 200);
       if (h && h.face) { lastY = h.point.y; if (gCol) lastC = [gCol.getX(h.face.a), gCol.getY(h.face.a), gCol.getZ(h.face.a)]; }
     }
     return [lastY - 0.06, lastC];

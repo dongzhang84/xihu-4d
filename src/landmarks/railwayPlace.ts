@@ -4,6 +4,7 @@ import { pip } from '../geo/pip';
 import { recomputeTerrainNormals } from '../scene/terrainNormals';
 import { ballastBed, buildMeshes, railwayMaterials, RAIL_NAMES, RAIL_UV, semaphore, smallStation, sweepBox, type P2 } from './railway';
 import { czToL } from './chengzhanPlace';
+import { downRayIndex } from '../geo/downRay';
 
 /**
  * 1915 年沪杭 / 江墅铁路杭州段进主地图（2026-12-06，railway 分支。用户："新开一个branch，然后在上面按照既定路线铺设铁路，把模型放上去"）。
@@ -154,9 +155,13 @@ export function placeRailway(o: RailwayPlaceOpts): THREE.Group {
   // 河道岸带（city.ts）：河边外 0–36 米，高 = 岸面（城里 G′、城外原始地面 ≥ 0.3）+ 0.18（贴墙那条 0.24）+ 河序号 × 0.03。中线附近的河段先挑出来
   const segs: [number, number, number, number, number, number][] = [];
   for (const cn of (city.userData.canalLines as { w: number; pts: [number, number][]; ci: number; i0: number }[])) for (let k = Math.max(1, cn.i0 + 1); k < cn.pts.length; k++) { const [ax, az] = cn.pts[k - 1], [bx, bz] = cn.pts[k]; if (railNearest((ax + bx) / 2, (az + bz) / 2, 70)[0] >= 0) segs.push([ax, az, bx, bz, cn.w / 2, cn.ci]); }
-  const bankAt = (x: number, z: number): number => { let best = -Infinity;
-    for (const [ax, az, bx, bz, hw, ci] of segs) { const dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2)), d = Math.hypot(ax + dx * t - x, az + dz * t - z) - hw;
-      if (d >= -0.5 && d <= 37) best = Math.max(best, (inRing(x, z) ? Gat(x, z) : Math.max(o.rawHeightAt(x, z), 0.3)) + 0.24 + ci * 0.03); }
+  // 2026-12-06 提速（docs/性能诊断-2026-12-06.md）：岸面高只和点有关、和河段无关，原来每段都重算一次（inRing、Gat），改成第一次用到时算一次；
+  // 离河段外接框比 37 + 半宽 + 1 厘米还远的段直接跳过（不可能落在 37 米内）。每段的算式不变，结果逐位相同
+  const segBox = segs.map(([ax, az, bx, bz, hw]) => [Math.min(ax, bx), Math.max(ax, bx), Math.min(az, bz), Math.max(az, bz), 37 + hw + 0.01]);
+  const bankAt = (x: number, z: number): number => { let best = -Infinity, base = NaN;
+    for (let q = 0; q < segs.length; q++) { const B = segBox[q], ex = x < B[0] ? B[0] - x : x > B[1] ? x - B[1] : 0, ez = z < B[2] ? B[2] - z : z > B[3] ? z - B[3] : 0; if (ex > B[4] || ez > B[4]) continue;
+      const [ax, az, bx, bz, hw, ci] = segs[q], dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2)), d = Math.hypot(ax + dx * t - x, az + dz * t - z) - hw;
+      if (d >= -0.5 && d <= 37) { if (base !== base) base = inRing(x, z) ? Gat(x, z) : Math.max(o.rawHeightAt(x, z), 0.3); best = Math.max(best, base + 0.24 + ci * 0.03); } }
     return best; };
   const vis = (x: number, z: number) => { const bk = bankAt(x, z); if (inRing(x, z)) return Math.max(Gat(x, z) + 0.12, meshY(x, z) - 0.3, bk); return Math.max(meshY(x, z), bk); };
   const n = PATH.length;
@@ -171,6 +176,16 @@ export function placeRailway(o: RailwayPlaceOpts): THREE.Group {
   // ---- 桥：中线过水的地方 ----
   type Bridge = { sA: number; sB: number; Y: number; water: number; riverDir: P2 };
   const bridges: Bridge[] = [];
+  // 找真水面用的射线（2026-12-06 提速，docs/性能诊断-2026-12-06.md）：原来每条射线打整座杭州城（递归所有网格）再挑名字带“水面”的，
+  // 现在只对名字带“水面”的物件各建一个分桶索引（geo/downRay.ts，和 three.js 射线逐位相同）。原来取所有交点的最低值，和顺序无关
+  const allLayers = new THREE.Layers(); allLayers.enableAll();
+  let waterRays: ReturnType<typeof downRayIndex>[] | null = null;
+  const waterHits = (x: number, z: number): number[] => {
+    if (!waterRays) { waterRays = []; city.traverse((o) => { if (/水面/.test(o.name) && (o as THREE.Mesh).isMesh) waterRays!.push(downRayIndex(o as THREE.Mesh)); }); }
+    const out: number[] = [];
+    for (const w of waterRays) for (const h of w.all(x, z, 300, allLayers)) out.push(h.y);
+    return out;
+  };
   for (let i = 0; i < n; i++) { if (!water[i]) continue; let j = i; while (j + 1 < n && water[j + 1]) j++;
     const sA = S[i] - 4.5, sB = S[j] + 4.5, mid = at((S[i] + S[j]) / 2).p;
     const e = 2, gx = canalDist(mid[0] + e, mid[1]) - canalDist(mid[0] - e, mid[1]), gz = canalDist(mid[0], mid[1] + e) - canalDist(mid[0], mid[1] - e), gl = Math.hypot(gx, gz) || 1;
@@ -178,9 +193,8 @@ export function placeRailway(o: RailwayPlaceOpts): THREE.Group {
     const wl = inRing(mid[0], mid[1]) ? Gat(mid[0], mid[1]) - 1.5 : Math.max(Gat(mid[0], mid[1]) - 1.5, 0.06);
     // 12-06 用户："这个铁路桥悬浮在贴沙河上"——wl 是按"地面 − 1.5"估的，城外护城河的水面其实是沿河 100 米平均地面 − 1.5（贴沙河这里 0.62，估成 3 米多），
     // 墩底 wl − 2.2 落在水面上方。改：往下打射线找城里网格里真正的水面（名字带"水面"），墩底、桥台底一律到真水面下 2.5 米
-    let wReal = Infinity; { const rc = new THREE.Raycaster(); rc.layers.enableAll(); const hits: number[] = [];
-      for (const q of [0, 0.25, 0.5, 0.75, 1]) { const pq = at(S[i] + (S[j] - S[i]) * q).p; rc.set(new THREE.Vector3(pq[0], 300, pq[1]), new THREE.Vector3(0, -1, 0));
-        for (const h of rc.intersectObject(city, true)) if (/水面/.test(h.object.name)) hits.push(h.point.y); }
+    let wReal = Infinity; { const hits: number[] = [];
+      for (const q of [0, 0.25, 0.5, 0.75, 1]) { const pq = at(S[i] + (S[j] - S[i]) * q).p; hits.push(...waterHits(pq[0], pq[1])); }
       if (hits.length) wReal = Math.min(...hits); }
     const wUse = Math.min(wl, wReal);
     bridges.push({ sA, sB, Y: Math.max(bank + 0.2, wUse + 1.8), water: wUse, riverDir: [-gz / gl, gx / gl] });

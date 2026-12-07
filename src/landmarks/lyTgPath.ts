@@ -3,6 +3,7 @@ import { pebbleTexture } from '../generators/paving';
 import { pathTexture } from './jingciTemple';
 import { stoneSlabTexture } from './siteKit';
 import { TG_PATH } from './taoguang';
+import { downRayIndex } from '../geo/downRay';
 
 /**
  * 灵隐寺前路 → 韬光径的接路（2026-12-05，用户："灵隐的那条路和韬光寺上山的路是否可以衔接起来……在衔接上的地方渐渐地从灵隐的路变成韬光的路，渐变"）。
@@ -61,13 +62,13 @@ export function placeLyTgPath(terrain: Terrain, dem0: Float32Array, ly: { patch:
   };
   const inLy = (x: number, z: number) => !!ly && x > ly.box.X0 && x < ly.box.X1 && z > ly.box.Z0 && z < ly.box.Z1;
   // 灵隐局部地面框里：往下打一条射线取它实际显示的高度（局部地面是约 0.96 米一格的网格，函数取样和网格插值差几厘米到十几厘米，路会埋进去）
-  const ray = new THREE.Raycaster(), down = new THREE.Vector3(0, -1, 0), from = new THREE.Vector3();
   if (ly) ly.patch.updateMatrixWorld(true);
+  const lyRay = ly ? downRayIndex(ly.patch) : null; // 2026-12-06 提速：分桶索引，结果和 three.js 射线逐位相同（geo/downRay.ts）
   const ground = (x: number, z: number) => {
     // 主地形现在的顶点（各景点压过以后）；灵隐框外再和原地形取高的：韬光寺的局部地面按原地形算，那里主地形被压到下面了，只看现在的顶点路会埋进去
     let y = H(x, z, (k) => pa.getY(k));
     if (!inLy(x, z)) y = Math.max(y, H(x, z, (k) => dem0[k]));
-    if (inLy(x, z)) { from.set(x, 1000, z); ray.set(from, down); const hit = ray.intersectObject(ly!.patch, false)[0]; if (hit) y = Math.max(y, hit.point.y); }
+    if (inLy(x, z)) { const hit = lyRay!.first(x, z, 1000); if (hit) y = Math.max(y, hit.point.y); }
     return y;
   };
 

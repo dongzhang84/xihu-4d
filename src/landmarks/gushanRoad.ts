@@ -125,12 +125,26 @@ export function gushanRoadModel(H: (x: number, z: number) => number, baidiAll: [
     return { name: P.name, w: P.w, p, y, s, wv, bl };
   });
   // 最近的路点：4 米一格的哈希
-  const HC = 4, hash = new Map<string, [number, number][]>();
-  roads.forEach((r, ri) => r.p.forEach((q, i) => { const k = `${Math.floor(q.x / HC)},${Math.floor(q.y / HC)}`; (hash.get(k) ?? hash.set(k, []).get(k)!).push([ri, i]); }));
+  // 2026-12-06 提速（docs/性能诊断-2026-12-06.md 第 10 节第 1 步）：原来格子键是拼出来的字符串，每次查 225 个格子各拼一次、查一次 Map（开局 2.7 秒）。
+  // 改成一整块数组（格号直接算下标）；格子到查询点的最近距离已经不小于当前最近距离的整格、整列跳过（比较是严格小于，跳过的格子里不可能有更近的点）。
+  // 遍历顺序、比较式和原来一样，结果逐位相同
+  const HC = 4;
+  let CI0 = Infinity, CI1 = -Infinity, CJ0 = Infinity, CJ1 = -Infinity;
+  for (const r of roads) for (const q of r.p) { const i = Math.floor(q.x / HC), j = Math.floor(q.y / HC); CI0 = Math.min(CI0, i); CI1 = Math.max(CI1, i); CJ0 = Math.min(CJ0, j); CJ1 = Math.max(CJ1, j); }
+  const NJ = CJ1 - CJ0 + 1, grid: [number, number][][] = [];
+  roads.forEach((r, ri) => r.p.forEach((q, i) => { const k = (Math.floor(q.x / HC) - CI0) * NJ + (Math.floor(q.y / HC) - CJ0); (grid[k] ??= []).push([ri, i]); }));
   const nearest = (x: number, z: number): [number, GushanRoad, number] | null => {
     let best: [number, GushanRoad, number] | null = null; const ci = Math.floor(x / HC), cj = Math.floor(z / HC);
-    for (let a = -7; a <= 7; a++) for (let b = -7; b <= 7; b++) for (const [ri, i] of hash.get(`${ci + a},${cj + b}`) ?? []) {
-      const q = roads[ri].p[i], d = Math.hypot(q.x - x, q.y - z); if (!best || d < best[0]) best = [d, roads[ri], i];
+    for (let a = -7; a <= 7; a++) {
+      const ii = ci + a; if (ii < CI0 || ii > CI1) continue;
+      const cx0 = ii * HC, ex = x < cx0 ? cx0 - x : x > cx0 + HC ? x - (cx0 + HC) : 0;
+      if (best && ex >= best[0]) continue; // 这一列每格都不可能更近
+      for (let b = -7; b <= 7; b++) {
+        const jj = cj + b; if (jj < CJ0 || jj > CJ1) continue;
+        const cell = grid[(ii - CI0) * NJ + (jj - CJ0)]; if (!cell) continue;
+        if (best) { const cz0 = jj * HC, ez = z < cz0 ? cz0 - z : z > cz0 + HC ? z - (cz0 + HC) : 0; if (Math.max(ex, ez) >= best[0]) continue; }
+        for (const [ri, i] of cell) { const q = roads[ri].p[i], d = Math.hypot(q.x - x, q.y - z); if (!best || d < best[0]) best = [d, roads[ri], i]; }
+      }
     }
     return best;
   };
