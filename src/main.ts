@@ -248,12 +248,22 @@ const LY_GRASS = 40000; /* 灵隐寺周边草丛株数（设计页同密度；?l
 /** 城里能站人的面（路面、河水面）有多高：相机限高用，杭州城建好以后换成 city.userData.surfaceAt */
 let citySurfaceAt: (x: number, z: number) => number = () => -Infinity;
 const tmark = (label: string) => timing.push([label, Math.round(performance.now())]);
-/** 加载提示（index.html 的 #loading-msg）：给文字就显示，null 就淡出 */
-function loadingMsg(text: string | null) {
+/** 加载提示（index.html 的 #loading-msg：标题、进度条、当前步骤）：给文字就换步骤那一行，frac（0–1）给了就推进度条，null 就淡出 */
+function loadingMsg(text: string | null, frac?: number) {
   const el = document.getElementById('loading-msg');
   if (!el) return;
   if (text === null) { el.classList.add('gone'); setTimeout(() => el.remove(), 700); return; }
-  el.textContent = '西湖 4D · ' + text;
+  const st = el.querySelector('.s');
+  if (st) st.textContent = text; else el.textContent = '西湖 4D · ' + text;
+  if (frac !== undefined) loadingFrac(frac);
+}
+/** 只推进度条（只往前走，不往回退） */
+let loadingAt = 0;
+function loadingFrac(frac: number) {
+  if (frac <= loadingAt) return;
+  loadingAt = frac;
+  const bar = document.querySelector('#loading-msg .bar i') as HTMLElement | null;
+  if (bar) bar.style.width = `${Math.round(Math.min(1, frac) * 100)}%`;
 }
 /** 西湖第一帧画出来后，静帧淡出 */
 function loadingDone() {
@@ -355,7 +365,7 @@ async function build() {
   setReflectionSky(atmo.sky.material as THREE.ShaderMaterial); // 倒影里不画太阳圆盘（12-03，水面硬边白点）
 
   tmark('贴图、地形、湖面下载完');
-  loadingMsg('正在生成西湖和景点……');
+  loadingMsg('正在生成西湖和景点……', 0.08);
   await new Promise<void>((r) => requestAnimationFrame(() => setTimeout(r, 0))); // 让提示文字先画出来（之后一口气生成约 1 秒）
   // 断桥（参数取自 data/features/duanqiao.json，全部 [推测]）
   const st = duanqiao.states[0].params;
@@ -828,8 +838,11 @@ async function build() {
   // 生成任务（2026-12-06 性能 Part IV 小步 2，docs/性能诊断和优化-2026-12-06.md 第 20 节）：每个景点一段，现在仍按原顺序立刻做完，以后改成先出核心、后台补、插队
   const seg = async <T,>(name: string, run: () => Promise<T> | T, assign?: (r: T) => void): Promise<T> => {
     if (STREAM && !STREAM_CORE.has(name)) { later.push({ name, run: async () => { const r = await run(); assign?.(r); tmark(name); } }); return {} as T; } // ?stream：非核心的先排队，第一帧以后在后台补（小步 5）
-    const r = await run(); tmark(name); return r;
+    const r = await run(); tmark(name);
+    segNow++; loadingFrac(0.08 + (STREAM ? 0.12 * segNow / STREAM_CORE.size : 0.5 * segNow / 41)); // 第一帧之前：?stream 只做核心（到 20%），不加开关全做（到 58%）
+    return r;
   };
+  let segNow = 0;
   await seg('平湖秋月', async () => {
   // 平湖秋月（1915 年前后；data/features/pinghuqiuyue.json、docs/research/平湖秋月.md）
   {
@@ -3350,7 +3363,7 @@ async function build() {
       const cityHooks: CityHooks = {
         want: () => cityWant,
         onBase: () => loadingMsg('正在生成 杭州城：城墙、河道、街巷、院落……'),
-        onItem: (name, k, n) => loadingMsg(`正在生成 杭州城·${name}（城里第 ${k} / ${n} 处）……`),
+        onItem: (name, k, n) => loadingMsg(`正在生成 杭州城·${name}（城里 ${k} / ${n}）`, 0.2 + 0.8 * (queue.length - 1 + k / (n + 1)) / queue.length),
         onDone: (name) => { if (name === cityWant) { cityWant = null; cityUrgent = false; } },
       };
       const queue: Task[] = [...later.map((t) => ({ ...t, done: false })),
@@ -3365,7 +3378,7 @@ async function build() {
         t.done = true;
         for (const d of STREAM_DEPS[t.name] ?? []) { const dt = byName.get(d); if (dt) await runOne(dt); }
         const k = queue.filter((q) => q.done).length; // 含正在做的这一处（12-07 用户：原来“还剩 n 处”到杭州城显示 0，像没在动）
-        loadingMsg(jumping ? `正在生成 ${t.name}……` : `正在生成 ${t.name}（第 ${k} / ${queue.length} 处）……`);
+        loadingMsg(jumping ? `正在生成 ${t.name}……` : `正在生成 ${t.name}（${k} / ${queue.length}）`, 0.2 + 0.8 * (k - 1) / queue.length);
         await t.run();
         finish(t.name);
       };
@@ -3390,7 +3403,7 @@ async function build() {
       (liuzhuang?.userData.restoreNormals as (() => void) | undefined)?.();
       tmark('后台补景点完');
     } else {
-      loadingMsg('正在生成杭州城……');
+      loadingMsg('正在生成杭州城……', 0.6);
       tmark('开始生成杭州城（西湖已能拖动）');
       await buildCityStage(nextFrame);
       (lingyin?.userData.restoreNormals as (() => void) | undefined)?.();

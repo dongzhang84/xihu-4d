@@ -12,7 +12,13 @@
       #loading { position: fixed; inset: 0; z-index: 50; background: #c9d3d8; transition: opacity .8s; }
       #loading img { width: 100%; height: 100%; object-fit: cover; display: block; }
       #loading.gone { opacity: 0; pointer-events: none; }
-      #loading-msg { position: fixed; left: 50%; bottom: 64px; transform: translateX(-50%); z-index: 51; padding: 6px 16px; border-radius: 4px; background: rgba(30,34,36,.55); color: #f2efe6; font: 15px/1.4 system-ui, sans-serif; letter-spacing: .1em; transition: opacity .6s; pointer-events: none; white-space: nowrap; }
+      /* 加载提示（12-07 用户：字太小看不清；标题一行、进度条、当前步骤，放在最下面居中，从打开到全部生成完不挪。用户选无底板：白字加淡阴影，湖面上看得清） */
+      #loading-msg { position: fixed; left: 50%; bottom: 64px; transform: translateX(-50%); z-index: 51; min-width: 400px; padding: 14px 32px 12px; color: #f2efe6; text-shadow: 0 1px 2px rgba(0,0,0,.6), 0 0 14px rgba(0,0,0,.45); font-family: system-ui, sans-serif; text-align: center; transition: opacity .6s; pointer-events: none; white-space: nowrap; }
+      #loading-msg .t { font-size: 24px; line-height: 1.3; letter-spacing: .12em; }
+      #loading-msg .t b { font-weight: 600; }
+      #loading-msg .bar { height: 3px; margin: 10px 0 9px; border-radius: 2px; background: rgba(255,255,255,.4); box-shadow: 0 0 6px rgba(0,0,0,.35); overflow: hidden; }
+      #loading-msg .bar i { display: block; height: 100%; width: 3%; background: #e8d9b0; transition: width .4s; }
+      #loading-msg .s { font-size: 18px; line-height: 1.35; letter-spacing: .06em; opacity: .92; }
       #loading-msg.gone { opacity: 0; }
       /* 左下角提示（12-03 用户截图："西湖水倒映的太阳，为什么里面出现了各种文字"——原来深灰字没有底，压在亮处像水里有字）：
          浅色字 + 半透明深色底；操作提示开场 12 秒后淡出，鼠标移到左下角再出来；数据版权一行常驻（署名要一直看得见） */
@@ -25,7 +31,7 @@
   </head>
   <body>
     <div id="loading"><img src="/loading.webp" alt="" /></div>
-    <div id="loading-msg">西湖 4D · 正在下载地形……</div>
+    <div id="loading-msg"><div class="t"><b>西湖 4D</b> · 约 1915 年的杭州</div><div class="bar"><i></i></div><div class="s">正在下载地形……</div></div>
     <div id="toast"></div>
     <div id="hud"><div id="hud-tip">西湖 4D · <span id="hud-time">约 1915 年</span> · 点上方景点直接过去，点右上角指北针转到朝北 · 拖动旋转，滚轮缩放，右键平移 · 双击地点飞过去，双击天空回全景</div><div id="hud-credit">地图数据 © OpenStreetMap contributors · 地形 Copernicus DEM（© DLR e.V., © Airbus，欧盟哥白尼计划）· 土地覆盖 © ESA WorldCover</div></div>
     <script>
