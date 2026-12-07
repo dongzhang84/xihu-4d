@@ -297,7 +297,7 @@ async function build() {
   const wlRocks = wenlangeRocks(wenlanData as unknown as WenlanData);
   { // ?stream 时张公祠在核心里（断桥碑亭），它的太湖石排到三潭后面先算，不然核心要干等后台把前面八处的石头算完（2026-12-07 实测多等 1.4 秒）。石头形状只由 (高, 种子) 定，先后不影响结果
     const zgR = ZG_TAIHU.map(([, , h, sd]) => [h, sd] as [number, number]);
-    const streamOrder = query.has('stream') && !query.has('demo') && !query.has('nostage');
+    const streamOrder = !query.has('nostream') && !query.has('demo') && !query.has('nostage');
     prebuildTaihu(streamOrder
       ? [...santanRocks, ...zgR, ...huagangRocks, ...jiangRocks, ...liulangRocks, ...guoRocks, ...yuRocks, ...wlRocks, ...BAOPU_ROCKS, ...LJ_ROCKS, ...huxueyanRocks()]
       : [...santanRocks, ...huagangRocks, ...jiangRocks, ...liulangRocks, ...guoRocks, ...yuRocks, ...wlRocks, ...BAOPU_ROCKS, ...LJ_ROCKS, ...zgR, ...huxueyanRocks()]);
@@ -814,7 +814,8 @@ async function build() {
 
   tmark('随机植被清理、白堤大树');
   // ?stream（2026-12-06 性能 Part IV 小步 5，用户选做法 C）：第一帧之前只生成核心部分，其余景点（连同它们改地形、清树）第一帧以后在后台一个个补。用户看过再改成默认
-  const STREAM = query.has('stream') && !query.has('demo') && !query.has('nostage');
+  // 12-07 用户：“把 ?stream 并入到 main”——改成默认。?nostream 走原来的做法（西湖全部生成完才给看，杭州城后补）对照用；?nostage、?demo 一口气生成完
+  const STREAM = !query.has('nostream') && !query.has('demo') && !query.has('nostage');
   // 张公祠也进核心（2026-12-07 第二方测：它补上来时削低北岸、断桥碑亭在开场画面前面往下沉约一米。用户：“只修碑亭”）
   const STREAM_CORE = new Set(['平湖秋月', '等后台太湖石', '三潭印月', '湖心亭、阮公墩', '保俶塔', '保俶塔周边', '雷峰塔、南屏碑亭', '张公祠']);
   const later: { name: string; run: () => Promise<void> }[] = [];
