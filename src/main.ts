@@ -2281,7 +2281,7 @@ async function build() {
 
   tmark('净慈寺外、清树');
   // 所有 PBR 材质接上级联阴影；桥、塔、亭、堤都投影和受影
-  // 静态网格按材质合并（2026-12-06 性能第 2 步，docs/性能诊断-2026-12-06.md；scene/mergeScene.ts）。要在接阴影材质之前：接过 CSM 的材质各带自己的 onBeforeCompile，就按对象分不能按参数合了。
+  // 静态网格按材质合并（2026-12-06 性能第 2 步，docs/性能诊断和优化-2026-12-06.md；scene/mergeScene.ts）。要在接阴影材质之前：接过 CSM 的材质各带自己的 onBeforeCompile，就按对象分不能按参数合了。
   // ?nomerge 不合（主地图自查按一栋栋房子找，check.mjs、__xihu.coplanar 用它）
   const mergeDone = new WeakSet<THREE.Object3D>();
   const mergeNow = (label: string) => {

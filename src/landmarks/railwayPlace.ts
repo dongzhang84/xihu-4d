@@ -155,7 +155,7 @@ export function placeRailway(o: RailwayPlaceOpts): THREE.Group {
   // 河道岸带（city.ts）：河边外 0–36 米，高 = 岸面（城里 G′、城外原始地面 ≥ 0.3）+ 0.18（贴墙那条 0.24）+ 河序号 × 0.03。中线附近的河段先挑出来
   const segs: [number, number, number, number, number, number][] = [];
   for (const cn of (city.userData.canalLines as { w: number; pts: [number, number][]; ci: number; i0: number }[])) for (let k = Math.max(1, cn.i0 + 1); k < cn.pts.length; k++) { const [ax, az] = cn.pts[k - 1], [bx, bz] = cn.pts[k]; if (railNearest((ax + bx) / 2, (az + bz) / 2, 70)[0] >= 0) segs.push([ax, az, bx, bz, cn.w / 2, cn.ci]); }
-  // 2026-12-06 提速（docs/性能诊断-2026-12-06.md）：岸面高只和点有关、和河段无关，原来每段都重算一次（inRing、Gat），改成第一次用到时算一次；
+  // 2026-12-06 提速（docs/性能诊断和优化-2026-12-06.md）：岸面高只和点有关、和河段无关，原来每段都重算一次（inRing、Gat），改成第一次用到时算一次；
   // 离河段外接框比 37 + 半宽 + 1 厘米还远的段直接跳过（不可能落在 37 米内）。每段的算式不变，结果逐位相同
   const segBox = segs.map(([ax, az, bx, bz, hw]) => [Math.min(ax, bx), Math.max(ax, bx), Math.min(az, bz), Math.max(az, bz), 37 + hw + 0.01]);
   const bankAt = (x: number, z: number): number => { let best = -Infinity, base = NaN;
@@ -176,7 +176,7 @@ export function placeRailway(o: RailwayPlaceOpts): THREE.Group {
   // ---- 桥：中线过水的地方 ----
   type Bridge = { sA: number; sB: number; Y: number; water: number; riverDir: P2 };
   const bridges: Bridge[] = [];
-  // 找真水面用的射线（2026-12-06 提速，docs/性能诊断-2026-12-06.md）：原来每条射线打整座杭州城（递归所有网格）再挑名字带“水面”的，
+  // 找真水面用的射线（2026-12-06 提速，docs/性能诊断和优化-2026-12-06.md）：原来每条射线打整座杭州城（递归所有网格）再挑名字带“水面”的，
   // 现在只对名字带“水面”的物件各建一个分桶索引（geo/downRay.ts，和 three.js 射线逐位相同）。原来取所有交点的最低值，和顺序无关
   const allLayers = new THREE.Layers(); allLayers.enableAll();
   let waterRays: ReturnType<typeof downRayIndex>[] | null = null;

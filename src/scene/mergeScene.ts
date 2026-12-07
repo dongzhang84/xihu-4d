@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 /**
- * 主地图生成完以后，把各景点的静态网格按材质合并（2026-12-06，docs/性能诊断-2026-12-06.md 第 10 节第 2 步）。
+ * 主地图生成完以后，把各景点的静态网格按材质合并（2026-12-06，docs/性能诊断和优化-2026-12-06.md 第 10 节第 2 步）。
  *
  * 为什么：12-04 以后新景点每处几百个零散网格（墙、瓦、柱、窗、栏杆各一个），全场 1.5 万个，每帧 5–6 万次绘制调用，CPU 跟不上。
  *
