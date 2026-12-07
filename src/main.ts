@@ -252,7 +252,7 @@ const tmark = (label: string) => timing.push([label, Math.round(performance.now(
 function loadingMsg(text: string | null, frac?: number) {
   const el = document.getElementById('loading-msg');
   if (!el) return;
-  if (text === null) { el.classList.add('gone'); setTimeout(() => el.remove(), 700); return; }
+  if (text === null) { loadingFrac(1); el.classList.add('gone'); setTimeout(() => el.remove(), 700); document.body.classList.remove('loading'); (window as unknown as { __hudTipShow?: () => void }).__hudTipShow?.(); return; } // 手机上加载时藏起来的操作提示，加载完再出来 12 秒
   const st = el.querySelector('.s');
   if (st) st.textContent = text; else el.textContent = '西湖 4D · ' + text;
   if (frac !== undefined) loadingFrac(frac);
@@ -3357,18 +3357,25 @@ async function build() {
     const yieldBusy = async () => { await nextFrame(); while (busy()) await nextFrame(); }; // 杭州城分段之间也一样
     if (STREAM) { // ?stream：西湖其余景点和杭州城排成一队在后台补；点标签时那个景点插到最前面（小步 6）
       type Task = { name: string; run: () => Promise<void>; done: boolean };
-      let jumping = false, cityWant: string | null = null, cityUrgent = false;
+      let jumping = false, cityWant: string | null = null, cityUrgent = false, cityItemsDone = 0, cityN = 8;
       const cityYield = () => (jumping || cityUrgent ? nextFrame() : yieldBusy()); // 插队补杭州城、或用户点了城里某处时不等用户停手
+      // 进度条按实际用时分（12-07 第二方：原来按处数平均，孤山路卡 4 秒、杭州城占三分之一时间却只占 2%；用户：到杭州城时 90%）：
+      // 第一帧之前 0–20%，西湖其余按每处大约要多少毫秒分 20–90%，杭州城底子 90–95%，城里 8 处 95–100%，最后一处做完才到 100%
+      const STREAM_MS: Record<string, number> = { '钱塘江': 320, '柳浪闻莺': 200, '郭庄': 300, '灵隐寺': 900, '刘庄': 900, '岳王庙': 400, '俞楼': 300, '韬光寺': 260, '孤山公园': 450, '张公祠': 300, '抱朴道院': 240, '下天竺': 250, '中天竺': 250, '上天竺': 300, '昭庆寺': 150, '三生石': 150, '之江大学': 150, '龙井': 220, '孤山路': 2000, '花港观鱼、玉带桥、金沙堤': 200 };
+      let wlDone = 0, wlTotal = 0;
+      const msOf = (name: string) => STREAM_MS[name] ?? 80;
+      const cityFrac = (f: number) => loadingFrac(0.9 + 0.1 * f); // 杭州城里的进度（0–1）→ 总进度 90–100%
       const CITY_TAB_ITEM: Record<string, string> = { '胡雪岩宅': '胡雪岩故居', '艮山门站': '铁路', '南星桥站': '铁路' }; // 城里标签名 → 城里那一处（同名的不用列）
       const cityHooks: CityHooks = {
         want: () => cityWant,
-        onBase: () => loadingMsg('正在生成 杭州城：城墙、河道、街巷、院落……'),
-        onItem: (name, k, n) => loadingMsg(`正在生成 杭州城·${name}（城里 ${k} / ${n}）`, 0.2 + 0.8 * (queue.length - 1 + k / (n + 1)) / queue.length),
-        onDone: (name) => { if (name === cityWant) { cityWant = null; cityUrgent = false; } },
+        onBase: () => { cityFrac(0); loadingMsg('正在生成 杭州城：城墙、河道、街巷、院落……'); },
+        onItem: (name, k, n) => { cityN = n; cityFrac(0.5 + 0.5 * (k - 1) / n); loadingMsg(`正在生成 杭州城·${name}（城里 ${k} / ${n}）`); },
+        onDone: (name) => { if (name === cityWant) { cityWant = null; cityUrgent = false; } cityItemsDone++; cityFrac(0.5 + 0.5 * cityItemsDone / cityN); },
       };
       const queue: Task[] = [...later.map((t) => ({ ...t, done: false })),
         { name: '杭州城', done: false, run: async () => { tmark('开始生成杭州城（西湖已能拖动）'); await buildCityStage(cityYield, cityHooks); tmark('杭州城'); } }];
       const byName = new Map(queue.map((t) => [t.name, t] as const));
+      wlTotal = queue.filter((t) => t.name !== '杭州城').reduce((a, t) => a + msOf(t.name), 0);
       const finish = (name: string) => {
         mergeNow(name); setupShadows(); setupEnvScale(); navPick.splice(0, navPick.length, ...pickList());
         const bt = landmarks.find((l) => l.name === '碑亭'); if (bt) { bt.view.position.copy(pavPos).add(V(14, 4, 12)); bt.view.target.copy(pavPos).add(V(0, 2, 0)); } // 张公祠按自己的地面把碑亭往下挪过（pavPos），镜头按挪过的重算，同不分批时
@@ -3378,8 +3385,9 @@ async function build() {
         t.done = true;
         for (const d of STREAM_DEPS[t.name] ?? []) { const dt = byName.get(d); if (dt) await runOne(dt); }
         const k = queue.filter((q) => q.done).length; // 含正在做的这一处（12-07 用户：原来“还剩 n 处”到杭州城显示 0，像没在动）
-        loadingMsg(jumping ? `正在生成 ${t.name}……` : `正在生成 ${t.name}（${k} / ${queue.length}）`, 0.2 + 0.8 * (k - 1) / queue.length);
+        loadingMsg(jumping ? `正在生成 ${t.name}……` : `正在生成 ${t.name}（${k} / ${queue.length}）`);
         await t.run();
+        if (t.name !== '杭州城') { wlDone += msOf(t.name); loadingFrac(0.2 + 0.7 * wlDone / wlTotal); }
         finish(t.name);
       };
       let chain: Promise<void> = Promise.resolve();

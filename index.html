@@ -20,6 +20,13 @@
       #loading-msg .bar i { display: block; height: 100%; width: 3%; background: #e8d9b0; transition: width .4s; }
       #loading-msg .s { font-size: 18px; line-height: 1.35; letter-spacing: .06em; opacity: .92; }
       #loading-msg.gone { opacity: 0; }
+      /* 手机（窄于 600 像素，12-07 第二方测）：提示框跟屏幕一样宽（原来最小 400 像素，390 宽的手机进度条两头出屏）；加载期间藏起左下角操作提示（折成两行正好盖住步骤那行） */
+      @media (max-width: 600px) {
+        #loading-msg { min-width: 0; width: calc(100% - 24px); box-sizing: border-box; padding: 10px 12px; white-space: normal; }
+        #loading-msg .t { font-size: 20px; letter-spacing: .06em; }
+        #loading-msg .s { font-size: 16px; }
+        body.loading #hud-tip { display: none; }
+      }
       /* 左下角提示（12-03 用户截图："西湖水倒映的太阳，为什么里面出现了各种文字"——原来深灰字没有底，压在亮处像水里有字）：
          浅色字 + 半透明深色底；操作提示开场 12 秒后淡出，鼠标移到左下角再出来；数据版权一行常驻（署名要一直看得见） */
       #hud { position: fixed; left: 10px; bottom: 8px; font: 12px/1.45 system-ui, sans-serif; color: #f2efe6; pointer-events: none; display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }
@@ -29,7 +36,7 @@
       #hud-credit { font-size: 11px; opacity: .85; }
     </style>
   </head>
-  <body>
+  <body class="loading">
     <div id="loading"><img src="/loading.webp" alt="" /></div>
     <div id="loading-msg"><div class="t"><b>西湖 4D</b> · 约 1915 年的杭州</div><div class="bar"><i></i></div><div class="s">正在下载地形……</div></div>
     <div id="toast"></div>
@@ -40,6 +47,7 @@
         const tip = document.getElementById('hud-tip'); let t = 0;
         const fadeLater = (ms) => { clearTimeout(t); t = setTimeout(() => tip.classList.add('faded'), ms); };
         fadeLater(12000);
+        window.__hudTipShow = () => { if (innerWidth <= 600) { tip.classList.remove('faded'); fadeLater(12000); } }; // 手机上加载完再出来 12 秒（main.ts loadingMsg(null) 调）
         addEventListener('mousemove', (e) => { if (e.clientY > innerHeight - 90 && e.clientX < innerWidth * 0.6) { tip.classList.remove('faded'); fadeLater(3000); } });
       })();
     </script>
