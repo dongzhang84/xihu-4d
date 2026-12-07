@@ -133,17 +133,21 @@ export function gushanRoadModel(H: (x: number, z: number) => number, baidiAll: [
   for (const r of roads) for (const q of r.p) { const i = Math.floor(q.x / HC), j = Math.floor(q.y / HC); CI0 = Math.min(CI0, i); CI1 = Math.max(CI1, i); CJ0 = Math.min(CJ0, j); CJ1 = Math.max(CJ1, j); }
   const NJ = CJ1 - CJ0 + 1, grid: [number, number][][] = [];
   roads.forEach((r, ri) => r.p.forEach((q, i) => { const k = (Math.floor(q.x / HC) - CI0) * NJ + (Math.floor(q.y / HC) - CJ0); (grid[k] ??= []).push([ri, i]); }));
+  // 2026-12-06 加载 Part IV 小步 3：从中心格往外找（先找到近的，剪掉的格子多）。距离相同时按原来的遍历次序（列 a、行 b 从 −7 到 7、格内先后）取最先的那个，
+  // 剪枝只剪“最近也比当前远”的（严格大于），所以结果和原来逐位相同
+  const ORD = [0, -1, 1, -2, 2, -3, 3, -4, 4, -5, 5, -6, 6, -7, 7];
   const nearest = (x: number, z: number): [number, GushanRoad, number] | null => {
-    let best: [number, GushanRoad, number] | null = null; const ci = Math.floor(x / HC), cj = Math.floor(z / HC);
-    for (let a = -7; a <= 7; a++) {
+    let best: [number, GushanRoad, number] | null = null, bk = Infinity; const ci = Math.floor(x / HC), cj = Math.floor(z / HC);
+    for (const a of ORD) {
       const ii = ci + a; if (ii < CI0 || ii > CI1) continue;
       const cx0 = ii * HC, ex = x < cx0 ? cx0 - x : x > cx0 + HC ? x - (cx0 + HC) : 0;
-      if (best && ex >= best[0]) continue; // 这一列每格都不可能更近
-      for (let b = -7; b <= 7; b++) {
+      if (best && ex > best[0]) continue; // 这一列每格都比当前远
+      for (const b of ORD) {
         const jj = cj + b; if (jj < CJ0 || jj > CJ1) continue;
         const cell = grid[(ii - CI0) * NJ + (jj - CJ0)]; if (!cell) continue;
-        if (best) { const cz0 = jj * HC, ez = z < cz0 ? cz0 - z : z > cz0 + HC ? z - (cz0 + HC) : 0; if (Math.max(ex, ez) >= best[0]) continue; }
-        for (const [ri, i] of cell) { const q = roads[ri].p[i], d = Math.hypot(q.x - x, q.y - z); if (!best || d < best[0]) best = [d, roads[ri], i]; }
+        if (best) { const cz0 = jj * HC, ez = z < cz0 ? cz0 - z : z > cz0 + HC ? z - (cz0 + HC) : 0; if (Math.max(ex, ez) > best[0]) continue; }
+        const k0 = ((a + 7) * 15 + (b + 7)) * 4096;
+        for (let m = 0; m < cell.length; m++) { const [ri, i] = cell[m], q = roads[ri].p[i], d = Math.hypot(q.x - x, q.y - z); if (!best || d < best[0] || (d === best[0] && k0 + m < bk)) { best = [d, roads[ri], i]; bk = k0 + m; } }
       }
     }
     return best;

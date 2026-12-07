@@ -67,7 +67,8 @@ const polyDist = (P: [number, number][], u: number, v: number) => {
 };
 type Pool = YueData['pools'][number];
 /** (u, v) 在池子里（m：往外放宽 m 米） */
-export const inPool = (p: Pool, u: number, v: number, m = 0) => (p.poly ? inPoly(p.poly, u, v) || (m > 0 && polyDist(p.poly, u, v) < m) : inRect(p.rect, u, v, m));
+/* 外接框外 m + 1 毫米以上：不在多边形里，到边的距离也 ≥ m，判断和原来一样，只是不算（2026-12-06 加载 Part IV 小步 3：孤山路逐点问池子，原来每点都逐边算） */
+export const inPool = (p: Pool, u: number, v: number, m = 0) => (p.poly ? boxDist(polyBox(p.poly), u, v) <= m + 1e-3 && (inPoly(p.poly, u, v) || (m > 0 && polyDist(p.poly, u, v) < m)) : inRect(p.rect, u, v, m));
 const terrDist = (t: Terr, u: number, v: number) => (inTerr(t, u, v) ? 0 : polyDist(terrPoly(t), u, v));
 const smooth = (t: number) => { t = Math.min(1, Math.max(0, t)); return t * t * (3 - 2 * t); };
 

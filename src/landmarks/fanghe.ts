@@ -36,6 +36,8 @@ export function zigPoints(): [number, number][] {
   pts.push([cx, cz], [Z.e[0], Z.e[1]]);
   return pts;
 }
+let zigBoxC: [number, number, number, number] | null = null;
+function zigBox(): [number, number, number, number] { if (!zigBoxC) { const P = zigPoints(); zigBoxC = [Math.min(...P.map((p) => p[0])), Math.min(...P.map((p) => p[1])), Math.max(...P.map((p) => p[0])), Math.max(...P.map((p) => p[1]))]; } return zigBoxC; }
 function zigDist(x: number, z: number): { d: number; t: number } {
   const P = zigPoints(); let best = { d: 1e9, t: 0 }, acc = 0; const lens = P.slice(1).map((p, i) => Math.hypot(p[0] - P[i][0], p[1] - P[i][1])), tot = lens.reduce((a, b) => a + b, 0);
   for (let i = 0; i + 1 < P.length; i++) { const [ax, az] = P[i], [bx, bz] = P[i + 1], dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz, u = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L2)), dd = Math.hypot(ax + dx * u - x, az + dz * u - z);
@@ -57,9 +59,12 @@ export function fangheGround(H: (x: number, z: number) => number): { ground: (x:
     h = cut(h, x, z, P.x, P.z, (P.w + 3.2) / 2, (P.d + 3.0) / 2, top - 0.1);
     h = cut(h, x, z, T.x, T.z - 0.6, 3.2, 4.2, padY - 0.05);
     // 九曲桥底下是水：桥线（两头 8 米除外）两边 3.5 米内挖到水下，再往外 4 米顺坡接回
+    /* 离九曲桥线的外接框 ≥ 7 米：d ≥ 7，下面 t = 1，h 不变，跳过不算（2026-12-06 加载 Part IV 小步 3，结果逐位相同） */
+    const zb = zigBox(); if (Math.max(zb[0] - x, 0, x - zb[2]) >= 7 || Math.max(zb[1] - z, 0, z - zb[3]) >= 7) { /* 远 */ } else {
     const d = zigDist(x, z);
     const w = Math.min(THREE.MathUtils.smoothstep(d.t, 0.05, 0.14), 1 - THREE.MathUtils.smoothstep(d.t, 0.9, 0.97)); // 两头不挖（桥头落在岸上）
     if (w > 0 && z < FANGHE.path.z0 - 0.5) { const t = THREE.MathUtils.smoothstep(d.d, 3.0, 7); h = Math.min(h, h + (-0.8 - h) * w * (1 - t)); } // 只挖石径平地以北（湖那边），不挖到台阶脚
+    }
     const Z0 = FANGHE.zig;
     const S = FANGHE.path; // 亭前一条平地（石径位置）：亭两边各 16 米内（再 4 米渐变）、亭台前沿以北的岸上都垫平到 S.y，水边按原地形高低渐变（顺岸线，不是长方形）
     const wx = 1 - THREE.MathUtils.smoothstep(Math.abs(x - P.x), 16, 20), wz = 1 - THREE.MathUtils.smoothstep(z, P.z - P.d / 2 - 1.5, P.z - P.d / 2 + 1), wh = THREE.MathUtils.smoothstep(h, -0.5, 0.4);
