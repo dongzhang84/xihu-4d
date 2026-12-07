@@ -3269,9 +3269,20 @@ async function build() {
     // 杭州城后加载：先等西湖头两帧画出来，再分段生成；每段之间等一帧（浏览器先画一帧、处理拖动，再接着生成）
     const nextFrame = () => new Promise<void>((r) => requestAnimationFrame(() => setTimeout(r, 0)));
     await nextFrame(); await nextFrame();
+    // 用户在操作（按着拖、滚轮、键盘、标签飞行中，或刚停不到 0.8 秒）就先不补：补一个景点要占住浏览器 0.05–0.9 秒，补的时候画面不动（12-07 用户：“可以点标签，就是比较卡”）
+    let pressing = false, lastInput = 0;
+    const touch = () => { lastInput = performance.now(); };
+    window.addEventListener('pointerdown', () => { pressing = true; touch(); }, true);
+    window.addEventListener('pointerup', () => { pressing = false; touch(); }, true);
+    window.addEventListener('pointermove', () => { if (pressing) touch(); }, true);
+    window.addEventListener('wheel', touch, { capture: true, passive: true });
+    window.addEventListener('keydown', touch, true);
+    const busy = () => pressing || nav.flying || performance.now() - lastInput < 800;
+    const yieldBusy = async () => { await nextFrame(); while (busy()) await nextFrame(); }; // 杭州城分段之间也一样
     if (later.length) { // ?stream：西湖其余景点一个个补，每个补完合并、接阴影和天光、让一帧
       tmark('开始后台补景点');
       for (let k = 0; k < later.length; k++) {
+        while (busy()) await nextFrame();
         loadingMsg(`正在生成景点 ${k + 1} / ${later.length}……`);
         await later[k].run();
         mergeNow(later[k].name); setupShadows(); setupEnvScale(); navPick.splice(0, navPick.length, ...pickList());
@@ -3284,7 +3295,7 @@ async function build() {
     }
     loadingMsg('正在生成杭州城……');
     tmark('开始生成杭州城（西湖已能拖动）');
-    await buildCityStage(nextFrame);
+    await buildCityStage(STREAM ? yieldBusy : nextFrame);
     (lingyin?.userData.restoreNormals as (() => void) | undefined)?.();
     (liuzhuang?.userData.restoreNormals as (() => void) | undefined)?.();
     tmark('杭州城');

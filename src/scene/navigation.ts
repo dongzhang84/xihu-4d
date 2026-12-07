@@ -45,6 +45,9 @@ export class Navigator {
     o.dom.addEventListener('dblclick', (e) => this.onDblClick(e));
   }
 
+  /** 正在飞（?stream 后台补景点时，飞行中先不补，2026-12-07） */
+  get flying(): boolean { return this.fly !== null; }
+
   /** 每帧调用；飞行中返回 true */
   update(now: number): boolean {
     const f = this.fly;
