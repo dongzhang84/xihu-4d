@@ -814,6 +814,7 @@ async function build() {
   const STREAM_DEPS: Record<string, string[]> = {
     '花港观鱼、玉带桥、金沙堤': ['等后台太湖石（花港）'], '郭庄': ['等后台太湖石（郭庄）'], '六和塔上山路': ['六和塔', '钱塘江'],
     '孤山路': ['郭庄', '俞楼', '孤山公园', '放鹤亭'], '灵隐到韬光接路': ['郭庄', '灵隐寺', '韬光寺'], '净慈寺外、清树': ['净慈寺'], '三天竺': ['下天竺', '中天竺', '上天竺'],
+    '杭州城': ['柳浪闻莺'], // 杭州城最后要按岸带把柳浪闻莺的柳树、钱王祠甬道重新落地（liulangGrp），插队补城时柳浪闻莺得先有（12-07 先点鼓楼查出：不然整排柳树没了）
   };
   /** 标签名 → 生成它的那一段（同名的不用列） */
   const STREAM_TAB_TASK: Record<string, string> = {
@@ -1734,7 +1735,9 @@ async function build() {
   // 分阶段出图（12-03 加载优化）：默认西湖、景点先出来、能拖动，杭州城在后面分段生成（每段之间让出主线程画一帧）；
   // 视频逐帧出片（?demo）和 ?nostage 一口气生成，顺序和原来一样
   const stageCity = !query.has('demo') && !query.has('nostage');
-  const buildCityStage = async (yieldFn?: () => Promise<void>) => {
+  /** 城里各处的调度钩子（?stream，2026-12-07）：want 返回用户点的那处（先做它），onItem 报进度 */
+  type CityHooks = { want?: () => string | null; onItem?: (name: string, k: number, n: number) => void; onDone?: (name: string) => void; onBase?: () => void };
+  const buildCityStage = async (yieldFn?: () => Promise<void>, hooks?: CityHooks) => {
     const cityWall = (bridgeMats.wall as THREE.MeshStandardMaterial).clone();
     cityWall.color.multiplyScalar(0.85); // 城砖、条石比桥石旧、暗一点
     // 西湖外环（面积最大的那个环）：河岸带不铺进湖
@@ -1742,19 +1745,31 @@ async function build() {
     const inLake = pip(lakeRing); // 点在西湖里：分带加速（原来每次过 1,197 条边，加载时 3.3 秒），结果逐位相同（geo/pip.ts）
     const cityWallTop = (bridgeMats.deck as THREE.MeshStandardMaterial).clone();
     cityWallTop.color.multiplyScalar(0.85); cityWallTop.side = THREE.DoubleSide; // 城墙顶：桥面那张铺地条石，和城墙一样旧暗一点
+    hooks?.onBase?.(); // 城的底子（城墙、河道、街巷、院落）约 3 秒，先报一句
     const city = await createCity(cityData as unknown as CityData, { yieldFn, heightAt: vegHeightAt, wallMat: cityWall, wallTopMat: cityWallTop, terrainMeta: terrain.meta, terrainMesh: terrain.mesh, inLake, reserve: joinReserve(query.has('nohubin') ? undefined : hubinReserve(terrain.heightAt), query.has('nows') ? undefined : wushanReserve(terrain.heightAt), query.has('nohxy') ? undefined : huxueyanReserve(), query.has('nogl') ? undefined : gulouReserve(), query.has('nohqy') ? undefined : huqingyuReserve(), query.has('nocz') ? undefined : chengzhanReserve(), query.has('norail') ? undefined : railwayReserve(cityData as unknown as Parameters<typeof railwayReserve>[0])), laneAvoid: (x, z) => (!query.has('nohqy') && inHuqingyu(x, z)) || (!query.has('nocz') && inChengzhan(x, z, 2)) || (!query.has('norail') && inRailway(cityData as unknown as Parameters<typeof inRailway>[0], x, z)), wallBreaks: query.has('norail') ? undefined : railwayWallBreaks(cityData as unknown as Parameters<typeof railwayWallBreaks>[0]), lakeRings: geo.lake.outer as [number, number][][], canalWater: water.calmMaterial(), innerWaterExternal: true, roadTex: { dirt: cwTex.dirt, dirtNormal: cwTex.dirtNormal, worn: cwTex.worn } }); // 原始地面高：河道格子挖下去了，城墙、城门、地面按原来的高度放
     scene.add(city);
     citySurfaceAt = city.userData.surfaceAt;
+    // 城里各处先登记、再按顺序做（2026-12-07：?stream 时用户点了哪处，先做哪处；不加开关时照原顺序，每处之前让一帧，同原来）
+    const items: { name: string; deps: string[]; run: () => Promise<void>; done: boolean }[] = [];
+    const item = (name: string, deps: string[], run: () => Promise<void>) => { items.push({ name, deps, run, done: false }); };
+    const runItem = async (it: (typeof items)[number]): Promise<void> => {
+      if (it.done) return;
+      it.done = true;
+      for (const d of it.deps) { const q = items.find((x) => x.name === d); if (q) await runItem(q); }
+      await yieldFn?.();
+      hooks?.onItem?.(it.name, items.filter((x) => x.done).length, items.length);
+      await it.run();
+      hooks?.onDone?.(it.name);
+    };
+    const runItems = async () => { for (;;) { const w = hooks?.want?.(); const next = (w ? items.find((x) => x.name === w && !x.done) : undefined) ?? items.find((x) => !x.done); if (!next) break; await runItem(next); } };
     // 胡庆余堂（约 1915；12-06 用户审过 design/huqingyu.html 设计稿 3 后："在 3D main 上找到胡庆余堂的位置，打地基"；看过地基："弄完以后直接在地基上盖房子"）：
     // 门楼、封火墙、鹤颈长廊角亭、营业大厅天井、长生弄、第二进、第三进 [推测]。?nohqy 调试对照
-    await yieldFn?.(); /* 每处之间让一帧（2026-12-07 小步 7：原来城站到鼓楼连着做，卡 2.5 秒） */ 
-    if (!query.has('nohqy')) scene.add(placeHuqingyu(city.userData.groundAt as (x: number, z: number) => number));
+    item('胡庆余堂', [], async () => { if (!query.has('nohqy')) scene.add(placeHuqingyu(city.userData.groundAt as (x: number, z: number) => number)); });
     // 城站（1910 年的城内车站，约 1915；12-06 用户审过 design/chengzhan.html 设计稿 1："你现在在杭州城里面找到正确的位置，先把这个地基打好，包括铁路后面的位置都找对"）：
     // 第一步只打地基（广场、花坛绿篱、站房石台基和石阶、站台、道床），城里院落、巷子让开站房广场和铁路带（chengzhanReserve）。?nocz 调试对照
     // 12-06 地基第二版贴城墙后用户："可以，你现在把城站火车站直接造好，然后并入到 main branch 吧"——放全套（站房、钟楼、匾、钟面、花坛树），?czbase 只看地基。铁轨只铺站台前后一段，全线以后再做
     let czY0: number | undefined;
-    await yieldFn?.(); /* 每处之间让一帧（2026-12-07 小步 7：原来城站到鼓楼连着做，卡 2.5 秒） */ 
-    if (!query.has('nocz')) {
+    item('城站', [], async () => { if (!query.has('nocz')) {
       const cz = placeChengzhan({ groundAt: city.userData.groundAt as (x: number, z: number) => number, city, terrainMesh: terrain.mesh, foundation: query.has('czbase'), noTrack: !query.has('norail') }); scene.add(cz); tmark('城站'); czY0 = cz.userData.Y0 as number;
       // 自查：叠面（只查不同网格之间）、城里院落实例落进站房广场和铁路带的个数（应为 0）
       (window as unknown as { __czCheck: () => unknown }).__czCheck = () => {
@@ -1762,16 +1777,14 @@ async function build() {
         city.traverse((o) => { if (!(o instanceof THREE.InstancedMesh)) return; for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, m4); if (Math.abs(m4.elements[0]) + Math.abs(m4.elements[5]) + Math.abs(m4.elements[10]) < 1e-6) continue; p.setFromMatrixPosition(m4).applyMatrix4(o.matrixWorld); if (inChengzhan(p.x, p.z, -0.5)) inside[o.name] = (inside[o.name] ?? 0) + 1; } });
         return { coplanar: hits.reduce((s2, h) => s2 + h.pairs, 0), hits: hits.slice(0, 8), inside };
       };
-    }
+    } });
     // 铁路（1915 沪杭、江墅线杭州段，12-06 railway 分支。用户："新开一个branch，然后在上面按照既定路线铺设铁路，把模型放上去"）：
     // 艮山门站 → 城东贴沙河外 → 清泰门北钢板梁桥跨贴沙河、穿城墙豁口进城 → 贴墙里侧经城站 → 望江门西南出城 → 南星桥站（landmarks/railwayPlace.ts）。?norail 对照
-    await yieldFn?.(); /* 每处之间让一帧（2026-12-07 小步 7：原来城站到鼓楼连着做，卡 2.5 秒） */ 
-    if (!query.has('norail')) {
+    item('铁路', ['城站'], async () => { if (!query.has('norail')) {
       const rw = placeRailway({ city, cityData: cityData as unknown as Parameters<typeof railwayWallBreaks>[0], terrain: { mesh: terrain.mesh, meta: terrain.meta, heightAt: terrain.heightAt }, rawHeightAt: vegHeightAt, vegGroups: [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])], czY0 });
       scene.add(rw); tmark('铁路');
       (window as unknown as { __railCheck: () => unknown }).__railCheck = () => { const hits = coplanarCheck(rw); return { coplanar: hits.reduce((s2, h) => s2 + h.pairs, 0), hits: hits.slice(0, 8), info: rw.userData }; };
-    }
-    await yieldFn?.(); /* 每处之间让一帧（2026-12-07 小步 7：原来城站到鼓楼连着做，卡 2.5 秒） */ 
+    } });
     { // 南山路 + 湖滨路涌金段（1913 拆城后在城基上修的碎石马路）、涌金闸、闸前湖湾驳岸（12-03，data/features/nanshanlu.json）
       const nd = nanshanData as unknown as NanshanData;
       const cd = cityData as unknown as CityData;
@@ -1786,7 +1799,9 @@ async function build() {
       // 钱王祠后门甬道（世界坐标折线）：行道柳让开 4 米
       const qwApproach = (qwD.backGate?.approach.lines ?? []).map((ln) => ln.map(([X, Z]) => [...qwWorld(X, Z)] as [number, number]));
       const nearApproach = (x: number, z: number) => qwApproach.some((ln) => ln.some((p, k) => { if (!k) return false; const [ax, az] = ln[k - 1], dx = p[0] - ax, dz = p[1] - az, l2 = dx * dx + dz * dz, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2)); return Math.hypot(ax + t * dx - x, az + t * dz - z) < 4; }));
-      const road = createNanshanRoad(line, nd, { treeSkip: nearApproach, heightAt: terrain.heightAt, groundAt: gAt, terrainMesh: terrain.mesh, terrainNX: terrain.meta.nx, vegGroup, stone: bridgeMats.deck, inCanal, canalEdgeDist, cityGround: ([['城内地面', 'lake'], ['河道岸带（城内）', 'city']] as const).flatMap(([nm, lim]) => { const m = city.getObjectByName(nm) as THREE.Mesh | undefined; return m ? [{ mesh: m, lim }] : []; }) });
+      let road!: ReturnType<typeof createNanshanRoad>, gate!: [number, number], shore!: ReturnType<typeof createSmoothShore>;
+      item('南山路', [], async () => {
+      road = createNanshanRoad(line, nd, { treeSkip: nearApproach, heightAt: terrain.heightAt, groundAt: gAt, terrainMesh: terrain.mesh, terrainNX: terrain.meta.nx, vegGroup, stone: bridgeMats.deck, inCanal, canalEdgeDist, cityGround: ([['城内地面', 'lake'], ['河道岸带（城内）', 'city']] as const).flatMap(([nm, lim]) => { const m = city.getObjectByName(nm) as THREE.Mesh | undefined; return m ? [{ mesh: m, lim }] : []; }) });
       scene.add(road.group);
       const hw = nd.road.width / 2;
       // 涌金闸：涌金引水河中线和路临湖边的交点
@@ -1794,7 +1809,7 @@ async function build() {
       const [p0, p1] = [cn[0], cn[1]];
       let lo = 0, hi = 1; const P = (t: number): [number, number] => [p0[0] + (p1[0] - p0[0]) * t, p0[1] + (p1[1] - p0[1]) * t];
       for (let k = 0; k < 30; k++) { const m = (lo + hi) / 2; if (road.offsetAt(...P(m)) < -hw - 0.3) lo = m; else hi = m; }
-      const gate = P(lo), dl = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]);
+      gate = P(lo); const dl = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]);
       await yieldFn?.(); /* 每处之间让一帧（2026-12-07 小步 7：原来城站到鼓楼连着做，卡 2.5 秒） */ 
       const sluice = createYongjinSluice({ gate, dir: [(p1[0] - p0[0]) / dl, (p1[1] - p0[1]) / dl], through: nd.road.width + 0.6, canalWidth: nd.sluice.canalWidth, canalWater: gAt(gate[0], gate[1]) - 1.5, topY: road.roadYAt(gate[0], gate[1]), stone: bridgeMats.deck });
       scene.add(sluice);
@@ -1808,26 +1823,24 @@ async function build() {
       const citySign = Math.sign(wallOff(1000, 1600)) || 1; // 城里一点
       const sd = nd.shore!;
       await yieldFn?.(); /* 每处之间让一帧（2026-12-07 小步 7：原来城站到鼓楼连着做，卡 2.5 秒） */ 
-      const shore = createSmoothShore({
+      shore = createSmoothShore({
         box: sd.box, heightAt: terrain.heightAt, landAt: road.heightAt,
         exclude: (x, z) => wallOff(x, z) * citySign > -hw - 0.8 || (!query.has('nohubin') && inHubinPark(x, z, terrain.heightAt)), // 湖滨公园那一段公园自己砌驳岸
         stoneAt: (x, z) => sd.stone.some(([a, b, c2, d2]) => x >= a && x <= b && z >= c2 && z <= d2),
         terrainMesh: terrain.mesh, meta: terrain.meta, stone: bridgeMats.deck, vegGroup,
       });
       if (!query.has('noshore')) scene.add(shore); // ?noshore：调试对照（地形格点、植被照样改了，只是不画岸带和驳岸）
+      });
       // 湖滨公园（一至五公园，约 1915；2026-12-05 用户审过 design/hubinpark.html："可以了，加到 3D 原图上面去，然后 merge to main"）：
       // 草坪、条石驳岸和矮墙、码头石阶、新栽小树、山石、砖门垛、乱石边花坛、靠路老树；路东一排木店屋（createShophouse）。?nohubin 调试对照
-      await yieldFn?.(); /* 每处之间让一帧（2026-12-07 小步 7：原来城站到鼓楼连着做，卡 2.5 秒） */ 
-      if (!query.has('nohubin')) { scene.add(placeHubinPark({ heightAt: terrain.heightAt, groundAt: gAt, terrainMesh: terrain.mesh, city, vegGroups: [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])] })); tmark('湖滨公园'); }
+      item('湖滨公园', ['南山路'], async () => { if (!query.has('nohubin')) { scene.add(placeHubinPark({ heightAt: terrain.heightAt, groundAt: gAt, terrainMesh: terrain.mesh, city, vegGroups: [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])] })); tmark('湖滨公园'); } });
       // 吴山（城隍山）山上民居、大樟树、山顶小庙（约 1915；2026-12-05 用户审过 design/wushan.html 设计稿 4："就可以直接 merge 到 3D 的那个 main branch 了"）：
       // 房子造在整平的地上、四周平滑接回原坡，山上铺 0.5 米局部地面（landmarks/wushanPlace.ts）。?nows 调试对照
-      await yieldFn?.(); /* 每处之间让一帧（2026-12-07 小步 7：原来城站到鼓楼连着做，卡 2.5 秒） */ 
-      if (!query.has('nows')) { scene.add(await placeWushan(terrain, [vegGroup, hillDetGroup].filter((g): g is THREE.Object3D => !!g), { slice: STREAM ? streamSlice : undefined, roads: city.userData.streets?.roads, wallRing: (cityData as unknown as { wall: { pts: [number, number][] }[] }).wall.flatMap((w) => w.pts) })); tmark('吴山'); }
+      item('吴山', ['南山路'], async () => { if (!query.has('nows')) { scene.add(await placeWushan(terrain, [vegGroup, hillDetGroup].filter((g): g is THREE.Object3D => !!g), { slice: STREAM ? streamSlice : undefined, roads: city.userData.streets?.roads, wallRing: (cityData as unknown as { wall: { pts: [number, number][] }[] }).wall.flatMap((w) => w.pts) })); tmark('吴山'); } });
       // 胡雪岩故居（元宝街，约 1915；2026-12-06 用户审过 design/huxueyan.html 设计稿 5："可以了。去杭州城里找到正确位置，开始打地基，然后并入main"）：
       // 位置照 OSM 轮廓。第一步只打地基（芝园、中轴、东院三块地坪按城里地面各自取平、芝园水池和水、台明、甬道、园地小路、后门台阶井、各门踏步）；
       // 城里院落让开（huxueyanReserve）。12-06 用户："这个地基对吗？如果对，你就开始盖房子，然后merge to main"——放全套（房子、墙、门、假山、树、荷叶），?hxybase 只看地基，?nohxy 调试对照
-      await yieldFn?.(); /* 每处之间让一帧（2026-12-07 小步 7：原来城站到鼓楼连着做，卡 2.5 秒） */ 
-      if (!query.has('nohxy')) {
+      item('胡雪岩故居', [], async () => { if (!query.has('nohxy')) {
         const hxyBase = query.has('hxybase');
         if (!hxyBase) await prebuildTaihu(huxueyanRocks()); // 假山太湖石后台先算（P05）
         const hxy = createHuxueyan(gAt, undefined, { foundation: hxyBase });
@@ -1852,11 +1865,11 @@ async function build() {
           pond.name = '胡雪岩故居芝园水面'; scene.add(pond); water.hideInReflection.push(pond);
         }
         tmark('胡雪岩故居');
-      }
+      } });
       // 鼓楼（镇海楼，约 1915；2026-12-06 用户审过 design/gulou.html v3："那你把鼓楼的地基画在 3D 图上。而且中间是要穿过御街"）：
       // 城台骑在模型的御街（城里石板路）上，门洞对着路中心（主地图里射线量过）；城台、门洞路面、西侧上台石阶、台上白楼、东西两侧垛墙；城里院落让开。?glbase 只看地基，?nogl 对照
-      await yieldFn?.(); /* 每处之间让一帧（2026-12-07 小步 7：原来城站到鼓楼连着做，卡 2.5 秒） */ 
-      if (!query.has('nogl')) { const gl = createGulou(gAt, undefined, { foundation: query.has('glbase') }); scene.add(gl); tmark('鼓楼'); } /* 12-06 用户："并拢之后，你就直接把房子做上去，然后合到 main"——放全套，?glbase 只看地基 */
+      item('鼓楼', [], async () => { if (!query.has('nogl')) { const gl = createGulou(gAt, undefined, { foundation: query.has('glbase') }); scene.add(gl); tmark('鼓楼'); } }); /* 12-06 用户："并拢之后，你就直接把房子做上去，然后合到 main"——放全套，?glbase 只看地基 */
+      await runItems();
       // 柳浪闻莺：岸带铺在它上面、岸边地形压到了水下，石板道和树按最终地面重新落地，再沿湖岸种一排柳树（12-03 用户："钱王祠前的路断了""几棵树在水里""没有很多柳树"）
       if (liulangGrp) {
         const llg = liulangGrp, band = query.has('noshore') ? null : (shore.getObjectByName('湖岸岸带') as THREE.Mesh | undefined);
@@ -3331,10 +3344,17 @@ async function build() {
     const yieldBusy = async () => { await nextFrame(); while (busy()) await nextFrame(); }; // 杭州城分段之间也一样
     if (STREAM) { // ?stream：西湖其余景点和杭州城排成一队在后台补；点标签时那个景点插到最前面（小步 6）
       type Task = { name: string; run: () => Promise<void>; done: boolean };
-      let jumping = false;
-      const cityYield = () => (jumping ? nextFrame() : yieldBusy()); // 插队补杭州城时不等用户停手
+      let jumping = false, cityWant: string | null = null, cityUrgent = false;
+      const cityYield = () => (jumping || cityUrgent ? nextFrame() : yieldBusy()); // 插队补杭州城、或用户点了城里某处时不等用户停手
+      const CITY_TAB_ITEM: Record<string, string> = { '胡雪岩宅': '胡雪岩故居', '艮山门站': '铁路', '南星桥站': '铁路' }; // 城里标签名 → 城里那一处（同名的不用列）
+      const cityHooks: CityHooks = {
+        want: () => cityWant,
+        onBase: () => loadingMsg('正在生成 杭州城：城墙、河道、街巷、院落……'),
+        onItem: (name, k, n) => loadingMsg(`正在生成 杭州城·${name}（城里第 ${k} / ${n} 处）……`),
+        onDone: (name) => { if (name === cityWant) { cityWant = null; cityUrgent = false; } },
+      };
       const queue: Task[] = [...later.map((t) => ({ ...t, done: false })),
-        { name: '杭州城', done: false, run: async () => { tmark('开始生成杭州城（西湖已能拖动）'); await buildCityStage(cityYield); tmark('杭州城'); } }];
+        { name: '杭州城', done: false, run: async () => { tmark('开始生成杭州城（西湖已能拖动）'); await buildCityStage(cityYield, cityHooks); tmark('杭州城'); } }];
       const byName = new Map(queue.map((t) => [t.name, t] as const));
       const finish = (name: string) => {
         mergeNow(name); setupShadows(); setupEnvScale(); navPick.splice(0, navPick.length, ...pickList());
@@ -3344,15 +3364,17 @@ async function build() {
         if (t.done) return;
         t.done = true;
         for (const d of STREAM_DEPS[t.name] ?? []) { const dt = byName.get(d); if (dt) await runOne(dt); }
-        const left = queue.filter((q) => !q.done).length;
-        loadingMsg(jumping ? `正在生成 ${t.name}……` : `正在生成 ${t.name}（还剩 ${left} 处）……`);
+        const k = queue.filter((q) => q.done).length; // 含正在做的这一处（12-07 用户：原来“还剩 n 处”到杭州城显示 0，像没在动）
+        loadingMsg(jumping ? `正在生成 ${t.name}……` : `正在生成 ${t.name}（第 ${k} / ${queue.length} 处）……`);
         await t.run();
         finish(t.name);
       };
       let chain: Promise<void> = Promise.resolve();
       const exclusive = (f: () => Promise<void>) => (chain = chain.then(f).catch((e) => console.error('[后台补景点]', e))); // 一次只补一个
       jumpTo = (name) => {
-        const t = byName.get(STREAM_TAB_TASK[name] ?? name);
+        const tn = STREAM_TAB_TASK[name] ?? name;
+        if (tn === '杭州城' && name !== '杭州城') { cityWant = CITY_TAB_ITEM[name] ?? name; cityUrgent = true; } // 城里某处：城的底子好了先做它
+        const t = byName.get(tn);
         if (!t || t.done) return;
         void exclusive(async () => { jumping = true; try { await runOne(t); } finally { jumping = false; } });
       };
