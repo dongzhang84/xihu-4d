@@ -801,16 +801,18 @@ async function build() {
   const STREAM = query.has('stream') && !query.has('demo') && !query.has('nostage');
   const STREAM_CORE = new Set(['平湖秋月', '等后台太湖石', '三潭印月', '湖心亭、阮公墩', '保俶塔', '保俶塔周边', '雷峰塔、南屏碑亭']);
   const later: { name: string; run: () => Promise<void> }[] = [];
+  /** ?stream 后台补景点时，大景点内部分段让一帧（小步 7） */
+  const streamSlice = () => new Promise<void>((r) => requestAnimationFrame(() => setTimeout(r, 0)));
   /** 插队时要先做的（小步 6）：等后台太湖石、孤山路和灵隐到韬光接路要用郭庄那时存的 dem0、读俞楼孤山公园放鹤亭灵隐的局部地面 */
   const STREAM_DEPS: Record<string, string[]> = {
     '花港观鱼、玉带桥、金沙堤': ['等后台太湖石（花港）'], '郭庄': ['等后台太湖石（郭庄）'], '六和塔上山路': ['六和塔', '钱塘江'],
-    '孤山路': ['郭庄', '俞楼', '孤山公园', '放鹤亭'], '灵隐到韬光接路': ['郭庄', '灵隐寺', '韬光寺'], '净慈寺外、清树': ['净慈寺'],
+    '孤山路': ['郭庄', '俞楼', '孤山公园', '放鹤亭'], '灵隐到韬光接路': ['郭庄', '灵隐寺', '韬光寺'], '净慈寺外、清树': ['净慈寺'], '三天竺': ['下天竺', '中天竺', '上天竺'],
   };
   /** 标签名 → 生成它的那一段（同名的不用列） */
   const STREAM_TAB_TASK: Record<string, string> = {
     '蒋庄': '花港观鱼、玉带桥、金沙堤', '花港观鱼': '花港观鱼、玉带桥、金沙堤', '玉带桥': '花港观鱼、玉带桥、金沙堤', '钱王祠': '柳浪闻莺',
     '文澜阁': '孤山公园', '浙江图书馆': '孤山公园', '冯小青墓': '孤山路', '孤山': '孤山路', '净慈寺': '净慈寺外、清树',
-    '上天竺': '三天竺', '中天竺': '三天竺', '下天竺': '三天竺', '天竺香道': '三天竺',
+    '上天竺': '三天竺', '中天竺': '三天竺', '下天竺': '三天竺', '天竺香道': '三天竺', // 三座寺等香道一起放进场景，点哪座都补到香道
     '鼓楼': '杭州城', '胡雪岩宅': '杭州城', '吴山': '杭州城', '城站': '杭州城', '铁路': '杭州城', '艮山门站': '杭州城', '南星桥站': '杭州城', '胡庆余堂': '杭州城', '湖滨公园': '杭州城',
   };
   /** 点标签时调：?stream 下那个景点还没补就插到最前面先补（第一帧以后才接上） */
@@ -1738,11 +1740,13 @@ async function build() {
     citySurfaceAt = city.userData.surfaceAt;
     // 胡庆余堂（约 1915；12-06 用户审过 design/huqingyu.html 设计稿 3 后："在 3D main 上找到胡庆余堂的位置，打地基"；看过地基："弄完以后直接在地基上盖房子"）：
     // 门楼、封火墙、鹤颈长廊角亭、营业大厅天井、长生弄、第二进、第三进 [推测]。?nohqy 调试对照
+    await yieldFn?.(); /* 每处之间让一帧（2026-12-07 小步 7：原来城站到鼓楼连着做，卡 2.5 秒） */ 
     if (!query.has('nohqy')) scene.add(placeHuqingyu(city.userData.groundAt as (x: number, z: number) => number));
     // 城站（1910 年的城内车站，约 1915；12-06 用户审过 design/chengzhan.html 设计稿 1："你现在在杭州城里面找到正确的位置，先把这个地基打好，包括铁路后面的位置都找对"）：
     // 第一步只打地基（广场、花坛绿篱、站房石台基和石阶、站台、道床），城里院落、巷子让开站房广场和铁路带（chengzhanReserve）。?nocz 调试对照
     // 12-06 地基第二版贴城墙后用户："可以，你现在把城站火车站直接造好，然后并入到 main branch 吧"——放全套（站房、钟楼、匾、钟面、花坛树），?czbase 只看地基。铁轨只铺站台前后一段，全线以后再做
     let czY0: number | undefined;
+    await yieldFn?.(); /* 每处之间让一帧（2026-12-07 小步 7：原来城站到鼓楼连着做，卡 2.5 秒） */ 
     if (!query.has('nocz')) {
       const cz = placeChengzhan({ groundAt: city.userData.groundAt as (x: number, z: number) => number, city, terrainMesh: terrain.mesh, foundation: query.has('czbase'), noTrack: !query.has('norail') }); scene.add(cz); tmark('城站'); czY0 = cz.userData.Y0 as number;
       // 自查：叠面（只查不同网格之间）、城里院落实例落进站房广场和铁路带的个数（应为 0）
@@ -1754,11 +1758,13 @@ async function build() {
     }
     // 铁路（1915 沪杭、江墅线杭州段，12-06 railway 分支。用户："新开一个branch，然后在上面按照既定路线铺设铁路，把模型放上去"）：
     // 艮山门站 → 城东贴沙河外 → 清泰门北钢板梁桥跨贴沙河、穿城墙豁口进城 → 贴墙里侧经城站 → 望江门西南出城 → 南星桥站（landmarks/railwayPlace.ts）。?norail 对照
+    await yieldFn?.(); /* 每处之间让一帧（2026-12-07 小步 7：原来城站到鼓楼连着做，卡 2.5 秒） */ 
     if (!query.has('norail')) {
       const rw = placeRailway({ city, cityData: cityData as unknown as Parameters<typeof railwayWallBreaks>[0], terrain: { mesh: terrain.mesh, meta: terrain.meta, heightAt: terrain.heightAt }, rawHeightAt: vegHeightAt, vegGroups: [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])], czY0 });
       scene.add(rw); tmark('铁路');
       (window as unknown as { __railCheck: () => unknown }).__railCheck = () => { const hits = coplanarCheck(rw); return { coplanar: hits.reduce((s2, h) => s2 + h.pairs, 0), hits: hits.slice(0, 8), info: rw.userData }; };
     }
+    await yieldFn?.(); /* 每处之间让一帧（2026-12-07 小步 7：原来城站到鼓楼连着做，卡 2.5 秒） */ 
     { // 南山路 + 湖滨路涌金段（1913 拆城后在城基上修的碎石马路）、涌金闸、闸前湖湾驳岸（12-03，data/features/nanshanlu.json）
       const nd = nanshanData as unknown as NanshanData;
       const cd = cityData as unknown as CityData;
@@ -1782,6 +1788,7 @@ async function build() {
       let lo = 0, hi = 1; const P = (t: number): [number, number] => [p0[0] + (p1[0] - p0[0]) * t, p0[1] + (p1[1] - p0[1]) * t];
       for (let k = 0; k < 30; k++) { const m = (lo + hi) / 2; if (road.offsetAt(...P(m)) < -hw - 0.3) lo = m; else hi = m; }
       const gate = P(lo), dl = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]);
+      await yieldFn?.(); /* 每处之间让一帧（2026-12-07 小步 7：原来城站到鼓楼连着做，卡 2.5 秒） */ 
       const sluice = createYongjinSluice({ gate, dir: [(p1[0] - p0[0]) / dl, (p1[1] - p0[1]) / dl], through: nd.road.width + 0.6, canalWidth: nd.sluice.canalWidth, canalWater: gAt(gate[0], gate[1]) - 1.5, topY: road.roadYAt(gate[0], gate[1]), stone: bridgeMats.deck });
       scene.add(sluice);
       // 东岸湖岸平滑（12-03 v25 用户选 B：湖滨、柳浪闻莺、南山路一带）：城墙线（湖滨路、南山路中线）城一侧和路上不动
@@ -1793,6 +1800,7 @@ async function build() {
       };
       const citySign = Math.sign(wallOff(1000, 1600)) || 1; // 城里一点
       const sd = nd.shore!;
+      await yieldFn?.(); /* 每处之间让一帧（2026-12-07 小步 7：原来城站到鼓楼连着做，卡 2.5 秒） */ 
       const shore = createSmoothShore({
         box: sd.box, heightAt: terrain.heightAt, landAt: road.heightAt,
         exclude: (x, z) => wallOff(x, z) * citySign > -hw - 0.8 || (!query.has('nohubin') && inHubinPark(x, z, terrain.heightAt)), // 湖滨公园那一段公园自己砌驳岸
@@ -1802,13 +1810,16 @@ async function build() {
       if (!query.has('noshore')) scene.add(shore); // ?noshore：调试对照（地形格点、植被照样改了，只是不画岸带和驳岸）
       // 湖滨公园（一至五公园，约 1915；2026-12-05 用户审过 design/hubinpark.html："可以了，加到 3D 原图上面去，然后 merge to main"）：
       // 草坪、条石驳岸和矮墙、码头石阶、新栽小树、山石、砖门垛、乱石边花坛、靠路老树；路东一排木店屋（createShophouse）。?nohubin 调试对照
+      await yieldFn?.(); /* 每处之间让一帧（2026-12-07 小步 7：原来城站到鼓楼连着做，卡 2.5 秒） */ 
       if (!query.has('nohubin')) { scene.add(placeHubinPark({ heightAt: terrain.heightAt, groundAt: gAt, terrainMesh: terrain.mesh, city, vegGroups: [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])] })); tmark('湖滨公园'); }
       // 吴山（城隍山）山上民居、大樟树、山顶小庙（约 1915；2026-12-05 用户审过 design/wushan.html 设计稿 4："就可以直接 merge 到 3D 的那个 main branch 了"）：
       // 房子造在整平的地上、四周平滑接回原坡，山上铺 0.5 米局部地面（landmarks/wushanPlace.ts）。?nows 调试对照
-      if (!query.has('nows')) { scene.add(placeWushan(terrain, [vegGroup, hillDetGroup].filter((g): g is THREE.Object3D => !!g), { roads: city.userData.streets?.roads, wallRing: (cityData as unknown as { wall: { pts: [number, number][] }[] }).wall.flatMap((w) => w.pts) })); tmark('吴山'); }
+      await yieldFn?.(); /* 每处之间让一帧（2026-12-07 小步 7：原来城站到鼓楼连着做，卡 2.5 秒） */ 
+      if (!query.has('nows')) { scene.add(await placeWushan(terrain, [vegGroup, hillDetGroup].filter((g): g is THREE.Object3D => !!g), { slice: STREAM ? streamSlice : undefined, roads: city.userData.streets?.roads, wallRing: (cityData as unknown as { wall: { pts: [number, number][] }[] }).wall.flatMap((w) => w.pts) })); tmark('吴山'); }
       // 胡雪岩故居（元宝街，约 1915；2026-12-06 用户审过 design/huxueyan.html 设计稿 5："可以了。去杭州城里找到正确位置，开始打地基，然后并入main"）：
       // 位置照 OSM 轮廓。第一步只打地基（芝园、中轴、东院三块地坪按城里地面各自取平、芝园水池和水、台明、甬道、园地小路、后门台阶井、各门踏步）；
       // 城里院落让开（huxueyanReserve）。12-06 用户："这个地基对吗？如果对，你就开始盖房子，然后merge to main"——放全套（房子、墙、门、假山、树、荷叶），?hxybase 只看地基，?nohxy 调试对照
+      await yieldFn?.(); /* 每处之间让一帧（2026-12-07 小步 7：原来城站到鼓楼连着做，卡 2.5 秒） */ 
       if (!query.has('nohxy')) {
         const hxyBase = query.has('hxybase');
         if (!hxyBase) await prebuildTaihu(huxueyanRocks()); // 假山太湖石后台先算（P05）
@@ -1837,6 +1848,7 @@ async function build() {
       }
       // 鼓楼（镇海楼，约 1915；2026-12-06 用户审过 design/gulou.html v3："那你把鼓楼的地基画在 3D 图上。而且中间是要穿过御街"）：
       // 城台骑在模型的御街（城里石板路）上，门洞对着路中心（主地图里射线量过）；城台、门洞路面、西侧上台石阶、台上白楼、东西两侧垛墙；城里院落让开。?glbase 只看地基，?nogl 对照
+      await yieldFn?.(); /* 每处之间让一帧（2026-12-07 小步 7：原来城站到鼓楼连着做，卡 2.5 秒） */ 
       if (!query.has('nogl')) { const gl = createGulou(gAt, undefined, { foundation: query.has('glbase') }); scene.add(gl); tmark('鼓楼'); } /* 12-06 用户："并拢之后，你就直接把房子做上去，然后合到 main"——放全套，?glbase 只看地基 */
       // 柳浪闻莺：岸带铺在它上面、岸边地形压到了水下，石板道和树按最终地面重新落地，再沿湖岸种一排柳树（12-03 用户："钱王祠前的路断了""几棵树在水里""没有很多柳树"）
       if (liulangGrp) {
@@ -2101,7 +2113,7 @@ async function build() {
   let { lingyin } = await seg('灵隐寺', async () => {
   let lingyin = new THREE.Group();
   if (!query.has('nolingyin')) {
-    const ly = placeLingyin(lingyinData as unknown as LingyinData, terrain, vegGroup, { normals, sunDir: atmo.sunDir, color: WATER, layer: LY_REFLECT, create: createCanalWater }, { grass: query.has('lygrass') ? +query.get('lygrass')! : LY_GRASS, merge: query.get('lymerge') !== '0' });
+    const ly = await placeLingyin(lingyinData as unknown as LingyinData, terrain, vegGroup, { normals, sunDir: atmo.sunDir, color: WATER, layer: LY_REFLECT, create: createCanalWater }, { grass: query.has('lygrass') ? +query.get('lygrass')! : LY_GRASS, merge: query.get('lymerge') !== '0', slice: STREAM ? streamSlice : undefined });
     lingyin = ly.group; scene.add(lingyin, ly.waterMesh);
     for (const o of [atmo.sky, terrain.mesh, lingyin, vegGroup]) o.traverse((c) => c.layers.enable(LY_REFLECT));
     water.hideInReflection.push(ly.waterMesh);
@@ -2115,7 +2127,7 @@ async function build() {
   let liuzhuang = new THREE.Group();
   (window as unknown as { __heightAt: unknown }).__heightAt = terrain.heightAt;
   if (!query.has('noliu')) {
-    const lz = placeLiuzhuang(liuzhuangData as unknown as LiuData, terrain, vegGroup, { normals, sunDir: atmo.sunDir, color: WATER, layer: LZ_REFLECT, create: createCanalWater }, { foundation: query.has('lzfound'), merge: query.get('lzmerge') !== '0' });
+    const lz = await placeLiuzhuang(liuzhuangData as unknown as LiuData, terrain, vegGroup, { normals, sunDir: atmo.sunDir, color: WATER, layer: LZ_REFLECT, create: createCanalWater }, { foundation: query.has('lzfound'), merge: query.get('lzmerge') !== '0', slice: STREAM ? streamSlice : undefined });
     liuzhuang = lz.group; scene.add(liuzhuang, lz.waterMesh);
     for (const o of [atmo.sky, terrain.mesh, liuzhuang, vegGroup]) o.traverse((c) => c.layers.enable(LZ_REFLECT));
     water.hideInReflection.push(lz.waterMesh);
@@ -2226,14 +2238,17 @@ async function build() {
   const baopu = query.has('nobp') ? new THREE.Group() : placeBaopu(terrain, [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])], query.has('bpbase'));
   scene.add(baopu);
   });
+  // 三天竺分四段（2026-12-07 小步 7：原来一段 0.6 秒）：三座寺各一段，香道一段；三座寺照原来等香道一起放进场景，不加 ?stream 时结果不变 // 12-05 上天竺：先打地基、用户"可以，接下来造好上天竺"——放全套，?stzbase 只看地基 // 12-05 中天竺：先打地基、用户"可以了。开始盖中天竺房子"——放全套，?ztzbase 只看地基
+  const tzs: ReturnType<typeof placeTianzhu>[] = [];
+  const vg = [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])];
+  const wopt = { normals, sunDir: atmo.sunDir, color: WATER, layer: TZ_REFLECT, create: createCanalWater };
+  await seg('下天竺', async () => { if (!query.has('notz')) tzs.push(placeTianzhu(TZ_XIA, terrain, vg, wopt, { foundation: query.has('xtzbase') })); });
+  await seg('中天竺', async () => { if (!query.has('notz')) tzs.push(placeTianzhu(TZ_ZHONG, terrain, vg, wopt, { foundation: query.has('ztzbase') })); });
+  await seg('上天竺', async () => { if (!query.has('notz')) tzs.push(placeTianzhu(TZ_SHANG, terrain, vg, wopt, { foundation: query.has('stzbase') })); });
   await seg('三天竺', async () => {
   // 三天竺（下天竺法镜寺、中天竺法净寺、上天竺法喜寺，约 1915）+ 天竺香道（2026-12-05：下天竺先打地基、用户"可以"；香道定位后"开始做，做完了直接加入3D merge to main"）：
   // 地形不挖，台基顺坡砌；下天竺门前葛洪川、中天竺金莲池铺 0.5 米局部地面压出水床、反光水（tianzhuPlace.ts）；香道贴地、陡处踏步（tianzhuRoad.ts）。?notz 调试对照
   if (!query.has('notz')) {
-    const vg = [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])], wopt = { normals, sunDir: atmo.sunDir, color: WATER, layer: TZ_REFLECT, create: createCanalWater };
-    const tzs = [placeTianzhu(TZ_XIA, terrain, vg, wopt, { foundation: query.has('xtzbase') }),
-      placeTianzhu(TZ_ZHONG, terrain, vg, wopt, { foundation: query.has('ztzbase') }),
-      placeTianzhu(TZ_SHANG, terrain, vg, wopt, { foundation: query.has('stzbase') })]; // 12-05 上天竺：先打地基、用户"可以，接下来造好上天竺"——放全套，?stzbase 只看地基 // 12-05 中天竺：先打地基、用户"可以了。开始盖中天竺房子"——放全套，?ztzbase 只看地基
     const road = placeTianzhuRoad(terrain, vg, (x, z) => { for (const t of tzs) { const y = t.groundAt(x, z); if (y !== null) return y; } return null; }); // 寺的局部地面范围里按局部地面贴（主地形已压下，G25） // 主地图只放下天竺 + 香道（中、上天竺只在设计页）。12-05 用户："下面开始在下天竺地基上按照建模的盖房子"——放全套，?xtzbase 只看地基
     scene.add(road, ...tzs.flatMap((t) => [t.group, ...t.waterMeshes]));
     for (const o of [atmo.sky, terrain.mesh, vegGroup, ...tzs.map((t) => t.group)]) o.traverse((c) => c.layers.enable(TZ_REFLECT));
@@ -2276,7 +2291,7 @@ async function build() {
   // 西泠桥东南头 → 南岸经俞楼、孤山公园 → 东岸接白堤；北岸小径经放鹤亭、九曲桥 → 接白堤（gushanRoadPlace.ts）。?nogr 调试对照
   // 冯小青墓（孤山北麓，约 1915；2026-12-04 用户审过设计稿 design/fengxiaoqing.html："加到3D里"）：离北岸小径十几米，和孤山路共用一块局部地面（先路、再挖池削亭基）。?nofxq 调试对照
   const fxqOn = !query.has('nofxq');
-  if (!query.has('nogr')) scene.add(placeGushanRoad(terrain, vegGroup, dem0, geo.baidi, [yulou, gushanPark, fanghe], fxqOn ? {
+  if (!query.has('nogr')) scene.add(await placeGushanRoad(terrain, vegGroup, dem0, geo.baidi, [yulou, gushanPark, fanghe], { slice: STREAM ? streamSlice : undefined, ...(fxqOn ? {
     wrap: fxqGround,
     extras: (g) => {
       const tomb = createFengxiaoqing(g); tomb.name = '冯小青墓';
@@ -2285,7 +2300,7 @@ async function build() {
       return [tomb, pond];
     },
     clear: (x, z) => Math.hypot(x - FXQ.pav.x, z - (FXQ.pav.z - 2)) < 10,
-  } : {}));
+  } : {}) }));
   });
   const jcD = (jingcisi as unknown as { design: JingciDesign & { origin: [number, number] } }).design;
   const jcBase = terrain.heightAt(jcD.origin[0], jcD.origin[1] - 20); // 路面高度取北墙外 20 米（门前广场往北接到路边以前的北沿，保持寺的高度不变）

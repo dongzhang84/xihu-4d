@@ -11,12 +11,16 @@ import { gushanRoadModel } from './gushanRoad';
  * - 路上的随机树清掉，放坡带上的跟着地面上下挪。
  * dem0：各景点整平以前的主地形高度（main.ts 在放第一个景点前存的一份顶点 y），路面高度按它算，和设计稿一致。
  */
-export function placeGushanRoad(
+export async function placeGushanRoad(
   terrain: { mesh: THREE.Mesh; meta: { nx: number; x0: number; z0: number; cell: number } },
   vegGroup: THREE.Object3D, dem0: Float32Array, baidi: [number, number][], sitePatches: THREE.Object3D[],
   /** 路边的小景点（冯小青墓）：wrap 在孤山路地面上再改（挖池、削亭基），和路共用这一块局部地面，不另铺；extras 用改好的地面搭模型；clear 这里的随机树清掉 */
-  opts: { wrap?: (g: (x: number, z: number) => number) => (x: number, z: number) => number; extras?: (g: (x: number, z: number) => number) => THREE.Object3D[]; clear?: (x: number, z: number) => boolean } = {},
-): THREE.Group {
+  opts: { wrap?: (g: (x: number, z: number) => number) => (x: number, z: number) => number; extras?: (g: (x: number, z: number) => number) => THREE.Object3D[]; clear?: (x: number, z: number) => boolean;
+    /** 分段让帧（?stream 后台补时传，2026-12-07 小步 7）：每算 40 毫秒左右 await 一次，主线程画一帧、响应拖动。不给就一口气算完，结果一样 */
+    slice?: () => Promise<void> } = {},
+): Promise<THREE.Group> {
+  let tS = performance.now();
+  const slice = async () => { if (opts.slice && performance.now() - tS > 40) { await opts.slice(); tS = performance.now(); } };
   const mt = terrain.meta, geo = terrain.mesh.geometry as THREE.BufferGeometry, C = mt.cell, nx = mt.nx;
   const pa = geo.getAttribute('position') as THREE.BufferAttribute, col = geo.getAttribute('color') as THREE.BufferAttribute, spl = geo.getAttribute('splat') as THREE.BufferAttribute, mn = geo.getAttribute('normal') as THREE.BufferAttribute;
   const bil = (x: number, z: number, get: (k: number) => number) => {
@@ -38,7 +42,7 @@ export function placeGushanRoad(
   const X0 = -1340, X1 = -480, Z0 = 500, Z1 = 1020;
   const ci0 = Math.floor((X0 - mt.x0) / C), ci1 = Math.ceil((X1 - mt.x0) / C), cj0 = Math.floor((Z0 - mt.z0) / C), cj1 = Math.ceil((Z1 - mt.z0) / C);
   const mod = new Set<number>();
-  for (let j = cj0; j < cj1; j++) for (let i = ci0; i < ci1; i++) {
+  for (let j = cj0; j < cj1; j++) { await slice(); for (let i = ci0; i < ci1; i++) {
     if (siteCell.has(j * nx + i)) continue;
     let hit = false;
     for (let b = 0; b <= 4 && !hit; b++) for (let a = 0; a <= 4 && !hit; a++) {
@@ -46,7 +50,7 @@ export function placeGushanRoad(
       if (Math.abs(G(x, z) - RM.siteGround(x, z)[0]) > 0.03) hit = true;
     }
     if (hit) mod.add(j * nx + i);
-  }
+  } }
   const cells = new Set<number>(); // 往外扩一圈（边上一圈高度没动，接主地形）
   for (const k of mod) { const i = k % nx, j = Math.floor(k / nx); for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) { const q = (j + b) * nx + i + a; if (!siteCell.has(q)) cells.add(q); } }
 
@@ -66,6 +70,7 @@ export function placeGushanRoad(
     return v;
   };
   for (const k of cells) {
+    await slice();
     const i = k % nx, j = Math.floor(k / nx);
     for (let b = 0; b < R; b++) for (let a = 0; a < R; a++) {
       const gi = i * R + a, gj = j * R + b, p = vert(gi, gj), q = vert(gi + 1, gj), r = vert(gi, gj + 1), s = vert(gi + 1, gj + 1);

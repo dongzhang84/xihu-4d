@@ -21,7 +21,8 @@ export function wushanReserve(H: (x: number, z: number) => number): { box: [numb
   return { box: [WS_BOX.x0, WS_BOX.x1, WS_BOX.z0, WS_BOX.z1], at: (x, z) => x >= WS_BOX.x0 && x <= WS_BOX.x1 && z >= WS_BOX.z0 && z <= WS_BOX.z1 && H(x, z) >= SLOPE_MIN };
 }
 
-export function placeWushan(terrain: Terrain, vegGroups: THREE.Object3D[], opts: { roads?: { pts: [number, number][]; width: number }[]; wallRing?: [number, number][] } = {}): THREE.Group {
+export async function placeWushan(terrain: Terrain, vegGroups: THREE.Object3D[], opts: { roads?: { pts: [number, number][]; width: number }[]; wallRing?: [number, number][]; slice?: () => Promise<void> } = {}): Promise<THREE.Group> {
+  const slice = async () => { if (opts.slice) await opts.slice(); }; // 几大步之间让一帧（?stream 后台补时传，2026-12-07 小步 7）。不给就一口气算完，结果一样
   const mt = terrain.meta, geo = terrain.mesh.geometry as THREE.BufferGeometry;
   const pa = geo.getAttribute('position') as THREE.BufferAttribute, col = geo.getAttribute('color') as THREE.BufferAttribute, spl = geo.getAttribute('splat') as THREE.BufferAttribute;
   const sample = (x: number, z: number, attr: THREE.BufferAttribute, c: number) => {
@@ -45,6 +46,7 @@ export function placeWushan(terrain: Terrain, vegGroups: THREE.Object3D[], opts:
 
   const root = new THREE.Group(); root.name = '吴山（主地图）';
   const patchPos = new Float32Array((NX + 1) * (NZ + 1) * 3);
+  await slice();
   {
     const n = (NX + 1) * (NZ + 1), cc = new Float32Array(n * 3), ss = new Float32Array(n * 4);
     for (let j = 0; j <= NZ; j++) for (let i = 0; i <= NX; i++) {
@@ -76,8 +78,10 @@ export function placeWushan(terrain: Terrain, vegGroups: THREE.Object3D[], opts:
 
   // 叠加图（第二张）：整座吴山城墙里的山坡（12-05 晚用户："这一片为什么没有渲染？"）
   const inside = opts.wallRing ? insideRing(opts.wallRing) : () => 1;
+  await slice();
   { const t0 = performance.now(), ov = wushanOverlay(cover, inside); setTerrainOverlay(terrain.mesh, ov.tex, ov.box, 2, WUSHAN_TINT); console.log('[吴山] 叠加图', Math.round(performance.now() - t0), 'ms'); }
   // 随机树、立体植物
+  await slice();
   {
     const m4 = new THREE.Matrix4(), zero = new THREE.Matrix4().makeScale(0, 0, 0), p = new THREE.Vector3();
     for (const vg of vegGroups) vg.traverse((o) => {

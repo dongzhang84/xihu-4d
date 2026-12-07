@@ -16,8 +16,11 @@ import { createLingyin, createFeilaiRocks, createLingyinGrass, lingyinSlopeMask,
  * - 框里的主地形顶点压到下面（边上一圈不动）；寺院台地、路、溪里的随机树缩成 0，其余按新地面上下挪。
  * - 冷泉溪水面：和西湖同一套水（createCanalWater），单独一面镜子，只画 layer 图层。
  */
-export function placeLingyin(D: LingyinData, terrain: { mesh: THREE.Mesh; meta: { nx: number; x0: number; z0: number; cell: number } }, vegGroup: THREE.Object3D,
-  water: { normals: THREE.Texture; sunDir: THREE.Vector3; color: THREE.Color; layer: number; create: typeof import('../scene/water').createCanalWater }, opt: { grass?: number; merge?: boolean } = {}): { group: THREE.Group; waterMesh: THREE.Mesh } {
+export async function placeLingyin(D: LingyinData, terrain: { mesh: THREE.Mesh; meta: { nx: number; x0: number; z0: number; cell: number } }, vegGroup: THREE.Object3D,
+  water: { normals: THREE.Texture; sunDir: THREE.Vector3; color: THREE.Color; layer: number; create: typeof import('../scene/water').createCanalWater }, opt: { grass?: number; merge?: boolean; slice?: () => Promise<void> } = {}): Promise<{ group: THREE.Group; waterMesh: THREE.Mesh }> {
+  let tS = performance.now();
+  const slice = async () => { if (opt.slice && performance.now() - tS > 40) { await opt.slice(); tS = performance.now(); } }; // 分段让帧（?stream 后台补时传，2026-12-07 小步 7）。不给就一口气算完，结果一样
+
   const F = lingyinFrame(D), mt = terrain.meta, geo = terrain.mesh.geometry as THREE.BufferGeometry;
   const pa = geo.getAttribute('position') as THREE.BufferAttribute, col = geo.getAttribute('color') as THREE.BufferAttribute, spl = geo.getAttribute('splat') as THREE.BufferAttribute;
   const sample = (x: number, z: number, attr: THREE.BufferAttribute, c: number) => {
@@ -47,7 +50,7 @@ export function placeLingyin(D: LingyinData, terrain: { mesh: THREE.Mesh; meta: 
   let keep = new Uint8Array(0);
   {
     const n = (NX + 1) * (NZ + 1), pos = new Float32Array(n * 3), cc = new Float32Array(n * 3), ss = new Float32Array(n * 4);
-    for (let j = 0; j <= NZ; j++) for (let i = 0; i <= NX; i++) {
+    for (let j = 0; j <= NZ; j++) { await slice(); for (let i = 0; i <= NX; i++) {
       const k = j * (NX + 1) + i, x = X0 + i * CELL, z = Z0 + j * CELL, y = ground(x, z), n0 = natural(x, z);
       pos.set([x, y, z], 3 * k);
       for (let c = 0; c < 3; c++) cc[3 * k + c] = sample(x, z, col, c);
@@ -55,7 +58,7 @@ export function placeLingyin(D: LingyinData, terrain: { mesh: THREE.Mesh; meta: 
       const s0 = [0, 1, 2, 3].map((c) => sample(x, z, spl, c)), w = sm(Math.abs(n0 - y), 0.5, 2.5), s1 = [s0[0] + s0[1] * 0.6, s0[1] * 0.4, s0[2], s0[3] + 0.15]; // 削、填得多的地方：林地换成草、多一点泥（原来整片换成浅草泥，比周围亮一档）
       const rk = slope.rock(...F.toLocal(x, z)); // 削出来的坡：灰色岩石
       for (let c = 0; c < 4; c++) ss[4 * k + c] = (s0[c] * (1 - w) + s1[c] * w) * (1 - rk) + (c === 2 ? rk : 0);
-    }
+    } }
     // 只在"改过高度"的主地形格子（12.5 米）里铺局部地面，外加一圈：没改过的地方照旧露主地形（框内一整块都换掉时，整片山坡的光照和框外不一样，框边一道线）
     const CI = i1 - i0, CJ = j1 - j0, edited = new Uint8Array(CI * CJ);
     for (let cj = 0; cj < CJ; cj++) for (let ci = 0; ci < CI; ci++) { let mx = 0; for (let b2 = 0; b2 <= SUB; b2++) for (let a2 = 0; a2 <= SUB; a2++) { const k = (cj * SUB + b2) * (NX + 1) + ci * SUB + a2, x = pos[3 * k], z = pos[3 * k + 2]; mx = Math.max(mx, Math.abs(pos[3 * k + 1] - natural(x, z))); } if (mx > 0.02) edited[cj * CI + ci] = 1; }
@@ -69,23 +72,26 @@ export function placeLingyin(D: LingyinData, terrain: { mesh: THREE.Mesh; meta: 
     g.setIndex(new THREE.BufferAttribute(idx, 1)); g.computeVertexNormals();
     { // 法线：框边 12 米内、以及没改过高度的地方，用主地形原来的法线（1 米格子和 12.5 米格子的法线不一样，框边会出现一道亮线、框里整片发浅）
       const pos = g.getAttribute('position').array as Float32Array, gn = g.getAttribute('normal') as THREE.BufferAttribute, v = new THREE.Vector3(), m = new THREE.Vector3();
-      for (let j = 0; j <= NZ; j++) for (let i = 0; i <= NX; i++) {
+      for (let j = 0; j <= NZ; j++) { await slice(); for (let i = 0; i <= NX; i++) {
         const x = X0 + i * CELL, z = Z0 + j * CELL, k0 = j * (NX + 1) + i, w = Math.min(sm(Math.min(x - X0, X1 - x, z - Z0, Z1 - z), 0, 12), sm(Math.abs(pos[3 * k0 + 1] - natural(x, z)), 0.05, 0.8)); if (w >= 1) continue; // 没改过的地面用主地形原来的法线（光照和框外一模一样）；改过的（台地、路、溪）用自己的
         const k = j * (NX + 1) + i, fi = (x - mt.x0) / mt.cell, fj = (z - mt.z0) / mt.cell, ii = Math.floor(fi), jj = Math.floor(fj), a2 = fi - ii, b2 = fj - jj;
         m.set(0, 0, 0); for (const [di, dj, ww] of [[0, 0, (1 - a2) * (1 - b2)], [1, 0, a2 * (1 - b2)], [0, 1, (1 - a2) * b2], [1, 1, a2 * b2]] as const) { const q = 3 * ((jj + dj) * mt.nx + ii + di); m.x += nrm0[q] * ww; m.y += nrm0[q + 1] * ww; m.z += nrm0[q + 2] * ww; }
         v.fromBufferAttribute(gn, k).lerp(m.normalize(), 1 - w).normalize(); gn.setXYZ(k, v.x, v.y, v.z);
-      }
+      } }
     }
     const land = new THREE.Mesh(g, terrain.mesh.material); land.name = '灵隐寺局部地面（1 米）'; land.receiveShadow = true; land.userData.noCastShadow = true; grp.add(land);
   }
   // 地基：设计页 foundation 那一套（对象的地面 = 设计页 ground，台地上是台面；框边渐变只影响地形，地基都在框中间）
   const stone = new THREE.MeshStandardMaterial({ color: '#5f5b53', roughness: 0.95 });
+  await slice();
   const found = createLingyin(D, { stone, ground: GR.ground, terraceY: GR.terraceY }, 'full');
   found.name = '灵隐寺'; grp.add(found);
   if (opt.merge !== false) mergeStatic(found); // 同材质的静态网格合成一个（570 多个网格 → 几十个，绘制次数从远处看也少；叠面检查要用 ?lymerge=0 不合的）
   // 飞来峰石、灌丛、草丛：地面高取主场景这块局部地面（框外就是主地形）
   const terrLocal = (lx: number, lz: number) => ground(...F.toWorld(lx, lz));
+  await slice();
   const rocks = createFeilaiRocks(D, terrLocal); grp.add(rocks);
+  await slice();
   if ((opt.grass ?? 0) > 0) { const gt = createLingyinGrass(D, terrLocal, opt.grass!, slope.inBand); gt.name = '灵隐草丛'; grp.add(gt); }
   // 冷泉溪水面
   const waterMesh = water.create(lingyinWaterTris(D), { normals: water.normals, sunDir: water.sunDir, waterColor: water.color, layer: water.layer, near: (p) => p.y < 400 && Math.hypot(p.x - D.origin[0], p.z - D.origin[1]) < 600 });
@@ -112,6 +118,7 @@ export function placeLingyin(D: LingyinData, terrain: { mesh: THREE.Mesh; meta: 
     vegGroup.traverse((o) => { if (o instanceof THREE.InstancedMesh) o.computeBoundingSphere(); });
   }
   // 主地形：框里的顶点压到局部地面下面（边上一圈不动）
+  await slice();
   { // 主地形：四周四个格子都铺了局部地面的顶点才压下去（局部地面边上的顶点不动，接缝对得上）
     const CI = i1 - i0, CJ = j1 - j0, kp = (ci: number, cj: number) => ci >= 0 && ci < CI && cj >= 0 && cj < CJ && keep[cj * CI + ci] === 1;
     for (let j = j0 + 1; j < j1; j++) for (let i = i0 + 1; i < i1; i++) { const ci = i - i0, cj = j - j0; if (kp(ci - 1, cj - 1) && kp(ci, cj - 1) && kp(ci - 1, cj) && kp(ci, cj)) { const k = j * mt.nx + i; pa.setY(k, Math.min(pa.getY(k), 30)); } }
