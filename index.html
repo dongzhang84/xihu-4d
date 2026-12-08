@@ -20,6 +20,10 @@
       #loading-msg .bar i { display: block; height: 100%; width: 3%; background: #e8d9b0; transition: width .4s; }
       #loading-msg .s { font-size: 18px; line-height: 1.35; letter-spacing: .06em; opacity: .92; }
       #loading-msg.gone { opacity: 0; }
+      /* 出错、太慢的提示（2026-12-08 Part VI）：加载画面上多一行，偏暖色，可以点里面的刷新 */
+      #loading-msg .w { display: none; margin-top: 8px; font-size: 16px; line-height: 1.45; letter-spacing: .04em; color: #ffe2a8; white-space: normal; max-width: 640px; pointer-events: auto; }
+      #loading-msg .w a { color: #fff; text-decoration: underline; cursor: pointer; }
+      #loading-msg.warn .w { display: block; }
       /* 手机（窄于 600 像素，12-07 第二方测）：提示框跟屏幕一样宽（原来最小 400 像素，390 宽的手机进度条两头出屏）；加载期间藏起左下角操作提示（折成两行正好盖住步骤那行） */
       @media (max-width: 600px) {
         #loading-msg { min-width: 0; width: calc(100% - 24px); box-sizing: border-box; padding: 10px 12px; white-space: normal; }
@@ -38,7 +42,7 @@
   </head>
   <body class="loading">
     <div id="loading"><img src="/loading.webp" alt="" /></div>
-    <div id="loading-msg"><div class="t"><b>西湖 4D</b> · 约 1915 年的杭州</div><div class="bar"><i></i></div><div class="s">正在下载地形……</div></div>
+    <div id="loading-msg"><div class="t"><b>西湖 4D</b> · 约 1915 年的杭州</div><div class="bar"><i></i></div><div class="s">正在下载地形……</div><div class="w"></div></div>
     <div id="toast"></div>
     <div id="hud"><div id="hud-tip">西湖 4D · <span id="hud-time">约 1915 年</span> · 点上方景点直接过去，点右上角指北针转到朝北 · 拖动旋转，滚轮缩放，右键平移 · 双击地点飞过去，双击天空回全景</div><div id="hud-credit">地图数据 © OpenStreetMap contributors · 地形 Copernicus DEM（© DLR e.V., © Airbus，欧盟哥白尼计划）· 土地覆盖 © ESA WorldCover</div></div>
     <script>
@@ -49,6 +53,38 @@
         fadeLater(12000);
         window.__hudTipShow = () => { if (innerWidth <= 600) { tip.classList.remove('faded'); fadeLater(12000); } }; // 手机上加载完再出来 12 秒（main.ts loadingMsg(null) 调）
         addEventListener('mousemove', (e) => { if (e.clientY > innerHeight - 90 && e.clientX < innerWidth * 0.6) { tip.classList.remove('faded'); fadeLater(3000); } });
+      })();
+    </script>
+    <script>
+      // 加载出错、太慢时给提示（2026-12-08，docs/普通电脑和手机优化-2026-12-07.md Part VI）。以前出了错只会一直停在“正在下载地形”。
+      // 1. 打开前先看浏览器能不能建 3D 画布（WebGL2），不能就直接说明。
+      // 2. 加载期间任何没接住的错误：还没能拖动就说“加载出错”，已经能拖动了就说“有一部分景点没出来”。
+      // 3. 90 秒没有任何进展（步骤文字、进度条都没变）就提示“比较慢，可以继续等”，不停掉加载，有进展了提示自动收起。
+      (() => {
+        const box = document.getElementById('loading-msg'), w = box.querySelector('.w');
+        const say = (html) => { w.innerHTML = html; box.classList.add('warn'); };
+        const reload = '<a onclick="location.reload()">点这里刷新</a>';
+        let failed = false;
+        window.__loadWarn = say;
+        try {
+          const c = document.createElement('canvas').getContext('webgl2');
+          if (!c) { failed = true; say('这台设备的浏览器打不开 3D 画面（WebGL2）。请换一台电脑，或者用最新版的 Chrome、Edge、Safari 打开，并确认浏览器设置里“使用硬件加速”是开着的。'); }
+        } catch { /* 检查本身出错就交给后面的错误提示 */ }
+        const onErr = (msg) => {
+          if (failed || !document.body.classList.contains('loading')) return;
+          if (window.__xihu) say('有一部分景点没有生成出来（' + msg + '）。已经出来的可以照常看，' + reload + '再试一次。');
+          else { failed = true; say('加载出错了（' + msg + '）。' + reload + '再试一次。还不行的话，这台设备可能打不开，请换一台电脑。'); }
+        };
+        addEventListener('error', (e) => onErr(String(e.message || e.error || '未知错误').slice(0, 80)));
+        addEventListener('unhandledrejection', (e) => onErr(String(e.reason?.message || e.reason || '未知错误').slice(0, 80)));
+        let last = '', at = Date.now(), slow = false;
+        const tick = setInterval(() => {
+          if (!document.body.classList.contains('loading')) { clearInterval(tick); return; }
+          if (failed) return;
+          const now = (box.querySelector('.s')?.textContent || '') + '|' + (box.querySelector('.bar i')?.style.width || '');
+          if (now !== last) { last = now; at = Date.now(); if (slow) { slow = false; box.classList.remove('warn'); } return; }
+          if (!slow && Date.now() - at > 90000) { slow = true; say('这台设备加载得比较慢，可以继续等。等不及的话，换一台电脑（有独立显卡的更好）会快很多。'); }
+        }, 2000);
       })();
     </script>
     <script type="module" src="/src/main.ts"></script>

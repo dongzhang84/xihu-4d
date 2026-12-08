@@ -155,10 +155,12 @@ interface Geo {
 }
 
 // 对数深度缓冲：近 0.5 米、远 60 公里，普通深度缓冲在 5 公里外分不清 3 米以内的前后，拉远时山、堤、建筑来回闪（用户 2026-12-01）
-const renderer = new THREE.WebGLRenderer({ antialias: true, logarithmicDepthBuffer: true });
+// 要高性能显卡（2026-12-08，docs/普通电脑和手机优化-2026-12-07.md Part VI）：双显卡的电脑（Intel 集成 + AMD/NVIDIA 独立，比如 2019 款 16 寸 MacBook Pro）
+// 不要求的话 Chrome 默认用省电的集成显卡画 3D
+const renderer = new THREE.WebGLRenderer({ antialias: true, logarithmicDepthBuffer: true, powerPreference: 'high-performance' });
 // 像素倍数（2026-12-07 省内存第 3 项，docs/普通电脑和手机优化-2026-12-07.md）：电脑最高 2 倍不变。手机、平板（手指操作）最高 1.5 倍，
 // 2 倍比 1 倍多占显卡内存约 0.5–0.65 GB（画面缓冲、倒影）。?dpr=1.5 之类可以手动指定（测试用）
-// 画质分档（2026-12-07 省内存第 5 项）：?quality=high|mid|low 指定，?quality=auto 自动判断。不加照旧是高档（用户 review 以前先不改默认）。
+// 画质分档（2026-12-07 省内存第 5 项）：?quality=high|mid|low 指定。不加就自动判断（2026-12-08 用户同意改成默认自动，Part VI）。
 // 中档：1 倍像素、倒影画布减半。低档：再加阴影图 2048 → 1024、程序画的贴图传上显卡前尺寸减半
 type Quality = 'high' | 'mid' | 'low';
 function detectQuality(): Quality {
@@ -168,11 +170,13 @@ function detectQuality(): Quality {
   try { const c = document.createElement('canvas').getContext('webgl'); const e = c?.getExtension('WEBGL_debug_renderer_info'); if (c && e) gpu = String(c.getParameter(e.UNMASKED_RENDERER_WEBGL)); } catch { /* 拿不到就按别的判断 */ }
   if (touch && small) return 'low'; // 手机
   if ((mem !== undefined && mem <= 4) || /SwiftShader|llvmpipe|Mali|Adreno|PowerVR/i.test(gpu)) return 'low'; // 小内存、手机类显卡、软件渲染
-  if ((mem !== undefined && mem <= 8) || cores <= 4 || /Intel/i.test(gpu) || touch) return 'mid'; // 普通笔记本、集成显卡、平板
+  // 内存不进中档的判断：Chrome 报的内存只有 0.25、0.5、1、2、4、8 几档，16、32 GB 的电脑也报 8（2026-12-08 第三方指出），按“≤ 8”判会让用 Chrome 的电脑全落中档。
+  // 代价：Chrome 分不清 8 GB 和 16 GB，8 GB 的电脑只能靠下面显卡、核数两条区分。判断用的这块小画布没要求高性能显卡，双显卡电脑读到的是集成显卡（偏保守）
+  if (cores <= 4 || /Intel/i.test(gpu) || touch) return 'mid'; // 普通笔记本、集成显卡、平板
   return 'high';
 }
 const QUALITY_Q = new URLSearchParams(location.search).get('quality');
-const QUALITY: Quality = QUALITY_Q === 'high' || QUALITY_Q === 'mid' || QUALITY_Q === 'low' ? QUALITY_Q : QUALITY_Q === 'auto' ? detectQuality() : 'high';
+const QUALITY: Quality = QUALITY_Q === 'high' || QUALITY_Q === 'mid' || QUALITY_Q === 'low' ? QUALITY_Q : detectQuality();
 (window as unknown as { __quality: Quality }).__quality = QUALITY;
 setReflectScale(QUALITY === 'high' ? 1 : 0.5);
 const DPR_Q = Number(new URLSearchParams(location.search).get('dpr'));
