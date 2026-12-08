@@ -907,8 +907,16 @@ async function build() {
   // 张公祠也进核心（2026-12-07 第二方测：它补上来时削低北岸、断桥碑亭在开场画面前面往下沉约一米。用户：“只修碑亭”）
   const STREAM_CORE = new Set(['平湖秋月', '等后台太湖石', '三潭印月', '湖心亭、阮公墩', '保俶塔', '保俶塔周边', '雷峰塔、南屏碑亭', '张公祠']);
   const later: { name: string; run: () => Promise<void> }[] = [];
-  /** ?stream 后台补景点时，大景点内部分段让一帧（小步 7） */
-  const streamSlice = () => new Promise<void>((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+  /** ?stream 后台补景点时，大景点内部分段让一帧（小步 7）。
+   *  2026-12-08（Part VI）：让帧的次数跟着设备快慢走。调用方每算 40 毫秒来一次，这里再看一眼：离上次让完帧算的时间还不到上次等那一帧花的时间，就先不停。
+   *  快电脑一帧十几毫秒，比 40 毫秒短，照旧每次都停。慢设备（显卡弱、软件画 3D）一帧要几百毫秒到几秒，原来“停的次数 × 每帧时间”被放大成几分钟到几十分钟（Part V 第 6.5 节），
+   *  现在等帧的时间最多和算的时间一样长。只改什么时候停，不改算什么，几何指纹不变 */
+  let sliceWait = 0, sliceEnd = 0;
+  const streamSlice = () => {
+    const t0 = performance.now();
+    if (t0 - sliceEnd < sliceWait) return Promise.resolve();
+    return new Promise<void>((r) => requestAnimationFrame(() => setTimeout(() => { sliceEnd = performance.now(); sliceWait = sliceEnd - t0; r(); }, 0)));
+  };
   /** 插队时要先做的（小步 6）：等后台太湖石、孤山路和灵隐到韬光接路要用郭庄那时存的 dem0、读俞楼孤山公园放鹤亭灵隐的局部地面 */
   const STREAM_DEPS: Record<string, string[]> = {
     '花港观鱼、玉带桥、金沙堤': ['等后台太湖石（花港）'], '郭庄': ['等后台太湖石（郭庄）'], '六和塔上山路': ['六和塔', '钱塘江'],
