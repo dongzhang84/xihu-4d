@@ -660,7 +660,8 @@ if (c.innerWaterExternal) grp.userData.innerWaterPos = waterPos; else {     cons
       cx /= r.length; cz /= r.length;
       return allWall.some(([p, q]) => { const dx = q[0] - p[0], dz = q[1] - p[1], L2 = dx * dx + dz * dz, t = Math.max(0, Math.min(1, ((cx - p[0]) * dx + (cz - p[1]) * dz) / L2)); return Math.hypot(p[0] + t * dx - cx, p[1] + t * dz - cz) < 250; });
     }).map((r) => { let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity; for (const [x, z] of r) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); } return { r, x0: x0 - 15, x1: x1 + 15, z0: z0 - 15, z1: z1 + 15 }; });
-    const inPolyR = (r: [number, number][], x: number, z: number) => pip(r)(x, z);
+    const pipOf = new Map<[number, number][], (x: number, z: number) => boolean>(); // 每个小水面只建一次查找结构（原来每次判断都重建，2026-12-08）
+    const inPolyR = (r: [number, number][], x: number, z: number) => { let f = pipOf.get(r); if (!f) { f = pip(r); pipOf.set(r, f); } return f(x, z); };
     const nearR = (r: [number, number][], x: number, z: number, e: number) => { for (let a = 0; a < r.length; a++) { const p = r[a], q = r[(a + 1) % r.length], dx = q[0] - p[0], dz = q[1] - p[1], L2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - p[0]) * dx + (z - p[1]) * dz) / L2)); if (Math.hypot(p[0] + t * dx - x, p[1] + t * dz - z) < e) return true; } return false; };
     const sp = g.getAttribute('splat') as THREE.BufferAttribute | undefined;
     const canalEnds = canals.flatMap((cn) => [cn.pts[0], cn.pts[cn.pts.length - 1]]);
@@ -674,11 +675,12 @@ if (c.innerWaterExternal) grp.userData.innerWaterPos = waterPos; else {     cons
         if (y < up) { y = up; pa.setY(k, y); sp?.setXYZW(k, 1, 0, 0, 0); changed++; filled++; }
       }
       // 河的尽头外 45 米内、不在河两侧、又被离线地形挖低了的格子（北护城河西头的泥坑，12-03）：抬回 G′、改草地
-      if (!inRing(x, z) && canalSideDist(x, z) > 20 && !c.inLake?.(x, z) && canalEnds.some(([ex, ez]) => Math.hypot(ex - x, ez - z) < 45)) { // 低于湖面 1.1 米的原来按泥滩着色，也改草地
+      const csd = canalSideDist(x, z); // 每个格点只算一次（原来下面两处各算一次，2026-12-08）
+      if (!inRing(x, z) && csd > 20 && !c.inLake?.(x, z) && canalEnds.some(([ex, ez]) => Math.hypot(ex - x, ez - z) < 45)) { // 低于湖面 1.1 米的原来按泥滩着色，也改草地
         if (y < G - 0.5) { y = G; pa.setY(k, y); changed++; }
         if (y < 1.2) { sp?.setXYZW(k, 1, 0, 0, 0); filled++; }
       }
-      const lim = canalSideDist(x, z) < 20 ? G - 3 : inRing(x, z) ? G : Infinity; // 城里压平到 G′（城内地面在 G′ + 0.12 盖住；没铺地面的格子也不会是坑）；河两侧（不含尽头外）压到 G′ − 3
+      const lim = csd < 20 ? G - 3 : inRing(x, z) ? G : Infinity; // 城里压平到 G′（城内地面在 G′ + 0.12 盖住；没铺地面的格子也不会是坑）；河两侧（不含尽头外）压到 G′ − 3
       if (y > lim) { pa.setY(k, lim); changed++; }
     }
     grp.userData.filledWater = { rings: fill.length, vertices: filled };

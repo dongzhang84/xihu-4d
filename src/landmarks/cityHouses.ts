@@ -131,11 +131,16 @@ export function buildHouses(c: HousesInput) {
     if (mark) { for (let s = -W / 2 + 0.5; s < W / 2; s += 1) for (let t = -D / 2 + 0.5; t < D / 2; t += 1) { const k = oIdx(cx + Xx * s + Zx * t, cz + Xz * s + Zz * t); if (k >= 0) occ[k] = 1; } return true; }
     const nu = Math.max(2, Math.ceil(W / 2)), nd = Math.max(2, Math.ceil(D / 2));
     let gmin = Infinity, gmax = -Infinity;
+    // 先只查“格子被占了没”（数组查表，最便宜），任何一点不行就放不下；都没被占再查能不能建、离河多远（2026-12-08 杭州城加速，Part VI）。
+    // 任何一点不满足任何一条结果都是 false，先查哪条不影响结果，逐位相同
+    for (let a = 0; a <= nu; a++) for (let e = 0; e <= nd; e++) {
+      const s = -W / 2 + 0.3 + ((W - 0.6) * a) / nu, t = -D / 2 + 0.3 + ((D - 0.6) * e) / nd;
+      const k = oIdx(cx + Xx * s + Zx * t, cz + Xz * s + Zz * t); if (k < 0 || occ[k]) return false;
+    }
     for (let a = 0; a <= nu; a++) for (let e = 0; e <= nd; e++) {
       const s = -W / 2 + 0.3 + ((W - 0.6) * a) / nu, t = -D / 2 + 0.3 + ((D - 0.6) * e) / nd;
       const x = cx + Xx * s + Zx * t, z = cz + Xz * s + Zz * t;
       if (!c.baseAt(x, z)) { const cd = c.canalDist(x, z); if (!(cd > 0.5 && cd < 6)) return false; } // 河边：粗网格（5 米）把紧贴水边的格子当成河，按真实离水距离再判一次
-      const k = oIdx(x, z); if (k < 0 || occ[k]) return false;
       if ((a === 0 || a === nu) && (e === 0 || e === nd)) { const g = c.Gat(x, z); gmin = Math.min(gmin, g); gmax = Math.max(gmax, g); }
     }
     return gmax - gmin < 0.8;
