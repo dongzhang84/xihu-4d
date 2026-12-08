@@ -160,6 +160,21 @@ const DPR_Q = Number(new URLSearchParams(location.search).get('dpr'));
 renderer.setPixelRatio(DPR_Q > 0 ? DPR_Q : Math.min(window.devicePixelRatio, window.matchMedia('(pointer: coarse)').matches ? 1.5 : 2));
 // 几何数据传上显卡时做个标记（省内存第 2 项）：全部出齐以后，已经传上去的在 JS 里那份可以放掉
 (THREE.BufferAttribute.prototype as unknown as { onUploadCallback: () => void }).onUploadCallback = function (this: { __up?: boolean }) { this.__up = true; };
+// 显卡掉线（2026-12-07 第二方测出）：手机切后台、内存紧时浏览器会清掉显卡里的东西，再让网页重传。全部出齐以后 JS 那份已经放掉（releaseCpuCopies），
+// 传不回去，画面会坏（天空黑、湖没了、建筑不见）。这时提示一句、自动刷新页面。一分钟内已经自动刷新过一次的不再自动刷（免得内存特别紧的手机一直刷），改成点一下刷新
+let cpuReleased = false;
+renderer.domElement.addEventListener('webglcontextlost', () => {
+  if (!cpuReleased) return; // 没放掉的照原来的处理（three.js 自己恢复）
+  let last = 0;
+  try { last = Number(sessionStorage.getItem('xihuCtxReload') || 0); } catch { /* 存不了就当没刷过 */ }
+  const auto = Date.now() - last > 60000;
+  const el = document.createElement('div');
+  Object.assign(el.style, { position: 'fixed', left: '50%', top: '50%', transform: 'translate(-50%, -50%)', zIndex: '60', color: '#f2efe6', font: '20px/1.5 system-ui, sans-serif', letterSpacing: '.08em', textAlign: 'center', textShadow: '0 1px 2px rgba(0,0,0,.6), 0 0 14px rgba(0,0,0,.45)', cursor: 'pointer' });
+  el.textContent = auto ? '画面需要重新加载……' : '画面需要重新加载，点这里刷新';
+  el.addEventListener('click', () => location.reload());
+  document.body.appendChild(el);
+  if (auto) { try { sessionStorage.setItem('xihuCtxReload', String(Date.now())); } catch { /* 同上 */ } setTimeout(() => location.reload(), 800); }
+});
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = Number(new URLSearchParams(location.search).get('exposure') ?? 0.42);
@@ -3358,6 +3373,7 @@ async function build() {
    */
   const releaseCpuCopies = () => {
     if (query.has('keepcpu') || query.has('nostage') || query.has('nomerge') || query.has('demo')) return;
+    cpuReleased = true; // 从这里起显卡掉线就传不回去了，要刷新页面（见上面 webglcontextlost）
     const keepObj = new Set<THREE.Object3D>(), keepGeo = new Set<THREE.BufferGeometry>();
     for (const o of pickList()) o.traverse((c) => keepObj.add(c));
     keepObj.add(terrain.mesh);
