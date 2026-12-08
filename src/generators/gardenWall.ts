@@ -62,6 +62,8 @@ export function agedWallTexture(seed: number, strength = 1, buried = 0.25, desat
   return t;
 }
 const agedCache = new Map<string, HTMLCanvasElement>();
+/** 全部出齐以后清掉做旧墙的底本画布（2026-12-07 省内存：不再生成新景点，底本用不到了；低档贴图缩小后底本还是原尺寸） */
+export function clearAgedCache() { agedCache.clear(); }
 function drawAgedWall(seed: number, strength: number, buried: number, desat: number): HTMLCanvasElement {
   const W = 768, H = 384;
   const c = document.createElement('canvas');

@@ -4,7 +4,9 @@ import { DEFAULT_TIME, parseLocalTime, sunPosition } from './scene/sun';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSM } from 'three/addons/csm/CSM.js';
 import { createAtmosphere, DEFAULT_ATMOSPHERE } from './scene/atmosphere';
-import { createCanalWater, createWater, setReflectionSky, reflections } from './scene/water';
+import { createCanalWater, createWater, setReflectionSky, reflections, setReflectScale } from './scene/water';
+import { compressMesh } from './scene/compressGeometry';
+import { clearAgedCache } from './generators/gardenWall';
 import { createIdleRender } from './scene/idleRender';
 import { loadTerrain, createOuterGround, fetchTerrainData, setTerrainOverlay } from './scene/terrain';
 import { createCauseway, type CausewayHead } from './scene/causeway';
@@ -156,8 +158,27 @@ interface Geo {
 const renderer = new THREE.WebGLRenderer({ antialias: true, logarithmicDepthBuffer: true });
 // 像素倍数（2026-12-07 省内存第 3 项，docs/普通电脑和手机优化-2026-12-07.md）：电脑最高 2 倍不变。手机、平板（手指操作）最高 1.5 倍，
 // 2 倍比 1 倍多占显卡内存约 0.5–0.65 GB（画面缓冲、倒影）。?dpr=1.5 之类可以手动指定（测试用）
+// 画质分档（2026-12-07 省内存第 5 项）：?quality=high|mid|low 指定，?quality=auto 自动判断。不加照旧是高档（用户 review 以前先不改默认）。
+// 中档：1 倍像素、倒影画布减半。低档：再加阴影图 2048 → 1024、程序画的贴图传上显卡前尺寸减半
+type Quality = 'high' | 'mid' | 'low';
+function detectQuality(): Quality {
+  const touch = window.matchMedia('(pointer: coarse)').matches, small = Math.min(screen.width, screen.height) < 600;
+  const mem = (navigator as unknown as { deviceMemory?: number }).deviceMemory, cores = navigator.hardwareConcurrency || 8;
+  let gpu = '';
+  try { const c = document.createElement('canvas').getContext('webgl'); const e = c?.getExtension('WEBGL_debug_renderer_info'); if (c && e) gpu = String(c.getParameter(e.UNMASKED_RENDERER_WEBGL)); } catch { /* 拿不到就按别的判断 */ }
+  if (touch && small) return 'low'; // 手机
+  if ((mem !== undefined && mem <= 4) || /SwiftShader|llvmpipe|Mali|Adreno|PowerVR/i.test(gpu)) return 'low'; // 小内存、手机类显卡、软件渲染
+  if ((mem !== undefined && mem <= 8) || cores <= 4 || /Intel/i.test(gpu) || touch) return 'mid'; // 普通笔记本、集成显卡、平板
+  return 'high';
+}
+const QUALITY_Q = new URLSearchParams(location.search).get('quality');
+const QUALITY: Quality = QUALITY_Q === 'high' || QUALITY_Q === 'mid' || QUALITY_Q === 'low' ? QUALITY_Q : QUALITY_Q === 'auto' ? detectQuality() : 'high';
+(window as unknown as { __quality: Quality }).__quality = QUALITY;
+setReflectScale(QUALITY === 'high' ? 1 : 0.5);
 const DPR_Q = Number(new URLSearchParams(location.search).get('dpr'));
-renderer.setPixelRatio(DPR_Q > 0 ? DPR_Q : Math.min(window.devicePixelRatio, window.matchMedia('(pointer: coarse)').matches ? 1.5 : 2));
+renderer.setPixelRatio(DPR_Q > 0 ? DPR_Q : QUALITY !== 'high' ? 1 : Math.min(window.devicePixelRatio, window.matchMedia('(pointer: coarse)').matches ? 1.5 : 2));
+// 数据压缩（省内存第 4 项）：?compress 打开（用户 review 以前先不改默认）
+const COMPRESS = new URLSearchParams(location.search).has('compress');
 // 几何数据传上显卡时做个标记（省内存第 2 项）：全部出齐以后，已经传上去的在 JS 里那份可以放掉
 (THREE.BufferAttribute.prototype as unknown as { onUploadCallback: () => void }).onUploadCallback = function (this: { __up?: boolean }) { this.__up = true; };
 // 显卡掉线（2026-12-07 第二方测出）：手机切后台、内存紧时浏览器会清掉显卡里的东西，再让网页重传。全部出齐以后 JS 那份已经放掉（releaseCpuCopies），
@@ -217,6 +238,49 @@ if (query.get('skygain')) atmoOpts.skyGain = Number(query.get('skygain'));
 if (query.get('sky') === 'painted') atmoOpts.style = 'painted';
 else if (query.get('sky') !== 'old') atmoOpts.photoClouds = true;
 const scene = new THREE.Scene();
+/**
+ * 传上显卡之前的处理（2026-12-07 省内存第 4、5 项）：新加进场景、还没传上显卡的——
+ * - ?compress：几何体压缩（scene/compressGeometry.ts）。顶点坐标只压合并出来的网格，半边长 ≤ 100 米。
+ * - 低档：程序画的贴图（画布）尺寸减半（≥ 256 像素的），同一张画布只缩一次。
+ * 只在场景有新东西时走一遍（场景加了东西、合并完、补完一处都会标记），每次画主画面之前做。传上显卡以后不再动。
+ */
+let preUploadDirty = true;
+const preUploadDone = new WeakSet<object>();
+const preUploadKeep = new WeakSet<THREE.Object3D>(); // 主地形、镜头限高要读的局部地面等，不压
+const preUploadStat = { 压缩个数: 0, 压缩MB: 0, 缩小画布: 0, 缩小MB: 0 };
+(window as unknown as { __preUpload: unknown }).__preUpload = preUploadStat;
+scene.addEventListener('childadded', () => { preUploadDirty = true; });
+const halfCanvas = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
+/** 这个物件已经合并处理过了吗（顶层物件在合并记录里）。后台补景点时新景点在合并之前就会被画，先压了就和别的合不到一起，所以等合并完再压（build 里接上） */
+let preUploadSettled: (o: THREE.Object3D) => boolean = () => true;
+function preUpload() {
+  if (!preUploadDirty || (!COMPRESS && QUALITY !== 'low')) return;
+  preUploadDirty = false;
+  scene.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh || (o as THREE.InstancedMesh).isInstancedMesh || preUploadKeep.has(o)) return;
+    const g = m.geometry as THREE.BufferGeometry;
+    if (COMPRESS && g && !preUploadDone.has(g) && preUploadSettled(o)) {
+      preUploadDone.add(g);
+      const p = g.getAttribute('position') as (THREE.BufferAttribute & { __up?: boolean }) | undefined;
+      if (p && !p.__up) { const b = compressMesh(m, { maxHalf: 100, positions: m.name.startsWith('合并（') }); if (b) { preUploadStat.压缩个数++; preUploadStat.压缩MB += b / 1048576; } }
+    }
+    if (QUALITY === 'low') for (const mat of ([] as THREE.Material[]).concat(m.material ?? [])) {
+      if (!mat) continue;
+      for (const k in mat) {
+        const t = (mat as unknown as Record<string, unknown>)[k] as THREE.Texture | undefined;
+        if (!t?.isTexture || !(t.image instanceof HTMLCanvasElement) || preUploadDone.has(t.source)) continue;
+        preUploadDone.add(t.source);
+        const cv = t.image as HTMLCanvasElement;
+        if ((renderer.properties.get(t) as { __version?: number }).__version !== undefined || cv.width < 256 || cv.height < 256) continue;
+        let h = halfCanvas.get(cv);
+        if (!h) { h = document.createElement('canvas'); h.width = cv.width >> 1; h.height = cv.height >> 1; h.getContext('2d')!.drawImage(cv, 0, 0, h.width, h.height); halfCanvas.set(cv, h); preUploadStat.缩小画布++; preUploadStat.缩小MB += (cv.width * cv.height * 3) / 4 / 1048576; }
+        t.image = h; t.needsUpdate = true;
+      }
+    }
+  });
+}
+{ const r0 = renderer.render.bind(renderer); renderer.render = (sc, cam) => { if (sc === scene) preUpload(); r0(sc, cam); }; }
 const atmo = createAtmosphere(renderer, scene, atmoOpts);
 // 调试：?linear&exp=0.1 换成线性色调映射，按线性值测亮度；?env=天光强度 ?sunI=直射光强度；?shadowtest 在 ?cam 目标处放红方块和白板看影子
 if (query.has('linear')) { renderer.toneMapping = THREE.LinearToneMapping; renderer.toneMappingExposure = Number(query.get('exp') ?? 0.1); }
@@ -232,7 +296,7 @@ const csm = new CSM({
   parent: scene,
   cascades: 4,
   maxFar: 6000,
-  shadowMapSize: 2048,
+  shadowMapSize: QUALITY === 'low' ? 1024 : 2048, // 低档阴影图减半（省内存第 5 项）
   lightDirection: atmo.sunDir.clone().negate(),
   // 直射光和天光按薄雾晴天配：水平面上影子里约为阳光下的 1/3（2026-12-01 实测：直射 13 → 0.30，天光 0.11 → 0.18）
   lightIntensity: query.get('sunI') ? Number(query.get('sunI')) : 10.5, // 2026-12-01 13 → 10.5 → 7.5 → 10.5：7.5 加天空侧补光把地面、泥土路冲白（用户：整个屏幕好亮），回到 10.5
@@ -363,7 +427,7 @@ async function build() {
     preGeo,
     loadTerrain(BASE, { grass, forest, rock, mud }, preTerrain),
   ]);
-  scene.add(terrain.mesh);
+  scene.add(terrain.mesh); preUploadKeep.add(terrain.mesh); // 主地形以后各景点还要改它的顶点、法线，不压
   // 远山粗画（12-04）：近山范围（同 vegetation.ts 近山的框）以外的山只着色，不种逐棵的树和灌木
   { const t0 = performance.now(), n = paintFarHills(terrain.mesh, terrain.meta, { x0: -2800, x1: 2000, z0: -2000, z1: 2800 }); console.log('[远山粗画] 顶点', n, Math.round(performance.now() - t0), 'ms'); }
   scene.add(createOuterGround(terrain.meta, new THREE.Color('#7d8669')));
@@ -2168,7 +2232,7 @@ async function build() {
   let lingyin = new THREE.Group();
   if (!query.has('nolingyin')) {
     const ly = await placeLingyin(lingyinData as unknown as LingyinData, terrain, vegGroup, { normals, sunDir: atmo.sunDir, color: WATER, layer: LY_REFLECT, create: createCanalWater }, { grass: query.has('lygrass') ? +query.get('lygrass')! : LY_GRASS, merge: query.get('lymerge') !== '0', slice: STREAM ? streamSlice : undefined });
-    lingyin = ly.group; scene.add(lingyin, ly.waterMesh);
+    lingyin = ly.group; scene.add(lingyin, ly.waterMesh); if (lingyin.children[0]) preUploadKeep.add(lingyin.children[0]); // 镜头限高每帧读它的顶点，不压
     for (const o of [atmo.sky, terrain.mesh, lingyin, vegGroup]) o.traverse((c) => c.layers.enable(LY_REFLECT));
     water.hideInReflection.push(ly.waterMesh);
     (window as unknown as { __lingyinCoplanar: () => unknown }).__lingyinCoplanar = () => { const hits = coplanarCheck(lingyin.getObjectByName('灵隐寺')!); return { total: hits.reduce((s2, h) => s2 + h.pairs, 0), hiddenDown: (hits as unknown as { hiddenDown: number }).hiddenDown, hits }; }; // 新算法（离原点远也不误报），踩坑 Z04；只查不同网格之间，要在不合并的版本上跑（?lymerge=0）
@@ -2182,7 +2246,7 @@ async function build() {
   (window as unknown as { __heightAt: unknown }).__heightAt = terrain.heightAt;
   if (!query.has('noliu')) {
     const lz = await placeLiuzhuang(liuzhuangData as unknown as LiuData, terrain, vegGroup, { normals, sunDir: atmo.sunDir, color: WATER, layer: LZ_REFLECT, create: createCanalWater }, { foundation: query.has('lzfound'), merge: query.get('lzmerge') !== '0', slice: STREAM ? streamSlice : undefined });
-    liuzhuang = lz.group; scene.add(liuzhuang, lz.waterMesh);
+    liuzhuang = lz.group; scene.add(liuzhuang, lz.waterMesh); if (liuzhuang.children[0]) preUploadKeep.add(liuzhuang.children[0]);
     for (const o of [atmo.sky, terrain.mesh, liuzhuang, vegGroup]) o.traverse((c) => c.layers.enable(LZ_REFLECT));
     water.hideInReflection.push(lz.waterMesh);
     (window as unknown as { __liuCoplanar: () => unknown }).__liuCoplanar = () => { const hits = coplanarCheck(liuzhuang.getObjectByName('刘庄')!); /* 只查不同网格之间：用 ?lzmerge=0 */ return { total: hits.reduce((s2, h) => s2 + h.pairs, 0), hiddenDown: (hits as unknown as { hiddenDown: number }).hiddenDown, hits }; };
@@ -2437,7 +2501,9 @@ async function build() {
   /** 能点的、单独合并的景点（?stream 时后台还没补上的先不在里面：读的时候才取，补上一个就有一个） */
   const pickList = () => [bridge, jdb, xlb, tomb, pagoda, leifeng, jingci, quyuan, yuewang, yulou, gushanPark, guozhuang, baiyunan, qianwangci, sudiBridges, hall, santanGrp, huagangGrp, yudaiGrp, ...(pav ? [pav] : [])].filter((o): o is THREE.Object3D => !!o);
   const mergeDone = new WeakSet<THREE.Object3D>();
+  preUploadSettled = (o) => { let t: THREE.Object3D = o; while (t.parent && t.parent !== scene) t = t.parent; return mergeDone.has(t) || query.has('nomerge'); };
   const mergeNow = (label: string) => {
+    preUploadDirty = true; // 合并出来的网格挂在下层，场景收不到“加了东西”，这里标一下（省内存第 4、5 项）
     if (query.has('nomerge')) return;
     const exclude = new Set<THREE.Object3D>([terrain.mesh, vegGroup, atmo.sky, water.mesh, ...(hillDetGroup ? [hillDetGroup] : [])]);
     scene.traverse((o) => { if (o.name === '积云') exclude.add(o); });
@@ -3374,6 +3440,7 @@ async function build() {
   const releaseCpuCopies = () => {
     if (query.has('keepcpu') || query.has('nostage') || query.has('nomerge') || query.has('demo')) return;
     cpuReleased = true; // 从这里起显卡掉线就传不回去了，要刷新页面（见上面 webglcontextlost）
+    clearAgedCache(); // 做旧墙的底本画布（不再生成新景点，用不到了）
     const keepObj = new Set<THREE.Object3D>(), keepGeo = new Set<THREE.BufferGeometry>();
     for (const o of pickList()) o.traverse((c) => keepObj.add(c));
     keepObj.add(terrain.mesh);

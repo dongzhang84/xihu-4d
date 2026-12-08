@@ -47,6 +47,9 @@ export interface Water {
  */
 export const reflections = { paused: false };
 
+/** 倒影画布的尺寸倍数（2026-12-07 省内存第 5 项画质分档：中、低档 0.5，main.ts 在建水面之前设） */
+let REFLECT_SCALE = 1;
+export function setReflectScale(k: number) { REFLECT_SCALE = k; }
 export function createWater(opts: {
   width: number;
   depth: number;
@@ -56,8 +59,8 @@ export function createWater(opts: {
 }): Water {
   opts.normals.wrapS = opts.normals.wrapT = THREE.RepeatWrapping;
   const mesh = new ThreeWater(new THREE.PlaneGeometry(opts.width, opts.depth), {
-    textureWidth: 1024,
-    textureHeight: 1024,
+    textureWidth: Math.round(1024 * REFLECT_SCALE),
+    textureHeight: Math.round(1024 * REFLECT_SCALE),
     waterNormals: opts.normals,
     sunDirection: opts.sunDir.clone().normalize(),
     sunColor: 0x8a8578, // 压低太阳高光，薄云天
@@ -165,7 +168,7 @@ export function createCanalWater(pos: number[], o: { normals: THREE.Texture; sun
   g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(loc.length).map((_, i) => (i % 3 === 2 ? 1 : 0)), 3));
   g.computeBoundingSphere();
   const mesh = new ThreeWater(g, {
-    textureWidth: o.tex ?? 1024, textureHeight: o.tex ?? 1024, waterNormals: o.normals, // 12-03 用户："城市里的河水倒映清晰度太差了"——原来 512 省帧率，倒影一块块方格；改成和西湖一样 sunDirection: o.sunDir.clone().normalize(),
+    textureWidth: Math.round((o.tex ?? 1024) * REFLECT_SCALE), textureHeight: Math.round((o.tex ?? 1024) * REFLECT_SCALE), waterNormals: o.normals, // 12-03 用户："城市里的河水倒映清晰度太差了"——原来 512 省帧率，倒影一块块方格；改成和西湖一样 sunDirection: o.sunDir.clone().normalize(),
     sunColor: 0x8a8578, waterColor: o.waterColor, distortionScale: o.rough?.distortion ?? 0.02, fog: true,
   });
   mesh.rotation.x = -Math.PI / 2;
