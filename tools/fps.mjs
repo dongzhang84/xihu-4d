@@ -10,6 +10,9 @@
 //   --budget：性能预算，超了退出码 1（新景点上线前跑，CLAUDE.md 第 15 条）
 //   --passes / --cpu / --low / --profile：每遍调用、render 的 CPU 时间、降档时一次 render 多久、帧的 CPU 采样
 //   --blocks：打印每块（scene 直接子物件）的网格数、材质对象数、材质参数种类
+//   --thr 4：CPU 放慢几倍（普通电脑模拟，2026-12-08 Part VII），加载完以后才放慢（加载时间用 tools/loadtime.mjs 量），--thrload 从一开始就放慢
+//   --size 1366x768：窗口大小。档位用网址指定（--url '...?quality=mid'）。倒影、阴影各占多少：网址加 dbg=norefl / noshadow / none
+//   --byblock：每个机位一帧里绘制次数按“哪一遍（主画面 / 阴影 / 倒影）× 哪一块”分，列前 12
 // 默认无头 Chrome + Metal，窗口 1728×1000、两倍像素（和用户的 Retina 笔记本一样）。
 import { spawn } from 'node:child_process';
 import { writeFileSync, mkdtempSync, rmSync } from 'node:fs';
@@ -21,15 +24,17 @@ const opt = (k, d) => { const i = args.indexOf('--' + k); return i >= 0 ? args[i
 const flag = (k) => args.includes('--' + k);
 const URL0 = opt('url', 'http://localhost:4179/xihu-4d/');
 const DPR = opt('dpr', '2');
+const THR = +opt('thr', '1'), [WW, WH] = opt('size', '1728x1000').split('x');
 const KEY = ['断桥', '三潭印月', '杭州城', '吴山', '北高峰', '郭庄', '龙井', '灵隐寺', '城站'];
+const MAIN = ['断桥', '三潭印月', '吴山', '灵隐寺', '杭州城']; // Part VII 第 2 节的主要视角（加上全景）：--views main
 const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const PORT = 9600 + Math.floor(Math.random() * 150);
 const profile = mkdtempSync(join(tmpdir(), 'xihu-fps-chrome-'));
-const chrome = spawn(CHROME, ['--headless=new', '--use-angle=metal', '--enable-gpu', `--remote-debugging-port=${PORT}`, `--user-data-dir=${profile}`, '--window-size=1728,1000', `--force-device-scale-factor=${DPR}`, '--no-first-run', '--disable-background-timer-throttling', 'about:blank'], { stdio: 'ignore' });
+const chrome = spawn(CHROME, ['--headless=new', '--use-angle=metal', '--enable-gpu', `--remote-debugging-port=${PORT}`, `--user-data-dir=${profile}`, `--window-size=${WW},${WH}`, `--force-device-scale-factor=${DPR}`, '--no-first-run', '--disable-background-timer-throttling', 'about:blank'], { stdio: 'ignore' });
 const killChrome = () => { try { chrome.kill('SIGKILL'); } catch {} try { rmSync(profile, { recursive: true, force: true }); } catch {} };
 process.on('exit', killChrome);
 for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { killChrome(); process.exit(130); });
-setTimeout(() => { console.error('超时 12 分钟，关掉 Chrome 退出'); killChrome(); process.exit(2); }, 12 * 60_000).unref();
+setTimeout(() => { console.error('超时，关掉 Chrome 退出'); killChrome(); process.exit(2); }, 25 * 60_000).unref();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 let targets;
@@ -42,6 +47,7 @@ const send = (method, params = {}) => new Promise((r) => { const i = ++id; pend[
 const ev = async (expr) => { const d = await send('Runtime.evaluate', { expression: expr, returnByValue: true, awaitPromise: true }); if (d.result?.exceptionDetails) throw new Error(JSON.stringify(d.result.exceptionDetails).slice(0, 400)); return d.result?.result?.value; };
 
 await send('Page.enable');
+if (THR > 1 && flag('thrload')) await send('Emulation.setCPUThrottlingRate', { rate: THR });
 // 页面脚本跑之前：长任务观察；three.js 的 devtools 钩子拿 scene、renderer（只读，不改场景）
 await send('Page.addScriptToEvaluateOnNewDocument', { source: `
   window.__perf = { long: [] };
@@ -53,13 +59,14 @@ await send('Page.addScriptToEvaluateOnNewDocument', { source: `
 await send('Page.navigate', { url: URL0 + (URL0.includes('?') ? '&' : '?') + 'keepcpu' });
 const t0 = Date.now();
 let drag = null;
-while (!(await ev('!!window.__xihuReady'))) { if (drag === null && (await ev('!!window.__xihu'))) drag = Date.now() - t0; await sleep(200); if (Date.now() - t0 > 300e3) throw new Error('5 分钟没生成完'); }
+while (!(await ev('!!window.__xihuReady'))) { if (drag === null && (await ev('!!window.__xihu'))) drag = Date.now() - t0; await sleep(200); if (Date.now() - t0 > 300e3 * Math.max(1, THR / 2)) throw new Error('没生成完'); }
 const ready = Date.now() - t0;
+if (THR > 1 && !flag('thrload')) await send('Emulation.setCPUThrottlingRate', { rate: THR });
 await sleep(1500);
 const long = await ev('window.__perf.long');
 const longest = long.reduce((m, l) => Math.max(m, l[1]), 0);
 if (flag('long')) console.log('长任务（开始毫秒, 时长）> 500：' + JSON.stringify(long.filter((l) => l[1] > 500)) + ' · 能拖动在 ' + drag + ' 毫秒左右');
-console.log(`页面 ${URL0}（${DPR} 倍像素）`);
+console.log(`页面 ${URL0}（${DPR} 倍像素，窗口 ${WW}×${WH}${THR > 1 ? `，CPU 放慢 ${THR} 倍` : ''}，档位 ${await ev('window.__quality')}）`);
 console.log(`能拖动 ${(drag / 1000).toFixed(1)} 秒 · 全部生成完 ${(ready / 1000).toFixed(1)} 秒 · 最长卡顿 ${longest} 毫秒（共 ${long.length} 个长任务）`);
 const ms = await ev('window.__mergeStats ?? null'); if (ms) console.log('合并：' + JSON.stringify(ms));
 
@@ -124,7 +131,7 @@ if (flag('texdup')) {
 // 逐个机位
 const all = await ev('__xihu.landmarks.map((l) => l.name)');
 const vs = opt('views', 'key');
-const views = ['全景', ...(vs === 'all' ? all : vs === 'key' ? KEY : vs.split(','))];
+const views = ['全景', ...(vs === 'all' ? all : vs === 'key' ? KEY : vs === 'main' ? MAIN : vs.split(','))];
 const rows = [];
 console.log('机位\t第一帧ms\t帧率\t中位ms\t最长ms\t每帧调用\t三角形(万)');
 for (const n of views) {
@@ -144,6 +151,15 @@ for (const n of views) {
   if (flag('cpu')) { // 一帧里 renderer.render 在 CPU 上花多久（含阴影、倒影）：接近帧时间 = CPU 卡；远小于 = 显卡卡
     const c = await ev(`new Promise((res) => { const r = window.__three.renderers[0], r0 = r.render; let acc = 0, n = 0; r.render = function (...a) { const t = performance.now(); r0.apply(this, a); acc += performance.now() - t; }; const d = []; let last = performance.now(); const step = () => { __xihu.invalidate(); const now = performance.now(); d.push([now - last, acc]); acc = 0; last = now; if (d.length < 40) requestAnimationFrame(step); else { r.render = r0; d.splice(0, 2); res({ frame: +(d.reduce((s, x) => s + x[0], 0) / d.length).toFixed(1), cpu: +(d.reduce((s, x) => s + x[1], 0) / d.length).toFixed(1) }); } }; requestAnimationFrame(step); })`);
     console.log(`   帧 ${c.frame} ms，其中 renderer.render 在 CPU 上 ${c.cpu} ms`);
+  }
+  if (flag('byblock')) { // 一帧里每次绘制记到“哪一遍 × 哪一块”：遍按相机分（阴影是正交相机、倒影是镜子相机），块是 scene 直接子物件
+    const bb = await ev(`new Promise((res) => {
+      const r = window.__three.renderers[0], scene = window.__three.scenes.sort((a, b) => b.children.length - a.children.length)[0], f0 = r.renderBufferDirect, cnt = new Map();
+      const top = (o) => { while (o.parent && o.parent !== scene) o = o.parent; return o.name || o.type; };
+      r.renderBufferDirect = function (cam, sc, geo, mat, obj, grp) { const pass = cam.isOrthographicCamera ? '阴影' : cam.name ? '倒影·' + cam.name : (r.getRenderTarget() ? '倒影/离屏' : '主画面'); const k = pass + '|' + top(obj); cnt.set(k, (cnt.get(k) || 0) + 1); return f0.apply(this, arguments); };
+      requestAnimationFrame(() => { cnt.clear(); __xihu.invalidate(); requestAnimationFrame(() => { r.renderBufferDirect = f0; const byPass = {}; for (const [k, v] of cnt) { const p = k.split('|')[0]; byPass[p] = (byPass[p] || 0) + v; } res({ byPass, top: [...cnt.entries()].sort((a, b) => b[1] - a[1]).slice(0, 12) }); }); });
+    })`);
+    console.log('   每遍调用：' + JSON.stringify(bb.byPass) + '\n   前 12（遍|块 次数）：' + bb.top.map(([k, v]) => k + ' ' + v).join('，'));
   }
   const row = { view: n, first, ...f, calls: fi.total.calls, mtris: +(fi.total.ktris / 10).toFixed(0) };
   rows.push(row);
