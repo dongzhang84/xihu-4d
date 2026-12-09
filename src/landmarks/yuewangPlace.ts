@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { runSteps, runStepsSliced } from '../scene/steps';
 import { recomputeTerrainNormals } from '../scene/terrainNormals';
 import { createYueFoundation, terrPoly, yueFrame, yueGround, yueMaterials, type YueData } from './yuewang';
 import { createYueBuildings, type YueBuildingData } from './yuewangBuildings';
@@ -14,7 +15,15 @@ import { createYueTomb, type YueTombData } from './yuewangTomb';
  * - 范围往外对齐到主地形格线；里面的主地形顶点压到局部地面下 8 米，边上一圈不动，接缝对得上。
  * - 方池水面用西湖同一套静水材质，水面高 = 池子的 water。
  */
-export function placeYuewang(D: YueData, terrain: { mesh: THREE.Mesh; meta: { nx: number; x0: number; z0: number; cell: number } }, vegGroup: THREE.Object3D, calmWater: THREE.Material): THREE.Group {
+type YueTerrain = { mesh: THREE.Mesh; meta: { nx: number; x0: number; z0: number; cell: number } };
+export function placeYuewang(D: YueData, terrain: YueTerrain, vegGroup: THREE.Object3D, calmWater: THREE.Material): THREE.Group {
+  return runSteps(yuewangSteps(D, terrain, vegGroup, calmWater));
+}
+/** 分段生成（后台补景点时传 streamSlice，2026-12-08 Part XI：普通电脑模拟上岳王庙一口气 1.8 秒）。结果和 placeYuewang 一样 */
+export function placeYuewangSliced(D: YueData, terrain: YueTerrain, vegGroup: THREE.Object3D, calmWater: THREE.Material, slice?: () => Promise<void>): Promise<THREE.Group> {
+  return runStepsSliced(yuewangSteps(D, terrain, vegGroup, calmWater), slice);
+}
+function* yuewangSteps(D: YueData, terrain: YueTerrain, vegGroup: THREE.Object3D, calmWater: THREE.Material): Generator<void, THREE.Group, void> {
   const F = yueFrame(D), mt = terrain.meta, geo = terrain.mesh.geometry as THREE.BufferGeometry;
   const pa = geo.getAttribute('position') as THREE.BufferAttribute, col = geo.getAttribute('color') as THREE.BufferAttribute, spl = geo.getAttribute('splat') as THREE.BufferAttribute;
   const sample = (x: number, z: number, attr: THREE.BufferAttribute, c: number) => {
@@ -78,6 +87,7 @@ export function placeYuewang(D: YueData, terrain: { mesh: THREE.Mesh; meta: { nx
       return ground(u, v);
     };
     for (let j = 0; j <= NZ; j++) for (let i = 0; i <= NX; i++) {
+      if (i === 0 && j % 16 === 15) yield; // 每 16 行一段
       const k = j * (NX + 1) + i, x = WX0 + i * 0.5, z = WZ0 + j * 0.5, [u, v] = F.toLocal(x, z), y = groundFast(i, j, u, v), y0 = sample(x, z, pa, 1);
       pos.set([x, y, z], 3 * k);
       for (let c = 0; c < 3; c++) cc[3 * k + c] = sample(x, z, col, c);
@@ -102,15 +112,21 @@ export function placeYuewang(D: YueData, terrain: { mesh: THREE.Mesh; meta: { nx
   }
   const site = new THREE.Group(); site.name = '岳王庙'; site.position.set(D.frame.x, 0, D.frame.z); site.rotation.y = F.rotY;
   const mats = yueMaterials();
+  yield;
   site.add(createYueFoundation(D, mats, G));
+  yield;
   // 第 2 步（12-04 用户："岳王庙的地基没有问题，开始在上面建模吧"）：建筑、墓园（圆顶墓、碑、石像生、铁跪像）、树，同设计稿
-  site.add(createYueBuildings(D as YueData & YueBuildingData, mats, G), createYueTomb(D as YueData & YueTombData, mats, G));
+  site.add(createYueBuildings(D as YueData & YueBuildingData, mats, G));
+  yield;
+  site.add(createYueTomb(D as YueData & YueTombData, mats, G));
+  yield;
   for (const p of D.pools) { // 方池水面
     const [a, b, c, d] = p.rect, w = new THREE.Mesh(new THREE.PlaneGeometry(c - a, d - b).rotateX(-Math.PI / 2), calmWater);
     w.position.set((a + c) / 2, p.water, (b + d) / 2); w.name = `水面·${p.name}`; site.add(w);
   }
   root.add(site);
 
+  yield;
   // 随机树：庙区里面和外面 2 米以内的缩成 0；整平过渡带上的跟着地面上下挪（按压地形以前的原高度算）
   {
     const m4 = new THREE.Matrix4(), zero = new THREE.Matrix4().makeScale(0, 0, 0), p = new THREE.Vector3();
@@ -129,6 +145,7 @@ export function placeYuewang(D: YueData, terrain: { mesh: THREE.Mesh; meta: { nx
       if (ch) { o.instanceMatrix.needsUpdate = true; o.computeBoundingSphere(); }
     });
   }
+  yield;
   // 主地形：范围里面的顶点压到它四周一格（±12.5 米）里局部地面最低处再往下 0.3 米——整格三角形都在局部地面下面，
   // 又不像压到湖面下 8 米那样把边上一圈顶点的法线拽歪（后面别的景点还会整张重算法线，12-04 接缝就是这么来的）
   const C = mt.cell, R = Math.round(C / 0.5);

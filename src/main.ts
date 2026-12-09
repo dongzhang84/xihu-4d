@@ -39,7 +39,7 @@ import liuzhuangData from '../data/features/liuzhuang.json';
 import { lingyinFrame, type LingyinData } from './landmarks/lingyin';
 import lingyinData from '../data/features/lingyin.json';
 import { coplanarCheck } from './design/coplanarCheck';
-import { placeYuewang } from './landmarks/yuewangPlace';
+import { placeYuewangSliced } from './landmarks/yuewangPlace';
 import { placeYulou } from './landmarks/yulouPlace';
 import { placeFanghe } from './landmarks/fanghePlace';
 import { placeJianpao } from './landmarks/jianpaoPlace';
@@ -54,7 +54,7 @@ import { placeBaopu } from './landmarks/baopuPlace';
 import { placeTianzhu, placeTianzhuRoad } from './landmarks/tianzhuPlace';
 import { TZ_XIA, TZ_ZHONG, TZ_SHANG } from './landmarks/tianzhu';
 import { BAOPU_ROCKS } from './landmarks/baopu';
-import { placeGushanPark, type ParkNeighbor } from './landmarks/gushanParkPlace';
+import { placeGushanParkSliced, type ParkNeighbor } from './landmarks/gushanParkPlace';
 import { createWenlange, wenlangeRocks, type WenlanData } from './landmarks/wenlange';
 import wenlanData from '../data/features/wenlange.json';
 import zjlibData from '../data/features/zjlib.json';
@@ -71,7 +71,7 @@ import { placeBeigaofeng } from './landmarks/beigaofengPlace';
 import { placeSanshengshi } from './landmarks/sanshengshiPlace';
 import { placeXizhaosi } from './landmarks/xizhaosiPlace';
 import { placeZhijiang } from './landmarks/zhijiangPlace';
-import { placeHubinPark, inHubinPark, hubinReserve } from './landmarks/hubinPlace';
+import { placeHubinParkSliced, inHubinPark, hubinReserve } from './landmarks/hubinPlace';
 import { placeWushan, wushanReserve } from './landmarks/wushanPlace';
 import { createHuxueyan, huxueyanReserve, hxyInside, huxueyanRocks } from './landmarks/huxueyan';
 import { createGulou, gulouReserve } from './landmarks/gulou';
@@ -1977,7 +1977,7 @@ async function build() {
       });
       // 湖滨公园（一至五公园，约 1915；2026-12-05 用户审过 design/hubinpark.html："可以了，加到 3D 原图上面去，然后 merge to main"）：
       // 草坪、条石驳岸和矮墙、码头石阶、新栽小树、山石、砖门垛、乱石边花坛、靠路老树；路东一排木店屋（createShophouse）。?nohubin 调试对照
-      item('湖滨公园', ['南山路'], async () => { if (!query.has('nohubin')) { scene.add(placeHubinPark({ heightAt: terrain.heightAt, groundAt: gAt, terrainMesh: terrain.mesh, city, vegGroups: [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])] })); tmark('湖滨公园'); } });
+      item('湖滨公园', ['南山路'], async () => { if (!query.has('nohubin')) { scene.add(await placeHubinParkSliced({ heightAt: terrain.heightAt, groundAt: gAt, terrainMesh: terrain.mesh, city, vegGroups: [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])] }, STREAM ? streamSlice : undefined)); tmark('湖滨公园'); } });
       // 吴山（城隍山）山上民居、大樟树、山顶小庙（约 1915；2026-12-05 用户审过 design/wushan.html 设计稿 4："就可以直接 merge 到 3D 的那个 main branch 了"）：
       // 房子造在整平的地上、四周平滑接回原坡，山上铺 0.5 米局部地面（landmarks/wushanPlace.ts）。?nows 调试对照
       item('吴山', ['南山路'], async () => { if (!query.has('nows')) { scene.add(await placeWushan(terrain, [vegGroup, hillDetGroup].filter((g): g is THREE.Object3D => !!g), { slice: STREAM ? streamSlice : undefined, roads: city.userData.streets?.roads, wallRing: (cityData as unknown as { wall: { pts: [number, number][] }[] }).wall.flatMap((w) => w.pts) })); tmark('吴山'); } });
@@ -2302,7 +2302,7 @@ async function build() {
   let { yuewang } = await seg('岳王庙', async () => {
   // 岳王庙（约 1915；设计稿 design/yuewang.html）：2026-12-04 先打地基（用户审过："地基没有问题"），再放建筑、墓园、树。
   // 整平只在庙区外 14 米以内，岳湖对岸曲院风荷的房子脚下不动（yuewangPlace.ts）。?noyw 调试对照
-  const yuewang = query.has('noyw') ? new THREE.Group() : placeYuewang(yuewangData as unknown as YueData, terrain, vegGroup, water.calmMaterial());
+  const yuewang = query.has('noyw') ? new THREE.Group() : await placeYuewangSliced(yuewangData as unknown as YueData, terrain, vegGroup, water.calmMaterial(), STREAM ? streamSlice : undefined);
   scene.add(yuewang);
   return { yuewang };
   }, (r) => ({ yuewang } = r));
@@ -2349,10 +2349,10 @@ async function build() {
   // 文澜阁（1880 重建，约 1915；2026-12-04 用户审过设计稿 design/wenlange.html："填入3D大图"）：紧挨孤山公园东墙、和公园平行，共用公园那块局部地面。?nowl 调试对照
   const WLD = wenlanData as unknown as YueData & WenlanData;
   if (!query.has('nowl')) await prebuildTaihu(wlRocks);
-  const gushanPark = query.has('nogp') ? new THREE.Group() : placeGushanPark(gushanParkData as unknown as YueData & GushanParkData, terrain, vegGroup, water.calmMaterial(),
+  const gushanPark = query.has('nogp') ? new THREE.Group() : await placeGushanParkSliced(gushanParkData as unknown as YueData & GushanParkData, terrain, vegGroup, water.calmMaterial(),
     [...(query.has('nowl') ? [] : [{ name: '文澜阁', D: WLD, build: (mats: Parameters<ParkNeighbor['build']>[0], G: Parameters<ParkNeighbor['build']>[1]) => [createWenlange(WLD, mats, G)] }]),
       // 浙江图书馆孤山馆舍（白楼、红楼，约 1915；2026-12-05 用户审过设计稿 design/zjlib.html："先在3D大图上把图书馆的地基打一下"）：先只打地基（台地、挡土墙、铺地、台阶、台基），楼和树后放。?nozj 调试对照
-      ...(query.has('nozj') ? [] : [{ name: '浙江图书馆孤山馆舍', D: zjlibData as unknown as YueData, build: (mats: Parameters<ParkNeighbor['build']>[0], G: Parameters<ParkNeighbor['build']>[1], shown: Parameters<ParkNeighbor['build']>[2]) => [createZjlib(zjlibData as unknown as YueData & ZjlibData, mats, G, shown)] }])]); // 12-05 用户审过地基：“在地基上盖楼”
+      ...(query.has('nozj') ? [] : [{ name: '浙江图书馆孤山馆舍', D: zjlibData as unknown as YueData, build: (mats: Parameters<ParkNeighbor['build']>[0], G: Parameters<ParkNeighbor['build']>[1], shown: Parameters<ParkNeighbor['build']>[2]) => [createZjlib(zjlibData as unknown as YueData & ZjlibData, mats, G, shown)] }])], STREAM ? streamSlice : undefined); // 12-05 用户审过地基：“在地基上盖楼”
   scene.add(gushanPark);
   (window as unknown as { __gushanCoplanar: () => unknown }).__gushanCoplanar = () => { const hits = coplanarCheck(gushanPark); return { total: hits.reduce((s2, h) => s2 + h.pairs, 0), hits }; }; // 孤山公园 + 文澜阁叠面检查（踩坑 Z01）
   return { gushanPark };

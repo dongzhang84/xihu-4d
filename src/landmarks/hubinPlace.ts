@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { runSteps, runStepsSliced } from '../scene/steps';
 import { createHubinPark, hubinLines, HUBIN } from './hubinPark';
 import { createXinshichang } from '../design/hubinBackdrop';
 import { recomputeTerrainNormals } from '../scene/terrainNormals';
@@ -39,13 +40,17 @@ function sideOf(x: number, z: number, H: (x: number, z: number) => number): numb
   return (x - sx) * nx + (z - sz) * nz;
 }
 
-export function placeHubinPark(o: {
+type HubinOpts = {
   heightAt: (x: number, z: number) => number;
   groundAt: (x: number, z: number) => number;
   terrainMesh: THREE.Mesh; vegGroups: THREE.Object3D[];
   /** 杭州城（老房子实例在里面）：和新店屋碰着的去掉 */
   city?: THREE.Object3D;
-}): THREE.Group {
+};
+export function placeHubinPark(o: HubinOpts): THREE.Group { return runSteps(hubinSteps(o)); }
+/** 分段生成（后台补时传 streamSlice，2026-12-08 Part XI：普通电脑模拟上湖滨公园一口气 1.5 秒）。结果和 placeHubinPark 一样 */
+export function placeHubinParkSliced(o: HubinOpts, slice?: () => Promise<void>): Promise<THREE.Group> { return runStepsSliced(hubinSteps(o), slice); }
+function* hubinSteps(o: HubinOpts): Generator<void, THREE.Group, void> {
   const H = o.heightAt;
   // 压地形
   const tg = o.terrainMesh.geometry as THREE.BufferGeometry, pa = tg.getAttribute('position') as THREE.BufferAttribute;
@@ -62,6 +67,7 @@ export function placeHubinPark(o: {
     else if (d <= -2 && pa.getY(k) > 1.0) { pa.setY(k, 1.0); changed++; } // 园里地形压到草坪底下（草坪最低是岸顶 + 0.15 = 1.1；主图地形比设计页高，路边冒出来一块）
   }
   if (changed) { pa.needsUpdate = true; recomputeTerrainNormals(tg); }
+  yield;
   // 清植被
   const m4 = new THREE.Matrix4(), zero = new THREE.Matrix4().makeScale(0, 0, 0), p = new THREE.Vector3();
   for (const vg of o.vegGroups) vg.traverse((ob) => {
@@ -73,8 +79,10 @@ export function placeHubinPark(o: {
     }
     if (hit) { ob.instanceMatrix.needsUpdate = true; ob.computeBoundingSphere(); }
   });
+  yield;
   const grp = new THREE.Group(); grp.name = '湖滨公园（主地图）';
   if (o.city) grp.add(roadEdgeStrip(o.city, H));
+  yield;
   // 城内地面网格（新市场一直铺到湖边）在园里去掉：有几处和草坪同高，从草坪里冒出浅色三角（用户 12-05）。有一个顶点进园 0.3 米以上的三角都去掉
   const cg = o.city?.getObjectByName('城内地面') as THREE.Mesh | undefined;
   if (cg) {
@@ -83,7 +91,9 @@ export function placeHubinPark(o: {
     if (gi) { const keep: number[] = []; for (let t = 0; t < gi.count; t += 3) { const a = gi.getX(t), b = gi.getX(t + 1), c = gi.getX(t + 2); if (!(inPark(a) || inPark(b) || inPark(c))) keep.push(a, b, c); } gg.setIndex(keep); }
     else { for (let t = 0; t < gp.count; t += 3) if (inPark(t) || inPark(t + 1) || inPark(t + 2)) for (let q = 1; q < 3; q++) gp.setXYZ(t + q, gp.getX(t), gp.getY(t), gp.getZ(t)); gp.needsUpdate = true; }
   }
+  yield;
   grp.add(createHubinPark(o.groundAt, H));
+  yield;
   // 城里的街巷（主图 cityStreets 的 roads）：店屋占地碰到路面（半宽 + 1 米）就不放
   type Rd = { pts: [number, number][]; width: number };
   const segs: [number, number, number, number, number][] = [];
@@ -94,6 +104,7 @@ export function placeHubinPark(o: {
   }
   const avoid = (x: number, z: number) => segs.some(([ax, az, bx, bz, w]) => { const dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2)); return Math.hypot(ax + dx * t - x, az + dz * t - z) < w; });
   const shops = createXinshichang(HUBIN.road, o.groundAt, { avoid: (x, z) => eastDist(x, z, H) < -9 && avoid(x, z) }); // 湖滨路本身（园东边往城 9 米内）不算
+  yield;
   grp.add(shops);
   if (o.city) clearOldHouses(o.city, shops);
   return grp;
