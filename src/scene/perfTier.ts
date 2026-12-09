@@ -3,7 +3,7 @@ import type { CSM } from 'three/addons/csm/CSM.js';
 import { lakeReflLayers, reflections } from './water';
 
 /**
- * 中档、低档减阴影和倒影（2026-12-08，docs/普通电脑和手机优化-2026-12-07.md Part IX）。
+ * 中档、低档减阴影和倒影（2026-12-08，docs/普通电脑和手机优化-2026-12-07.md Part IX 计划、Part X 结果）。
  *
  * 普通电脑卡在 CPU 发画命令：断桥一帧 1.48 万次，阴影 8500、湖面倒影 4200、主画面 2000（Part VIII）。
  * 高档一样不动。中档、低档用下面五项（用户 12-08 晚定：中档 A+B+D+E，低档 A+C+D+E。低档按实量收到 C 只留 1 层、D=2、不隔帧）：
