@@ -39,10 +39,26 @@ export function createQiantang(d: QiantangData, c: QiantangCtx): { group: THREE.
   }
   const n = ring.length;
   const area = ring.reduce((s, p, i) => { const q = ring[(i + 1) % n]; return s + p[0] * q[1] - q[0] * p[1]; }, 0);
+  // 判断点在不在江面里，原来每次把岸线 n 条边全试一遍（普通电脑模拟上这一处一口气 1.3 秒，2026-12-08 Part XI）。
+  // 改成按 z 分条：每条只存 z 范围跨过这一条的边。跨不过的边原来那个判断本来就是假，结果逐位不变
+  // 分条要等第一次判断时才建：下面岸带会把 ring 上的点往外推（和水面同一组点），推完才开始判断
+  const BAND = 20; let bz0 = 0, bands: number[][] | null = null;
+  const buildBands = () => {
+    bz0 = Math.min(...ring.map((p) => p[1])); bands = [];
+    for (let i = 0, j = n - 1; i < n; j = i++) {
+      const lo = Math.floor((Math.min(ring[i][1], ring[j][1]) - bz0) / BAND), hi = Math.floor((Math.max(ring[i][1], ring[j][1]) - bz0) / BAND);
+      for (let b = lo; b <= hi; b++) (bands[b] ??= []).push(i, j);
+    }
+    return bands;
+  };
+  const bandsOf = () => bands ?? buildBands();
   const inside = (x: number, z: number) => { // 点在江面里（贴着地形边界的格点按钉到边界里面算，免得边上留一道高墙）
     x = Math.min(x, BX - 0.5); z = Math.min(z, BZ - 0.5);
+    const bands = bandsOf();
     let ins = false;
-    for (let i = 0, j = n - 1; i < n; j = i++) if ((ring[i][1] > z) !== (ring[j][1] > z) && x < ((ring[j][0] - ring[i][0]) * (z - ring[i][1])) / (ring[j][1] - ring[i][1]) + ring[i][0]) ins = !ins;
+    const es = bands[Math.floor((z - bz0) / BAND)];
+    if (!es) return false;
+    for (let k = 0; k < es.length; k += 2) { const i = es[k], j = es[k + 1]; if ((ring[i][1] > z) !== (ring[j][1] > z) && x < ((ring[j][0] - ring[i][0]) * (z - ring[i][1])) / (ring[j][1] - ring[i][1]) + ring[i][0]) ins = !ins; }
     return ins;
   };
   // ---- 岸线段（不在地形边界上的）：每点朝岸的法向（相邻点平均） ----

@@ -23,7 +23,11 @@ const keyCache = new WeakMap<THREE.Material, string>();
 /** 材质 userData 里代码会读到的项（2026-12-06 全库 grep：envScale 接天光，roof、vege 调试显示，其余是生成时用的）；别的项不影响任何东西，不进分组键。
  *  材质名字也不进：各景点给同一种墙起不同名字，按名字分就合不到一起 */
 const UD_KEYS = ['envScale', 'roof', 'vege', 'revet', 'stoneBase', 'overlay', 'door', 'kind', 'noCastShadow', 'noReceiveShadow', 'noMerge'];
-const udKey = (u: Record<string, unknown>) => UD_KEYS.map((k) => (k in u ? k + '=' + JSON.stringify(u[k]) : '')).join(';');
+// 对象值（地形材质的 overlay 存着叠加贴图）按对象身份比，不 JSON.stringify：贴图转 JSON 会把整张图编码一遍，
+// 普通电脑模拟上第一次合并光这一项就 0.6 秒（2026-12-08 Part XI 剖析）。用到对象值的只有地形材质（吴山等局部地面共用同一个），按身份和按内容分组一样
+const objId = new WeakMap<object, number>(); let objN = 0;
+const udVal = (v: unknown) => (v !== null && typeof v === 'object' ? 'o#' + (objId.get(v) ?? (objId.set(v, ++objN), objN)) : JSON.stringify(v));
+const udKey = (u: Record<string, unknown>) => UD_KEYS.map((k) => (k in u ? k + '=' + udVal(u[k]) : '')).join(';');
 function matKey(m: THREE.Material): string {
   const hit = keyCache.get(m); if (hit) return hit;
   const q = m as THREE.MeshStandardMaterial & { [k: string]: unknown }, tex = (t: unknown) => texKey(t as THREE.Texture | null);
