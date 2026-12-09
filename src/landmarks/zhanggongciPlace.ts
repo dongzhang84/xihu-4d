@@ -10,6 +10,18 @@ import { createZhanggongci, zgGround, zgToW, zgToL, ZG_REGION, ZG_BANK } from '.
  * 第一步只打地基（opt.foundation）。景点墙里的随机树缩成 0，其余跟着地面上下挪。
  */
 export function placeZhanggongci(terrain: { mesh: THREE.Mesh; meta: { nx: number; x0: number; z0: number; cell: number } }, vegGroups: THREE.Object3D[], opt: { foundation?: boolean } = {}): THREE.Group {
+  const grp = placeZhanggongciGround(terrain, vegGroups, opt);
+  grp.add((grp.userData.buildings as () => THREE.Group)());
+  return grp;
+}
+
+/**
+ * 只做张公祠的地面（2026-12-08 普通电脑优化 Part VI 第 9 节，第三方意见 C）：削北岸、铺局部地面、挪随机树、压主地形，断桥碑亭按它落地。
+ * 房子、墙、树、太湖石、船（createZhanggongci）不做，放在 userData.buildings() 里，开场以后在后台再调。
+ * 房子按“削岸以后、压主地形以前”的地面放（demS 读主地形）：这里先把那一片主地形的高抄一份，后来再调也按抄下的算，
+ * 中间别的景点（昭庆寺等）再改主地形也不影响，和原来接着调结果逐位相同。
+ */
+export function placeZhanggongciGround(terrain: { mesh: THREE.Mesh; meta: { nx: number; x0: number; z0: number; cell: number } }, vegGroups: THREE.Object3D[], opt: { foundation?: boolean } = {}): THREE.Group {
   const mt = terrain.meta, geo = terrain.mesh.geometry as THREE.BufferGeometry;
   const pa = geo.getAttribute('position') as THREE.BufferAttribute, col = geo.getAttribute('color') as THREE.BufferAttribute, spl = geo.getAttribute('splat') as THREE.BufferAttribute;
   const sample = (x: number, z: number, attr: THREE.BufferAttribute, c: number) => {
@@ -80,7 +92,19 @@ export function placeZhanggongci(terrain: { mesh: THREE.Mesh; meta: { nx: number
     }
     const land = new THREE.Mesh(g, terrain.mesh.material); land.name = '张公祠局部地面（1 米）'; land.receiveShadow = true; grp.add(land);
   }
-  grp.add(createZhanggongci(demS, undefined, opt));
+  { // 房子以后再做：主地形这一片（外加 8 格）的高先抄下来，demS 按抄下的读；范围外读当时的主地形（正常用不到）
+    const si0 = i0 - 8, si1 = i1 + 8, sj0 = j0 - 8, sj1 = j1 + 8, sw = si1 - si0 + 1, snap = new Float32Array(sw * (sj1 - sj0 + 1));
+    for (let j = sj0; j <= sj1; j++) for (let i = si0; i <= si1; i++) snap[(j - sj0) * sw + i - si0] = pa.getY(j * mt.nx + i);
+    let outside = 0;
+    const demSnap = (x: number, z: number) => {
+      const fi = (x - mt.x0) / mt.cell, fj = (z - mt.z0) / mt.cell, i = Math.floor(fi), j = Math.floor(fj), a = fi - i, b = fj - j;
+      if (i < si0 || i + 1 > si1 || j < sj0 || j + 1 > sj1) { outside++; return dem(x, z); }
+      const at = (ii: number, jj: number) => snap[(jj - sj0) * sw + ii - si0];
+      return at(i, j) * (1 - a) * (1 - b) + at(i + 1, j) * a * (1 - b) + at(i, j + 1) * (1 - a) * b + at(i + 1, j + 1) * a * b;
+    };
+    const demSS = (x: number, z: number) => { const h = demSnap(x, z), w = shoreW(x, z); return w > 0 ? h + (Math.min(h, 1.0) - h) * w : h; };
+    grp.userData.buildings = () => { const b = createZhanggongci(demSS, undefined, opt); if (outside) console.warn('[张公祠] 房子取地面超出抄下的范围', outside, '次'); return b; };
+  }
 
   // 随机树：外墙里（志水堂到祠堂，湖边到北墙）缩成 0；其余范围里跟着地面上下挪（压地形以前算）
   {

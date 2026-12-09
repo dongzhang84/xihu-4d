@@ -1,0 +1,60 @@
+import { MathUtils } from 'three';
+
+/**
+ * 北山地面颜色图逐像素那一圈（2026-12-08 普通电脑优化 Part VI 第 9 节）：从 hillDetail.ts hillColorMap 原样搬出来，
+ * 主线程（效果图页面、没有 Worker 时）和 Web Worker（hillColor.worker.ts，主地图）用同一份，结果逐位相同。
+ * 这里不碰 document、不碰 THREE 的类，Worker 里能直接跑。
+ */
+export const ss = MathUtils.smoothstep;
+
+/** 颜色图逐像素用的快速值噪声：整数乘法散列（不用 sin），只用在颜色图里；共用的 valueNoise 不动（远山等的样子不变） */
+export const fastNoise = (x: number, y: number, seed: number) => {
+  const h = (i: number, j: number) => { let n = Math.imul(i, 374761393) + Math.imul(j, 668265263) + Math.imul(seed, 2147483647); n = Math.imul(n ^ (n >>> 13), 1274126177); return ((n ^ (n >>> 16)) >>> 0) / 4294967296; };
+  const i = Math.floor(x), j = Math.floor(y), fx = x - i, fy = y - j, u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy);
+  return (h(i, j) * (1 - u) + h(i + 1, j) * u) * (1 - v) + (h(i, j + 1) * (1 - u) + h(i + 1, j + 1) * u) * v;
+};
+
+const YA = MathUtils.degToRad(17), YCA = Math.cos(YA), YSA = Math.sin(YA);
+/** 岳王庙本地框（原点岳飞墓，转 17°；外墙和庙前广场外放 2 米）：框里 0，框外 30 米内渐变到 1（原来硬让开 20 米，山坡上一条直边） */
+export const yueMask = (x: number, z: number) => { const dx = x + 1713, dz = z - 695, u = dx * YCA + dz * YSA, v = -dx * YSA + dz * YCA, d = Math.hypot(Math.max(-28 - u, 0, u - 142), Math.max(-97 - v, 0, v - 60)); return ss(d, 0, 30); };
+/** 孤山不算北山 */
+export const gushanExclude = (x: number, z: number) => Math.hypot(x + 889, z - 742) < 420;
+
+/** Worker 只能收数据：mask、exclude 用名字指明是哪一个 */
+export const MASKS = { yue: yueMask } as const;
+export const EXCLUDES = { gushan: gushanExclude } as const;
+
+export interface HillPixelJob {
+  box: { x0: number; x1: number; z0: number; z1: number };
+  CP: number; cw: number; ch: number;
+  GC: number; gw: number; gh: number;
+  gRock: Float32Array; gScrub: Float32Array; gY: Float32Array;
+  kind: 'data' | 'color';
+}
+
+/** 逐像素填 d（RGBA，第 0 行是 z0） */
+export function hillColorPixels(p: HillPixelJob, d: Uint8ClampedArray, mask?: (x: number, z: number) => number, exclude?: (x: number, z: number) => boolean): void {
+  const { box, CP, cw, ch, GC, gw, gh, gRock, gScrub, gY, kind } = p;
+  const G = [124, 135, 73], S1 = [43, 53, 25], S2 = [65, 77, 38], RK = [141, 116, 100], MD = [133, 123, 98];
+  const lerp3 = (a: number[], b: number[], t: number) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+  const bil = (A: Float32Array, x: number, z: number) => {
+    const fi = (x - box.x0) / GC, fj = (z - box.z0) / GC, i = Math.min(gw - 2, Math.floor(fi)), j = Math.min(gh - 2, Math.floor(fj)), u = fi - i, w = fj - j, k = j * gw + i;
+    return A[k] * (1 - u) * (1 - w) + A[k + 1] * u * (1 - w) + A[k + gw] * (1 - u) * w + A[k + gw + 1] * u * w;
+  };
+  for (let j = 0; j < ch; j++) for (let i = 0; i < cw; i++) {
+    const x = box.x0 + (i + 0.5) * CP, z = box.z0 + (j + 0.5) * CP, y = bil(gY, x, z), c0 = { rock: bil(gRock, x, z), scrub: bil(gScrub, x, z), mottle: fastNoise(x / 9, z / 9, 31) };
+    const bush = fastNoise(x / 2.2, z / 2.2, 61), clump = fastNoise(x / 7, z / 7, 62); // 一丛丛的灌木：亮的冠顶、暗的缝
+    let c = lerp3(G, lerp3(S1, S2, c0.mottle), Math.min(1, c0.scrub * (0.75 + 0.5 * clump)));
+    const b = 1 + c0.scrub * (bush - 0.5) * 0.55 + (1 - c0.scrub) * (fastNoise(x / 3, z / 3, 63) - 0.5) * 0.12;
+    c = c.map((v) => v * b);
+    c = lerp3(c, RK.map((v) => v * (0.8 + 0.35 * fastNoise(x / 4, z / 4, 64))), c0.rock * 0.8);
+    c = lerp3(c, MD, 1 - ss(y, 0.3, 1.5));
+    const edge = Math.min(x - box.x0, box.x1 - x, z - box.z0, box.z1 - z);
+    const mk = mask ? mask(x, z) : 1, a = exclude?.(x, z) ? 0 : ss(y, 3, 8) * ss(edge, 0, 60) * mk;
+    const k = 4 * (j * cw + i);
+    if (kind === 'data') {
+      const sc = Math.min(1, c0.scrub * (0.75 + 0.5 * clump)), shade = b * (0.85 + 0.3 * c0.mottle) * (0.9 + 0.2 * fastNoise(x / 4, z / 4, 64) * c0.rock);
+      d[k] = sc * 255; d[k + 1] = Math.min(1, c0.rock * 0.8) * 255; d[k + 2] = Math.max(0, Math.min(1, (shade - 0.6) / 0.8)) * 255; d[k + 3] = Math.round(a * 255);
+    } else { const plain = lerp3(G, MD, 1 - ss(y, 0.3, 1.5)), g0 = exclude?.(x, z) ? plain : lerp3(plain, c, mk); d[k] = g0[0]; d[k + 1] = g0[1]; d[k + 2] = g0[2]; d[k + 3] = 255; } // 效果图页面没有底下的地形贴图：不透明，让开的地方画平常草地（原来 alpha 0 显成黑块）
+  }
+}

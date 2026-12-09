@@ -19,21 +19,7 @@ export interface IslandLand {
   coping(mat: THREE.Material, copeTop: number, skip?: (x: number, z: number) => boolean): THREE.Mesh;
 }
 
-type Ring = [number, number][];
-
-function sdRing(ring: Ring, x: number, z: number): number {
-  let inside = false, d = Infinity;
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const [xi, zi] = ring[i], [xj, zj] = ring[j];
-    if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside;
-    const dx = xj - xi, dz = zj - zi, L2 = dx * dx + dz * dz || 1e-9;
-    const t = Math.max(0, Math.min(1, ((x - xi) * dx + (z - zi) * dz) / L2));
-    const ex = xi + t * dx - x, ez = zi + t * dz - z;
-    if (Math.max(Math.abs(ex), Math.abs(ez)) >= d) continue; // hypot ≥ max(|ex|, |ez|)：不可能更小，省掉 hypot（12-03 加载优化，结果逐位不变）
-    d = Math.min(d, Math.hypot(ex, ez));
-  }
-  return inside ? d : -d;
-}
+import { islandFieldGrid, type Ring, type IslandFieldGrid } from './santanField';
 
 export function buildIslandLand(o: {
   outer: Ring; pond: Ring; holes: Ring[]; top: number; cell?: number;
@@ -42,14 +28,10 @@ export function buildIslandLand(o: {
   wallTop?: number;
   /** 去掉小于这个面积（平方米）的碎地（R3-1：漂着的碎地） */
   minArea?: number;
-}): IslandLand {
+}, pre?: IslandFieldGrid): IslandLand {
   const C = o.cell ?? 2, top = o.top, BOT = o.wallBottom ?? -1.2;
-  const field = (x: number, z: number) => Math.min(sdRing(o.outer, x, z), -sdRing(o.pond, x, z), ...o.holes.map((h) => -sdRing(h, x, z)));
-  const xs = o.outer.map((p) => p[0]), zs = o.outer.map((p) => p[1]);
-  const x0 = Math.min(...xs) - C * 2, x1 = Math.max(...xs) + C * 2, z0 = Math.min(...zs) - C * 2, z1 = Math.max(...zs) + C * 2;
-  const nx = Math.ceil((x1 - x0) / C) + 1, nz = Math.ceil((z1 - z0) / C) + 1;
-  const F = new Float32Array(nx * nz);
-  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) F[j * nx + i] = field(x0 + i * C, z0 + j * C);
+  // 2 米格点上的有正负距离：纯算术，可以先在 Web Worker 里算好传进来（pre，2026-12-08 Part VI 第 9 节），和这里现算逐位相同
+  const { x0, z0, nx, nz, F } = pre ?? islandFieldGrid({ outer: o.outer, pond: o.pond, holes: o.holes, cell: C });
   // 碎地（R3-1）：连通的陆地格点少于 minArea / C² 个，整块改成水
   if (o.minArea) {
     const seen = new Uint8Array(nx * nz);

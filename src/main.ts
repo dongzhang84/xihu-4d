@@ -12,7 +12,7 @@ import { loadTerrain, createOuterGround, fetchTerrainData, setTerrainOverlay } f
 import { createCauseway, type CausewayHead } from './scene/causeway';
 import { createVegetation, createLeafMaterial, barkMaterial } from './scene/vegetation';
 import { paintFarHills } from './scene/farHills';
-import { hillColorMap, createHillDetail, hillOwns, beishanOpts, type HillDetailOpts } from './scene/hillDetail';
+import { hillColorMapAsync, createHillDetail, hillOwns, beishanOpts, type HillDetailOpts } from './scene/hillDetail';
 import { createWeeds } from './scene/weeds';
 import { buildTree, SHAPES } from './generators/tree';
 import { leafMaterial } from './scene/vegetation';
@@ -44,7 +44,9 @@ import { placeYulou } from './landmarks/yulouPlace';
 import { placeFanghe } from './landmarks/fanghePlace';
 import { placeJianpao } from './landmarks/jianpaoPlace';
 import { placeBaoqing } from './landmarks/baoqingPlace';
-import { placeZhanggongci } from './landmarks/zhanggongciPlace';
+import { placeZhanggongciGround } from './landmarks/zhanggongciPlace';
+import { prewarmCalcWorker, runCalc } from './scene/calcWorker';
+import type { IslandFieldGrid } from './landmarks/santanField';
 import { ZG_TAIHU } from './landmarks/zhanggongci';
 import { placeGuyun } from './landmarks/guyunPlace';
 import { placeBaopu } from './landmarks/baopuPlace';
@@ -399,6 +401,7 @@ async function build() {
     loadTiled('textures/stone/deck_nor.jpg', 2.5, false),
   ]);
   const preTerrain = fetchTerrainData(BASE);
+  prewarmCalcWorker(); // 北山颜色图、三潭岛面距离场的 Worker 趁等下载先起好（主线程忙起来以后起要白等，12-08）
   const preGeo: Promise<Geo> = fetch(`${BASE}data/geo.json?v=${__DATA_VERSION__}`).then((r) => r.json());
   const preNormals = new THREE.TextureLoader().loadAsync(`${BASE}textures/waternormals.jpg`);
   const prePath = Promise.all([loadTiled('textures/ground/path.jpg', 1), loadTiled('textures/ground/path_nor.jpg', 1, false), loadTiled('textures/ground/path_worn.jpg', 1)]);
@@ -763,16 +766,22 @@ async function build() {
   const vegHeightAt = (() => {
     const { x0, z0, cell, nx } = terrain.meta;
     const old = new Map<number, number>(vegTerrainBefore.cells.map(([i, j, raw]) => [j * nx + i, Math.fround(raw * terrain.meta.unit)]));
+    // 改过的格点先记在一张按格子的表里，四角都没改过（绝大多数）就不用查 Map（12-08 Part VI 第 9 节：原来每次查四遍 Map，占撒树三成，结果不变）
+    let kMax = 0; for (const k of old.keys()) kMax = Math.max(kMax, k);
+    const has = new Uint8Array(kMax + 2 + nx); for (const k of old.keys()) has[k] = 1;
+    const hasK = (k: number) => k >= 0 && k < has.length && has[k] === 1;
     const node = (i: number, j: number) => old.get(j * nx + i) ?? terrain.heightAt(x0 + i * cell, z0 + j * cell);
     return (x: number, z: number) => {
-      const fx = (x - x0) / cell, fz = (z - z0) / cell, i = Math.floor(fx), j = Math.floor(fz);
-      if (![0, 1].some((a) => [0, 1].some((b) => old.has((j + b) * nx + i + a)))) return terrain.heightAt(x, z);
+      const fx = (x - x0) / cell, fz = (z - z0) / cell, i = Math.floor(fx), j = Math.floor(fz), k = j * nx + i;
+      if (!(hasK(k) || hasK(k + 1) || hasK(k + nx) || hasK(k + nx + 1))) return terrain.heightAt(x, z);
       const u = fx - i, v = fz - j;
       return node(i, j) * (1 - u) * (1 - v) + node(i + 1, j) * u * (1 - v) + node(i, j + 1) * (1 - u) * v + node(i + 1, j + 1) * u * v;
     };
   })();
   // 三潭印月岛面（R2-3）：岛底下地形压到水下，岛面按 OSM 外环、内湖岸线自己做，岸边平顺、驳岸贴边砌到水下（landmarks/santanLand.ts）
-  const islandLand = (() => {
+  // 岛面的距离场（3 万个格点逐点对岸线硬算，普通电脑模拟要 0.5 秒）交给 Web Worker，和下面撒树同时算，撒完树再接着做岛面（2026-12-08 Part VI 第 9 节）。
+  // 材质还在原来这里建（材质先后影响同深度时谁先画），结果逐位相同
+  const islandIn = (() => {
     const around = (r: number[][]) => { const xs = r.map((q) => q[0]), zs = r.map((q) => q[1]); return Math.min(...xs) < -630 && Math.max(...xs) > -630 && Math.min(...zs) < 2190 && Math.max(...zs) > 2190 && Math.max(...xs) - Math.min(...xs) < 500; };
     const outer = geo.lake.inner.find((r) => r.length > 20 && around(r))! as [number, number][];
     const pond = geo.lake.outer.find((r) => r.length > 20 && around(r))! as [number, number][];
@@ -781,10 +790,9 @@ async function build() {
     // R3-1（照 1910s 九曲桥老照片）：岛面低（离水面 0.47 米），驳岸是浅灰条石（和桥面同一种石），矮，顶上压顶石和桥面一样高
     const wallMat = (bridgeMats.deck as THREE.MeshStandardMaterial).clone();
     wallMat.side = THREE.DoubleSide;
-    return buildIslandLand({ outer, pond, holes, top: 0.47, wallTop: 0.52, minArea: 60, grass: grassMat, wall: wallMat });
+    const gridP = runCalc<IslandFieldGrid>('三潭岛面距离场', { type: 'island', outer, pond, holes, cell: 2 });
+    return { o: { outer, pond, holes, top: 0.47, wallTop: 0.52, minArea: 60, grass: grassMat, wall: wallMat }, gridP };
   })();
-  /** 三潭印月一带的地面高：岛面上是岛面高，别处是地形 */
-  const islandH = (x: number, z: number) => (islandLand.inside(x, z) ? islandLand.top : terrain.heightAt(x, z));
   const vegGroup = createVegetation({
     heightAt: vegHeightAt, baidi: geo.baidi, gaps,
     duanqiaoWestFoot: sDq + st.length / 2, causewayHeight: 0.8,
@@ -795,7 +803,11 @@ async function build() {
     sudi: { line: sudiLine, gaps: sudiS0.map((s) => [s - bp.length / 2, s + bp.length / 2] as [number, number]), big: sudiBig, height: sdp.causeway.height }, // 随机植被按原桥位（T03）
   });
   scene.add(vegGroup);
+  const islandLand = buildIslandLand(islandIn.o, (await islandIn.gridP) ?? undefined); // Worker 没有或出错时这里现算
+  /** 三潭印月一带的地面高：岛面上是岛面高，别处是地形 */
+  const islandH = (x: number, z: number) => (islandLand.inside(x, z) ? islandLand.top : terrain.heightAt(x, z));
   tmark('随机植被');
+  let hillOverlayP: Promise<void> = Promise.resolve();
   let hillDetGroup: THREE.Object3D | null = null; // 保俶塔周边要让开里面的立体树、岩石
   // 宝石山"着色为主"（2026-12-04 用户审过 design/baoshi.html："可以，就这么画"）：灌丛、草坡、裸岩画在地面颜色图上叠到地形；
   // 立体的只留山脚成团的树、山脊孤松、保俶塔边一丛树、山脊大岩石。原来这一片的随机树、灌木缩成 0（只缩不删，T03）
@@ -803,7 +815,9 @@ async function build() {
     const bx = geo.baochuta.x, bz = geo.baochuta.z;
     const hd: HillDetailOpts = beishanOpts(terrain.heightAt, { x: bx, z: bz }); // 北山一整片：宝石山、葛岭、栖霞岭到岳王庙后山（12-04 往西扩）
     const t0 = performance.now();
-    setTerrainOverlay(terrain.mesh, hillColorMap(hd), [hd.box.x0, hd.box.z0, hd.box.x1, hd.box.z1]);
+    // 颜色图逐像素那一圈放到 Web Worker 里算（2026-12-08 第三方意见、Part VI 第 9 节）：粗网格在这里按当时的地形先算好（张公祠等后面还要改地形），
+    // 像素在另一个核上和下面的景点同时算，第一帧之前等它（只改着色器的值，不重新编译）。结果逐位相同
+    hillOverlayP = hillColorMapAsync(hd).then((tex) => { setTerrainOverlay(terrain.mesh, tex, [hd.box.x0, hd.box.z0, hd.box.x1, hd.box.z1]); tmark('北山颜色图（Worker）算完'); });
     const t1 = performance.now();
     const det = createHillDetail(hd); scene.add(det.group); hillDetGroup = det.group;
     const t2 = performance.now();
@@ -926,7 +940,7 @@ async function build() {
   /** 标签名 → 生成它的那一段（同名的不用列） */
   const STREAM_TAB_TASK: Record<string, string> = {
     '蒋庄': '花港观鱼、玉带桥、金沙堤', '花港观鱼': '花港观鱼、玉带桥、金沙堤', '玉带桥': '花港观鱼、玉带桥、金沙堤', '钱王祠': '柳浪闻莺',
-    '文澜阁': '孤山公园', '浙江图书馆': '孤山公园', '冯小青墓': '孤山路', '孤山': '孤山路', '净慈寺': '净慈寺外、清树',
+    '文澜阁': '孤山公园', '浙江图书馆': '孤山公园', '冯小青墓': '孤山路', '孤山': '孤山路', '净慈寺': '净慈寺外、清树', '张公祠': '张公祠·房子',
     '上天竺': '三天竺', '中天竺': '三天竺', '下天竺': '三天竺', '天竺香道': '三天竺', // 三座寺等香道一起放进场景，点哪座都补到香道
     '鼓楼': '杭州城', '胡雪岩宅': '杭州城', '吴山': '杭州城', '城站': '杭州城', '铁路': '杭州城', '艮山门站': '杭州城', '南星桥站': '杭州城', '胡庆余堂': '杭州城', '湖滨公园': '杭州城',
   };
@@ -2344,8 +2358,14 @@ async function build() {
   // 张公祠（今望湖楼址，约 1915；2026-12-05 用户审过设计稿 design/zhanggongci.html 设计稿 1："可以了。3D main先打地基"）：断桥北口往东湖边，
   // 整片压成湖面上 1 米平地、30 米缓坡接回（DEM 这一带被树冠顶高，用户选"压低成照片的样子"）。第一步只打地基：驳岸、湖边小路、铺地、方池、曲桥、台明台阶、正殿月台。?nozg 调试对照
   // 12-06 用户："把张公祠盖起来，然后merge to main"——放全套（房子、墙、树、太湖石、船），?zgbase 只看地基
-  if (!query.has('nozg') && !query.has('zgbase')) await prebuildTaihu(ZG_TAIHU.map(([, , h, sd]) => [h, sd] as [number, number]));
-  const zhanggongci = query.has('nozg') ? new THREE.Group() : placeZhanggongci(terrain, [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])], { foundation: query.has('zgbase') });
+  // 2026-12-08（第三方意见 C，Part VI 第 9 节）：核心里只做地面（削北岸、局部地面、挪树、压主地形）和断桥碑亭落地，开场画面里地面、碑亭不再变；
+  // 房子、墙、树、太湖石、船挪到后台第一个补（?stream 时），按削岸时抄下的地面放，结果和原来接着做逐位相同。不分批（?nostream）时照原来当场做完
+  const zhanggongci = query.has('nozg') ? new THREE.Group() : placeZhanggongciGround(terrain, [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])], { foundation: query.has('zgbase') });
+  if (!query.has('nozg')) {
+    const zgBuild = async () => { if (!query.has('zgbase')) await prebuildTaihu(ZG_TAIHU.map(([, , h, sd]) => [h, sd] as [number, number])); return (zhanggongci.userData.buildings as () => THREE.Group)(); };
+    if (STREAM) later.unshift({ name: '张公祠·房子', run: async () => { const b = await zgBuild(); b.name = '张公祠·房子'; scene.add(b); tmark('张公祠·房子'); } });
+    else zhanggongci.add(await zgBuild());
+  }
   // 断桥碑亭：张公祠把北岸削到 1 米后，亭子还在原地面高度，台基露出一截、台阶悬空（12-05 晚用户："断桥的亭子太高了，楼梯都悬浮了……压低这个亭子"）。按削低后的地面整座往下挪
   if (pav && zhanggongci.userData.groundAt) {
     const gA = zhanggongci.userData.groundAt as (x: number, z: number) => number;
@@ -3139,6 +3159,16 @@ async function build() {
     (window as unknown as { __xihu: unknown }).__xihu = {
       get landmarks() { return landmarks.map((l) => ({ name: l.name, x: l.x, z: l.z, radius: l.radius, view: { position: l.view.position.toArray(), target: l.view.target.toArray() } })); }, // 读的时候现算（?stream 后台补完会改碑亭的镜头）
       heightAt: (x: number, z: number) => terrain.heightAt(x, z),
+      /** 调试：地形叠加颜色图（北山、吴山）逐像素的 FNV 指纹（2026-12-08 北山颜色图挪进 Worker，几何指纹管不到贴图，用这个对） */
+      overlayHash() {
+        const u = (terrain.mesh.material as THREE.MeshStandardMaterial).userData.overlay as Record<string, { value: THREE.Texture | null }> | undefined;
+        return ['tOverlay', 'tOverlay2'].map((k) => {
+          const im = u?.[k]?.value?.image as HTMLCanvasElement | undefined; if (!im || !im.getContext) return null;
+          const d = im.getContext('2d')!.getImageData(0, 0, im.width, im.height).data; let h = 0x811c9dc5;
+          for (let i = 0; i < d.length; i++) h = Math.imul(h ^ d[i], 16777619);
+          return `${im.width}x${im.height} ${(h >>> 0).toString(16)}`;
+        });
+      },
       /** 调试：从相机穿过屏幕上一点（nx, ny ∈ [0, 1]，左上为 0）打射线，返回打到的前几个网格名、世界坐标、面的法线（12-03 查城墙条纹） */
       pickScreen(nx: number, ny: number) {
         const rc = new THREE.Raycaster();
@@ -3393,6 +3423,7 @@ async function build() {
       },
     };
   }
+  await hillOverlayP; // 北山颜色图（Worker）要在第一帧之前叠上
   const demoStart = performance.now();
   (lingyin?.userData.restoreNormals as (() => void) | undefined)?.(); // ?stream 时灵隐寺还没生成，后台补完再还原。灵隐寺局部地面四周主地形的法线：净慈寺等后来重算过，再还原一次
   (liuzhuang?.userData.restoreNormals as (() => void) | undefined)?.();
@@ -3517,7 +3548,7 @@ async function build() {
       const cityYield = () => (jumping || cityUrgent ? nextFrame() : yieldBusy()); // 插队补杭州城、或用户点了城里某处时不等用户停手
       // 进度条按实际用时分（12-07 第二方：原来按处数平均，孤山路卡 4 秒、杭州城占三分之一时间却只占 2%；用户：到杭州城时 90%）：
       // 第一帧之前 0–20%，西湖其余按每处大约要多少毫秒分 20–90%，杭州城底子 90–95%，城里 8 处 95–100%，最后一处做完才到 100%
-      const STREAM_MS: Record<string, number> = { '钱塘江': 320, '柳浪闻莺': 200, '郭庄': 300, '灵隐寺': 900, '刘庄': 900, '岳王庙': 400, '俞楼': 300, '韬光寺': 260, '孤山公园': 450, '张公祠': 300, '抱朴道院': 240, '下天竺': 250, '中天竺': 250, '上天竺': 300, '昭庆寺': 150, '三生石': 150, '之江大学': 150, '龙井': 220, '孤山路': 2000, '花港观鱼、玉带桥、金沙堤': 200 };
+      const STREAM_MS: Record<string, number> = { '钱塘江': 320, '柳浪闻莺': 200, '郭庄': 300, '灵隐寺': 900, '刘庄': 900, '岳王庙': 400, '俞楼': 300, '韬光寺': 260, '孤山公园': 450, '张公祠·房子': 300, '抱朴道院': 240, '下天竺': 250, '中天竺': 250, '上天竺': 300, '昭庆寺': 150, '三生石': 150, '之江大学': 150, '龙井': 220, '孤山路': 2000, '花港观鱼、玉带桥、金沙堤': 200 };
       let wlDone = 0, wlTotal = 0;
       const msOf = (name: string) => STREAM_MS[name] ?? 80;
       const cityFrac = (f: number) => loadingFrac(0.9 + 0.1 * f); // 杭州城里的进度（0–1）→ 总进度 90–100%
