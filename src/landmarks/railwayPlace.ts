@@ -129,6 +129,7 @@ function sidingTrack(s0: number, s1: number, D: number): P2[] {
 }
 
 export interface RailwayPlaceOpts {
+  slice?: () => Promise<void>;
   city: THREE.Object3D;
   cityData: CityLike;
   terrain: { mesh: THREE.Mesh; meta: { nx: number; x0: number; z0: number; cell: number }; heightAt: (x: number, z: number) => number };
@@ -139,7 +140,8 @@ export interface RailwayPlaceOpts {
   czY0?: number;
 }
 
-export function placeRailway(o: RailwayPlaceOpts): THREE.Group {
+export async function placeRailway(o: RailwayPlaceOpts): Promise<THREE.Group> {
+  const slice = async () => { if (o.slice) await o.slice(); }; // 几段之间看一眼要不要让一帧（2026-12-08 Part XI，普通电脑模拟上整段一口气 2.2 秒）。不给就一口气算完，结果一样
   const t0 = performance.now();
   const grp = new THREE.Group(); grp.name = '铁路（1915 沪杭、江墅线）';
   const city = o.city, Gat = city.userData.groundAt as (x: number, z: number) => number, inRing = city.userData.inRing as (x: number, z: number) => boolean;
@@ -239,6 +241,7 @@ export function placeRailway(o: RailwayPlaceOpts): THREE.Group {
   const yAt = (x: number, z: number) => { const [i] = railNearest(x, z, 24); if (i < 0) return Y[0]; const j = Math.min(n - 2, i), u = Math.max(0, Math.min(1, ((x - PATH[j][0]) * TAN[j][0] + (z - PATH[j][1]) * TAN[j][1]) / (S[j + 1] - S[j] || 1)));
     return i > 0 && u === 0 ? Y[i] : Y[j] + (Y[j + 1] - Y[j]) * u; };
 
+  await slice();
   // ---- 城里：比道床高的城内地面、主地形压下去；街道和铁路相交处路面压到轨顶 ----
   let nCity = 0, nTer = 0, nRoad = 0;
   city.traverse((m) => { if (!(m instanceof THREE.Mesh)) return; const isG = m.name === '城内地面' || m.name === '河道岸带（城内）', isR = /路|街/.test(m.name) && !/岸带/.test(m.name); if (!isG && !isR) return;
@@ -266,6 +269,7 @@ export function placeRailway(o: RailwayPlaceOpts): THREE.Group {
     nCity += nb; }
   if (nTer) { tpa.needsUpdate = true; recomputeTerrainNormals(tgeo); tgeo.computeBoundingSphere(); }
 
+  await slice();
   // ---- 股道 ----
   const mats = railwayMaterials();
   const out: Record<string, THREE.BufferGeometry[]> = {};
@@ -304,6 +308,7 @@ export function placeRailway(o: RailwayPlaceOpts): THREE.Group {
       const h = st.Y - 0.02 - (lo - 0.6); const g = new THREE.BoxGeometry(35, h, 380).translate(-6.5, -0.02 - h / 2, -42).rotateY(r).translate(p[0], st.Y, p[1]); (out.earth ??= []).push(g); }
     void nl;
   }
+  await slice();
   // ---- 路基（城外比地面高的地方）：梯形土堤，顶宽 4、边坡 1:1.5 ----
   { const runs: number[][] = []; let cur: number[] = [];
     for (let i = 0; i < n; i++) { const s = S[i], hi = Y[i] - 0.3 - gMin[i] > 0.05, skip = !!onBridge(s, -2) || stas.some((st) => s >= st.s0 + 8 && s <= st.s1 - 8);
@@ -320,6 +325,7 @@ export function placeRailway(o: RailwayPlaceOpts): THREE.Group {
       { const nm = g.getAttribute('normal'); if (nm.getY(0) < 0) { const pp = g.getAttribute('position') as THREE.BufferAttribute; for (let k = 0; k < pp.count; k += 3) for (let c = 0; c < 3; c++) { const tt = pp.getComponent(k + 1, c); pp.setComponent(k + 1, c, pp.getComponent(k + 2, c)); pp.setComponent(k + 2, c, tt); } g.computeVertexNormals(); } }
       (out.earth ??= []).push(g); } }
 
+  await slice();
   // ---- 钢板梁桥（按跨分段：每跨一根直梁，桥墩、桥台顺河）----
   for (const b of bridges) {
     const nSp = Math.max(1, Math.ceil((b.sB - b.sA) / 18)), sup: number[] = []; for (let k = 0; k <= nSp; k++) sup.push(b.sA + ((b.sB - b.sA) * k) / nSp);
@@ -350,6 +356,7 @@ export function placeRailway(o: RailwayPlaceOpts): THREE.Group {
   for (const m of buildMeshes(out, mats, { ...RAIL_NAMES, earth: '路基' }, RAIL_UV)) grp.add(m);
   { const im = new THREE.InstancedMesh(slBox, mats.sleeper, sleeperM.length); im.name = '枕木'; sleeperM.forEach((m4, i) => im.setMatrixAt(i, m4)); im.castShadow = true; im.receiveShadow = true; im.computeBoundingSphere(); grp.add(im); }
 
+  await slice();
   // ---- 城外随机树、灌木：道床两侧 7 米、车站 28 米；城里的树：两侧 5 米 ----
   let nVeg = 0; const m4 = new THREE.Matrix4(), pv = new THREE.Vector3(), zero = new THREE.Matrix4().makeScale(0, 0, 0);
   const nearSta = (x: number, z: number) => stas.some((st) => { const { p } = at(st.sc - 40); return Math.hypot(p[0] - x, p[1] - z) < 230; });

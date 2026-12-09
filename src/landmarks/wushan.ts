@@ -74,7 +74,21 @@ export function wushanConnectors(H: HFn, roads: { pts: [number, number][]; width
   return out;
 }
 
-export function createWushan(H: HFn, label?: Label, opts: { roads?: { pts: [number, number][]; width: number }[] } = {}): THREE.Group {
+type WushanOpts = { roads?: { pts: [number, number][]; width: number }[] };
+/** 一口气生成（设计页用） */
+export function createWushan(H: HFn, label?: Label, opts: WushanOpts = {}): THREE.Group {
+  const it = wushanSteps(H, label, opts); let r = it.next();
+  while (!r.done) r = it.next();
+  return r.value;
+}
+/** 分段生成：每段之间调 slice 看一眼要不要让一帧（主地图后台补吴山时用，2026-12-08 Part XI，普通电脑模拟上 createWushan 一口气 2 秒）。
+ *  段和段之间什么都不改，结果和 createWushan 一样 */
+export async function createWushanSliced(H: HFn, label: Label | undefined, opts: WushanOpts, slice: () => Promise<void>): Promise<THREE.Group> {
+  const it = wushanSteps(H, label, opts); let r = it.next();
+  while (!r.done) { await slice(); r = it.next(); }
+  return r.value;
+}
+function* wushanSteps(H: HFn, label?: Label, opts: WushanOpts = {}): Generator<void, THREE.Group, void> {
   const root = new THREE.Group(); root.name = '吴山（约 1915）';
   const M = xilingStone();
   const WS_LOWEST = 26; // 山脚 26 米以下是城里（城里的院落另算），不放
@@ -228,6 +242,7 @@ export function createWushan(H: HFn, label?: Label, opts: { roads?: { pts: [numb
   const fT = padT.f;
   afterGrade.forEach((fn) => fn());
 
+  yield;
   // ---- 整平后的地面 G：垫块里是垫块地面；垫块外 WS_BLEND 米内平滑接回原坡（近的垫块占主导，不出台坎） ----
   const BK = 20, buckets = new Map<string, Pad[]>();
   for (const p of pads) {
@@ -259,6 +274,7 @@ export function createWushan(H: HFn, label?: Label, opts: { roads?: { pts: [numb
   root.userData.G = G;
   root.userData.pads = pads;
 
+  yield;
   // ---- 路（整平后的地面上）：石板路贴地 + 0.1；下山石阶一级级 ----
   const pathGeos: THREE.BufferGeometry[] = [], stepGeos: THREE.BufferGeometry[] = [];
   for (const p of PATHS) {
@@ -291,8 +307,10 @@ export function createWushan(H: HFn, label?: Label, opts: { roads?: { pts: [numb
   { const m = new THREE.Mesh(meterUV(mergeGeometries(stepGeos.map((g) => g.toNonIndexed())), 2), M.slab); m.name = '下山石阶'; m.castShadow = m.receiveShadow = true; root.add(m); }
 
 
+  yield;
   // ---- 民居：放在垫块地面上，底下一道 0.15 米条石阶沿（比墙宽 0.2） ----
   for (const h of houses) {
+    yield;
     const v = variant(h.k), g = v.g!.clone(), th = Math.atan2(h.fx, h.fz);
     const y = h.pad.f;
     g.position.set(h.x, y + 0.15, h.z); g.rotation.y = th; g.name = `民居 ${sillGeos.length + 1}`; root.add(g);
@@ -300,6 +318,7 @@ export function createWushan(H: HFn, label?: Label, opts: { roads?: { pts: [numb
   }
   { const m = new THREE.Mesh(meterUV(mergeGeometries(sillGeos), 2), M.slab); m.name = '民居阶沿'; m.castShadow = m.receiveShadow = true; root.add(m); }
 
+  yield;
   // ---- 大樟树（吴山其二）和树下的门屋小院 ----
   const bark = barkMaterial(), leaf: Partial<Record<Species, THREE.MeshStandardMaterial>> = {};
   const tree = (kind: Species, x: number, z: number, hgt: number, seed: number, name = `树（${kind}）`) => {
@@ -318,6 +337,7 @@ export function createWushan(H: HFn, label?: Label, opts: { roads?: { pts: [numb
     const m = new THREE.Mesh(mergeGeometries(extra), deep); m.castShadow = true; m.name = '大樟树补叶'; t.add(m);
   }
 
+  yield;
   // ---- 山顶小庙和石头（吴山其四） ----
   {
     // 设计稿 3：庙和偏屋造在整平的山顶上（吴山其四：庙贴地，门前一条平土路），只有一道 0.45 米台明、正面三级踏步
@@ -405,9 +425,11 @@ export function createWushan(H: HFn, label?: Label, opts: { roads?: { pts: [numb
   }
 
   // 地面场（12-05 晚：地面着色、种树都用它；墨绿灌丛带里不种树，草坡上多种）
+  yield;
   const cover = makeWushanField(H, (x, z) => occ.has(key(x, z)) || built.has(key(x, z)), houses.map((h) => [h.x, h.z] as [number, number]));
   root.userData.cover = cover;
   const inScrub = (x: number, z: number) => cover(x, z).scrub > 0.15;
+  yield;
   // ---- 散树：坡上荒草地里稀稀拉拉（吴山其三），路边、房前几棵；高矮差一倍以上。12-05 晚用户："墨绿色的部分是不是不用画树了，再淡绿色的地方再多画一些树"——墨绿带里不种，草坡上 46 → 120 棵 ----
   {
     const kinds: Species[] = ['camphor', 'sweetgum', 'kuzhu', 'sweetgum', 'pine'];
@@ -420,6 +442,7 @@ export function createWushan(H: HFn, label?: Label, opts: { roads?: { pts: [numb
     }
   }
 
+  yield;
   // ---- 杂木灌丛（12-05 晚用户："深绿一块块和补丁一样"——地上不再画深色，改成立体的矮灌木）：
   //      陡坡上、房子背后的坡上一小簇一簇（3–7 丛），每丛宽 1.5–2.6 米、高 1–2 米；照吴山其一右下那片。不连成片 ----
   {

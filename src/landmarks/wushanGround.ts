@@ -105,9 +105,11 @@ export function paintWushanGround(g: THREE.BufferGeometry, cover: (x: number, z:
 }
 
 /** 主地图：吴山局部地面只改"踩出来的土"（泥的权重），别的交给叠加图（不然顶点色和叠加图的色调乘两遍） */
-export function paintWushanDirt(g: THREE.BufferGeometry, cover: (x: number, z: number) => WushanCover): void {
+/** slice：后台补时每算一段看一眼要不要让一帧（2026-12-08 Part XI，普通电脑模拟上这一段一口气 1.8 秒）。只改什么时候停，结果一样 */
+export async function paintWushanDirt(g: THREE.BufferGeometry, cover: (x: number, z: number) => WushanCover, slice?: () => Promise<void>): Promise<void> {
   const pos = g.getAttribute('position') as THREE.BufferAttribute, spl = g.getAttribute('splat') as THREE.BufferAttribute, col = g.getAttribute('color') as THREE.BufferAttribute;
   for (let k = 0; k < pos.count; k++) {
+    if (slice && k % 2000 === 1999) await slice();
     const x = pos.getX(k), z = pos.getZ(k);
     if (x < WS_BOX.x0 || x > WS_BOX.x1 || z < WS_BOX.z0 || z > WS_BOX.z1) continue;
     const d = cover(x, z).dirt; if (d <= 0) continue;
@@ -125,17 +127,20 @@ export const WUSHAN_TINT = { grass: [0.98, 1.32, 0.74] as [number, number, numbe
  * 主地图叠加图（第二张，setTerrainOverlay slot 2）：r 灌丛、g 岩石、b 深浅、a 盖多少。1.25 米一个像素。
  * inside：城墙里面（0–1，已经渐变）。土的地方 a 往下压，露出吴山局部地面自己的泥（paintWushanDirt）。
  */
-export function wushanOverlay(cover: (x: number, z: number) => WushanCover, inside: (x: number, z: number) => number): { tex: THREE.CanvasTexture; box: [number, number, number, number] } {
+export async function wushanOverlay(cover: (x: number, z: number) => WushanCover, inside: (x: number, z: number) => number, slice?: () => Promise<void>): Promise<{ tex: THREE.CanvasTexture; box: [number, number, number, number] }> {
   const B = WS_PAINT, CP = 1.25, cw = Math.round((B.x1 - B.x0) / CP), ch = Math.round((B.z1 - B.z0) / CP);
   const cv = document.createElement('canvas'); cv.width = cw; cv.height = ch;
   const ctx = cv.getContext('2d')!, img = ctx.createImageData(cw, ch), d = img.data;
-  for (let j = 0; j < ch; j++) for (let i = 0; i < cw; i++) {
+  for (let j = 0; j < ch; j++) {
+  if (slice && j % 4 === 3) await slice(); // 每 4 行看一眼要不要让一帧（2026-12-08 Part XI）
+  for (let i = 0; i < cw; i++) {
     const x = B.x0 + (i + 0.5) * CP, z = B.z0 + (j + 0.5) * CP, k = 4 * (j * cw + i);
     const m = inside(x, z); if (m <= 0) { d[k + 3] = 0; continue; }
     const c = cover(x, z);
     const v = 0.95 + 0.07 * c.patch + 0.05 * (c.fine - 0.5), sb = 1 + (c.bush - 0.5) * 0.7, shade = v * (1 - c.scrub) + sb * (0.85 + 0.3 * c.patch) * c.scrub;
     d[k] = c.scrub * 255; d[k + 1] = Math.min(1, c.rock) * 255; d[k + 2] = Math.max(0, Math.min(1, (shade - 0.8) / 0.4)) * 255;
     d[k + 3] = Math.round(c.a * m * (1 - c.dirt) * 255);
+  }
   }
   ctx.putImageData(img, 0, 0);
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.NoColorSpace; t.anisotropy = 8; t.premultiplyAlpha = false;

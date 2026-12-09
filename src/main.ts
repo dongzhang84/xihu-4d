@@ -932,10 +932,13 @@ async function build() {
    *  2026-12-08（Part VI）：让帧的次数跟着设备快慢走。调用方每算 40 毫秒来一次，这里再看一眼：离上次让完帧算的时间还不到上次等那一帧花的时间，就先不停。
    *  快电脑一帧十几毫秒，比 40 毫秒短，照旧每次都停。慢设备（显卡弱、软件画 3D）一帧要几百毫秒到几秒，原来“停的次数 × 每帧时间”被放大成几分钟到几十分钟（Part V 第 6.5 节），
    *  现在等帧的时间最多和算的时间一样长。只改什么时候停，不改算什么，几何指纹不变 */
+  // 2026-12-08 Part XI：连续算的时间加上限 SLICE_CAP（?slicecap= 毫秒，平衡表测 0.5 秒、0.2 秒）。原来不封顶，刚放进景点那一帧要编着色器、传几何，
+  // 一帧 1–2 秒，下一段就跟着一口气算 1–2 秒
+  const SLICE_CAP = query.has('slicecap') ? +query.get('slicecap')! : 500;
   let sliceWait = 0, sliceEnd = 0;
   const streamSlice = () => {
     const t0 = performance.now();
-    if (t0 - sliceEnd < sliceWait) return Promise.resolve();
+    if (t0 - sliceEnd < Math.min(sliceWait, SLICE_CAP)) return Promise.resolve();
     return new Promise<void>((r) => requestAnimationFrame(() => setTimeout(() => { sliceEnd = performance.now(); sliceWait = sliceEnd - t0; r(); }, 0)));
   };
   /** 插队时要先做的（小步 6）：等后台太湖石、孤山路和灵隐到韬光接路要用郭庄那时存的 dem0、读俞楼孤山公园放鹤亭灵隐的局部地面 */
@@ -1922,7 +1925,7 @@ async function build() {
     // 铁路（1915 沪杭、江墅线杭州段，12-06 railway 分支。用户："新开一个branch，然后在上面按照既定路线铺设铁路，把模型放上去"）：
     // 艮山门站 → 城东贴沙河外 → 清泰门北钢板梁桥跨贴沙河、穿城墙豁口进城 → 贴墙里侧经城站 → 望江门西南出城 → 南星桥站（landmarks/railwayPlace.ts）。?norail 对照
     item('铁路', ['城站'], async () => { if (!query.has('norail')) {
-      const rw = placeRailway({ city, cityData: cityData as unknown as Parameters<typeof railwayWallBreaks>[0], terrain: { mesh: terrain.mesh, meta: terrain.meta, heightAt: terrain.heightAt }, rawHeightAt: vegHeightAt, vegGroups: [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])], czY0 });
+      const rw = await placeRailway({ slice: STREAM ? streamSlice : undefined, city, cityData: cityData as unknown as Parameters<typeof railwayWallBreaks>[0], terrain: { mesh: terrain.mesh, meta: terrain.meta, heightAt: terrain.heightAt }, rawHeightAt: vegHeightAt, vegGroups: [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])], czY0 });
       scene.add(rw); tmark('铁路');
       (window as unknown as { __railCheck: () => unknown }).__railCheck = () => { const hits = coplanarCheck(rw); return { coplanar: hits.reduce((s2, h) => s2 + h.pairs, 0), hits: hits.slice(0, 8), info: rw.userData }; };
     } });
@@ -3616,7 +3619,15 @@ async function build() {
     if (STREAM) { // ?stream：西湖其余景点和杭州城排成一队在后台补；点标签时那个景点插到最前面（小步 6）
       type Task = { name: string; run: () => Promise<void>; done: boolean };
       let jumping = false, cityWant: string | null = null, cityUrgent = false, cityItemsDone = 0, cityN = 8;
-      const cityYield = () => (jumping || cityUrgent ? nextFrame() : yieldBusy()); // 插队补杭州城、或用户点了城里某处时不等用户停手
+      // 2026-12-08 Part XI：杭州城里面的让帧点加密了（地形让位每 8 行、院落每条路），这里改成和 streamSlice 一样跟着设备快慢走：
+      // 离上次让完帧算的时间还不到上次等那一帧花的时间，就先不停。原来每次都等一整帧，慢设备一帧 200 多毫秒，加密以后全部出齐从 66 秒拖到 150 多秒
+      let cyWait = 0, cyEnd = 0;
+      const cityYield = async () => {
+        const t0 = performance.now();
+        if (!jumping && !cityUrgent && t0 - cyEnd < Math.min(cyWait, SLICE_CAP) && !busy()) return;
+        await (jumping || cityUrgent ? nextFrame() : yieldBusy()); // 插队补杭州城、或用户点了城里某处时不等用户停手
+        cyEnd = performance.now(); cyWait = cyEnd - t0;
+      };
       // 进度条按实际用时分（12-07 第二方：原来按处数平均，孤山路卡 4 秒、杭州城占三分之一时间却只占 2%；用户：到杭州城时 90%）：
       // 第一帧之前 0–20%，西湖其余按每处大约要多少毫秒分 20–90%，杭州城底子 90–95%，城里 8 处 95–100%，最后一处做完才到 100%
       const STREAM_MS: Record<string, number> = { '钱塘江': 320, '柳浪闻莺': 200, '郭庄': 300, '灵隐寺': 900, '刘庄': 900, '岳王庙': 400, '俞楼': 300, '韬光寺': 260, '孤山公园': 450, '张公祠·房子': 300, '抱朴道院': 240, '下天竺': 250, '中天竺': 250, '上天竺': 300, '昭庆寺': 150, '三生石': 150, '之江大学': 150, '龙井': 220, '孤山路': 2000, '花港观鱼、玉带桥、金沙堤': 200 };
@@ -3671,7 +3682,9 @@ async function build() {
     } else {
       loadingMsg('正在生成杭州城……', 0.6);
       tmark('开始生成杭州城（西湖已能拖动）');
-      await buildCityStage(nextFrame);
+      // 2026-12-08 Part XI：杭州城里面让帧点加密了，这里也跟着设备快慢走（同 streamSlice），不然每个点都等一整帧，加载拖几分钟
+      let nsWait = 0, nsEnd = 0;
+      await buildCityStage(async () => { const t0 = performance.now(); if (t0 - nsEnd < Math.min(nsWait, SLICE_CAP)) return; await nextFrame(); nsEnd = performance.now(); nsWait = nsEnd - t0; });
       (lingyin?.userData.restoreNormals as (() => void) | undefined)?.();
       (liuzhuang?.userData.restoreNormals as (() => void) | undefined)?.();
       tmark('杭州城');

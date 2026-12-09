@@ -437,7 +437,7 @@ export async function createCity(d: CityData, c: {
     const BANK = 36;
     // 岸面高：城墙圈里按平缓地面 G′，城外按原来的地形（城外的地形没压平，岸带要和它接平）
     const bankY = (x: number, z: number) => (inRing(x, z) ? Gat(x, z) : Math.max(c.heightAt(x, z), 0.3));
-    canals.forEach((cn, ci) => {
+    for (const [ci, cn] of canals.entries()) { // 原来 forEach，改成 for 才能在里面让帧（2026-12-08 Part XI，普通电脑模拟上这一段一口气 2.3 秒）
       const p = cn.pts, n = p.length, hw = cn.w / 2;
       const nrm = (i: number) => { const a = p[Math.max(0, i - 1)], b = p[Math.min(n - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [-(b[1] - a[1]) / l, (b[0] - a[0]) / l]; };
       // 两岸地面高（原始地面，前后 25 个点平均）→ 水面
@@ -450,6 +450,7 @@ export async function createCity(d: CityData, c: {
       const wTarget = outer ? waterPosOut : waterPos;
       const at = (i: number, o: number) => { const [ax, az] = nrm(i); return [p[i][0] + ax * o, p[i][1] + az * o]; };
       for (let i = 0; i < n - 1; i++) {
+        if (c.yieldFn && i % 16 === 15) await c.yieldFn(); // 每 16 段看一眼要不要让一帧
         // drawFrom 之前（12-03 涌金引水河截到湖岸）：不画水面、驳岸，河身也铺成岸带（下面 steps 从 −hw 起），看着和原来岸带一样是平地
         const hidden = i < (cn.i0 ?? 0);
         if (hidden) continue; // 12-03 第三版：截掉的那段什么都不画（原来铺成岸带，3–6 米高、盖在闸前湖湾上，边上全是锯齿；湖湾归 nanshan.ts 的驳岸和岸带）
@@ -492,7 +493,7 @@ export async function createCity(d: CityData, c: {
           }
         }
       }
-    });
+    }
     const up = (n: number) => new Float32Array(n).map((_, i) => (i % 3 === 1 ? 1 : 0));
     const mk = (pos: number[]) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); return g; };
     const water = mk(waterPos); water.setAttribute('normal', new THREE.Float32BufferAttribute(up(waterPos.length), 3));
@@ -646,7 +647,7 @@ if (c.innerWaterExternal) grp.userData.innerWaterPos = waterPos; else {     cons
       wall.traverse((o) => { if (o instanceof THREE.Mesh && (o.material as THREE.MeshStandardMaterial).map && !(o.material as THREE.MeshStandardMaterial).userData.roof) (o.material as THREE.MeshStandardMaterial).color.set('#9c9182'); }); // 土墙：灰土色，不是白粉墙
       qyWallGaps = gaps.length; qyWallObj = wall;
     }
-    const hs = buildHouses({
+    const hs = await buildHouses({ yieldFn: c.yieldFn,
       roads: st.roads, baseAt: st.baseAt, newMarketAt: inNM, Gat, canalDist: (x, z) => canalDist(x, z), grid: st.grid,
       gates: gateSpots.map((g) => ({ x: g.x, z: g.z })), newmarketPoly: nmPoly, walls: [qyWall, ...ruinFoot], terrainAt: c.heightAt, inLake: c.inLake, reserve: c.reserve, alleyMaterial: st.dirtMaterial, density: (x) => (x < 1700 ? 1 : Math.max(0.75, 1 - ((x - 1700) / 1500) * 0.25)), axisBearingDeg: d.extent?.axis_bearing_deg ?? 8.9, tape,
     });
@@ -687,7 +688,9 @@ if (c.innerWaterExternal) grp.userData.innerWaterPos = waterPos; else {     cons
     const sp = g.getAttribute('splat') as THREE.BufferAttribute | undefined;
     const canalEnds = canals.flatMap((cn) => [cn.pts[0], cn.pts[cn.pts.length - 1]]);
     let filled = 0;
-    for (let j = GJ0; j <= GJ1; j++) for (let i = GI0; i <= GI1; i++) {
+    for (let j = GJ0; j <= GJ1; j++) {
+    if (c.yieldFn && (j - GJ0) % 8 === 7) await c.yieldFn(); // 每 8 行看一眼要不要让一帧（普通电脑模拟上这一整段一口气 2.4 秒，2026-12-08 Part XI）
+    for (let i = GI0; i <= GI1; i++) {
       const k = j * NX + i; if (i < 0 || j < 0 || i >= NX || k >= pa.count) continue;
       const x = pa.getX(k), z = pa.getZ(k), G = Gat(x, z);
       let y = pa.getY(k);
@@ -703,6 +706,7 @@ if (c.innerWaterExternal) grp.userData.innerWaterPos = waterPos; else {     cons
       }
       const lim = csd < 20 ? G - 3 : inRing(x, z) ? G : Infinity; // 城里压平到 G′（城内地面在 G′ + 0.12 盖住；没铺地面的格子也不会是坑）；河两侧（不含尽头外）压到 G′ − 3
       if (y > lim) { pa.setY(k, lim); changed++; }
+    }
     }
     grp.userData.filledWater = { rings: fill.length, vertices: filled };
     if (sp && filled) sp.needsUpdate = true;

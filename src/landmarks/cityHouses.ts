@@ -66,6 +66,8 @@ export function xipengGeometry(L: number, D: number, h: number): { wall: THREE.B
 export const XIPENG_COLORS = { wall: '#5e5142', roof: '#8a806c' };
 
 export interface HousesInput {
+  /** 让一帧（后台补杭州城时传 streamSlice，2026-12-08 Part XI） */
+  yieldFn?: () => Promise<void>;
   roads: Road[];
   /** 可建（城里、平地、不在河里、离城墙远）——不管路；路由这里自己的 2 米网格避让 */
   baseAt: (x: number, z: number) => boolean;
@@ -93,7 +95,7 @@ export interface HousesInput {
   tape?: PlanTape;
 }
 
-export function buildHouses(c: HousesInput) {
+export async function buildHouses(c: HousesInput) {
   const T0 = performance.now();
   const grp = new THREE.Group();
   grp.name = '杭州城院落';
@@ -232,6 +234,7 @@ export function buildHouses(c: HousesInput) {
   const order = [...c.roads.filter((r) => r.kind === 'riverside' || r.kind === 'riverhouse'), ...c.roads.filter((r) => r.kind === 'main' || r.kind === 'newmarket'), ...lanes];
 
   for (const pass of [0, 1, 2]) for (const r of order) {
+    if (c.yieldFn) await c.yieldFn(); // 每条路看一眼要不要让一帧（普通电脑模拟上整段院落一口气 2.3 秒，2026-12-08 Part XI）。只改什么时候停，不改算什么
     if (pass > 0 && r.kind !== 'lane') continue;
     const P = r.pts;
     for (const side of r.plotSide ? [r.plotSide] : [1, -1]) {
@@ -247,6 +250,7 @@ export function buildHouses(c: HousesInput) {
       };
       step(1 + rnd() * 4);
       for (let guard = 0; guard < 5000; guard++) {
+        if (c.yieldFn && guard % 16 === 15) await c.yieldFn(); // 长路上每放 16 处看一眼要不要让一帧
         if (segI >= P.length) break;
         const [ax, az] = P[segI - 1], [bx, bz] = P[segI], L = Math.hypot(bx - ax, bz - az) || 1;
         const ux = (bx - ax) / L, uz = (bz - az) / L, nx = -uz * side, nz = ux * side;
@@ -301,6 +305,7 @@ export function buildHouses(c: HousesInput) {
     }
   }
 
+  if (c.yieldFn) await c.yieldFn();
   // ---- 旗营旧址（新市场）营内：三五成群的院落（照片：营墙里菜地中散落的房子），坐北朝南 ----
   const nmP = c.newmarketPoly;
   const inNM = pip(nmP);
@@ -385,6 +390,7 @@ export function buildHouses(c: HousesInput) {
   const nTing = nearRoad('ting', ['main', 'riverside'], 8, () => 5.6, () => 5.6, 1);
   const nTemple = nearRoad('temple', ['lane'], 12, () => 6, () => 5.2, 1);
 
+  if (c.yieldFn) await c.yieldFn();
   // ---- 菜地、荒地、工地：新市场里大片铺（方向顺新市场的路网）；老城里剩下的空地铺菜地 ----
   const nmRoad = c.roads.filter((r) => r.kind === 'newmarket').map((r) => { const a = r.pts[0], b2 = r.pts[r.pts.length - 1]; return { L: Math.hypot(b2[0] - a[0], b2[1] - a[1]), ux: (b2[0] - a[0]), uz: (b2[1] - a[1]) }; }).sort((a, b2) => b2.L - a.L)[0];
   const AX = nmRoad ? nmRoad.ux / nmRoad.L : 1, AZ = nmRoad ? nmRoad.uz / nmRoad.L : 0;
@@ -424,6 +430,7 @@ export function buildHouses(c: HousesInput) {
     am.name = '窄弄'; am.receiveShadow = true; am.userData.noCastShadow = true; grp.add(am);
   }
 
+  if (c.yieldFn) await c.yieldFn();
   // ---- 绿化（12-03）：河边柳、菜地空地边的树丛、新市场路边树苗、旗营临湖树带。院子里的树在放院落时就记下了 ----
   for (const r of c.roads) {
     if (r.kind === 'riverside') for (let k = 1; k < r.pts.length; k++) { // 河街靠水一侧：离水边约 0.5 米
@@ -467,6 +474,7 @@ export function buildHouses(c: HousesInput) {
     }
   }
 
+  if (c.yieldFn) await c.yieldFn();
   // ---- 临路光墙再开小门（12-03 用户："有很多房子的围墙没有门，你能检测到吗？然后开一个门？"，选方案 B）----
   // 检测：每个院落四面墙外 1–3 米有没有路。主门以外临路的墙：临主街、河街的都开，临巷子、窄弄的开 70%（老城临巷常有光墙）。
   // 小门 = 一樘木门（院门贴图），贴墙外 6 厘米，在墙中间 ±（墙长/2 − 2.5 米）里随机，高 min(2.2, 墙高 − 0.4)。T5 后院临路的，每户后墙一扇。
@@ -510,6 +518,7 @@ export function buildHouses(c: HousesInput) {
     grp.add(im);
   }
 
+  if (c.yieldFn) await c.yieldFn();
   // ---- 画：同一变体（模板 + 序号 + 院门位置）一次画；白墙再按做旧三档分开画 ----
   // 做旧（12-03 第二版，用户："你似乎是一个程度？至少要有新、中等新、旧等三个档次"）：每个院落旧的程度 a（0.1–0.8 均匀 + 偏置：
   // 旗营一带 +0.15、城东最多 +0.15、沿街店屋 −0.15），a < 0.28 新、> 0.62 旧、其余中，大约 25 / 50 / 25%。

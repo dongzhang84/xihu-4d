@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { recomputeTerrainNormals } from '../scene/terrainNormals';
-import { createWushan, WS_BOX } from './wushan';
+import { createWushan, createWushanSliced, WS_BOX } from './wushan';
 import { paintWushanDirt, wushanOverlay, insideRing, WUSHAN_TINT, WS_PAINT, type WushanCover } from './wushanGround';
 import { setTerrainOverlay } from '../scene/terrain';
 
@@ -31,7 +31,7 @@ export async function placeWushan(terrain: Terrain, vegGroups: THREE.Object3D[],
     return at(i, j) * (1 - a) * (1 - b) + at(i + 1, j) * a * (1 - b) + at(i, j + 1) * (1 - a) * b + at(i + 1, j + 1) * a * b;
   };
   const dem = (x: number, z: number) => sample(x, z, pa, 1);
-  const site = createWushan(dem, undefined, { roads: opts.roads });
+  const site = opts.slice ? await createWushanSliced(dem, undefined, { roads: opts.roads }, opts.slice) : createWushan(dem, undefined, { roads: opts.roads });
   console.log('[吴山] 接城里的路', JSON.stringify(site.userData.connectors));
   const G = site.userData.G as (x: number, z: number) => number, clearVeg = site.userData.clearVeg as (x: number, z: number) => boolean;
   const cover = site.userData.cover as (x: number, z: number) => WushanCover;
@@ -49,11 +49,14 @@ export async function placeWushan(terrain: Terrain, vegGroups: THREE.Object3D[],
   await slice();
   {
     const n = (NX + 1) * (NZ + 1), cc = new Float32Array(n * 3), ss = new Float32Array(n * 4);
-    for (let j = 0; j <= NZ; j++) for (let i = 0; i <= NX; i++) {
-      const k = j * (NX + 1) + i, x = WX0 + i * 0.5, z = WZ0 + j * 0.5;
-      patchPos.set([x, G(x, z), z], 3 * k);
-      for (let c = 0; c < 3; c++) cc[3 * k + c] = sample(x, z, col, c);
-      for (let c = 0; c < 4; c++) ss[4 * k + c] = sample(x, z, spl, c);
+    for (let j = 0; j <= NZ; j++) {
+      if (j % 32 === 31) await slice(); // 每 32 行看一眼要不要让一帧（2026-12-08 Part XI）
+      for (let i = 0; i <= NX; i++) {
+        const k = j * (NX + 1) + i, x = WX0 + i * 0.5, z = WZ0 + j * 0.5;
+        patchPos.set([x, G(x, z), z], 3 * k);
+        for (let c = 0; c < 3; c++) cc[3 * k + c] = sample(x, z, col, c);
+        for (let c = 0; c < 4; c++) ss[4 * k + c] = sample(x, z, spl, c);
+      }
     }
     const idx: number[] = [];
     for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) {
@@ -63,7 +66,7 @@ export async function placeWushan(terrain: Terrain, vegGroups: THREE.Object3D[],
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(patchPos, 3)); g.setAttribute('color', new THREE.BufferAttribute(cc, 3)); g.setAttribute('splat', new THREE.BufferAttribute(ss, 4));
     g.setIndex(idx); g.computeVertexNormals();
-    paintWushanDirt(g, cover); // 12-05 晚：局部地面只画踩出来的土，草、灌丛、岩石交给叠加图（框里框外一张图，接缝对得上）
+    await paintWushanDirt(g, cover, opts.slice); // 12-05 晚：局部地面只画踩出来的土，草、灌丛、岩石交给叠加图（框里框外一张图，接缝对得上）
     { // 高度没动过的地方法线照抄主地形，整平过的地方用自己的
       const gn = g.getAttribute('normal') as THREE.BufferAttribute, mn = geo.getAttribute('normal') as THREE.BufferAttribute, v3 = new THREE.Vector3(), v4 = new THREE.Vector3();
       for (let k = 0; k < gn.count; k++) {
@@ -79,7 +82,7 @@ export async function placeWushan(terrain: Terrain, vegGroups: THREE.Object3D[],
   // 叠加图（第二张）：整座吴山城墙里的山坡（12-05 晚用户："这一片为什么没有渲染？"）
   const inside = opts.wallRing ? insideRing(opts.wallRing) : () => 1;
   await slice();
-  { const t0 = performance.now(), ov = wushanOverlay(cover, inside); setTerrainOverlay(terrain.mesh, ov.tex, ov.box, 2, WUSHAN_TINT); console.log('[吴山] 叠加图', Math.round(performance.now() - t0), 'ms'); }
+  { const t0 = performance.now(), ov = await wushanOverlay(cover, inside, opts.slice); setTerrainOverlay(terrain.mesh, ov.tex, ov.box, 2, WUSHAN_TINT); console.log('[吴山] 叠加图', Math.round(performance.now() - t0), 'ms'); }
   // 随机树、立体植物
   await slice();
   {
