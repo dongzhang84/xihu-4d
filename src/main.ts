@@ -208,7 +208,7 @@ renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = Number(new URLSearchParams(location.search).get('exposure') ?? 0.42);
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = THREE.PCFShadowMap; // 原来写 PCFSoftShadowMap：three r187 已去掉，第一次画阴影时自己改成 PCFShadowMap（控制台有警告）。直接写 PCF，画面一样；提前编着色器要按画的时候的类型编（2026-12-08 Part XI 第 2 项）
 document.body.appendChild(renderer.domElement);
 
 // 太阳：按日期时刻算（默认 1915 年春天上午 10 点）。?t=1915-04-15T10:00（东八区）改时刻
@@ -2589,6 +2589,39 @@ async function build() {
   scene.traverse((o) => { if (o.name === '积云') o.traverse((c) => c.layers.enable(LAKE_BASIC_LAYER)); });
   perf.tag(scene); // 远处阴影、湖面倒影的图层（perfTier.ts）
   tmark('阴影材质');
+  // 着色器提前编好（2026-12-08 性能 Part XI 第 2 项）：第一帧里约 0.35 秒在等着色器链接（getProgramInfoLog）。显卡支持并行编译时，
+  // 这里先把场景里的材质交给驱动在后台编，主线程接着生成夕照寺、画做旧墙，第一帧取现成的。
+  // 要编两套：画到屏幕上的一套，画到渲染目标（湖面、河面倒影）的一套（往渲染目标画时不做色调映射、输出线性颜色，是另一组程序；
+  // Part VIII 只编了第一套，89 个里覆盖 33 个，第一帧没快）。编好的程序按参数缓存，第一帧照常按自己的参数取，画法不变。?noprecomp 对照
+  if (!query.has('noprecomp')) {
+    void renderer.compileAsync(scene, camera);
+    const rt = new THREE.WebGLRenderTarget(1, 1), prevRT = renderer.getRenderTarget();
+    renderer.setRenderTarget(rt); const pRT = renderer.compileAsync(scene, camera);
+    // 第三套：阴影那一遍的深度材质（12-08 量：第一帧新编的 50 个程序里 47 个是它）。照 three.js 画阴影时挑深度材质的规则
+    // （WebGLShadowMap.getDepthMaterial：带透明裁切的贴图才单独一份，正反面翻过来）临时换上，同步编一遍马上换回原材质。
+    // 程序按参数共用，画阴影时自己那份深度材质参数一样就直接用上。临时材质不释放（释放了程序会被删掉）
+    const SIDE = { [THREE.FrontSide]: THREE.BackSide, [THREE.BackSide]: THREE.FrontSide, [THREE.DoubleSide]: THREE.DoubleSide } as Record<THREE.Side, THREE.Side>;
+    const depthOf = (m: THREE.Material) => {
+      const s = m as THREE.MeshStandardMaterial, d = new THREE.MeshDepthMaterial();
+      d.side = m.shadowSide ?? SIDE[m.side]; d.alphaMap = s.alphaMap ?? null; d.alphaTest = m.alphaToCoverage ? 0.5 : m.alphaTest; d.map = s.map ?? null;
+      d.displacementMap = s.displacementMap ?? null; d.displacementScale = s.displacementScale ?? 1; d.displacementBias = s.displacementBias ?? 0; d.visible = m.visible;
+      return d;
+    };
+    const swapped: [THREE.Mesh, THREE.Material | THREE.Material[]][] = [], dmCache = new Map<THREE.Material, THREE.Material>();
+    const dm = (m: THREE.Material) => { let d = dmCache.get(m); if (!d) { d = depthOf(m); dmCache.set(m, d); } return d; };
+    scene.traverse((o) => {
+      const me = o as THREE.Mesh; if (!me.isMesh || !me.castShadow || !me.material) return;
+      swapped.push([me, me.material]);
+      me.material = me.customDepthMaterial ?? (Array.isArray(me.material) ? me.material.map(dm) : dm(me.material));
+    });
+    const fog0 = scene.fog; scene.fog = null; // 画阴影那一遍不带雾（three 画阴影时不传场景）
+    const pDepth = renderer.compileAsync(scene, camera);
+    scene.fog = fog0;
+    for (const [me, m] of swapped) me.material = m;
+    renderer.setRenderTarget(prevRT);
+    void Promise.all([pRT, pDepth]).then(() => rt.dispose());
+    tmark('着色器交给驱动后台编');
+  }
   // 初始视角：大致是 1911 年《断桥残雪》的机位，站在桥的东南、外湖岸边往西北看
   const h = THREE.MathUtils.degToRad(duanqiao.placement.heading);
   const ax = new THREE.Vector3(Math.sin(h), 0, -Math.cos(h)); // 桥轴，指向东北
