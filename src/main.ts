@@ -140,6 +140,7 @@ import { createNanshanRoad, createYongjinSluice, type NanshanData } from './land
 import { createSmoothShore } from './landmarks/shore';
 import nanshanData from '../data/features/nanshanlu.json';
 import { HOUSE_LAYER } from './landmarks/cityHouses';
+import { createPerfTier, TIER_FX, fxWithQuery, LAKE_BASIC_LAYER } from './scene/perfTier';
 import cityData from '../data/geo/city-1915.json';
 import { mergeScene } from './scene/mergeScene';
 
@@ -320,6 +321,9 @@ for (const l of csm.lights) l.color.set(0xfff1dc);
 // 杭州城院落的墙和屋面在 HOUSE_LAYER：主相机看得见；只有最近一层级联阴影画它们的影子（12-03 实测：两层 37 帧、一层 59 帧）（远处一两公里外的房子影子看不清，两万个院落全画影子帧率掉一半）
 camera.layers.enable(HOUSE_LAYER);
 csm.lights.forEach((l, i) => { if (i < (query.get('houseShadowCascades') ? Number(query.get('houseShadowCascades')) : 1)) l.shadow.camera.layers.enable(HOUSE_LAYER); });
+// 中档、低档减阴影和倒影（2026-12-08 Part IX，scene/perfTier.ts）：A 远处阴影不画城和小东西，B 远处阴影隔帧，C 少几层阴影，D 湖面倒影不画城，E 倒影隔帧。高档不动
+const perf = createPerfTier({ csm, camera, query });
+perf.apply(fxWithQuery(TIER_FX[QUALITY], query));
 controls.enableDamping = true;
 controls.maxPolarAngle = Math.PI / 2 - 0.02;
 controls.minDistance = 5;
@@ -2577,6 +2581,10 @@ async function build() {
   });
   setupShadows();
 
+  // D=2（低档）湖面倒影一直画天、主地形、山上的树、山的叠加细节、积云（别的按离镜头远近，perfTier.ts）。要在 perf.tag 之前
+  for (const o of [atmo.sky, terrain.mesh, vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])]) o.traverse((c) => c.layers.enable(LAKE_BASIC_LAYER));
+  scene.traverse((o) => { if (o.name === '积云') o.traverse((c) => c.layers.enable(LAKE_BASIC_LAYER)); });
+  perf.tag(scene); // 远处阴影、湖面倒影的图层（perfTier.ts）
   tmark('阴影材质');
   // 初始视角：大致是 1911 年《断桥残雪》的机位，站在桥的东南、外湖岸边往西北看
   const h = THREE.MathUtils.degToRad(duanqiao.placement.heading);
@@ -3446,6 +3454,50 @@ async function build() {
   tmark('build 结束（开始画第一帧）');
   let firstFrame = true;
   const DBG_NOREFL = query.get('dbg') === 'norefl' || query.get('dbg') === 'none', DBG_NOSHADOW = query.get('dbg') === 'noshadow' || query.get('dbg') === 'none'; // 性能调试：倒影、阴影不更新（2026-12-06，只用来量各占多少）
+  /**
+   * 自动降档（2026-12-08 Part IX 的 F）：跑起来以后一帧画得太慢，就降一档（高 → 中 → 低），只降不升。
+   * 看三样，取大的：
+   * - 按“画一次要多久”估整个场景一帧要多久：renderer.render 花的时间 ÷ 这一帧画了几次 × 这一档景点补齐以后大约画几次（高 1.5 万、中 6000）。
+   *   加载早期景点没补齐，一帧画得少、看着不慢（12-08 第一版按 render 时间判，普通电脑模拟到第 39 秒才降），按每次的成本估，开场几秒就看得出机器快慢
+   * - renderer.render 实际花多久（不含后台生成）
+   * - 全部出齐以后两帧之间隔多久（显卡慢时 render 很快返回，要看间隔）
+   * 每 12 帧取一次中位数，连续两次超过门槛才降，降完 2 秒内不再判断（慢电脑上一帧 0.2–0.3 秒，12 帧就 3 秒）。从高档降时估一下中档够不够快，不够直接到低档。?quality= 指定了档位、?noauto、演示片都不降。
+   * 门槛：高 → 中 看 ?autoHigh（默认 90 毫秒，约 11 帧），中 → 低 看 ?autoMid（默认 50 毫秒，20 帧）。
+   * 用户的电脑高档主要视角 15–19 帧，12-08 实量这个数是 50–62 毫秒，离 90 还有余地，不会被降（用户的电脑画质不动）。普通电脑模拟高档约 230 毫秒
+   */
+  const drawCalls = { n: 0 }; // 一帧画了几次（含阴影、倒影；renderer.info 每次 render 都清零，嵌套的倒影会把主画面的数清掉，只能自己数）
+  { const f0 = renderer.renderBufferDirect.bind(renderer); renderer.renderBufferDirect = (...a: Parameters<typeof f0>) => { drawCalls.n++; return f0(...a); }; }
+  const autoTier = (() => {
+    let tier = QUALITY, over = 0, holdUntil = 0, lastAt = 0;
+    const rs: number[] = [], gaps: number[] = [], per: number[] = [];
+    const on = !QUALITY_Q && !demo && !query.has('noauto');
+    const TH = { high: qn('autoHigh', 90), mid: qn('autoMid', 50), low: Infinity } as Record<typeof QUALITY, number>;
+    const FULL_CALLS = { high: 15000, mid: 6000, low: 4000 } as Record<typeof QUALITY, number>; // 12-08 实量：主要视角全开 1.3–1.6 万次，中档平均约 6000，低档约 4000
+    const med = (a: number[]) => { const b = [...a].sort((x, y) => x - y); return b[b.length >> 1] ?? 0; };
+    const st = { tier, last: 0, log: [] as string[] }; // last：最近一次量到的一帧毫秒数（看门槛定得对不对）
+    (window as unknown as { __autoTier: unknown }).__autoTier = st;
+    return {
+      skip() { lastAt = 0; },
+      sample(ms: number, at: number, calls: number) {
+        if (at < holdUntil) { lastAt = at; return; }
+        rs.push(Math.max(ms, calls > 200 ? ms / calls * FULL_CALLS[tier] : 0)); if (calls > 200) per.push(ms / calls); if (lastAt && at - lastAt < 1500) gaps.push(at - lastAt); lastAt = at;
+        if (rs.length < 12) return;
+        const m = Math.max(med(rs), (window as unknown as { __xihuAllDone?: boolean }).__xihuAllDone ? med(gaps) : 0);
+        const pc = med(per); rs.length = 0; gaps.length = 0; per.length = 0; st.last = Math.round(m);
+        if (!on || tier === 'low') return; // 指定了档位：只量不降
+        over = m > TH[tier] ? over + 1 : 0;
+        if (over < 2) return;
+        over = 0; holdUntil = at + 2000;
+        // 高档降的时候按每次成本估一下中档：中档也过不了门槛就直接到低档（慢电脑少等一轮，12-08 第二版高 → 中 → 低 要 13 秒）
+        const next = tier === 'high' && pc * FULL_CALLS.mid <= TH.mid ? 'mid' : 'low';
+        st.log.push(`${Math.round(at / 100) / 10} 秒：一帧 ${Math.round(m)} 毫秒，${tier} → ${next}`);
+        console.log('[自动降档]', st.log[st.log.length - 1]);
+        tier = next; st.tier = tier;
+        perf.apply(fxWithQuery(TIER_FX[tier], query));
+        if (!(DPR_Q > 0)) renderer.setPixelRatio(1);
+      },
+    };
+  })();
   let cloudPaused = 0, pauseStart = -1; // 云的时间：只在活动档往前走。低频、定格时倒影不更新，云要停下才和倒影对得上，醒来接着走、不跳
   renderer.setAnimationLoop(() => {
     const t = clock.getElapsedTime();
@@ -3477,11 +3529,17 @@ async function build() {
       if (full) atmo.update(t - cloudPaused);
     }
     // 低频档：倒影（所有水面）、阴影都不重算——镜头没动，上一帧的倒影图、阴影图仍然对
-    reflections.paused = !full || DBG_NOREFL;
+    if (full && renderCount % 60 === 0) perf.tag(scene); // 不分批、杭州城等别的路径加进来的东西也挂上图层（挂过的跳过）
+    const skipRefl = perf.beforeRender(full); // B 远处阴影该不该画这一帧、D 小东西进不进倒影、E 这一帧倒影更不更新
+    reflections.paused = !full || DBG_NOREFL || skipRefl;
     renderer.shadowMap.autoUpdate = full && !DBG_NOSHADOW;
     compass.update();
     if (full) csm.update();
+    const r0 = performance.now(), c0 = drawCalls.n, mem0 = renderer.info.memory.geometries + renderer.info.memory.textures + renderer.info.programs!.length;
     renderer.render(scene, camera);
+    // 这一帧有新东西传上显卡、或编了新着色器的不算（加载时新景点第一次画的那几帧特别慢，12-08 用户的电脑被这种帧误判降过一次）
+    if (full && !firstFrame && freezeAt === undefined && !frozen && renderer.info.memory.geometries + renderer.info.memory.textures + renderer.info.programs!.length === mem0) autoTier.sample(performance.now() - r0, r0, drawCalls.n - c0);
+    else autoTier.skip(); // 不算的帧：下一帧和它之间的间隔也不算（截图工具、冻住画面时不判断，12-08 截图之间的停顿被当成卡，降过一次）
     renderCount++;
   });
   /**
@@ -3577,7 +3635,7 @@ async function build() {
       const byName = new Map(queue.map((t) => [t.name, t] as const));
       wlTotal = queue.filter((t) => t.name !== '杭州城').reduce((a, t) => a + msOf(t.name), 0);
       const finish = (name: string) => {
-        mergeNow(name); setupShadows(); setupEnvScale(); navPick.splice(0, navPick.length, ...pickList());
+        mergeNow(name); setupShadows(); setupEnvScale(); perf.tag(scene); navPick.splice(0, navPick.length, ...pickList());
         const bt = landmarks.find((l) => l.name === '碑亭'); if (bt) { bt.view.position.copy(pavPos).add(V(14, 4, 12)); bt.view.target.copy(pavPos).add(V(0, 2, 0)); } // 张公祠按自己的地面把碑亭往下挪过（pavPos），镜头按挪过的重算，同不分批时
       };
       const runOne = async (t: Task): Promise<void> => {
@@ -3623,8 +3681,10 @@ async function build() {
       setupEnvScale();
     }
   }
+  perf.tag(scene);
   releaseCpuCopies();
-  (window as unknown as { __xihuReady: boolean }).__xihuReady = true;
+  (window as unknown as { __xihuReady: boolean; __xihuAllDone: boolean }).__xihuReady = true;
+  (window as unknown as { __xihuAllDone: boolean }).__xihuAllDone = true; // 自动降档从这里起也看两帧间隔
   loadingMsg(null);
 }
 

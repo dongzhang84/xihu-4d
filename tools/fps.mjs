@@ -161,6 +161,16 @@ for (const n of views) {
     })`);
     console.log('   每遍调用：' + JSON.stringify(bb.byPass) + '\n   前 12（遍|块 次数）：' + bb.top.map(([k, v]) => k + ' ' + v).join('，'));
   }
+  if (flag('who')) { // --who：阴影、倒影里次数最多的东西，按从 scene 往下三层的名字分（找能合并、能不画的）
+    const bb = await ev(`new Promise((res) => {
+      const r = window.__three.renderers[0], scene = window.__three.scenes.sort((a, b) => b.children.length - a.children.length)[0], f0 = r.renderBufferDirect, cnt = new Map();
+      const path = (o) => { const p = []; while (o && o !== scene) { p.unshift(o.name || o.type); o = o.parent; } return p.slice(0, 3).join('/') + (p.length > 3 ? '/…' : ''); };
+      r.renderBufferDirect = function (cam, sc, geo, mat, obj, grp) { const pass = cam.isOrthographicCamera ? '阴影' : (r.getRenderTarget() ? '倒影' + cam.layers.mask + (r.getRenderTarget().width) : '主画面'); const k = pass + '|' + path(obj) + '|' + (obj.isInstancedMesh ? '实例' : obj.type); cnt.set(k, (cnt.get(k) || 0) + 1); return f0.apply(this, arguments); };
+      requestAnimationFrame(() => { cnt.clear(); __xihu.invalidate(); requestAnimationFrame(() => { r.renderBufferDirect = f0; res([...cnt.entries()].sort((a, b) => b[1] - a[1]).slice(0, 40)); }); });
+    })`);
+    console.log(bb.map(([k, v]) => '   ' + v + '\t' + k).join('\n'));
+  }
+  if (flag('tier')) console.log('   自动降档：' + JSON.stringify(await ev('window.__autoTier')));
   const row = { view: n, first, ...f, calls: fi.total.calls, mtris: +(fi.total.ktris / 10).toFixed(0) };
   rows.push(row);
   console.log([n, first, f.fps, f.p50, f.max, row.calls, row.mtris].join('\t'));

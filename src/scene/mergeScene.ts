@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { PERF_LAYER_BITS } from './perfTier';
 
 /**
  * 主地图生成完以后，把各景点的静态网格按材质合并（2026-12-06，docs/性能诊断和优化-2026-12-06.md 第 10 节第 2 步）。
@@ -131,7 +132,7 @@ export function mergeScene(scene: THREE.Scene, opt: { exclude: Set<THREE.Object3
       box.copy(g.boundingBox!).applyMatrix4(m.matrixWorld).getCenter(ctr);
       return `${Math.floor(ctr.x / size)},${Math.floor(ctr.z / size)}`;
     };
-    const flags = (m: THREE.Mesh) => [m.layers.mask, m.renderOrder, m.castShadow, m.receiveShadow, !!m.userData.noCastShadow, !!m.userData.noReceiveShadow].join(',');
+    const flags = (m: THREE.Mesh) => [m.layers.mask & ~PERF_LAYER_BITS, m.renderOrder, m.castShadow, m.receiveShadow, !!m.userData.noCastShadow, !!m.userData.noReceiveShadow].join(',');
     // 1) 实例化：同一几何体对象 + 同一种材质 + 同一组设置，同一块里 ≥ minInst 个，且没有镜像
     const inst = new Map<string, Item[]>();
     for (const it of items) {
@@ -145,7 +146,7 @@ export function mergeScene(scene: THREE.Scene, opt: { exclude: Set<THREE.Object3
       const f = list[0].o, im = new THREE.InstancedMesh(f.geometry, f.material, list.length);
       list.forEach((it, i) => { im.setMatrixAt(i, it.rel); used.add(it.o); });
       im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere(); im.computeBoundingBox();
-      im.layers.mask = f.layers.mask; im.renderOrder = f.renderOrder; im.castShadow = f.castShadow; im.receiveShadow = f.receiveShadow;
+      im.layers.mask = f.layers.mask & ~PERF_LAYER_BITS; im.renderOrder = f.renderOrder; im.castShadow = f.castShadow; im.receiveShadow = f.receiveShadow;
       im.userData = { noCastShadow: f.userData.noCastShadow, noReceiveShadow: f.userData.noReceiveShadow, merged: list.length };
       im.name = `实例（${f.name || f.type} 等 ${list.length} 个）`;
       for (const it of list) it.o.removeFromParent();
@@ -176,7 +177,7 @@ export function mergeScene(scene: THREE.Scene, opt: { exclude: Set<THREE.Object3
       if (!merged) { st.after += list.length; continue; }
       merged.computeBoundingSphere(); merged.computeBoundingBox();
       const f = list[0].o, mesh = new THREE.Mesh(merged, f.material);
-      mesh.layers.mask = f.layers.mask; mesh.renderOrder = f.renderOrder; mesh.castShadow = f.castShadow; mesh.receiveShadow = f.receiveShadow;
+      mesh.layers.mask = f.layers.mask & ~PERF_LAYER_BITS; mesh.renderOrder = f.renderOrder; mesh.castShadow = f.castShadow; mesh.receiveShadow = f.receiveShadow;
       mesh.userData = { noCastShadow: f.userData.noCastShadow, noReceiveShadow: f.userData.noReceiveShadow, merged: list.length };
       mesh.name = `合并（${f.name || f.type} 等 ${list.length} 个）`;
       for (const it of list) it.o.removeFromParent();

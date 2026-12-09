@@ -83,4 +83,5 @@ try {
     writeFileSync(join(A, `${name}.png`), Buffer.from(d.result.data, 'base64'));
   }
   console.log(`截了 ${views.length} 张 → ${A}（${readdirSync(A).length} 个文件）`);
+  console.log('自动降档：' + (await ev('JSON.stringify(window.__autoTier || null)')) + ' 档位 ' + (await ev('window.__quality')));
 } finally { chrome.kill(); try { rmSync(profile, { recursive: true, force: true }); } catch {} process.exit(0); }

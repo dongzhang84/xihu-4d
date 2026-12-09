@@ -25,14 +25,15 @@ if (!existsSync(assets) || !readdirSync(assets).some((f) => f.endsWith('.js') &&
 
 console.log(`[杭州城布局记录] 重录（记录 ${old?.key ?? '没有'} → ${key}）……`);
 const PORT = 4300 + Math.floor(Math.random() * 50), CDP = 9300 + Math.floor(Math.random() * 50);
-const pv = spawn('npx', ['vite', 'preview', '--port', String(PORT), '--strictPort'], { cwd: root, stdio: 'ignore' });
+const pv = spawn('npx', ['vite', 'preview', '--port', String(PORT), '--strictPort', '--bypass-lock'], { cwd: root, stdio: 'ignore' }); // --bypass-lock：本机已经开着一个 vite preview（量帧率用）时，vite 默认不让再开第二个，录不了（2026-12-08 两次“没录到”就是这个）
 const prof = mkdtempSync(join(tmpdir(), 'xihu-cityplan-'));
 const ch = spawn(CHROME, ['--headless=new', '--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', `--remote-debugging-port=${CDP}`, `--user-data-dir=${prof}`, '--window-size=1000,640', '--disable-background-timer-throttling', 'about:blank'], { stdio: 'ignore' });
 const done = (c) => { try { ch.kill('SIGKILL'); } catch {} try { pv.kill(); } catch {} try { rmSync(prof, { recursive: true, force: true }); } catch {} process.exit(c); };
 setTimeout(() => { console.error('[杭州城布局记录] 10 分钟没录完，放弃'); done(AUTO ? 0 : 1); }, 600_000).unref();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let tg; for (let i = 0; i < 80 && !tg; i++) { await sleep(250); try { tg = await (await fetch(`http://localhost:${CDP}/json`)).json(); } catch {} }
-for (let i = 0; i < 80; i++) { await sleep(250); try { if ((await fetch(`http://localhost:${PORT}/xihu-4d/`)).ok) break; } catch {} }
+let up = false; for (let i = 0; i < 80 && !up; i++) { await sleep(250); try { up = (await fetch(`http://localhost:${PORT}/xihu-4d/`)).ok; } catch {} }
+if (!up) { console.error('[杭州城布局记录] 预览服务器没起来'); done(AUTO ? 0 : 1); }
 const ws = new WebSocket(tg.find((t) => t.type === 'page').webSocketDebuggerUrl); await new Promise((r) => (ws.onopen = r));
 let id = 0; const pend = {}; ws.onmessage = (m) => { const d = JSON.parse(m.data); if (pend[d.id]) { pend[d.id](d); delete pend[d.id]; } };
 const send = (method, params = {}) => new Promise((r) => { const i = ++id; pend[i] = r; ws.send(JSON.stringify({ id: i, method, params })); });

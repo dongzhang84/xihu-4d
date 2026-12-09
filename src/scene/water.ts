@@ -46,6 +46,8 @@ export interface Water {
  * 镜头没动时倒影图、镜像矩阵、相机位置都还对；水波靠 time uniform，照样动。
  */
 export const reflections = { paused: false };
+/** 西湖倒影里画哪些图层（2026-12-08 Part IX，中档、低档的 D：倒影里不画杭州城和远处小东西）。null = 和主相机一样（原来的做法） */
+export const lakeReflLayers: { mask: number | null } = { mask: null };
 
 /** 倒影画布的尺寸倍数（2026-12-07 省内存第 5 项画质分档：中、低档 0.5，main.ts 在建水面之前设） */
 let REFLECT_SCALE = 1;
@@ -95,7 +97,7 @@ export function createWater(opts: {
     // 镜像相机默认只看图层 0；院落、城里的树在 HOUSE_LAYER（只让最近一层阴影画它们），倒影里就没有房子和树
     // （12-03 用户："城里河水还是没有西湖那样的倒映，应该有房屋倒映"）。画倒影那一下，让镜像相机和主相机看同样的图层
     const r0 = renderer.render;
-    renderer.render = function (sc: THREE.Object3D, cam: THREE.Camera) { cam.layers.mask = camera.layers.mask; return r0.call(renderer, sc, cam); };
+    renderer.render = function (sc: THREE.Object3D, cam: THREE.Camera) { cam.layers.mask = lakeReflLayers.mask ?? camera.layers.mask; return r0.call(renderer, sc, cam); };
     if (calm) calm.visible = false;
     const hidden = hideInReflection.filter((o) => o.visible); hidden.forEach((o) => (o.visible = false));
     try { withoutSunDisc(() => origBefore.apply(this, args)); } finally { renderer.render = r0; if (calm) calm.visible = true; hidden.forEach((o) => (o.visible = true)); }
@@ -192,7 +194,8 @@ export function createCanalWater(pos: number[], o: { normals: THREE.Texture; sun
     const [renderer, , camera] = args;
     if (!o.near(camera.position)) return; // 镜头离城远：不更新倒影图（远看河面只有几个像素）
     const r0 = renderer.render;
-    renderer.render = function (sc: THREE.Object3D, cam: THREE.Camera) { cam.layers.set(o.layer); return r0.call(renderer, sc, cam); };
+    // 钱塘江（图层 0 的这面）在中档、低档跟西湖倒影一样减（2026-12-08 Part IX：断桥看过去江在 6 公里内，这面镜子每帧把整个场景再画一遍，约 2000 次）
+    renderer.render = function (sc: THREE.Object3D, cam: THREE.Camera) { if (o.layer === 0 && lakeReflLayers.mask !== null) cam.layers.mask = lakeReflLayers.mask; else cam.layers.set(o.layer); return r0.call(renderer, sc, cam); };
     const hidden = (o.hide ?? []).filter((x) => x.visible); hidden.forEach((x) => (x.visible = false)); // 别的镜面水在这面镜子的倒影里不画（嵌套）
     try { withoutSunDisc(() => origBefore.apply(this, args)); } finally { renderer.render = r0; hidden.forEach((x) => (x.visible = true)); }
   };

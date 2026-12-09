@@ -40,7 +40,7 @@ async function once() {
     const T0 = Date.now();
     for (;;) { await sleep(500); if (await ev('!!window.__xihuReady')) break; if (Date.now() - T0 > 40 * 60_000) throw new Error('40 分钟没出齐'); }
     await sleep(300);
-    const d = JSON.parse(await ev('window.__lt.stop = 1, JSON.stringify({ f: window.__lt.f, tm: window.__timing, city: window.__cityTiming || null, q: window.__quality, plan: window.__cityPlan || null })'));
+    const d = JSON.parse(await ev('window.__lt.stop = 1, JSON.stringify({ f: window.__lt.f, tm: window.__timing, city: window.__cityTiming || null, q: window.__quality, plan: window.__cityPlan || null, auto: window.__autoTier || null })'));
     return d;
   } finally { end(); }
 }
@@ -57,6 +57,7 @@ for (let k = 0; k < RUNS; k++) {
   const cityStart = at('开始生成杭州城（西湖已能拖动）');
   console.log(`[${k + 1}] ${URL0}（CPU ${THR} 倍，${W}×${H}×${DPR}，档位 ${d.q}${d.plan ? `，杭州城记录 ${d.plan.used ? '用上' : '没用：' + d.plan.why}` : ''}）`);
   console.log(`    画面出来 ${fmt(first)} 秒 · 西湖出齐 ${fmt(lake)} 秒 · 全部出齐 ${fmt(all)} 秒`);
+  if (d.auto?.log?.length) console.log(`    自动降档：${d.auto.log.join('，')}（最后 ${d.auto.tier}）`);
   console.log(`    加载时帧间隔：西湖段 ${stat(gaps.filter((g) => g[0] < (cityStart ?? Infinity)))} · 杭州城段 ${stat(gaps.filter((g) => g[0] >= (cityStart ?? Infinity)))}`);
   if (flag('stalls')) {
     // 停顿对到那一步：停顿开始以后第一笔 __timing（这一笔结束时那一步才做完），杭州城里面再按城内分段
