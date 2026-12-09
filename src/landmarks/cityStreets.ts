@@ -8,6 +8,7 @@
  * 高度：城内地面在 G′ + 0.12，河的岸带在 G′ + 0.18 ~ 0.54（每条河错开 3 厘米）。巷子平地上 G′ + 0.20，离河 45 米以内抬到 G′ + 0.62
  * （岸带以上），主街一律 G′ + 0.70；平行面都错开 ≥ 5 厘米（Z01）。同一类路彼此交叉处同高，但颜色按位置算、两条一模一样，不闪。
  */
+import type { PlanTape } from './cityTape';
 import * as THREE from 'three';
 import { pip } from '../geo/pip';
 import { slabTexture } from '../generators/courtyard';
@@ -34,6 +35,8 @@ export interface StreetsInput {
   gates?: { name: string; x: number; z: number; ix: number; iz: number; hasStreet: boolean; bridge: boolean }[];
   /** 不补巷子的地方（留给单独建模的院落，比如胡庆余堂；12-06） */
   laneAvoid?: (x: number, z: number) => boolean;
+  /** 杭州城布局记录（录或放），见 cityTape.ts */
+  tape?: PlanTape;
   /** 泥路贴图（白堤、苏堤那几张：泥、泥的法线、踩出的旧痕）；不给就用平色块 */
   tex?: { dirt: THREE.Texture; dirtNormal: THREE.Texture; worn: THREE.Texture };
 }
@@ -95,7 +98,7 @@ export function buildStreets(c: StreetsInput) {
   for (const [x, z] of c.ring) { const u = (x - ox) * ax + (z - oz) * az, v = (x - ox) * px + (z - oz) * pz; u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v); }
   const at = (u: number, v: number): P2 => [ox + u * ax + v * px, oz + u * az + v * pz];
   // 巷子这一点能不能有：城里、平地、不在新市场、离河、离城墙、不和主街平行挨着
-  const laneOK = (x: number, z: number, w: number, dx: number, dz: number) => {
+  const laneOK0 = (x: number, z: number, w: number, dx: number, dz: number) => {
     if (!c.inRing(x, z) || c.heightAt(x, z) >= 12 || inPoly(c.newmarketPoly, x, z)) return false;
     if (c.laneAvoid?.(x, z)) return false;
     if (c.canalDist(x, z) < w / 2 + 1.5) return false;
@@ -115,6 +118,8 @@ export function buildStreets(c: StreetsInput) {
     }
     return true;
   };
+  /** 有杭州城布局记录时照记录走（cityTape.ts，2026-12-08 Part VI 第 9 节） */
+  const laneOK = (x: number, z: number, w: number, dx: number, dz: number) => (c.tape ? c.tape.bool('lane', () => laneOK0(x, z, w, dx, dz)) : laneOK0(x, z, w, dx, dz));
   const canalSegs: number[][] = []; // 河道每 10 米一段，带外扩 40 米的包围盒
   for (const cn of c.canals) for (let i = 5; i < cn.pts.length; i += 5) { const [ax0, az0] = cn.pts[i - 5], [bx, bz] = cn.pts[i]; const e = 40 + cn.w / 2; canalSegs.push([ax0, az0, bx, bz, Math.min(ax0, bx) - e, Math.max(ax0, bx) + e, Math.min(az0, bz) - e, Math.max(az0, bz) + e]); }
   const STEP = 8;

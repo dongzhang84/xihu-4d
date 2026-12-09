@@ -10,6 +10,7 @@
  * 地块：院落局部原点在正面墙外皮中点、+z 朝正面，占 x ∈ [−W/2, W/2]、z ∈ [−D, 0]。
  * 高度：院地在原点上 0.02；城内地面 G′+0.12、巷子 G′+0.20、河岸带 ≤ G′+0.54 → 原点 G′+0.18，离河 40 米内 G′+0.62（Z01）。
  */
+import type { PlanTape } from './cityTape';
 import * as THREE from 'three';
 import { pip } from '../geo/pip';
 import { ATLAS, COURTYARD_VARIANTS, cottageGeometry, courtyardMaterials, courtyardVariant, courtyardWallTier, plankTexture, shedGeometry, thatchTexture, type CourtyardGeometry, type CourtyardParams, type CourtyardTemplate } from '../generators/courtyard';
@@ -88,6 +89,8 @@ export interface HousesInput {
   reserve?: { box: [number, number, number, number]; at: (x: number, z: number) => boolean };
   /** 窄弄的材质（和巷子同一种泥路）；不给就用平色块 */
   alleyMaterial?: THREE.Material;
+  /** 杭州城布局记录（录或放），见 cityTape.ts */
+  tape?: PlanTape;
 }
 
 export function buildHouses(c: HousesInput) {
@@ -129,6 +132,13 @@ export function buildHouses(c: HousesInput) {
   /** 地块（中心 C、局部 x 轴 X、正面朝向 Z、宽 W、深 D）：每 2 米取点都可建、没被占、四角高差 < 0.8 米。mark = 占上 */
   const fits = (cx: number, cz: number, Xx: number, Xz: number, Zx: number, Zz: number, W: number, D: number, mark: boolean) => {
     if (mark) { for (let s = -W / 2 + 0.5; s < W / 2; s += 1) for (let t = -D / 2 + 0.5; t < D / 2; t += 1) { const k = oIdx(cx + Xx * s + Zx * t, cz + Xz * s + Zz * t); if (k >= 0) occ[k] = 1; } return true; }
+    // 有杭州城布局记录时照记录走（cityTape.ts，2026-12-08）：调用很多（一千多万次），不包函数，直接取
+    const t = c.tape; if (!t) return fitsCheck(cx, cz, Xx, Xz, Zx, Zz, W, D);
+    const b = t.bit('fits'); if (b < 0) return t.rec('fits', fitsCheck(cx, cz, Xx, Xz, Zx, Zz, W, D));
+    if (t.due) t.check('fits', fitsCheck(cx, cz, Xx, Xz, Zx, Zz, W, D), b);
+    return b === 1;
+  };
+  const fitsCheck = (cx: number, cz: number, Xx: number, Xz: number, Zx: number, Zz: number, W: number, D: number) => {
     const nu = Math.max(2, Math.ceil(W / 2)), nd = Math.max(2, Math.ceil(D / 2));
     let gmin = Infinity, gmax = -Infinity;
     // 先只查“格子被占了没”（数组查表，最便宜），任何一点不行就放不下；都没被占再查能不能建、离河多远（2026-12-08 杭州城加速，Part VI）。

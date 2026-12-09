@@ -45,6 +45,7 @@ import { placeFanghe } from './landmarks/fanghePlace';
 import { placeJianpao } from './landmarks/jianpaoPlace';
 import { placeBaoqing } from './landmarks/baoqingPlace';
 import { placeZhanggongciGround } from './landmarks/zhanggongciPlace';
+import { PlanTape, type TapeFile } from './landmarks/cityTape';
 import { prewarmCalcWorker, runCalc } from './scene/calcWorker';
 import type { IslandFieldGrid } from './landmarks/santanField';
 import { ZG_TAIHU } from './landmarks/zhanggongci';
@@ -403,6 +404,8 @@ async function build() {
   const preTerrain = fetchTerrainData(BASE);
   prewarmCalcWorker(); // 北山颜色图、三潭岛面距离场的 Worker 趁等下载先起好（主线程忙起来以后起要白等，12-08）
   const preGeo: Promise<Geo> = fetch(`${BASE}data/geo.json?v=${__DATA_VERSION__}`).then((r) => r.json());
+  // 杭州城布局记录（2026-12-08 Part VI 第 9 节，landmarks/cityTape.ts）：几十 KB，先发请求，到杭州城时再看能不能用。开发服务器上（程序随时在改）不用，除非 ?cityplan=replay
+  const preCityPlan: Promise<TapeFile | null> = query.get('cityplan') === 'off' || query.get('cityplan') === 'record' || (import.meta.env.DEV && query.get('cityplan') !== 'replay') ? Promise.resolve(null) : fetch(`${BASE}data/city-plan.json?v=${__DATA_VERSION__}`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
   const preNormals = new THREE.TextureLoader().loadAsync(`${BASE}textures/waternormals.jpg`);
   const prePath = Promise.all([loadTiled('textures/ground/path.jpg', 1), loadTiled('textures/ground/path_nor.jpg', 1, false), loadTiled('textures/ground/path_worn.jpg', 1)]);
   const [grass, forest, rock, mud, revetment, revetmentNormal] = await Promise.all([
@@ -1870,9 +1873,19 @@ async function build() {
     const cityWallTop = (bridgeMats.deck as THREE.MeshStandardMaterial).clone();
     cityWallTop.color.multiplyScalar(0.85); cityWallTop.side = THREE.DoubleSide; // 城墙顶：桥面那张铺地条石，和城墙一样旧暗一点
     hooks?.onBase?.(); // 城的底子（城墙、河道、街巷、院落）约 3 秒，先报一句
-    const city = await createCity(cityData as unknown as CityData, { yieldFn, heightAt: vegHeightAt, wallMat: cityWall, wallTopMat: cityWallTop, terrainMeta: terrain.meta, terrainMesh: terrain.mesh, inLake, reserve: joinReserve(query.has('nohubin') ? undefined : hubinReserve(terrain.heightAt), query.has('nows') ? undefined : wushanReserve(terrain.heightAt), query.has('nohxy') ? undefined : huxueyanReserve(), query.has('nogl') ? undefined : gulouReserve(), query.has('nohqy') ? undefined : huqingyuReserve(), query.has('nocz') ? undefined : chengzhanReserve(), query.has('norail') ? undefined : railwayReserve(cityData as unknown as Parameters<typeof railwayReserve>[0])), laneAvoid: (x, z) => (!query.has('nohqy') && inHuqingyu(x, z)) || (!query.has('nocz') && inChengzhan(x, z, 2)) || (!query.has('norail') && inRailway(cityData as unknown as Parameters<typeof inRailway>[0], x, z)), wallBreaks: query.has('norail') ? undefined : railwayWallBreaks(cityData as unknown as Parameters<typeof railwayWallBreaks>[0]), lakeRings: geo.lake.outer as [number, number][][], canalWater: water.calmMaterial(), innerWaterExternal: true, roadTex: { dirt: cwTex.dirt, dirtNormal: cwTex.dirtNormal, worn: cwTex.worn } }); // 原始地面高：河道格子挖下去了，城墙、城门、地面按原来的高度放
+    const cityCtx = ['nohubin', 'nows', 'nohxy', 'nogl', 'nohqy', 'nocz', 'norail'].filter((k) => query.has(k)).join(','); // 网址里影响杭州城布局的开关
+    const cityTape = await (async () => {
+      if (query.get('cityplan') === 'record') return new PlanTape('record');
+      const f = await preCityPlan;
+      if (!f) return undefined;
+      if (f.key !== __CITY_PLAN_KEY__) { console.log('[杭州城] 布局记录是别的代码版本录的，现算'); return undefined; }
+      if (f.ctx !== cityCtx) { console.log('[杭州城] 布局记录录的时候网址开关不一样，现算'); return undefined; }
+      return new PlanTape('replay', f);
+    })();
+    const city = await createCity(cityData as unknown as CityData, { yieldFn, heightAt: vegHeightAt, wallMat: cityWall, wallTopMat: cityWallTop, terrainMeta: terrain.meta, terrainMesh: terrain.mesh, inLake, reserve: joinReserve(query.has('nohubin') ? undefined : hubinReserve(terrain.heightAt), query.has('nows') ? undefined : wushanReserve(terrain.heightAt), query.has('nohxy') ? undefined : huxueyanReserve(), query.has('nogl') ? undefined : gulouReserve(), query.has('nohqy') ? undefined : huqingyuReserve(), query.has('nocz') ? undefined : chengzhanReserve(), query.has('norail') ? undefined : railwayReserve(cityData as unknown as Parameters<typeof railwayReserve>[0])), laneAvoid: (x, z) => (!query.has('nohqy') && inHuqingyu(x, z)) || (!query.has('nocz') && inChengzhan(x, z, 2)) || (!query.has('norail') && inRailway(cityData as unknown as Parameters<typeof inRailway>[0], x, z)), wallBreaks: query.has('norail') ? undefined : railwayWallBreaks(cityData as unknown as Parameters<typeof railwayWallBreaks>[0]), lakeRings: geo.lake.outer as [number, number][][], canalWater: water.calmMaterial(), innerWaterExternal: true, roadTex: { dirt: cwTex.dirt, dirtNormal: cwTex.dirtNormal, worn: cwTex.worn }, tape: cityTape }); // 原始地面高：河道格子挖下去了，城墙、城门、地面按原来的高度放
     scene.add(city);
     citySurfaceAt = city.userData.surfaceAt;
+    (window as unknown as { __cityPlan: unknown }).__cityPlan = cityTape?.mode === 'record' ? cityTape.export(__CITY_PLAN_KEY__, cityCtx) : { used: !!cityTape && !city.userData.tapeFailed, why: !cityTape ? '没有可用的记录' : city.userData.tapeFailed || '' }; // tools/city-plan.mjs 取录好的；平时看用没用上
     // 城里各处先登记、再按顺序做（2026-12-07：?stream 时用户点了哪处，先做哪处；不加开关时照原顺序，每处之前让一帧，同原来）
     const items: { name: string; deps: string[]; run: () => Promise<void>; done: boolean }[] = [];
     const item = (name: string, deps: string[], run: () => Promise<void>) => { items.push({ name, deps, run, done: false }); };

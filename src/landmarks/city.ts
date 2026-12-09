@@ -1,3 +1,4 @@
+import { PlanTape, TapeMismatch, sampleHash } from './cityTape';
 import * as THREE from 'three';
 import { recomputeTerrainNormals } from '../scene/terrainNormals';
 import { pip } from '../geo/pip';
@@ -48,11 +49,14 @@ export async function createCity(d: CityData, c: {
   canalWater?: THREE.Material;
   /** 城里的河水面由外面做（单独一面镜子，main.ts createCanalWater）：给了就不在这里建城里河道的水面网格，几何放在 userData.innerWaterPos */
   innerWaterExternal?: boolean;
+  /** 杭州城布局记录（录或放，2026-12-08 Part VI 第 9 节，cityTape.ts）：放的时候先比城里抽样的输入，对不上就不用 */
+  tape?: PlanTape;
   /** 泥路贴图（白堤苏堤那几张），城里巷子、窄弄用 */
   roadTex?: { dirt: THREE.Texture; dirtNormal: THREE.Texture; worn: THREE.Texture };
 }): Promise<THREE.Group> {
   const grp = new THREE.Group();
   grp.name = '杭州城';
+  let tapeFailed = '';
   const ct0 = performance.now(), ctime: [string, number][] = [], cmark = (l: string) => ctime.push([l, Math.round(performance.now() - ct0)]); // 分段计时（加载慢排查，12-03）
   // ---- 城内平缓地面 G′（2026-12-02 用户：侧面看河床不对、河的颜色突然变化）----
   // 原始地形是今天的高程扣掉房屋算的，城里高高低低（同一条河两岸差 6–8 米），河面跟着起伏、交汇处对不上。
@@ -594,20 +598,29 @@ if (c.innerWaterExternal) grp.userData.innerWaterPos = waterPos; else {     cons
   cmark('城门外的桥'); if (c.yieldFn) await c.yieldFn();
   // ---- 第 3 步：街道、巷子、街坊（cityStreets.ts）----
   if (d.streets && d.qiying) {
+    const streets = d.streets, qiying = d.qiying;
+    // 输入抽样：城墙圈外接框里 64 × 64 个点上的平缓地面、原始地面、离河、城墙圈、湖、保留地、不补巷子。录的时候记下，放的时候对不上就不用记录
+    let rx0 = Infinity, rx1 = -Infinity, rz0 = Infinity, rz1 = -Infinity; for (const [x, z] of ring) { rx0 = Math.min(rx0, x); rx1 = Math.max(rx1, x); rz0 = Math.min(rz0, z); rz1 = Math.max(rz1, z); }
+    const inputHash = c.tape ? sampleHash([rx0 - 200, rz0 - 200, rx1 + 200, rz1 + 200], [Gat, c.heightAt, (x, z) => canalDist(x, z), inRing, (x, z) => !!c.inLake?.(x, z), (x, z) => !!c.reserve?.at(x, z), (x, z) => !!c.laneAvoid?.(x, z)]) : '';
+    let useTape = c.tape;
+    if (useTape?.mode === 'record') useTape.input = inputHash;
+    else if (useTape && useTape.input !== inputHash) { console.warn('[杭州城] 输入和录布局记录时不一样，不用记录'); tapeFailed = '输入抽样不同'; useTape = undefined; }
+    // 第 3、4 步放进一个函数：有布局记录时照记录走，中途对不上（TapeMismatch）就扔掉这一遍，不用记录整段重来（cityTape.ts，2026-12-08 Part VI 第 9 节）。
+    // 做完才挂到 grp 上（原来街巷做完先挂上、让一帧再做院落），挂的先后不变
+    const build34 = async (tape: PlanTape | undefined) => {
     const gateIn = gateSpots.filter((g) => g.kind === '旱门').map((g) => { const ix = dzOut(g.dir)[0], iz = dzOut(g.dir)[1]; return { name: g.name, x: g.x, z: g.z, ix, iz, hasStreet: g.hasStreet, bridge: bridged.has(g.name) }; });
     const st = buildStreets({
-      streets: d.streets, newmarketRoads: d.qiying.newmarket_roads, newmarketPoly: d.qiying.polygon, ring, axisBearingDeg: d.extent?.axis_bearing_deg ?? 8.9,
-      Gat, heightAt: c.heightAt, inRing, canalDist: (x, z) => canalDist(x, z), canalWidthMax: Math.max(...(d.canals ?? []).map((cn) => cn.width ?? 8)), canals, gates: gateIn, tex: c.roadTex, laneAvoid: c.laneAvoid,
+      streets, newmarketRoads: qiying.newmarket_roads, newmarketPoly: qiying.polygon, ring, axisBearingDeg: d.extent?.axis_bearing_deg ?? 8.9,
+      Gat, heightAt: c.heightAt, inRing, canalDist: (x, z) => canalDist(x, z), canalWidthMax: Math.max(...(d.canals ?? []).map((cn) => cn.width ?? 8)), canals, gates: gateIn, tex: c.roadTex, laneAvoid: c.laneAvoid, tape,
     });
-    grp.add(st.group);
-    grp.userData.streets = st;
     if (c.yieldFn) await c.yieldFn();
     // ---- 第 4 步：院落（cityHouses.ts）。密度：城西（沿湖、湖滨、吴山脚下）铺满，往东到贴沙河逐渐稀到 0.75（12-03 由 0.5 提高：用户问为什么有空地）----
-    const nmPoly = d.qiying.polygon;
+    const nmPoly = qiying.polygon;
     const inNM = pip(nmPoly);
     // 旗营营墙（2026-12-03 用户：把内墙线画起来；照片里营内是菜地、散落的房子，一道矮墙横过去）：1864 年重建时是约 3 米高的土墙。
     // 北、东、南三面立（新市场范围的前 7 个点），西面临湖段 1912–1914 已拆（湖滨路）。路穿过的地方断开
     const qyWall = nmPoly.slice(0, 7) as [number, number][];
+    let qyWallGaps = 0, qyWallObj: THREE.Object3D | undefined;
     {
       const gaps: { a: [number, number]; b: [number, number] }[] = [];
       for (let k = 1; k < qyWall.length; k++) {
@@ -631,19 +644,27 @@ if (c.innerWaterExternal) grp.userData.innerWaterPos = waterPos; else {     cons
       const wall = createGardenWall({ path: qyWall, height: 3.2, thick: 0.8, gates: gaps, seed: 1864 }, (x, z) => Gat(x, z) + (canalDist(x, z) < 40 ? 0.6 : 0.15));
       wall.name = '旗营营墙';
       wall.traverse((o) => { if (o instanceof THREE.Mesh && (o.material as THREE.MeshStandardMaterial).map && !(o.material as THREE.MeshStandardMaterial).userData.roof) (o.material as THREE.MeshStandardMaterial).color.set('#9c9182'); }); // 土墙：灰土色，不是白粉墙
-      grp.add(wall);
-      grp.userData.qyWallGaps = gaps.length;
+      qyWallGaps = gaps.length; qyWallObj = wall;
     }
     const hs = buildHouses({
       roads: st.roads, baseAt: st.baseAt, newMarketAt: inNM, Gat, canalDist: (x, z) => canalDist(x, z), grid: st.grid,
-      gates: gateSpots.map((g) => ({ x: g.x, z: g.z })), newmarketPoly: nmPoly, walls: [qyWall, ...ruinFoot], terrainAt: c.heightAt, inLake: c.inLake, reserve: c.reserve, alleyMaterial: st.dirtMaterial, density: (x) => (x < 1700 ? 1 : Math.max(0.75, 1 - ((x - 1700) / 1500) * 0.25)), axisBearingDeg: d.extent?.axis_bearing_deg ?? 8.9,
+      gates: gateSpots.map((g) => ({ x: g.x, z: g.z })), newmarketPoly: nmPoly, walls: [qyWall, ...ruinFoot], terrainAt: c.heightAt, inLake: c.inLake, reserve: c.reserve, alleyMaterial: st.dirtMaterial, density: (x) => (x < 1700 ? 1 : Math.max(0.75, 1 - ((x - 1700) / 1500) * 0.25)), axisBearingDeg: d.extent?.axis_bearing_deg ?? 8.9, tape,
     });
-    grp.add(hs.group);
-    grp.userData.houses = hs;
+    tape?.finish();
     if (c.yieldFn) await c.yieldFn();
     const tr = buildCityTrees(hs.trees);
-    grp.add(tr.group);
-    grp.userData.trees = tr.stats;
+    return { st, wall: qyWallObj!, qyWallGaps, hs, tr };
+    };
+    let r: Awaited<ReturnType<typeof build34>>;
+    try { r = await build34(useTape); if (useTape) console.log(`[杭州城] 布局记录：${useTape.mode === 'record' ? '录完' : `照记录走完，实算对照 ${useTape.checked} 次都对上`}`); } catch (e) {
+      if (!(e instanceof TapeMismatch)) throw e;
+      console.warn('[杭州城] 布局记录对不上，整段现算：', e.message); tapeFailed = e.message;
+      r = await build34(undefined);
+    }
+    grp.add(r.st.group); grp.userData.streets = r.st;
+    grp.add(r.wall); grp.userData.qyWallGaps = r.qyWallGaps;
+    grp.add(r.hs.group); grp.userData.houses = r.hs;
+    grp.add(r.tr.group); grp.userData.trees = r.tr.stats;
   }
   cmark('街巷、营墙、院落、树'); if (c.yieldFn) await c.yieldFn();
   // ---- 地形让位（运行时改地形网格）：城墙圈里压平到平缓地面；河道两侧 w/2 + 20 米压到地面以下 3 米。
@@ -689,6 +710,7 @@ if (c.innerWaterExternal) grp.userData.innerWaterPos = waterPos; else {     cons
   }
   cmark('地形让位'); if (c.yieldFn) await c.yieldFn();
   grp.userData.timing = ctime;
+  grp.userData.tapeFailed = tapeFailed;
   grp.userData.flatAt = (x: number, z: number) => inRing(x, z) && c.heightAt(x, z) < 12; // 城内平地（铺了地面的地方）
   grp.userData.canalDist = canalDist; // 离河边多远（< 0 在水里）
   grp.userData.canalLines = canals.map((cn, ci) => ({ w: cn.w, pts: cn.pts, ci, i0: cn.i0 ?? 0 })); // 河中线（每 2 米）、宽、序号（岸带按序号错开 3 厘米）：铁路落地用
