@@ -13,7 +13,7 @@ const args = process.argv.slice(2), AUTO = args.includes('--auto'), FORCE = args
 const root = new URL('..', import.meta.url).pathname;
 const key = cityPlanKey(root);
 const old = existsSync(join(root, PLAN_FILE)) ? JSON.parse(readFileSync(join(root, PLAN_FILE), 'utf8')) : null;
-if (old?.key === key && !FORCE) { console.log(`[杭州城布局记录] 是最新的（指纹 ${key}）`); process.exit(0); }
+if (old?.key === key && old?.aged && !FORCE) { console.log(`[杭州城布局记录] 是最新的（指纹 ${key}）`); process.exit(0); }
 const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 if (AUTO && (process.env.CI || !existsSync(CHROME))) {
   console.warn(`\n[杭州城布局记录] 过期了（记录 ${old?.key ?? '没有'}，现在 ${key}）。这里不能重录（${process.env.CI ? 'CI' : '没有 Chrome'}），网页会现算杭州城（结果一样，慢几秒）。在本机跑 npm run build 会自动重录，记得把 ${PLAN_FILE} 一起提交\n`);
@@ -42,8 +42,11 @@ await send('Page.navigate', { url: `http://localhost:${PORT}/xihu-4d/?cityplan=r
 let plan = null;
 for (let i = 0; i < 1100 && !plan; i++) { await sleep(500); const v = await ev('window.__cityPlan && window.__cityPlan.key ? JSON.stringify(window.__cityPlan) : ""'); if (v) plan = JSON.parse(v); }
 if (!plan || plan.key !== key) { console.error('[杭州城布局记录] 没录到', plan?.key); done(AUTO ? 0 : 1); }
+// 做旧墙清单（12-09 第 2 步 A）：等全部出齐，读第一次用到的顺序，后台线程下次照单先画
+for (let i = 0; i < 600; i++) { if (await ev('!!window.__xihuAllDone')) break; await sleep(500); }
+plan.aged = await ev('JSON.stringify(window.__aged?.order ?? [])').then((v) => JSON.parse(v || '[]'));
 const txt = JSON.stringify(plan);
 writeFileSync(join(root, PLAN_FILE), txt);
 if (existsSync(join(root, 'dist/data'))) writeFileSync(join(root, 'dist/data/city-plan.json'), txt);
-console.log(`[杭州城布局记录] 录好了：${Object.entries(plan.streams).map(([k, s]) => `${k} ${s.n} 次`).join('，')}，文件 ${(txt.length / 1024).toFixed(1)} KB → ${PLAN_FILE}（和代码一起提交）`);
+console.log(`[杭州城布局记录] 录好了：${Object.entries(plan.streams).map(([k, s]) => `${k} ${s.n} 次`).join('，')}，做旧墙 ${plan.aged.length} 种，文件 ${(txt.length / 1024).toFixed(1)} KB → ${PLAN_FILE}（和代码一起提交）`);
 done(0);

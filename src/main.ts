@@ -6,7 +6,7 @@ import { CSM } from 'three/addons/csm/CSM.js';
 import { createAtmosphere, DEFAULT_ATMOSPHERE } from './scene/atmosphere';
 import { createCanalWater, createWater, setReflectionSky, reflections, setReflectScale } from './scene/water';
 import { compressMesh } from './scene/compressGeometry';
-import { clearAgedCache } from './generators/gardenWall';
+import { clearAgedCache, prewarmAgedWalls } from './generators/gardenWall';
 import { createIdleRender } from './scene/idleRender';
 import { loadTerrain, createOuterGround, fetchTerrainData, setTerrainOverlay } from './scene/terrain';
 import { createCauseway, type CausewayHead } from './scene/causeway';
@@ -411,6 +411,8 @@ async function build() {
   const preGeo: Promise<Geo> = fetch(`${BASE}data/geo.json?v=${__DATA_VERSION__}`).then((r) => r.json());
   // 杭州城布局记录（2026-12-08 Part VI 第 9 节，landmarks/cityTape.ts）：几十 KB，先发请求，到杭州城时再看能不能用。开发服务器上（程序随时在改）不用，除非 ?cityplan=replay
   const preCityPlan: Promise<TapeFile | null> = query.get('cityplan') === 'off' || query.get('cityplan') === 'record' || (import.meta.env.DEV && query.get('cityplan') !== 'replay') ? Promise.resolve(null) : fetch(`${BASE}data/city-plan.json?v=${__DATA_VERSION__}`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  // 做旧墙清单也录在布局记录里：一拿到就让后台线程照单先画（12-09 第 2 步 A，?noagedw 关掉对照）
+  if (!query.has('noagedw')) preCityPlan.then((p) => { if (p?.aged) prewarmAgedWalls(p.aged); });
   const preNormals = new THREE.TextureLoader().loadAsync(`${BASE}textures/waternormals.jpg`);
   const prePath = Promise.all([loadTiled('textures/ground/path.jpg', 1), loadTiled('textures/ground/path_nor.jpg', 1, false), loadTiled('textures/ground/path_worn.jpg', 1)]);
   const [grass, forest, rock, mud, revetment, revetmentNormal] = await Promise.all([

@@ -2,10 +2,8 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 /** 可复现的随机数（同一个种子每次生成同一棵树） */
-export function rng(seed: number) {
-  let s = seed >>> 0 || 1;
-  return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
-}
+import { rng } from './rng';
+export { rng };
 
 /** 叶簇贴图：透明底上画一团叶子和细枝，叶片卡片用它 */
 export function leafTexture(): THREE.CanvasTexture {

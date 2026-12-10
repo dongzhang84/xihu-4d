@@ -10,6 +10,8 @@ export class TapeMismatch extends Error {}
 const CHECK_EVERY = 64;
 
 export interface TapeFile {
+  /** 做旧墙贴图清单（第一次用到的顺序，tools/city-plan.mjs 录完杭州城再读 __aged.order 加进来）。和指纹无关，过期了只是后台线程白画几张 */
+  aged?: string[];
   /** 生成时代码和数据的指纹（vite.config.ts 算，见 tools/city-plan-key.mjs） */
   key: string;
   /** 网址里影响杭州城的开关 */
