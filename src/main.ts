@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { pip } from './geo/pip';
+import { installSharedTextures, clearSharedTextures } from './scene/sharedTextures';
 import { DEFAULT_TIME, parseLocalTime, sunPosition } from './scene/sun';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSM } from 'three/addons/csm/CSM.js';
@@ -214,6 +215,7 @@ document.body.appendChild(renderer.domElement);
 // 太阳：按日期时刻算（默认 1915 年春天上午 10 点）。?t=1915-04-15T10:00（东八区）改时刻
 // 调试用：?sun=高度角,方位角,云量（直接指定，优先于 ?t）  ?sky=浑浊度,瑞利,米氏
 const query = new URLSearchParams(location.search);
+installSharedTextures(!query.has('noshare')); // 同一张照片只传一次显卡（12-09 手机第 2 步 C）
 const atmoOpts = { ...DEFAULT_ATMOSPHERE };
 const timeStr = query.get('t') ?? DEFAULT_TIME;
 const sunAt = sunPosition(parseLocalTime(timeStr) ?? parseLocalTime(DEFAULT_TIME)!);
@@ -3644,6 +3646,7 @@ async function build() {
     if (query.has('keepcpu') || query.has('nostage') || query.has('nomerge') || query.has('demo')) return;
     cpuReleased = true; // 从这里起显卡掉线就传不回去了，要刷新页面（见上面 webglcontextlost）
     clearAgedCache(); // 做旧墙的底本画布（不再生成新景点，用不到了）
+    clearSharedTextures();
     clearTaihuCache(); // 太湖石：后台线程算好的数组（就是石头几何体那份，不清的话放几何体也放不掉）
     untrackTerrainNormals(terrain.mesh.geometry); // 地形法线的底本：不再改地形了
     const keepObj = new Set<THREE.Object3D>(), keepGeo = new Set<THREE.BufferGeometry>(), pickGeo = new Set<THREE.BufferGeometry>();

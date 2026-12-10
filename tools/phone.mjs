@@ -3,6 +3,7 @@
 // 再加 keepcpu 开一次，读程序自己的估算（__xihu.memStats）：几何体、贴图、倒影、阴影、画布，各块几何体。
 //   node tools/phone.mjs [--url http://localhost:4179/xihu-4d/] [--q force3d] [--thr 6] [--nostats]
 //   --core：只量画面出来时（网址配 coreonly，不补别的景点），8 秒后回收垃圾再量。做开关实验用：--q 'force3d&coreonly&dbg=none'
+//   --tour：全部出齐以后每个景点飞过去看几帧再量（看过的才传上显卡，这才是逛完以后的内存）
 //   --base：不进 3D（手机第 0 步的样子），8 秒后量一次，看浏览器本身占多少
 //   网址自动加 ?force3d（第 0 步以后手机默认不进 3D）
 import { spawn, execFileSync } from 'node:child_process';
@@ -39,6 +40,7 @@ async function run(keepcpu) {
   const ws = new WebSocket(tg.find((t) => t.type === 'page').webSocketDebuggerUrl); await new Promise((r) => (ws.onopen = r));
   let id = 0; const pend = {}; ws.onmessage = (m) => { const d = JSON.parse(m.data); if (pend[d.id]) { pend[d.id](d); delete pend[d.id]; } };
   const send = (method, params = {}) => new Promise((r) => { const i = ++id; pend[i] = r; ws.send(JSON.stringify({ id: i, method, params })); });
+  const evp = async (e) => (await send('Runtime.evaluate', { expression: e, returnByValue: true, awaitPromise: true })).result?.result?.value;
   const ev = async (e) => { const d = (await send('Runtime.evaluate', { expression: e, returnByValue: true })).result; if (d?.exceptionDetails) console.error('页面里出错：', JSON.stringify(d.exceptionDetails).slice(0, 300)); return d?.result?.value; };
   await send('Emulation.setDeviceMetricsOverride', { width: 360, height: 800, deviceScaleFactor: 3, mobile: true, screenWidth: 360, screenHeight: 800 });
   await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
@@ -81,7 +83,12 @@ async function run(keepcpu) {
       if (!keepcpu && !flag('nostats')) first = await ev('JSON.stringify({ s: window.__xihu?.memStats?.(), d: (' + deep.toString() + ')(), heap: performance.memory?.usedJSHeapSize })');
     }
     if (stage === 1 && (await ev('(window.__timing||[]).some(([l]) => l === "净慈寺外、清树" || l === "后台补景点完")'))) { marks.push(['西湖出齐', at(), m]); stage = 2; }
-    if (await ev('!!window.__xihuAllDone')) { await sleep(3000); marks.push(['全部出齐（3 秒后）', at(), sample()]); await send('HeapProfiler.collectGarbage'); await sleep(1000); heapEnd = await ev('performance.memory?.usedJSHeapSize'); marks.push(['回收垃圾以后', at(), sample()]); glEnd = await ev('JSON.stringify(window.__glBytes)'); break; }
+    if (await ev('!!window.__xihuAllDone')) { await sleep(3000); marks.push(['全部出齐（3 秒后）', at(), sample()]);
+      if (flag('tour')) { // 逛一圈：每个景点的机位看几帧（看过的才传上显卡），模拟用户到处转过以后
+        const n = await ev('__xihu.landmarks.length');
+        for (let k = 0; k < n; k++) { if (k % 10 === 0) console.error("逛到", k, "/", n, at()); await evp(`new Promise((r) => { const l = __xihu.landmarks[${k}]; __xihu.setCam(l.view.position, l.view.target); let i = 0; const f = () => { __xihu.invalidate(); if (++i < 4) requestAnimationFrame(f); else r(1); }; f(); })`); }
+        await sleep(2000); marks.push([`逛完 ${n} 个景点`, at(), sample()]);
+      } await send('HeapProfiler.collectGarbage'); await sleep(1000); heapEnd = await ev('performance.memory?.usedJSHeapSize'); marks.push(['回收垃圾以后', at(), sample()]); glEnd = await ev('JSON.stringify(window.__glBytes)'); break; }
   }
   let stats = null;
   if (keepcpu) stats = await ev('JSON.stringify({ q: window.__quality, s: window.__xihu?.memStats?.(), d: (' + deep.toString() + ')() })'); // 拼字符串：deep 里有模板字符串，不能套在外层模板里
@@ -122,8 +129,8 @@ function deep() {
   const byImg = new Map(), byName = new Map();
   for (const [t] of seenT) { const im = t.image; if (!im || !im.src) continue; const n = im.src.split('/').pop().split('?')[0], im0 = im;
     const w = im.width || 0, h = im.height || 0, b = w * h * 4 * (t.generateMipmaps !== false ? 4 / 3 : 1);
-    const r = byName.get(n) || { n: 0, b: 0, imgs: new Set() }; r.n++; r.b += b; r.imgs.add(im0); byName.set(n, r); }
-  const dup = [...byName].map(([n, r]) => [n, r.n, r.imgs.size, Math.round(r.b / 1048576)]).sort((a, b) => b[3] - a[3]);
+    const r = byName.get(n) || { n: 0, b: 0, imgs: new Set(), sig: new Set() }; r.n++; r.b += b; r.imgs.add(im0); r.sig.add([t.wrapS, t.wrapT, t.minFilter, t.magFilter, t.anisotropy, t.colorSpace, t.generateMipmaps, t.flipY, t.format, t.type].join('/')); byName.set(n, r); }
+  const dup = [...byName].map(([n, r]) => [n, r.n, r.imgs.size, Math.round(r.b / 1048576), [...r.sig].join(' | ')]).sort((a, b) => b[3] - a[3]);
   return { 照片按文件: dup.slice(0, 20), cat: Object.fromEntries(Object.entries(cat).map(([k, v]) => [k, MB(v)])), 贴图张数: seenT.size, 最大的贴图: tex.slice(0, 25) };
 }
 
