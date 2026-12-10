@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { pip } from './geo/pip';
 import { createCityLite, paintCityGround } from './landmarks/cityLite';
 import { coarsenGridPatch } from './scene/coarsenPatch';
+import { createFarProxies } from './scene/farProxy';
 import { installSharedTextures, clearSharedTextures } from './scene/sharedTextures';
 import { DEFAULT_TIME, parseLocalTime, sunPosition } from './scene/sun';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -3520,6 +3521,7 @@ async function build() {
   if (demoMode === 'frames') { const el = document.getElementById('loading'); el?.remove(); loadingMsg(null); return; }
   tmark('build 结束（开始画第一帧）');
   let firstFrame = true;
+  let farProxies: { update: (c: THREE.Camera) => void } | null = null; // 精简版远看版（scene/farProxy.ts），全部景点补完以后才有
   const lastCamM = new Float64Array(16); // 上一帧镜头（精简版判断在不在拖动，见下面阴影）
   const DBG_NOREFL = query.get('dbg') === 'norefl' || query.get('dbg') === 'none', DBG_NOSHADOW = query.get('dbg') === 'noshadow' || query.get('dbg') === 'none'; // 性能调试：倒影、阴影不更新（2026-12-06，只用来量各占多少）
   /**
@@ -3639,6 +3641,7 @@ async function build() {
     let camMoving = false;
     if (LITE && !query.has('liveshadow')) { camera.updateMatrixWorld(); const e = camera.matrixWorld.elements; camMoving = e.some((v, i) => Math.abs(v - lastCamM[i]) > 1e-6); lastCamM.set(e); }
     renderer.shadowMap.autoUpdate = full && !DBG_NOSHADOW && !camMoving;
+    farProxies?.update(camera);
     compass.update();
     if (full) csm.update();
     const r0 = performance.now(), c0 = drawCalls.n, mem0 = renderer.info.memory.geometries + renderer.info.memory.textures + renderer.info.programs!.length;
@@ -3815,6 +3818,10 @@ async function build() {
         scene.traverse((o) => { if ((o as THREE.Mesh).isMesh && /局部地面（0\.5 米）$/.test(o.name)) list.push(o as THREE.Mesh); });
         for (const m of list) { const b = coarsenGridPatch(m, terrain.meta); if (b > 0) { saved += b; cnt++; } }
         console.log(`[局部地面变粗] ${cnt} / ${list.length} 块，省 ${Math.round(saved / 1048576)} MB`);
+      }
+      if (LITE && !query.has('nofar')) { // ?lite：远处的景点画简单版（12-10 Part VI 第 2 节第 2 项，scene/farProxy.ts）。?nofar 关掉
+        const fp = await createFarProxies(scene, terrain.mesh.material as THREE.Material, (o) => !o.name || /^(Mesh|Group)$|简化的杭州城|积云|西湖$|天空|湖面/.test(o.name), () => new Promise((r) => setTimeout(r, 0)));
+        farProxies = fp; console.log('[远看版]', JSON.stringify(fp.stat));
       }
       tmark('后台补景点完');
     } else {
