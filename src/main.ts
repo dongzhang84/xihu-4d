@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { pip } from './geo/pip';
 import { createCityLite, paintCityGround } from './landmarks/cityLite';
+import { coarsenGridPatch } from './scene/coarsenPatch';
 import { installSharedTextures, clearSharedTextures } from './scene/sharedTextures';
 import { DEFAULT_TIME, parseLocalTime, sunPosition } from './scene/sun';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -3803,6 +3804,12 @@ async function build() {
       await chain;
       (lingyin?.userData.restoreNormals as (() => void) | undefined)?.();
       (liuzhuang?.userData.restoreNormals as (() => void) | undefined)?.();
+      if (LITE && query.has('coarse')) { // ?lite&coarse：0.5 米一格的局部地面隔行隔列抽掉，大多变成 1 米一格（12-10 Part V 8.5，scene/coarsenPatch.ts）。等用户看过对比图再定要不要默认打开
+        let saved = 0, cnt = 0; const list: THREE.Mesh[] = [];
+        scene.traverse((o) => { if ((o as THREE.Mesh).isMesh && /局部地面（0\.5 米）$/.test(o.name)) list.push(o as THREE.Mesh); });
+        for (const m of list) { const b = coarsenGridPatch(m, terrain.meta); if (b > 0) { saved += b; cnt++; } }
+        console.log(`[局部地面变粗] ${cnt} / ${list.length} 块，省 ${Math.round(saved / 1048576)} MB`);
+      }
       tmark('后台补景点完');
     } else {
       loadingMsg('正在生成杭州城……', 0.6);

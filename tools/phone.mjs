@@ -55,7 +55,11 @@ async function run(keepcpu) {
       const ts = G.texStorage2D; G.texStorage2D = function (t, lv, f, w, h) { let b = 0, ww = w, hh = h; for (let i = 0; i < lv; i++) { b += ww * hh * bpp(f); ww = Math.max(1, ww >> 1); hh = Math.max(1, hh >> 1); } B.tex += b; B.texN++; if (b > 8e6) B.big.push([w, h, lv, f.toString(16), Math.round(b / 1048576)]); return ts.apply(this, arguments); };
       const ts3 = G.texStorage3D; G.texStorage3D = function (t, lv, f, w, h, d) { const b = w * h * d * bpp(f) * (lv > 1 ? 4 / 3 : 1); B.tex += b; B.texN++; if (b > 8e6) B.big.push([w, h, d, lv, Math.round(b / 1048576)]); return ts3.apply(this, arguments); };
       const ti = G.texImage2D; G.texImage2D = function (t, lv, f) { const a = arguments; let w = 0, h = 0; if (a.length >= 8) { w = a[3]; h = a[4]; } else { const s = a[5]; w = s?.width || s?.videoWidth || 0; h = s?.height || s?.videoHeight || 0; } if (lv === 0) { const b = w * h * 4; B.tex += b; B.texN++; if (b > 8e6) B.big.push(['img', w, h, Math.round(b / 1048576)]); } return ti.apply(this, a); };
-      const bd = G.bufferData; G.bufferData = function (t, d) { const b = typeof d === 'number' ? d : d?.byteLength || 0; B.buf += b; B.bufN++; return bd.apply(this, arguments); };
+      // 现存（减去释放的）：记下每个缓冲对象当前的大小，deleteBuffer 时减掉
+      B.live = 0; const cur = new Map(), sz = new Map();
+      const bb = G.bindBuffer; G.bindBuffer = function (t, o) { cur.set(t, o); return bb.apply(this, arguments); };
+      const db = G.deleteBuffer; G.deleteBuffer = function (o) { B.live -= sz.get(o) || 0; sz.delete(o); return db.apply(this, arguments); };
+      const bd = G.bufferData; G.bufferData = function (t, d) { const b = typeof d === 'number' ? d : d?.byteLength || 0; B.buf += b; B.bufN++; const o = cur.get(t); if (o) { B.live += b - (sz.get(o) || 0); sz.set(o, b); } return bd.apply(this, arguments); };
       const rs = G.renderbufferStorageMultisample; G.renderbufferStorageMultisample = function (t, sm, f, w, h) { B.rb += w * h * bpp(f) * Math.max(1, sm); return rs.apply(this, arguments); };
       const r1 = G.renderbufferStorage; G.renderbufferStorage = function (t, f, w, h) { B.rb += w * h * bpp(f); return r1.apply(this, arguments); };
     })();` });
@@ -140,7 +144,7 @@ console.log('时刻\t秒\t页面进程 MB\t显卡进程 MB\t合计 MB');
 for (const [k, s, m] of a.marks) console.log(`${k}\t${s}\t${MB(m.renderer)}\t${MB(m.gpu)}\t${MB(m.renderer + m.gpu)}`);
 console.log(`最高\t\t${MB(a.peak.renderer)}\t${MB(a.peak.gpu)}\t${MB(a.peak.sum)}`);
 console.log(`JS 堆：全部出齐、回收垃圾以后 ${MB(a.heapEnd)} MB`);
-if (a.glEnd) { const g = a.glEnd; console.log(`全部出齐时显卡上申请的（累计）：贴图 ${MB(g.tex)} MB（${g.texN} 次）、缓冲 ${MB(g.buf)} MB（${g.bufN} 次）、渲染缓冲 ${MB(g.rb)} MB`); }
+if (a.glEnd) { const g = a.glEnd; console.log(`全部出齐时显卡上申请的（累计）：贴图 ${MB(g.tex)} MB（${g.texN} 次）、缓冲 ${MB(g.buf)} MB（${g.bufN} 次，现存 ${MB(g.live ?? 0)} MB）、渲染缓冲 ${MB(g.rb)} MB`); }
 if (a.first?.gl) { const g = a.first.gl; console.log(`显卡上申请的（累计，没减去释放的）：贴图 ${MB(g.tex)} MB（${g.texN} 次）、缓冲 ${MB(g.buf)} MB（${g.bufN} 次）、渲染缓冲 ${MB(g.rb)} MB · 大的：${JSON.stringify(g.big.slice(0, 15))}`); }
 if (a.first) { console.log(`画面出来那一刻：JS 堆 ${MB(a.first.heap)} MB，程序估算`, JSON.stringify(a.first.s)); console.log('  按种类：', JSON.stringify(a.first.d?.cat), '贴图', a.first.d?.贴图张数, '张'); console.log('  照片按文件：', JSON.stringify(a.first.d?.照片按文件?.slice(0, 8))); console.log('  最大的贴图：', JSON.stringify(a.first.d?.最大的贴图?.slice(0, 12))); }
 if (!flag('nostats')) {
