@@ -1,0 +1,126 @@
+// 模拟手机量内存（2026-12-09 手机精简 3D 和加载 Part IV 第 1 步）。按用户的三星 Galaxy S20：Chrome 里 360×800、3 倍像素、触屏、安卓 UA，CPU 放慢 6 倍。
+// 内存按系统实际计费（footprint，含显卡），分页面进程（renderer）和显卡进程（gpu），在画面出来、西湖出齐、全部出齐三个时刻各记一次。
+// 再加 keepcpu 开一次，读程序自己的估算（__xihu.memStats）：几何体、贴图、倒影、阴影、画布，各块几何体。
+//   node tools/phone.mjs [--url http://localhost:4179/xihu-4d/] [--q force3d] [--thr 6] [--nostats]
+//   --base：不进 3D（手机第 0 步的样子），8 秒后量一次，看浏览器本身占多少
+//   网址自动加 ?force3d（第 0 步以后手机默认不进 3D）
+import { spawn, execFileSync } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+const args = process.argv.slice(2);
+const opt = (k, d) => { const i = args.indexOf('--' + k); return i >= 0 ? args[i + 1] : d; };
+const flag = (k) => args.includes('--' + k);
+const BASE = opt('url', 'http://localhost:4179/xihu-4d/'), Q = opt('q', 'force3d'), THR = +opt('thr', '6');
+const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const MB = (b) => Math.round(b / 1048576);
+
+function procs(dir) {
+  const out = execFileSync('ps', ['-axo', 'pid=,args='], { encoding: 'utf8' }).split('\n').filter((l) => l.includes(dir));
+  return out.map((l) => { const m = l.trim().match(/^(\d+)\s+(.*)$/); const a = m[2]; return { pid: +m[1], type: /--type=renderer/.test(a) ? 'renderer' : /--type=gpu-process/.test(a) ? 'gpu' : /--type=/.test(a) ? 'other' : 'browser' }; });
+}
+function footprint(pid) {
+  try { const t = execFileSync('footprint', ['-f', 'bytes', String(pid)], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }); const m = t.match(/phys_footprint:\s*(\d+)/); return m ? +m[1] : 0; } catch { return 0; }
+}
+function mem(dir) {
+  const r = { renderer: 0, gpu: 0, other: 0, browser: 0 };
+  for (const p of procs(dir)) r[p.type] += footprint(p.pid);
+  return r;
+}
+
+async function run(keepcpu) {
+  const dir = mkdtempSync(join(tmpdir(), 'xihu-phone-'));
+  const port = 9600 + Math.floor(Math.random() * 300);
+  const ch = spawn(CHROME, ['--headless=new', '--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', `--remote-debugging-port=${port}`, `--user-data-dir=${dir}`, '--disable-background-timer-throttling', 'about:blank'], { stdio: 'ignore' });
+  let tg; for (let i = 0; i < 80 && !tg; i++) { await sleep(250); try { tg = await (await fetch(`http://localhost:${port}/json`)).json(); } catch {} }
+  const ws = new WebSocket(tg.find((t) => t.type === 'page').webSocketDebuggerUrl); await new Promise((r) => (ws.onopen = r));
+  let id = 0; const pend = {}; ws.onmessage = (m) => { const d = JSON.parse(m.data); if (pend[d.id]) { pend[d.id](d); delete pend[d.id]; } };
+  const send = (method, params = {}) => new Promise((r) => { const i = ++id; pend[i] = r; ws.send(JSON.stringify({ id: i, method, params })); });
+  const ev = async (e) => { const d = (await send('Runtime.evaluate', { expression: e, returnByValue: true })).result; if (d?.exceptionDetails) console.error('页面里出错：', JSON.stringify(d.exceptionDetails).slice(0, 300)); return d?.result?.value; };
+  await send('Emulation.setDeviceMetricsOverride', { width: 360, height: 800, deviceScaleFactor: 3, mobile: true, screenWidth: 360, screenHeight: 800 });
+  await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+  await send('Emulation.setUserAgentOverride', { userAgent: 'Mozilla/5.0 (Linux; Android 13; SM-G981U) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36' });
+  if (THR > 1) await send('Emulation.setCPUThrottlingRate', { rate: THR });
+  await send('Page.enable');
+  await send('Page.addScriptToEvaluateOnNewDocument', { source: `window.__THREE_DEVTOOLS__ = new EventTarget(); window.__three = { scenes: [] };
+    window.__THREE_DEVTOOLS__.addEventListener('observe', (e) => { const o = e.detail; if (o && o.isScene) window.__three.scenes.push(o); });` });
+  const qs = [Q, keepcpu ? 'keepcpu' : ''].filter(Boolean).join('&');
+  const url = BASE + (qs ? (BASE.includes('?') ? '&' : '?') + qs : '');
+  const t0 = Date.now(); await send('Page.navigate', { url });
+  const marks = [], at = (s) => ((Date.now() - t0) / 1000).toFixed(1);
+  if (flag('base')) { await sleep(8000); const m = mem(dir); ch.kill('SIGKILL'); return { marks: [['不进 3D（8 秒后）', at(), m]], peak: { renderer: m.renderer, gpu: m.gpu, sum: m.renderer + m.gpu } }; }
+  let peak = { renderer: 0, gpu: 0, sum: 0 };
+  const sample = () => { const m = mem(dir); const s = m.renderer + m.gpu; if (s > peak.sum) peak = { renderer: m.renderer, gpu: m.gpu, sum: s }; return m; };
+  let stage = 0, first = null, heapEnd = 0;
+  for (let i = 0; i < 1200; i++) {
+    await sleep(1000);
+    const alive = await Promise.race([ev('1'), sleep(15000).then(() => null)]);
+    if (alive !== 1) { marks.push(['页面没反应或被关掉', at(), sample()]); break; }
+    const m = sample();
+    if (stage === 0 && (await ev('!!window.__xihu'))) {
+      marks.push(['画面出来', at(), m]); stage = 1;
+      if (!keepcpu && !flag('nostats')) first = await ev('JSON.stringify({ s: window.__xihu?.memStats?.(), d: (' + deep.toString() + ')(), heap: performance.memory?.usedJSHeapSize })');
+    }
+    if (stage === 1 && (await ev('(window.__timing||[]).some(([l]) => l === "净慈寺外、清树" || l === "后台补景点完")'))) { marks.push(['西湖出齐', at(), m]); stage = 2; }
+    if (await ev('!!window.__xihuAllDone')) { await sleep(3000); marks.push(['全部出齐（3 秒后）', at(), sample()]); await send('HeapProfiler.collectGarbage'); await sleep(1000); heapEnd = await ev('performance.memory?.usedJSHeapSize'); marks.push(['回收垃圾以后', at(), sample()]); break; }
+  }
+  let stats = null;
+  if (keepcpu) stats = await ev('JSON.stringify({ q: window.__quality, s: window.__xihu?.memStats?.(), d: (' + deep.toString() + ')() })'); // 拼字符串：deep 里有模板字符串，不能套在外层模板里
+  ch.kill('SIGKILL'); await sleep(500); try { rmSync(dir, { recursive: true, force: true }); } catch {}
+  if (keepcpu) console.error('keepcpu 这次：', marks.map((m) => m[0] + ' ' + m[1]).join('，'));
+  return { marks, peak, stats: stats && JSON.parse(stats), first: first && JSON.parse(first), heapEnd };
+}
+
+// 按种类拆（在页面里跑）：几何体分“实例化（树、草、石头这类重复的）”和“普通”，按名字粗分树木植被；贴图分程序画的（画布）、照片文件、数据贴图，列最大的几张
+function deep() {
+  const scene = window.__three.scenes.sort((a, b) => b.children.length - a.children.length)[0];
+  const gB = (g) => { let b = g.index ? g.index.array.byteLength : 0; for (const k in g.attributes) b += g.attributes[k].array ? g.attributes[k].array.byteLength : 0; return b; };
+  const seenG = new Set(), seenT = new Map(), cat = {};
+  const add = (k, b) => { cat[k] = (cat[k] || 0) + b; };
+  const veg = /树|tree|Tree|叶|leaf|veg|草|grass|柳|竹|松|bush|灌|林|forest|花/;
+  scene.traverse((o) => {
+    if (!o.geometry) return;
+    let path = ''; for (let p = o; p && p !== scene; p = p.parent) path = (p.name || '') + '/' + path;
+    const g = o.geometry;
+    const kind = o.isInstancedMesh ? '实例化' : '普通';
+    const v = veg.test(path) || veg.test(g.name || '') ? '树木植被' : '其他';
+    if (!seenG.has(g)) { seenG.add(g); add(`几何体·${kind}·${v}`, gB(g)); }
+    if (o.isInstancedMesh) add(`几何体·实例矩阵·${v}`, o.instanceMatrix.array.byteLength);
+    if (o === scene.children.find((c) => c.isMesh && c.geometry?.attributes?.position?.count > 500000)) add('其中主地形', gB(g));
+    for (const m of [].concat(o.material)) { if (!m) continue; for (const k in m) { const t = m[k]; if (t && t.isTexture && !seenT.has(t)) seenT.set(t, path); } }
+  });
+  const tex = [];
+  for (const [t, path] of seenT) {
+    const im = t.image || {}; const w = im.width || 0, h = im.height || 0;
+    const b = w * h * 4 * (t.generateMipmaps !== false && !t.isRenderTargetTexture ? 4 / 3 : 1);
+    const kind = t.isRenderTargetTexture ? '渲染目标' : t.isCompressedTexture ? '压缩' : t.isDataTexture ? '数据' : (im instanceof HTMLCanvasElement || (typeof OffscreenCanvas !== 'undefined' && im instanceof OffscreenCanvas) || t.isCanvasTexture) ? '程序画的' : '照片文件';
+    add('贴图·' + kind, b);
+    tex.push([Math.round(b / 1048576 * 10) / 10, kind, `${w}×${h}`, (t.userData?.srcKey || t.name || (im.src || '').split('/').pop() || '').slice(0, 30), path.split('/').filter(Boolean).slice(0, 2).join('/')]);
+  }
+  tex.sort((a, b) => b[0] - a[0]);
+  const MB = (b) => Math.round(b / 1048576);
+  // 同一张照片（同一个图片对象或同一个文件名）建了几次贴图：three.js 每个贴图对象各传一份上显卡
+  const byImg = new Map(), byName = new Map();
+  for (const [t] of seenT) { const im = t.image; if (!im || !im.src) continue; const n = im.src.split('/').pop().split('?')[0], im0 = im;
+    const w = im.width || 0, h = im.height || 0, b = w * h * 4 * (t.generateMipmaps !== false ? 4 / 3 : 1);
+    const r = byName.get(n) || { n: 0, b: 0, imgs: new Set() }; r.n++; r.b += b; r.imgs.add(im0); byName.set(n, r); }
+  const dup = [...byName].map(([n, r]) => [n, r.n, r.imgs.size, Math.round(r.b / 1048576)]).sort((a, b) => b[3] - a[3]);
+  return { 照片按文件: dup.slice(0, 20), cat: Object.fromEntries(Object.entries(cat).map(([k, v]) => [k, MB(v)])), 贴图张数: seenT.size, 最大的贴图: tex.slice(0, 25) };
+}
+
+console.log(`模拟三星 Galaxy S20（360×800、3 倍像素、触屏，CPU 放慢 ${THR} 倍）· ${BASE} ?${Q}`);
+const a = await run(false);
+console.log('时刻\t秒\t页面进程 MB\t显卡进程 MB\t合计 MB');
+for (const [k, s, m] of a.marks) console.log(`${k}\t${s}\t${MB(m.renderer)}\t${MB(m.gpu)}\t${MB(m.renderer + m.gpu)}`);
+console.log(`最高\t\t${MB(a.peak.renderer)}\t${MB(a.peak.gpu)}\t${MB(a.peak.sum)}`);
+console.log(`JS 堆：全部出齐、回收垃圾以后 ${MB(a.heapEnd)} MB`);
+if (a.first) { console.log(`画面出来那一刻：JS 堆 ${MB(a.first.heap)} MB，程序估算`, JSON.stringify(a.first.s)); console.log('  按种类：', JSON.stringify(a.first.d?.cat), '贴图', a.first.d?.贴图张数, '张'); console.log('  照片按文件：', JSON.stringify(a.first.d?.照片按文件?.slice(0, 8))); console.log('  最大的贴图：', JSON.stringify(a.first.d?.最大的贴图?.slice(0, 12))); }
+if (!flag('nostats')) {
+  const b = await run(true);
+  console.log('程序自己的估算（keepcpu，全部出齐）：', JSON.stringify(b.stats?.s));
+  console.log('按种类：', JSON.stringify(b.stats?.d?.cat), '贴图', b.stats?.d?.贴图张数, '张');
+  console.log('照片按文件（文件、贴图个数、图片对象个数、合计 MB）：'); for (const r of b.stats?.d?.照片按文件 ?? []) console.log('  ' + r.join('  '));
+  console.log('最大的贴图（MB、种类、尺寸、名字、所在块）：'); for (const r of b.stats?.d?.最大的贴图 ?? []) console.log('  ' + r.join('  '));
+}
