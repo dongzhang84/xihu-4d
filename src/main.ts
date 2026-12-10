@@ -3544,7 +3544,7 @@ async function build() {
   let farTrees: { update: (c: THREE.Camera) => void } | null = null; // 精简版远处的树（scene/farTrees.ts）
   let farProxies: { update: (c: THREE.Camera) => void } | null = null; // 精简版远看版（scene/farProxy.ts），全部景点补完以后才有
   const WATCHDOG = ((window as unknown as { __phone?: boolean }).__phone && !query.has('nowatchdog')) || query.has('watchdog');
-  let wdLast = 0, wdSlow = -1; // 手机兜底：上一帧“活动”档的时刻、从什么时候开始一直慢
+  let wdLast = 0, wdSlow = -1, wdBreak = true; // 手机兜底：上一帧“活动”档的时刻、从什么时候开始一直慢
   const lastCamM = new Float64Array(16); // 上一帧镜头（精简版判断在不在拖动，见下面阴影）
   const DBG_NOREFL = query.get('dbg') === 'norefl' || query.get('dbg') === 'none', DBG_NOSHADOW = query.get('dbg') === 'noshadow' || query.get('dbg') === 'none'; // 性能调试：倒影、阴影不更新（2026-12-06，只用来量各占多少）
   /**
@@ -3646,6 +3646,7 @@ async function build() {
     const loading = !(window as unknown as { __xihuReady?: boolean }).__xihuReady;
     const legacy = IDLE_OFF || freezeAt !== undefined || frozen || (loading && (firstFrame || !STREAM || BG_FULL || !autoTier.settled())) || !!demo;
     const mode = idle.tick(legacy);
+    if (!legacy && idle.mode() !== 'full') wdBreak = true; // 手机兜底：降过档（人停下了）就算断开
     if (mode === null) return;
     const full = mode === 'full';
     if (full && pauseStart >= 0) { cloudPaused += t - pauseStart; pauseStart = -1; }
@@ -3674,12 +3675,14 @@ async function build() {
     if (full && !firstFrame && freezeAt === undefined && !frozen && renderer.info.memory.geometries + renderer.info.memory.textures + renderer.info.programs!.length === mem0) autoTier.sample(performance.now() - r0, r0, drawCalls.n - c0);
     else autoTier.skip(); // 不算的帧：下一帧和它之间的间隔也不算（截图工具、冻住画面时不判断，12-08 截图之间的停顿被当成卡，降过一次）
     renderCount++;
-    // 手机兜底：加载完以后，连续 10 秒每帧都超过 0.1 秒（低于 10 帧）就退回静帧（12-10 Part VI 第 4 步）。只看“活动”档连着画的帧（间隔 1 秒以上算断开，
+    // 手机兜底：加载完以后，连续 10 秒每帧都超过 0.1 秒（低于 10 帧）就退回静帧（12-10 Part VI 第 4 步）。只看“活动”档连着画的帧（中间降过档就算断开，
     // 镜头停下以后降档不算），有新东西传上显卡、编着色器的那一帧不算。?nowatchdog 关掉，?watchdog 在电脑上也打开（测试用）
     if (WATCHDOG && full && !firstFrame && freezeAt === undefined && !frozen && (window as unknown as { __xihuReady?: boolean }).__xihuReady) {
-      const now = performance.now(), dt = now - wdLast; wdLast = now;
+      // 中间一直在“活动”档（没降过档）的两帧才算连着，不管隔多久：很慢的手机一帧两三秒也要算进去，人不动降档的空当不算。
+      // 120 Hz 的手机按 60 帧上限隔一圈画一次，也算连着
+      const now = performance.now(), dt = now - wdLast, consec = !wdBreak; wdLast = now; wdBreak = false;
       const fresh = renderer.info.memory.geometries + renderer.info.memory.textures + renderer.info.programs!.length !== mem0;
-      if (dt > 1000 || dt <= 100) wdSlow = -1; else if (!fresh) { if (wdSlow < 0) wdSlow = now; else if (now - wdSlow > 10000) phoneFallback('这台手机跑 3D 太吃力，先看静帧。'); }
+      if (!consec || dt <= 100) wdSlow = -1; else if (!fresh) { if (wdSlow < 0) wdSlow = now - dt; else if (now - wdSlow > 10000) phoneFallback('这台手机跑 3D 太吃力，先看静帧。'); }
     }
   });
   /**
