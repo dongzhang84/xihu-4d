@@ -3747,6 +3747,7 @@ async function build() {
         void exclusive(async () => { jumping = true; try { await runOne(t); } finally { jumping = false; } });
       };
       tmark('开始后台补景点');
+      if (query.has('coreonly')) return; // 量内存用（12-09 手机第 1 步）：只要核心部分，不补别的景点
       for (const t of queue) {
         if (t.done) continue;
         while (busy()) await nextFrame();

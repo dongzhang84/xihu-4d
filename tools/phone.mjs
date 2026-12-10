@@ -2,6 +2,7 @@
 // 内存按系统实际计费（footprint，含显卡），分页面进程（renderer）和显卡进程（gpu），在画面出来、西湖出齐、全部出齐三个时刻各记一次。
 // 再加 keepcpu 开一次，读程序自己的估算（__xihu.memStats）：几何体、贴图、倒影、阴影、画布，各块几何体。
 //   node tools/phone.mjs [--url http://localhost:4179/xihu-4d/] [--q force3d] [--thr 6] [--nostats]
+//   --core：只量画面出来时（网址配 coreonly，不补别的景点），8 秒后回收垃圾再量。做开关实验用：--q 'force3d&coreonly&dbg=none'
 //   --base：不进 3D（手机第 0 步的样子），8 秒后量一次，看浏览器本身占多少
 //   网址自动加 ?force3d（第 0 步以后手机默认不进 3D）
 import { spawn, execFileSync } from 'node:child_process';
@@ -45,7 +46,17 @@ async function run(keepcpu) {
   if (THR > 1) await send('Emulation.setCPUThrottlingRate', { rate: THR });
   await send('Page.enable');
   await send('Page.addScriptToEvaluateOnNewDocument', { source: `window.__THREE_DEVTOOLS__ = new EventTarget(); window.__three = { scenes: [] };
-    window.__THREE_DEVTOOLS__.addEventListener('observe', (e) => { const o = e.detail; if (o && o.isScene) window.__three.scenes.push(o); });` });
+    window.__THREE_DEVTOOLS__.addEventListener('observe', (e) => { const o = e.detail; if (o && o.isScene) window.__three.scenes.push(o); });
+    // 显卡上实际申请了多少（包一层 WebGL2 的分配函数）：贴图按 texStorage2D / texImage2D 的尺寸，缓冲按 bufferData，渲染缓冲按 renderbufferStorage(Multisample)
+    (() => { const G = WebGL2RenderingContext.prototype, B = window.__glBytes = { tex: 0, texN: 0, buf: 0, bufN: 0, rb: 0, big: [] };
+      const bpp = (f) => ({ 0x8058: 4, 0x8C43: 4, 0x1908: 4, 0x8814: 16, 0x881A: 8, 0x822E: 4, 0x8230: 8, 0x8229: 1, 0x822B: 2, 0x88F0: 4, 0x81A6: 3, 0x8CAC: 4, 0x8CAD: 5, 0x81A5: 2, 0x8D48: 1 }[f] || 4);
+      const ts = G.texStorage2D; G.texStorage2D = function (t, lv, f, w, h) { let b = 0, ww = w, hh = h; for (let i = 0; i < lv; i++) { b += ww * hh * bpp(f); ww = Math.max(1, ww >> 1); hh = Math.max(1, hh >> 1); } B.tex += b; B.texN++; if (b > 8e6) B.big.push([w, h, lv, f.toString(16), Math.round(b / 1048576)]); return ts.apply(this, arguments); };
+      const ts3 = G.texStorage3D; G.texStorage3D = function (t, lv, f, w, h, d) { const b = w * h * d * bpp(f) * (lv > 1 ? 4 / 3 : 1); B.tex += b; B.texN++; if (b > 8e6) B.big.push([w, h, d, lv, Math.round(b / 1048576)]); return ts3.apply(this, arguments); };
+      const ti = G.texImage2D; G.texImage2D = function (t, lv, f) { const a = arguments; let w = 0, h = 0; if (a.length >= 8) { w = a[3]; h = a[4]; } else { const s = a[5]; w = s?.width || s?.videoWidth || 0; h = s?.height || s?.videoHeight || 0; } if (lv === 0) { const b = w * h * 4; B.tex += b; B.texN++; if (b > 8e6) B.big.push(['img', w, h, Math.round(b / 1048576)]); } return ti.apply(this, a); };
+      const bd = G.bufferData; G.bufferData = function (t, d) { const b = typeof d === 'number' ? d : d?.byteLength || 0; B.buf += b; B.bufN++; return bd.apply(this, arguments); };
+      const rs = G.renderbufferStorageMultisample; G.renderbufferStorageMultisample = function (t, sm, f, w, h) { B.rb += w * h * bpp(f) * Math.max(1, sm); return rs.apply(this, arguments); };
+      const r1 = G.renderbufferStorage; G.renderbufferStorage = function (t, f, w, h) { B.rb += w * h * bpp(f); return r1.apply(this, arguments); };
+    })();` });
   const qs = [Q, keepcpu ? 'keepcpu' : ''].filter(Boolean).join('&');
   const url = BASE + (qs ? (BASE.includes('?') ? '&' : '?') + qs : '');
   const t0 = Date.now(); await send('Page.navigate', { url });
@@ -53,7 +64,7 @@ async function run(keepcpu) {
   if (flag('base')) { await sleep(8000); const m = mem(dir); ch.kill('SIGKILL'); return { marks: [['不进 3D（8 秒后）', at(), m]], peak: { renderer: m.renderer, gpu: m.gpu, sum: m.renderer + m.gpu } }; }
   let peak = { renderer: 0, gpu: 0, sum: 0 };
   const sample = () => { const m = mem(dir); const s = m.renderer + m.gpu; if (s > peak.sum) peak = { renderer: m.renderer, gpu: m.gpu, sum: s }; return m; };
-  let stage = 0, first = null, heapEnd = 0;
+  let stage = 0, first = null, heapEnd = 0, glEnd = null;
   for (let i = 0; i < 1200; i++) {
     await sleep(1000);
     const alive = await Promise.race([ev('1'), sleep(15000).then(() => null)]);
@@ -61,16 +72,22 @@ async function run(keepcpu) {
     const m = sample();
     if (stage === 0 && (await ev('!!window.__xihu'))) {
       marks.push(['画面出来', at(), m]); stage = 1;
+      if (flag('core')) { // 只量画面出来时（配 ?coreonly）：等 8 秒，回收垃圾，再量
+        await sleep(8000); await send('HeapProfiler.collectGarbage'); await sleep(1500);
+        marks.push(['画面出来 8 秒后、回收垃圾', at(), sample()]); heapEnd = await ev('performance.memory?.usedJSHeapSize');
+        first = await ev('JSON.stringify({ s: window.__xihu?.memStats?.(), d: (' + deep.toString() + ')(), heap: performance.memory?.usedJSHeapSize, gl: window.__glBytes })');
+        break;
+      }
       if (!keepcpu && !flag('nostats')) first = await ev('JSON.stringify({ s: window.__xihu?.memStats?.(), d: (' + deep.toString() + ')(), heap: performance.memory?.usedJSHeapSize })');
     }
     if (stage === 1 && (await ev('(window.__timing||[]).some(([l]) => l === "净慈寺外、清树" || l === "后台补景点完")'))) { marks.push(['西湖出齐', at(), m]); stage = 2; }
-    if (await ev('!!window.__xihuAllDone')) { await sleep(3000); marks.push(['全部出齐（3 秒后）', at(), sample()]); await send('HeapProfiler.collectGarbage'); await sleep(1000); heapEnd = await ev('performance.memory?.usedJSHeapSize'); marks.push(['回收垃圾以后', at(), sample()]); break; }
+    if (await ev('!!window.__xihuAllDone')) { await sleep(3000); marks.push(['全部出齐（3 秒后）', at(), sample()]); await send('HeapProfiler.collectGarbage'); await sleep(1000); heapEnd = await ev('performance.memory?.usedJSHeapSize'); marks.push(['回收垃圾以后', at(), sample()]); glEnd = await ev('JSON.stringify(window.__glBytes)'); break; }
   }
   let stats = null;
   if (keepcpu) stats = await ev('JSON.stringify({ q: window.__quality, s: window.__xihu?.memStats?.(), d: (' + deep.toString() + ')() })'); // 拼字符串：deep 里有模板字符串，不能套在外层模板里
   ch.kill('SIGKILL'); await sleep(500); try { rmSync(dir, { recursive: true, force: true }); } catch {}
   if (keepcpu) console.error('keepcpu 这次：', marks.map((m) => m[0] + ' ' + m[1]).join('，'));
-  return { marks, peak, stats: stats && JSON.parse(stats), first: first && JSON.parse(first), heapEnd };
+  return { marks, peak, stats: stats && JSON.parse(stats), first: first && JSON.parse(first), heapEnd, glEnd: glEnd && JSON.parse(glEnd) };
 }
 
 // 按种类拆（在页面里跑）：几何体分“实例化（树、草、石头这类重复的）”和“普通”，按名字粗分树木植被；贴图分程序画的（画布）、照片文件、数据贴图，列最大的几张
@@ -116,6 +133,8 @@ console.log('时刻\t秒\t页面进程 MB\t显卡进程 MB\t合计 MB');
 for (const [k, s, m] of a.marks) console.log(`${k}\t${s}\t${MB(m.renderer)}\t${MB(m.gpu)}\t${MB(m.renderer + m.gpu)}`);
 console.log(`最高\t\t${MB(a.peak.renderer)}\t${MB(a.peak.gpu)}\t${MB(a.peak.sum)}`);
 console.log(`JS 堆：全部出齐、回收垃圾以后 ${MB(a.heapEnd)} MB`);
+if (a.glEnd) { const g = a.glEnd; console.log(`全部出齐时显卡上申请的（累计）：贴图 ${MB(g.tex)} MB（${g.texN} 次）、缓冲 ${MB(g.buf)} MB（${g.bufN} 次）、渲染缓冲 ${MB(g.rb)} MB`); }
+if (a.first?.gl) { const g = a.first.gl; console.log(`显卡上申请的（累计，没减去释放的）：贴图 ${MB(g.tex)} MB（${g.texN} 次）、缓冲 ${MB(g.buf)} MB（${g.bufN} 次）、渲染缓冲 ${MB(g.rb)} MB · 大的：${JSON.stringify(g.big.slice(0, 15))}`); }
 if (a.first) { console.log(`画面出来那一刻：JS 堆 ${MB(a.first.heap)} MB，程序估算`, JSON.stringify(a.first.s)); console.log('  按种类：', JSON.stringify(a.first.d?.cat), '贴图', a.first.d?.贴图张数, '张'); console.log('  照片按文件：', JSON.stringify(a.first.d?.照片按文件?.slice(0, 8))); console.log('  最大的贴图：', JSON.stringify(a.first.d?.最大的贴图?.slice(0, 12))); }
 if (!flag('nostats')) {
   const b = await run(true);
