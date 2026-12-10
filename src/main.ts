@@ -3520,6 +3520,7 @@ async function build() {
   if (demoMode === 'frames') { const el = document.getElementById('loading'); el?.remove(); loadingMsg(null); return; }
   tmark('build 结束（开始画第一帧）');
   let firstFrame = true;
+  const lastCamM = new Float64Array(16); // 上一帧镜头（精简版判断在不在拖动，见下面阴影）
   const DBG_NOREFL = query.get('dbg') === 'norefl' || query.get('dbg') === 'none', DBG_NOSHADOW = query.get('dbg') === 'noshadow' || query.get('dbg') === 'none'; // 性能调试：倒影、阴影不更新（2026-12-06，只用来量各占多少）
   /**
    * 自动降档（2026-12-08 Part IX 的 F）：跑起来以后一帧画得太慢，就降一档（高 → 中 → 低）。12-09 起降错了能升回来，最多回到开场判断的那一档。
@@ -3632,7 +3633,12 @@ async function build() {
     if (full && renderCount % 60 === 0) perf.tag(scene); // 不分批、杭州城等别的路径加进来的东西也挂上图层（挂过的跳过）
     const skipRefl = perf.beforeRender(full); // B 远处阴影该不该画这一帧、D 小东西进不进倒影、E 这一帧倒影更不更新
     reflections.paused = !full || DBG_NOREFL || skipRefl;
-    renderer.shadowMap.autoUpdate = full && !DBG_NOSHADOW;
+    // 手机精简版（?lite）：拖动、转镜头的时候不重画阴影图，停下来再画（12-10 Part VI 第 2 节第 1 项）。太阳不动，没重画的阴影图
+    // 和它自己的投影矩阵一起留着，地上的影子位置照旧对，只是镜头转到原来阴影图外面的地方暂时没有影子，停下来那一帧补上。
+    // 按手机速度模拟，拖动时每帧少画约四成（断桥 2471 → 1536 次）。?liveshadow 照旧每帧画
+    let camMoving = false;
+    if (LITE && !query.has('liveshadow')) { camera.updateMatrixWorld(); const e = camera.matrixWorld.elements; camMoving = e.some((v, i) => Math.abs(v - lastCamM[i]) > 1e-6); lastCamM.set(e); }
+    renderer.shadowMap.autoUpdate = full && !DBG_NOSHADOW && !camMoving;
     compass.update();
     if (full) csm.update();
     const r0 = performance.now(), c0 = drawCalls.n, mem0 = renderer.info.memory.geometries + renderer.info.memory.textures + renderer.info.programs!.length;
