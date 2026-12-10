@@ -42,7 +42,7 @@ function stoneTex(): Record<string, THREE.MeshStandardMaterial> {
     const im = t.image as HTMLImageElement, c = document.createElement('canvas'); c.width = im.width; c.height = im.height;
     const g = c.getContext('2d')!; g.drawImage(im, 0, 0); const d = g.getImageData(0, 0, c.width, c.height), p = d.data;
     for (let i = 0; i < p.length; i += 4) { const l = 0.3 * p[i] + 0.59 * p[i + 1] + 0.11 * p[i + 2]; p[i] = l * 0.97; p[i + 1] = l * 0.99; p[i + 2] = l; }
-    g.putImageData(d, 0, 0); (t as THREE.Texture).image = c; t.needsUpdate = true;
+    g.putImageData(d, 0, 0); (t as THREE.Texture).source = new THREE.Source(c); t.needsUpdate = true; // 另建一份图片数据：同一张 deck.jpg 别处共用同一份（scene/sharedTextures.ts），直接换 t.image 会把别处也染成青灰（12-10 查出）
   }), nor = L.load(`${base}textures/stone/deck_nor.jpg`);
   for (const t of [map, nor]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; }
   map.colorSpace = THREE.SRGBColorSpace;
