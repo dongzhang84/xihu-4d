@@ -1,7 +1,7 @@
 // 加载时间和加载时卡不卡（2026-12-08 Part VII 第 1、2 步）。口径按 Part VII 第 2 节：画面出来（第一帧真画完）、西湖出齐、全部出齐，
 // 都从开始打开网址算（含下载）。加载过程中每帧都请程序重画（像用户一直在拖），记帧间隔：中位数、超过 0.2 / 0.5 秒的停顿，
 // 每次停顿对到当时正在做的那一步（__timing 里停顿开始以后的第一笔；杭州城里面按 __cityTiming 再细分）。
-//   node tools/loadtime.mjs [--url http://localhost:4179/xihu-4d/ | --online] [--thr 4] [--size 1366x768] [--dpr 1] [--quality mid] [--runs 2] [--stalls]
+//   node tools/loadtime.mjs [--url http://localhost:4179/xihu-4d/ | --online] [--thr 4] [--size 1366x768] [--dpr 1] [--quality mid] [--runs 2] [--stalls] [--mobile] [--net 4g|3g]
 //   --online：从线上 https://dongzhang84.github.io/xihu-4d/ 打开
 //   --stalls：列出每次超过 0.2 秒的停顿和对到的那一步
 //   --idle：不请程序重画（像打开以后人不动，12-09 第 2 步加）。这时帧间隔只是程序自己画的帧，不代表拖起来卡不卡
@@ -30,7 +30,10 @@ async function once() {
     const send = (method, params = {}) => new Promise((r) => { const i = ++id; pend[i] = r; ws.send(JSON.stringify({ id: i, method, params })); setTimeout(() => r({}), 60000); });
     const ev = async (e) => { const r = (await send('Runtime.evaluate', { expression: e, returnByValue: true })).result; if (r?.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 300)); return r?.result?.value; };
     await send('Page.enable'); await send('Network.enable'); await send('Network.setCacheDisabled', { cacheDisabled: true });
-    await send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: DPR, mobile: false });
+    await send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: DPR, mobile: flag('mobile') });
+    if (flag('mobile')) await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+    // --net 4g：手机 4G 网络（下行 12 Mbps、上行 3 Mbps、来回 70 毫秒，12-10 加），--net 3g：下行 1.6 Mbps、来回 150 毫秒
+    { const N = { '4g': [12, 3, 70], '3g': [1.6, 0.75, 150] }[opt('net', '')]; if (N) await send('Network.emulateNetworkConditions', { offline: false, downloadThroughput: N[0] * 125000, uploadThroughput: N[1] * 125000, latency: N[2] }); }
     if (THR > 1) await send('Emulation.setCPUThrottlingRate', { rate: THR });
     // 帧间隔记录：程序挂上 __xihu 以后，每个 rAF 请它重画一次（像用户一直在拖），记 rAF 时刻
     await send('Page.addScriptToEvaluateOnNewDocument', { source: `
