@@ -928,6 +928,10 @@ async function build() {
   // ?stream（2026-12-06 性能 Part IV 小步 5，用户选做法 C）：第一帧之前只生成核心部分，其余景点（连同它们改地形、清树）第一帧以后在后台一个个补。用户看过再改成默认
   // 12-07 用户：“把 ?stream 并入到 main”——改成默认。?nostream 走原来的做法（西湖全部生成完才给看，杭州城后补）对照用；?nostage、?demo 一口气生成完
   const STREAM = !query.has('nostream') && !query.has('demo') && !query.has('nostage');
+  // 手机精简版（2026-12-09 手机精简 3D 和加载 Part V 第 6 节 A 项）：?lite 只生成西湖和湖边，杭州城和山里、远处的景点不生成。
+  // 这些景点的标签照样显示，点了提示“这一处请用电脑看”（第三方建议、用户同意：手机用户知道电脑上还有更多）
+  const LITE = STREAM && query.has('lite');
+  const LITE_SKIP = new Set(['杭州城', '灵隐寺', '韬光寺', '北高峰', '灵隐到韬光接路', '下天竺', '中天竺', '上天竺', '三天竺', '龙井', '六和塔', '钱塘江', '六和塔上山路', '之江大学', '三生石', '昭庆寺', '于谦墓']);
   // 张公祠也进核心（2026-12-07 第二方测：它补上来时削低北岸、断桥碑亭在开场画面前面往下沉约一米。用户：“只修碑亭”）
   const STREAM_CORE = new Set(['平湖秋月', '等后台太湖石', '三潭印月', '湖心亭、阮公墩', '保俶塔', '保俶塔周边', '雷峰塔、南屏碑亭', '张公祠']);
   const later: { name: string; run: () => Promise<void> }[] = [];
@@ -2869,7 +2873,10 @@ async function build() {
 
   // 景点标签栏：两级，分组在 scene/tabGroups.ts（2026-12-04：按区域 + 西湖十景 + 名园）
   const overview = { position: V(700, 2200, 3000), target: V(-600, 0, 1300) };
+  const liteSkipped = (name: string) => LITE && LITE_SKIP.has(STREAM_TAB_TASK[name] ?? name);
+  const liteSay = () => { toast.textContent = '这一处请用电脑看'; toast.style.opacity = '1'; clearTimeout(toastTimer); toastTimer = window.setTimeout(() => (toast.style.opacity = '0'), 2500); };
   const goTo = (name: string) => {
+    if (liteSkipped(name)) return liteSay();
     jumpTo(name);
     if (name === '全景') return nav.flyTo(overview.position, overview.target, '全景');
     const l = landmarks.find((x) => x.name === name);
@@ -2888,6 +2895,7 @@ async function build() {
       nav.flyTo(V(cx + span * 0.5, span * 0.42, cz + span * 1.1), V(cx, 0, cz), null);
     },
     item(_g, key, label) {
+      if (liteSkipped(key) || liteSkipped(label)) return liteSay();
       jumpTo(key); if (label !== key) jumpTo(label);
       const v = tabViews.get(key);
       if (v) nav.flyTo(V(...v.position), V(...v.target), label); else goTo(key);
@@ -3720,7 +3728,7 @@ async function build() {
         onDone: (name) => { if (name === cityWant) { cityWant = null; cityUrgent = false; } cityItemsDone++; cityFrac(0.5 + 0.5 * cityItemsDone / cityN); },
       };
       const queue: Task[] = [...later.map((t) => ({ ...t, done: false })),
-        { name: '杭州城', done: false, run: async () => { tmark('开始生成杭州城（西湖已能拖动）'); await buildCityStage(cityYield, cityHooks); tmark('杭州城'); } }];
+        { name: '杭州城', done: false, run: async () => { tmark('开始生成杭州城（西湖已能拖动）'); await buildCityStage(cityYield, cityHooks); tmark('杭州城'); } }].filter((t) => !LITE || !LITE_SKIP.has(t.name)); // ?lite：不生成的直接不排队
       const byName = new Map(queue.map((t) => [t.name, t] as const));
       wlTotal = queue.filter((t) => t.name !== '杭州城').reduce((a, t) => a + msOf(t.name), 0);
       const finish = (name: string) => {
