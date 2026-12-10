@@ -3491,46 +3491,73 @@ async function build() {
   let firstFrame = true;
   const DBG_NOREFL = query.get('dbg') === 'norefl' || query.get('dbg') === 'none', DBG_NOSHADOW = query.get('dbg') === 'noshadow' || query.get('dbg') === 'none'; // 性能调试：倒影、阴影不更新（2026-12-06，只用来量各占多少）
   /**
-   * 自动降档（2026-12-08 Part IX 的 F）：跑起来以后一帧画得太慢，就降一档（高 → 中 → 低），只降不升。
+   * 自动降档（2026-12-08 Part IX 的 F）：跑起来以后一帧画得太慢，就降一档（高 → 中 → 低）。12-09 起降错了能升回来，最多回到开场判断的那一档。
    * 看三样，取大的：
    * - 按“画一次要多久”估整个场景一帧要多久：renderer.render 花的时间 ÷ 这一帧画了几次 × 这一档景点补齐以后大约画几次（高 1.5 万、中 6000）。
    *   加载早期景点没补齐，一帧画得少、看着不慢（12-08 第一版按 render 时间判，普通电脑模拟到第 39 秒才降），按每次的成本估，开场几秒就看得出机器快慢
    * - renderer.render 实际花多久（不含后台生成）
    * - 全部出齐以后两帧之间隔多久（显卡慢时 render 很快返回，要看间隔）
-   * 每 12 帧取一次中位数，连续两次超过门槛才降，降完 2 秒内不再判断（慢电脑上一帧 0.2–0.3 秒，12 帧就 3 秒）。从高档降时估一下中档够不够快，不够直接到低档。?quality= 指定了档位、?noauto、演示片都不降。
+   * 每 12 帧取一次中位数，连续三次超过门槛才降（12-09 由两次改），降完 2 秒内不再判断。全部出齐以后不外推、只看实际，降错了能升回来（12-09，见下面 sample 里）（慢电脑上一帧 0.2–0.3 秒，12 帧就 3 秒）。从高档降时估一下中档够不够快，不够直接到低档。?quality= 指定了档位、?noauto、演示片都不降。
    * 门槛：高 → 中 看 ?autoHigh（默认 90 毫秒，约 11 帧），中 → 低 看 ?autoMid（默认 50 毫秒，20 帧）。
    * 用户的电脑高档主要视角 15–19 帧，12-08 实量这个数是 50–62 毫秒，离 90 还有余地，不会被降（用户的电脑画质不动）。普通电脑模拟高档约 230 毫秒
    */
   const drawCalls = { n: 0 }; // 一帧画了几次（含阴影、倒影；renderer.info 每次 render 都清零，嵌套的倒影会把主画面的数清掉，只能自己数）
   { const f0 = renderer.renderBufferDirect.bind(renderer); renderer.renderBufferDirect = (...a: Parameters<typeof f0>) => { drawCalls.n++; return f0(...a); }; }
   const autoTier = (() => {
-    let tier = QUALITY, over = 0, holdUntil = 0, lastAt = 0;
-    const rs: number[] = [], gaps: number[] = [], per: number[] = [];
+    let tier = QUALITY, over = 0, under = 0, holdUntil = 0, lastAt = 0, quietUntil = 0, downs = 0;
+    const START = QUALITY, ORDER = ['low', 'mid', 'high'] as const, DPR0 = renderer.getPixelRatio();
+    const rs: number[] = [], gaps: number[] = [], per: number[] = [], cs: number[] = [];
     const on = !QUALITY_Q && !demo && !query.has('noauto');
     const TH = { high: qn('autoHigh', 90), mid: qn('autoMid', 50), low: Infinity } as Record<typeof QUALITY, number>;
     const FULL_CALLS = { high: 15000, mid: 6000, low: 4000 } as Record<typeof QUALITY, number>; // 12-08 实量：主要视角全开 1.3–1.6 万次，中档平均约 6000，低档约 4000
     const med = (a: number[]) => { const b = [...a].sort((x, y) => x - y); return b[b.length >> 1] ?? 0; };
     const st = { tier, last: 0, log: [] as string[] }; // last：最近一次量到的一帧毫秒数（看门槛定得对不对）
     (window as unknown as { __autoTier: unknown }).__autoTier = st;
+    // 不该算的帧（2026-12-09 手机精简 3D 和加载 Part I 第 1 步，第三方意见）：页面在后台、窗口没焦点、窗口改大小或挪屏以后 2 秒、
+    // 镜头飞行中和飞完 1.5 秒。这些时候慢一阵子不是机器慢
+    let blurred = false, flyEnd = 0;
+    const quiet = (ms: number) => { quietUntil = Math.max(quietUntil, performance.now() + ms); };
+    window.addEventListener('blur', () => { blurred = true; });
+    window.addEventListener('focus', () => { blurred = false; quiet(2000); });
+    window.addEventListener('resize', () => quiet(2000));
+    document.addEventListener('visibilitychange', () => quiet(2000));
+    const set = (next: typeof QUALITY, at: number, m: number) => {
+      st.log.push(`${Math.round(at / 100) / 10} 秒：一帧 ${Math.round(m)} 毫秒，${tier} → ${next}`);
+      console.log('[自动降档]', st.log[st.log.length - 1]);
+      tier = next; st.tier = tier;
+      perf.apply(fxWithQuery(TIER_FX[tier], query));
+      if (!(DPR_Q > 0)) renderer.setPixelRatio(tier === 'high' ? DPR0 : 1);
+      over = 0; under = 0; rs.length = 0; gaps.length = 0; per.length = 0; cs.length = 0; lastAt = 0;
+    };
     return {
       skip() { lastAt = 0; },
       sample(ms: number, at: number, calls: number) {
+        if (nav.flying) flyEnd = at;
+        if (blurred || document.hidden || at < quietUntil || at - flyEnd < 1500) { lastAt = 0; return; }
         if (at < holdUntil) { lastAt = at; return; }
-        rs.push(Math.max(ms, calls > 200 ? ms / calls * FULL_CALLS[tier] : 0)); if (calls > 200) per.push(ms / calls); if (lastAt && at - lastAt < 1500) gaps.push(at - lastAt); lastAt = at;
+        const allDone = !!(window as unknown as { __xihuAllDone?: boolean }).__xihuAllDone;
+        // 全部出齐以前按“画一次要多久 × 补齐以后大约画几次”估（景点没补齐，一帧画得少，看着不慢）。
+        // 全部出齐以后场景是完整的，只看实际：12-09 查出来，龙井、灵隐寺这类画得少但每次画得重的视角，外推估成 90–105 毫秒，
+        // 实际只要 17–35 毫秒，用户的电脑开大窗口就是这样被误降的
+        rs.push(allDone ? ms : Math.max(ms, calls > 200 ? ms / calls * FULL_CALLS[tier] : 0)); cs.push(calls); if (calls > 200) per.push(ms / calls); if (lastAt && at - lastAt < 1500) gaps.push(at - lastAt); lastAt = at;
         if (rs.length < 12) return;
-        const m = Math.max(med(rs), (window as unknown as { __xihuAllDone?: boolean }).__xihuAllDone ? med(gaps) : 0);
-        const pc = med(per); rs.length = 0; gaps.length = 0; per.length = 0; st.last = Math.round(m);
-        if (!on || tier === 'low') return; // 指定了档位：只量不降
+        const m = Math.max(med(rs), allDone ? med(gaps) : 0);
+        const pc = med(per), mc = med(cs); rs.length = 0; gaps.length = 0; per.length = 0; cs.length = 0; st.last = Math.round(m);
+        if (!on) return; // 指定了档位：只量不降
+        // 升回来：降过档、全部出齐以后，在画得多的视角上（绘制次数够这一档的一半，灵隐寺、郭庄这类轻视角不算），按“这一档实际 × 上一档大约慢几倍”
+        // 估上一档，连续 4 次低于上一档门槛就升一档，最多回到开场那一档。倍数按 12-09 两台机器实量取偏保守的：低 → 中 1.8，中 → 高 2。
+        // 用户的电脑低档断桥 24 毫秒估 43、中档 33 估 66，能升回去。普通电脑低档主要视角 48–68 毫秒估 86 以上，不升。降过 3 次不再升（免得来回跳）
+        const up = ORDER[ORDER.indexOf(tier) + 1], UPX = { mid: 1.8, high: 2 } as Record<string, number>;
+        if (up && ORDER.indexOf(up) <= ORDER.indexOf(START) && allDone && downs < 3 && mc >= FULL_CALLS[tier] / 2) {
+          under = m * UPX[up] < TH[up] ? under + 1 : 0;
+          if (under >= 4) { set(up, at, m); holdUntil = at + 5000; return; }
+        }
+        if (tier === 'low') return;
         over = m > TH[tier] ? over + 1 : 0;
-        if (over < 2) return;
-        over = 0; holdUntil = at + 2000;
-        // 高档降的时候按每次成本估一下中档：中档也过不了门槛就直接到低档（慢电脑少等一轮，12-08 第二版高 → 中 → 低 要 13 秒）
-        const next = tier === 'high' && pc * FULL_CALLS.mid <= TH.mid ? 'mid' : 'low';
-        st.log.push(`${Math.round(at / 100) / 10} 秒：一帧 ${Math.round(m)} 毫秒，${tier} → ${next}`);
-        console.log('[自动降档]', st.log[st.log.length - 1]);
-        tier = next; st.tier = tier;
-        perf.apply(fxWithQuery(TIER_FX[tier], query));
-        if (!(DPR_Q > 0)) renderer.setPixelRatio(1);
+        if (over < 3) return; // 连续 3 次超过门槛才降（原来 2 次，12-09 定稳一些）
+        holdUntil = at + 2000; downs++;
+        // 高档降的时候按每次成本估一下中档：中档也过不了门槛就直接到低档
+        set(tier === 'high' && pc * FULL_CALLS.mid <= TH.mid ? 'mid' : 'low', at, m);
       },
     };
   })();
