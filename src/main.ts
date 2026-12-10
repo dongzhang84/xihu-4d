@@ -189,7 +189,9 @@ renderer.setPixelRatio(DPR_Q > 0 ? DPR_Q : QUALITY !== 'high' ? 1 : Math.min(win
 // 数据压缩（省内存第 4 项）：?compress 打开（用户 review 以前先不改默认）
 const COMPRESS = new URLSearchParams(location.search).has('compress');
 // 几何数据传上显卡时做个标记（省内存第 2 项）：全部出齐以后，已经传上去的在 JS 里那份可以放掉
-(THREE.BufferAttribute.prototype as unknown as { onUploadCallback: () => void }).onUploadCallback = function (this: { __up?: boolean }) { this.__up = true; };
+// 2026-12-10：同时记下传上去的是第几版。改过还没传的（version 比传上去的新）不能当场放，否则下一帧要传时长度对不上，每帧报错、画面停住
+(THREE.BufferAttribute.prototype as unknown as { onUploadCallback: () => void }).onUploadCallback = function (this: { __up?: boolean; __upV?: number; version: number }) { this.__up = true; this.__upV = this.version; };
+const upToDate = (a: THREE.BufferAttribute) => { const u = a as unknown as { __up?: boolean; __upV?: number }; return !!u.__up && u.__upV === a.version; };
 // 显卡掉线（2026-12-07 第二方测出）：手机切后台、内存紧时浏览器会清掉显卡里的东西，再让网页重传。全部出齐以后 JS 那份已经放掉（releaseCpuCopies），
 // 传不回去，画面会坏（天空黑、湖没了、建筑不见）。这时提示一句、自动刷新页面。一分钟内已经自动刷新过一次的不再自动刷（免得内存特别紧的手机一直刷），改成点一下刷新
 let cpuReleased = false;
@@ -3676,11 +3678,24 @@ async function build() {
       const pickKeep = pickGeo.has(g) ? new Set<THREE.BufferAttribute | null>([g.getAttribute('position') as THREE.BufferAttribute, g.index]) : null;
       for (const a of attrs) {
         if (pickKeep?.has(a)) continue;
-        if ((a as unknown as { __up?: boolean }).__up) geoMB += freeAttr(a);
+        if (upToDate(a)) geoMB += freeAttr(a);
         else { a.onUploadCallback = function (this: THREE.BufferAttribute) { freeAttr(this); }; geoLater++; }
       }
       geoN++;
     });
+    // 主地形和灵隐、刘庄局部地面（2026-12-10 手机第 2 步 F 项）：整块留着是为了镜头不钻地、双击落点，只用得到位置和三角形索引。
+    // 法线、颜色、混合权重只有生成时各景点改地形要读写，全部出齐以后没人再碰，传上显卡就放（主地形约 30 MB，刘庄约 10 MB）。
+    // 还原法线的函数拿着一份法线底本（约 9 MB），也不再用了，一起放掉
+    for (const g of keepGeo) {
+      if (g !== terrain.mesh.geometry && ![lingyin, liuzhuang].some((p) => (p?.children[0] as THREE.Mesh | undefined)?.geometry === g)) continue;
+      for (const [k, a] of Object.entries(g.attributes) as [string, THREE.BufferAttribute][]) {
+        if (k === 'position' || a.usage !== THREE.StaticDrawUsage || (a as unknown as { isInterleavedBufferAttribute?: boolean }).isInterleavedBufferAttribute) continue;
+        if (upToDate(a)) geoMB += freeAttr(a);
+        else { a.onUploadCallback = function (this: THREE.BufferAttribute) { freeAttr(this); }; geoLater++; }
+      }
+    }
+    for (const p of [lingyin, liuzhuang]) if (p) delete p.userData.restoreNormals;
+    for (const k of ['__liuSeam', '__liuMismatch', '__liuT', '__lingyinContact', '__lingyinSeam']) delete (window as unknown as Record<string, unknown>)[k];
     // 画布：按画布分组，组里每张贴图都传上显卡了才放（还没传的每 2 秒再看一次）
     const groups = new Map<HTMLCanvasElement, Set<THREE.Texture>>();
     scene.traverse((o) => {
