@@ -28,14 +28,15 @@ export interface IdleOptions {
 }
 
 export function createIdleRender(camera: THREE.PerspectiveCamera, opts: IdleOptions, target?: THREE.Vector3, viewHeight: () => number = () => innerHeight) {
-  let lastActive = performance.now(), lastFrame = -Infinity;
+  let lastActive = performance.now(), lastFrame = -Infinity, kicks = 0;
   const invalidate = () => { lastActive = performance.now(); };
   for (const ev of ['pointerdown', 'pointermove', 'pointerup', 'wheel', 'keydown', 'touchstart', 'resize'] as const) addEventListener(ev, invalidate, { passive: true });
   document.addEventListener('visibilitychange', invalidate);
   // 资源晚到（贴图、模型异步加载完）：画面要更新
   const lm = THREE.DefaultLoadingManager, p0 = lm.onProgress, l0 = lm.onLoad;
-  lm.onProgress = (...a) => { invalidate(); p0?.(...a); };
-  lm.onLoad = () => { invalidate(); l0?.(); };
+  // 12-09 第 2 步：贴图到了只要重画两帧（kick），不再当成“有动静”。原来每到一张就全速 1 秒、低频 9 秒，后台补景点时一路陆续到，人不动也一直在画
+  lm.onProgress = (...a) => { kicks = Math.max(kicks, 2); p0?.(...a); };
+  lm.onLoad = () => { kicks = Math.max(kicks, 2); l0?.(); };
 
   // 镜头这一帧在屏幕上动了几个像素：转动角度 ÷ 每像素的角度，平移 ÷ 到注视点的距离 ÷ 每像素的角度。视角、宽高比、缩放一变就算动
   const pPos = new THREE.Vector3().copy(camera.position), pQ = new THREE.Quaternion().copy(camera.quaternion);
@@ -53,6 +54,8 @@ export function createIdleRender(camera: THREE.PerspectiveCamera, opts: IdleOpti
 
   return {
     invalidate,
+    /** 只要求画 n 帧全套（不算“有动静”，画完照旧按停了多久走）。后台补上一个景点时用：人没在动，就画两帧让它带着阴影、倒影出来，不用连着全速画（2026-12-09 第 2 步） */
+    kick(n = 2) { kicks = Math.max(kicks, n); },
     /** 现在处在哪一档（不考虑帧率上限），调试用 */
     mode(now = performance.now()): IdleMode {
       const idle = now - lastActive;
@@ -64,7 +67,8 @@ export function createIdleRender(camera: THREE.PerspectiveCamera, opts: IdleOpti
      */
     tick(forceFull: boolean, now = performance.now()): IdleMode | null {
       if (camChanged()) invalidate();
-      if (forceFull) { lastActive = lastFrame = now; return 'full'; } // 一律全速期间都算有动静：加载完、截图冻结解除以后先全速 1 秒，再降
+      if (forceFull) { lastActive = lastFrame = now; return 'full'; }
+      if (kicks > 0) { kicks--; lastFrame = now; return 'full'; } // 一律全速期间都算有动静：加载完、截图冻结解除以后先全速 1 秒，再降
       const m = this.mode(now);
       if (m === 'stop') return null;
       const fps = m === 'full' ? opts.maxFps : opts.lowFps;

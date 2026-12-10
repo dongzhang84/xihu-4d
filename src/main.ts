@@ -342,7 +342,8 @@ const TZ_REFLECT = 8; /* 三天竺门前溪、池单独一面镜子的图层（2
 const LY_GRASS = 40000; /* 灵隐寺周边草丛株数（设计页同密度；?lygrass=N 调试对照） */
 /** 城里能站人的面（路面、河水面）有多高：相机限高用，杭州城建好以后换成 city.userData.surfaceAt */
 let citySurfaceAt: (x: number, z: number) => number = () => -Infinity;
-const tmark = (label: string) => timing.push([label, Math.round(performance.now())]);
+let afterMark = () => {}; // 记一笔以后要做的（后台补完一个景点：画两帧让它出来，见 idle.kick）
+const tmark = (label: string) => { timing.push([label, Math.round(performance.now())]); afterMark(); };
 /** 加载提示（index.html 的 #loading-msg：标题、进度条、当前步骤）：给文字就换步骤那一行，frac（0–1）给了就推进度条，null 就淡出 */
 function loadingMsg(text: string | null, frac?: number) {
   const el = document.getElementById('loading-msg');
@@ -936,9 +937,15 @@ async function build() {
   // 一帧 1–2 秒，下一段就跟着一口气算 1–2 秒
   const SLICE_CAP = query.has('slicecap') ? +query.get('slicecap')! : 500;
   let sliceWait = 0, sliceEnd = 0;
+  // 人没在动、这一阵不全速画的时候（12-09 第 2 步），让一下不用等一帧：交出去一个任务的空就够处理鼠标键盘、到点的低频帧，不然每 40 毫秒白等 16 毫秒
+  let quietBg = () => false;
+  const mc = new MessageChannel(), mcQ: (() => void)[] = [];
+  mc.port1.onmessage = () => mcQ.shift()?.();
+  const taskYield = () => new Promise<void>((r) => { mcQ.push(r); mc.port2.postMessage(0); });
   const streamSlice = () => {
     const t0 = performance.now();
     if (t0 - sliceEnd < Math.min(sliceWait, SLICE_CAP)) return Promise.resolve();
+    if (quietBg()) return taskYield().then(() => { sliceEnd = performance.now(); sliceWait = sliceEnd - t0; });
     return new Promise<void>((r) => requestAnimationFrame(() => setTimeout(() => { sliceEnd = performance.now(); sliceWait = sliceEnd - t0; r(); }, 0)));
   };
   /** 插队时要先做的（小步 6）：等后台太湖石、孤山路和灵隐到韬光接路要用郭庄那时存的 dem0、读俞楼孤山公园放鹤亭灵隐的局部地面 */
@@ -2898,8 +2905,11 @@ async function build() {
   // 按需渲染（2026-12-04，docs/proposal-gpu-2026-12-04.md）：停下 1 秒降到每秒 10 帧（只画主画面），10 秒后定格；?idle=off 回到原来每帧全套画
   const qn = (k: string, d: number) => (query.get(k) !== null && Number.isFinite(Number(query.get(k))) ? Number(query.get(k)) : d);
   const IDLE_OFF = query.get('idle') === 'off';
+  const BG_FULL = query.has('bgfull');
   const idle = createIdleRender(camera, { lowAfter: qn('idleLow', 1000), stopAfter: qn('idleStop', 10000), lowFps: qn('lowFps', 10), maxFps: qn('maxFps', 60) }, controls.target, () => renderer.domElement.clientHeight);
   // 不监听 OrbitControls 的 change：它的门槛极小，松手后阻尼惯性每帧都发，会一直拉回全速（12-04 第三方复测）。镜头动没动由 idle 按屏幕像素判断
+  afterMark = () => idle.kick();
+  quietBg = () => !BG_FULL && !IDLE_OFF && idle.mode() !== 'full' && autoTier.settled();
   let renderCount = 0; // 实际画了几帧（按需渲染以后帧回调次数不等于画的帧数，测帧率用这个）
   // 黑瓦等材质：three.js 里没自带环境贴图的材质一律用场景天光强度，材质上的 envMapIntensity 不起作用。
   // 带 userData.envScale 的材质改成自带环境贴图、天光按比例降（屋面朝天，天光照上去泛蓝；杭州是黑瓦）
@@ -3504,7 +3514,7 @@ async function build() {
   const drawCalls = { n: 0 }; // 一帧画了几次（含阴影、倒影；renderer.info 每次 render 都清零，嵌套的倒影会把主画面的数清掉，只能自己数）
   { const f0 = renderer.renderBufferDirect.bind(renderer); renderer.renderBufferDirect = (...a: Parameters<typeof f0>) => { drawCalls.n++; return f0(...a); }; }
   const autoTier = (() => {
-    let tier = QUALITY, over = 0, under = 0, holdUntil = 0, lastAt = 0, quietUntil = 0, downs = 0;
+    let tier = QUALITY, over = 0, under = 0, holdUntil = 0, lastAt = 0, quietUntil = 0, downs = 0, wins = 0;
     const START = QUALITY, ORDER = ['low', 'mid', 'high'] as const, DPR0 = renderer.getPixelRatio();
     const rs: number[] = [], gaps: number[] = [], per: number[] = [], cs: number[] = [];
     const on = !QUALITY_Q && !demo && !query.has('noauto');
@@ -3530,6 +3540,8 @@ async function build() {
       over = 0; under = 0; rs.length = 0; gaps.length = 0; per.length = 0; cs.length = 0; lastAt = 0;
     };
     return {
+      /** 开场判断做完没有：判断过 4 轮（约 48 帧）或已经到低档，或指定了档位。做完以前加载期间照旧全速画，好让它早点看出机器慢（12-09 第 2 步） */
+      settled: () => !on || tier === 'low' || wins >= 4,
       skip() { lastAt = 0; },
       sample(ms: number, at: number, calls: number) {
         if (nav.flying) flyEnd = at;
@@ -3541,6 +3553,7 @@ async function build() {
         // 实际只要 17–35 毫秒，用户的电脑开大窗口就是这样被误降的
         rs.push(allDone ? ms : Math.max(ms, calls > 200 ? ms / calls * FULL_CALLS[tier] : 0)); cs.push(calls); if (calls > 200) per.push(ms / calls); if (lastAt && at - lastAt < 1500) gaps.push(at - lastAt); lastAt = at;
         if (rs.length < 12) return;
+        wins++;
         const m = Math.max(med(rs), allDone ? med(gaps) : 0);
         const pc = med(per), mc = med(cs); rs.length = 0; gaps.length = 0; per.length = 0; cs.length = 0; st.last = Math.round(m);
         if (!on) return; // 指定了档位：只量不降
@@ -3581,7 +3594,10 @@ async function build() {
     // 不许钻到地下：相机至少在地面（或水面）以上 1.5 米，目标点不低于地面。
     // 否则往下一拖就进了山体，从背面看山是透明的，只剩树浮在空中（用户 2026-12-01）
     keepCamAboveGround();
-    const legacy = IDLE_OFF || freezeAt !== undefined || frozen || !(window as unknown as { __xihuReady?: boolean }).__xihuReady || !!demo;
+    // 后台补景点期间（2026-12-09 手机精简 3D 和加载 第 2 步）：原来一直全速画，人不动也画，普通电脑模拟上 70 秒里有 17 秒花在画帧上。
+    // 现在开场判断做完以后就和加载完一样按需画：人在动全速，停下 1 秒每秒 10 帧，10 秒后定格。补上一个景点画两帧全套（tmark → idle.kick）。?bgfull 回到原来一直全速
+    const loading = !(window as unknown as { __xihuReady?: boolean }).__xihuReady;
+    const legacy = IDLE_OFF || freezeAt !== undefined || frozen || (loading && (firstFrame || !STREAM || BG_FULL || !autoTier.settled())) || !!demo;
     const mode = idle.tick(legacy);
     if (mode === null) return;
     const full = mode === 'full';
@@ -3675,7 +3691,7 @@ async function build() {
     window.addEventListener('wheel', touch, { capture: true, passive: true });
     window.addEventListener('keydown', touch, true);
     const busy = () => pressing || nav.flying || performance.now() - lastInput < 800;
-    const yieldBusy = async () => { await nextFrame(); while (busy()) await nextFrame(); }; // 杭州城分段之间也一样
+    const yieldBusy = async () => { await (quietBg() ? taskYield() : nextFrame()); while (busy()) await nextFrame(); }; // 杭州城分段之间也一样
     if (STREAM) { // ?stream：西湖其余景点和杭州城排成一队在后台补；点标签时那个景点插到最前面（小步 6）
       type Task = { name: string; run: () => Promise<void>; done: boolean };
       let jumping = false, cityWant: string | null = null, cityUrgent = false, cityItemsDone = 0, cityN = 8;

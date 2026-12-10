@@ -4,6 +4,7 @@
 //   node tools/loadtime.mjs [--url http://localhost:4179/xihu-4d/ | --online] [--thr 4] [--size 1366x768] [--dpr 1] [--quality mid] [--runs 2] [--stalls]
 //   --online：从线上 https://dongzhang84.github.io/xihu-4d/ 打开
 //   --stalls：列出每次超过 0.2 秒的停顿和对到的那一步
+//   --idle：不请程序重画（像打开以后人不动，12-09 第 2 步加）。这时帧间隔只是程序自己画的帧，不代表拖起来卡不卡
 import { spawn } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -33,8 +34,8 @@ async function once() {
     if (THR > 1) await send('Emulation.setCPUThrottlingRate', { rate: THR });
     // 帧间隔记录：程序挂上 __xihu 以后，每个 rAF 请它重画一次（像用户一直在拖），记 rAF 时刻
     await send('Page.addScriptToEvaluateOnNewDocument', { source: `
-      window.__lt = { f: [] };
-      const step = (t) => { if (window.__xihu) { window.__lt.f.push(t); try { window.__xihu.invalidate(); } catch {} } if (!window.__xihuReady || !window.__lt.stop) requestAnimationFrame(step); };
+      window.__lt = { f: [] };${flag('idle') ? ' window.__ltIdle = true;' : ''}
+      const step = (t) => { if (window.__xihu) { window.__lt.f.push(t); if (!window.__ltIdle) try { window.__xihu.invalidate(); } catch {} } if (!window.__xihuReady || !window.__lt.stop) requestAnimationFrame(step); };
       requestAnimationFrame(step);` });
     await send('Page.navigate', { url: URL0 });
     const T0 = Date.now();
