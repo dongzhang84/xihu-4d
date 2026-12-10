@@ -51,7 +51,7 @@
         const tip = document.getElementById('hud-tip'); let t = 0;
         const fadeLater = (ms) => { clearTimeout(t); t = setTimeout(() => tip.classList.add('faded'), ms); };
         fadeLater(12000);
-        window.__hudTipShow = () => { if (innerWidth <= 600) { tip.classList.remove('faded'); fadeLater(12000); } }; // 手机上加载完再出来 12 秒（main.ts loadingMsg(null) 调）
+        window.__hudTipShow = () => { if (innerWidth <= 600 || document.body.classList.contains('phone')) { tip.classList.remove('faded'); fadeLater(12000); } }; // 手机上加载完再出来 12 秒（main.ts loadingMsg(null) 调）
         addEventListener('mousemove', (e) => { if (e.clientY > innerHeight - 90 && e.clientX < innerWidth * 0.6) { tip.classList.remove('faded'); fadeLater(3000); } });
       })();
     </script>

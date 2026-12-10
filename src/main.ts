@@ -4,6 +4,8 @@ import { createCityLite, paintCityGround } from './landmarks/cityLite';
 import { coarsenGridPatch } from './scene/coarsenPatch';
 import { createFarProxies } from './scene/farProxy';
 import { createFarTrees } from './scene/farTrees';
+import { setupPhoneUi } from './scene/phoneUi';
+import { rememberStatic, showStatic } from './phoneStatic';
 import { installSharedTextures, clearSharedTextures } from './scene/sharedTextures';
 import { DEFAULT_TIME, parseLocalTime, sunPosition } from './scene/sun';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -199,11 +201,26 @@ const upToDate = (a: THREE.BufferAttribute) => { const u = a as unknown as { __u
 // 显卡掉线（2026-12-07 第二方测出）：手机切后台、内存紧时浏览器会清掉显卡里的东西，再让网页重传。全部出齐以后 JS 那份已经放掉（releaseCpuCopies），
 // 传不回去，画面会坏（天空黑、湖没了、建筑不见）。这时提示一句、自动刷新页面。一分钟内已经自动刷新过一次的不再自动刷（免得内存特别紧的手机一直刷），改成点一下刷新
 let cpuReleased = false;
+// 手机兜底（12-10 Part VI 第 4 步，phoneStatic.ts）：停掉 3D、放掉显卡，换成静帧加一行字，记住这台手机，下次直接看静帧
+let phoneFell = false;
+const phoneFallback = (reason: string) => {
+  if (phoneFell) return; phoneFell = true;
+  rememberStatic(true);
+  renderer.setAnimationLoop(null);
+  for (const id of ['tabs', 'compass', 'hud']) document.getElementById(id)?.remove();
+  renderer.domElement.style.display = 'none';
+  try { renderer.dispose(); renderer.forceContextLoss(); } catch { /* 放不掉也换成静帧 */ }
+  showStatic(reason);
+  console.log('[手机兜底]', reason);
+};
+(window as unknown as { __phoneFallback: (r: string) => void }).__phoneFallback = phoneFallback; // 测试用
 renderer.domElement.addEventListener('webglcontextlost', () => {
+  if (phoneFell) return;
   if (!cpuReleased) return; // 没放掉的照原来的处理（three.js 自己恢复）
   let last = 0;
   try { last = Number(sessionStorage.getItem('xihuCtxReload') || 0); } catch { /* 存不了就当没刷过 */ }
   const auto = Date.now() - last > 60000;
+  if (!auto && (window as unknown as { __phone?: boolean }).__phone) { phoneFallback('这台手机显卡内存不够，3D 停下了，先看静帧。'); return; } // 手机一分钟里掉线两次：退回静帧
   const el = document.createElement('div');
   Object.assign(el.style, { position: 'fixed', left: '50%', top: '50%', transform: 'translate(-50%, -50%)', zIndex: '60', color: '#f2efe6', font: '20px/1.5 system-ui, sans-serif', letterSpacing: '.08em', textAlign: 'center', textShadow: '0 1px 2px rgba(0,0,0,.6), 0 0 14px rgba(0,0,0,.45)', cursor: 'pointer' });
   el.textContent = auto ? '画面需要重新加载……' : '画面需要重新加载，点这里刷新';
@@ -2916,6 +2933,8 @@ async function build() {
   });
   tabs.setActive(query.get('cam') ? null : '断桥');
   const compass = createCompass(camera, () => controls.target, (p, t) => nav.flyTo(p, t, null));
+  // 手机界面（12-10 Part VI 第 5 步，scene/phoneUi.ts）：竖屏提示横过来、横屏收标签栏、点一下进全屏
+  setupPhoneUi(renderer.domElement, (msg, ms = 3000) => { toast.textContent = msg; toast.style.opacity = '1'; clearTimeout(toastTimer); toastTimer = window.setTimeout(() => (toast.style.opacity = '0'), ms); });
   // ?go=平湖秋月：打开网页直接到这个景点（方便分享）
   const goParam = query.get('go');
   if (goParam) {
@@ -3524,6 +3543,8 @@ async function build() {
   let firstFrame = true;
   let farTrees: { update: (c: THREE.Camera) => void } | null = null; // 精简版远处的树（scene/farTrees.ts）
   let farProxies: { update: (c: THREE.Camera) => void } | null = null; // 精简版远看版（scene/farProxy.ts），全部景点补完以后才有
+  const WATCHDOG = ((window as unknown as { __phone?: boolean }).__phone && !query.has('nowatchdog')) || query.has('watchdog');
+  let wdLast = 0, wdSlow = -1; // 手机兜底：上一帧“活动”档的时刻、从什么时候开始一直慢
   const lastCamM = new Float64Array(16); // 上一帧镜头（精简版判断在不在拖动，见下面阴影）
   const DBG_NOREFL = query.get('dbg') === 'norefl' || query.get('dbg') === 'none', DBG_NOSHADOW = query.get('dbg') === 'noshadow' || query.get('dbg') === 'none'; // 性能调试：倒影、阴影不更新（2026-12-06，只用来量各占多少）
   /**
@@ -3653,6 +3674,13 @@ async function build() {
     if (full && !firstFrame && freezeAt === undefined && !frozen && renderer.info.memory.geometries + renderer.info.memory.textures + renderer.info.programs!.length === mem0) autoTier.sample(performance.now() - r0, r0, drawCalls.n - c0);
     else autoTier.skip(); // 不算的帧：下一帧和它之间的间隔也不算（截图工具、冻住画面时不判断，12-08 截图之间的停顿被当成卡，降过一次）
     renderCount++;
+    // 手机兜底：加载完以后，连续 10 秒每帧都超过 0.1 秒（低于 10 帧）就退回静帧（12-10 Part VI 第 4 步）。只看“活动”档连着画的帧（间隔 1 秒以上算断开，
+    // 镜头停下以后降档不算），有新东西传上显卡、编着色器的那一帧不算。?nowatchdog 关掉，?watchdog 在电脑上也打开（测试用）
+    if (WATCHDOG && full && !firstFrame && freezeAt === undefined && !frozen && (window as unknown as { __xihuReady?: boolean }).__xihuReady) {
+      const now = performance.now(), dt = now - wdLast; wdLast = now;
+      const fresh = renderer.info.memory.geometries + renderer.info.memory.textures + renderer.info.programs!.length !== mem0;
+      if (dt > 1000 || dt <= 100) wdSlow = -1; else if (!fresh) { if (wdSlow < 0) wdSlow = now; else if (now - wdSlow > 10000) phoneFallback('这台手机跑 3D 太吃力，先看静帧。'); }
+    }
   });
   /**
    * 全部出齐以后放掉 JS 里用不到的那份（2026-12-07 省内存第 1、2 项，docs/普通电脑和手机优化-2026-12-07.md Part II）：

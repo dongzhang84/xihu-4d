@@ -57,6 +57,7 @@ export function createTabBar(entries: TabEntry[]): { setActive(name: string | nu
 
 /** 两级景点栏：groups 第一行，点组展开第二行；items 的 key 是到达后报回来的名字（景点名或单独机位的 label） */
 export interface GroupedTab { name: string; noFly?: boolean; items: { label: string; key: string }[] }
+const PHONE = () => document.body.classList.contains('phone');
 export function createGroupedTabBar(groups: GroupedTab[], on: { group(g: GroupedTab): void; item(g: GroupedTab, key: string, label: string): void }): { setActive(key: string | null): void } {
   const st = document.createElement('style');
   st.textContent = CSS;
@@ -75,7 +76,7 @@ export function createGroupedTabBar(groups: GroupedTab[], on: { group(g: Grouped
   };
   const show = (g: GroupedTab | null) => {
     open = g; sub.replaceChildren();
-    if (g) for (const it of g.items) { const b = document.createElement('button'); b.textContent = it.label; b.dataset.key = it.key; b.addEventListener('click', () => { active = it.key; paint(); on.item(g, it.key, it.label); }); /* 一点就变黑，不等飞到（12-04 用户） */ sub.appendChild(b); }
+    if (g) for (const it of g.items) { const b = document.createElement('button'); b.textContent = it.label; b.dataset.key = it.key; b.addEventListener('click', () => { active = it.key; paint(); on.item(g, it.key, it.label); if (PHONE()) setTimeout(() => show(null), 250); }); /* 手机横屏：点了景点就把第二行收起来，不挡画面（12-10 Part VI 第 5 步） */ /* 一点就变黑，不等飞到（12-04 用户） */ sub.appendChild(b); }
     paint();
   };
   for (const g of groups) {
@@ -88,6 +89,7 @@ export function createGroupedTabBar(groups: GroupedTab[], on: { group(g: Grouped
     setActive(key) {
       active = key;
       // 到了一个景点：当前展开的组里有它就留着，没有就展开第一个含它的地理组（主题组排在前面，所以从后往前找）
+      if (PHONE()) { paint(); return; } // 手机：到了景点不自动展开第二行
       if (key && !(open && open.items.some((i) => i.key === key))) { const g = [...groups].reverse().find((x) => x.items.some((i) => i.key === key)); if (g) show(g); else paint(); }
       else paint();
     },
