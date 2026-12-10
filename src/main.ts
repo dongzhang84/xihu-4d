@@ -296,7 +296,8 @@ function preUpload() {
 // ?aniso=4（2026-12-10 手机第 2 步，Part V 7.6 第 2 条，先截图对比、用户看过再定要不要给手机用）：所有贴图的各向异性统一成这个值。
 // 同一张照片各处设的不一样（16、8、4、1），three.js 只有设置一样才共用一份显卡贴图；统一以后同一张照片只传一份。
 // 在贴图类上把这一项定死（各处代码怎么设都读到这个值），建出来就是它，不用事后改、不重传。默认不加，画面不变
-{ const A = +(new URLSearchParams(location.search).get('aniso') ?? 0); if (A > 0) Object.defineProperty(THREE.Texture.prototype, 'anisotropy', { get: () => A, set: () => {}, configurable: true }); }
+// 12-10 用户看过对比图：手机精简版（?lite）默认用 4（省 32 MB，原来设成 1 的几处反而更清楚）。?aniso=0 关掉，电脑版照旧不加
+{ const sp = new URLSearchParams(location.search), A = +(sp.get('aniso') ?? (sp.has('lite') && !sp.has('nostream') ? 4 : 0)); if (A > 0) Object.defineProperty(THREE.Texture.prototype, 'anisotropy', { get: () => A, set: () => {}, configurable: true }); }
 { const r0 = renderer.render.bind(renderer); renderer.render = (sc, cam) => { if (sc === scene) preUpload(); r0(sc, cam); }; }
 const atmo = createAtmosphere(renderer, scene, atmoOpts);
 // 调试：?linear&exp=0.1 换成线性色调映射，按线性值测亮度；?env=天光强度 ?sunI=直射光强度；?shadowtest 在 ?cam 目标处放红方块和白板看影子
