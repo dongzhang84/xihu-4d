@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { pip } from './geo/pip';
+import { createCityLite, paintCityGround } from './landmarks/cityLite';
 import { installSharedTextures, clearSharedTextures } from './scene/sharedTextures';
 import { DEFAULT_TIME, parseLocalTime, sunPosition } from './scene/sun';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -3754,6 +3755,13 @@ async function build() {
       };
       const queue: Task[] = [...later.map((t) => ({ ...t, done: false })),
         { name: '杭州城', done: false, run: async () => { tmark('开始生成杭州城（西湖已能拖动）'); await buildCityStage(cityYield, cityHooks); tmark('杭州城'); } }].filter((t) => !LITE || !LITE_SKIP.has(t.name)); // ?lite：不生成的直接不排队
+      if (LITE && !query.has('nocitylite')) queue.push({ name: '简化的城', done: false, run: async () => { // ?lite：湖东岸放一层简化的城代替整座杭州城（12-10 Part V 7.6）
+        const lakeRing = geo.lake.outer.reduce((a, r) => (r.length > a.length ? r : a), geo.lake.outer[0]) as [number, number][];
+        const keep = landmarks.filter((l) => !liteSkipped(l.name));
+        const cl = createCityLite(cityData as unknown as CityData, { heightAt: terrain.heightAt, inLake: pip(lakeRing), avoid: (x, z) => keep.some((l) => Math.hypot(x - l.x, z - l.z) < l.radius + 15) });
+        cl.userData.stat.地面格点 = paintCityGround(cityData as unknown as CityData, terrain.mesh.geometry, { inLake: pip(lakeRing), avoid: (x, z) => keep.some((l) => Math.hypot(x - l.x, z - l.z) < l.radius) });
+        scene.add(cl); console.log('[简化的城]', JSON.stringify(cl.userData.stat));
+      } });
       const byName = new Map(queue.map((t) => [t.name, t] as const));
       wlTotal = queue.filter((t) => t.name !== '杭州城').reduce((a, t) => a + msOf(t.name), 0);
       const finish = (name: string) => {
