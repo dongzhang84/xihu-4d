@@ -19,7 +19,7 @@ import { rng } from './tree';
  * 2026-12-04 加载第二轮：原来一块一个后台线程、全部算完一起 resolve。郭庄假山 30 多块不在清单里，主线程现算 5.8 秒（踩坑 P05）；
  * 直接塞进清单的话三潭印月前要等全部算完，卡死只是挪个地方。改成几个后台线程排队算、每块各自一个 Promise，按需等待。
  * 查不到（没登记）：开发模式直接报错，线上版打警告后现场算（画面一样，只是慢）。 */
-export type TaihuArrays = { pos: Float32Array; nrm: Float32Array; col: Float32Array };
+export type TaihuArrays = { pos: Float32Array; nrm: Float32Array; col: Float32Array; idx: Uint16Array | Uint32Array };
 const baked = new Map<string, TaihuArrays>();
 const pending = new Map<string, Promise<void>>();
 export const taihuKey = (height: number, seed: number) => `${height}|${seed}`;
@@ -69,11 +69,12 @@ export function createTaihuStone(height = 3.6, seed = 7): THREE.Group {
     console.warn(msg + '。现场生成，画面一样，只是慢');
     arr = taihuStoneArrays(height, seed);
   }
-  const { pos, nrm, col } = arr;
+  const { pos, nrm, col, idx } = arr;
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
   g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  g.setIndex(new THREE.BufferAttribute(idx, 1));
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0, userData: { envScale: 0.35 } }); // 天光压低，不泛白
   const mesh = new THREE.Mesh(g, mat);
   mesh.castShadow = true; mesh.receiveShadow = true;
@@ -227,5 +228,30 @@ export function taihuStoneArrays(height = 3.6, seed = 7): TaihuArrays {
   }
   // 颜色是 sRGB 值，转线性
   for (let v = 0; v < col.length; v++) col[v] = Math.pow(Math.max(0, col[v]), 2.2);
-  return { pos: pos.slice(0, cnt * 3), nrm: nrmA, col };
+  return dedupTaihu(pos.slice(0, cnt * 3), nrmA, col);
+}
+
+/**
+ * 去重加索引（2026-12-10 手机精简 3D 和加载 Part V 8.4 第一条）：Marching Cubes 抽出来的面每个三角形各存三个顶点，
+ * 同一个顶点在相邻的六个左右三角形里各存一遍。全场 73 块太湖石 453 万个顶点里，位置不同的只有 75.6 万个，同一位置上法线、颜色也完全相同。
+ * 按位置、法线、颜色九个数逐位相同合并，改用索引：三角形一个不变（顺序、朝向都不变），画面逐像素相同，全场约 156 MB → 43 MB。
+ * 顶点少于 65536 个用 16 位索引
+ */
+function dedupTaihu(pos: Float32Array, nrm: Float32Array, col: Float32Array): TaihuArrays {
+  const n = pos.length / 3;
+  const pu = new Uint32Array(pos.buffer, pos.byteOffset, n * 3), nu = new Uint32Array(nrm.buffer, nrm.byteOffset, n * 3), cu = new Uint32Array(col.buffer, col.byteOffset, n * 3);
+  const map = new Map<string, number>(), remap = new Uint32Array(n);
+  let u = 0;
+  for (let i = 0; i < n; i++) {
+    const a = 3 * i;
+    const k = `${pu[a]},${pu[a + 1]},${pu[a + 2]},${nu[a]},${nu[a + 1]},${nu[a + 2]},${cu[a]},${cu[a + 1]},${cu[a + 2]}`;
+    let j = map.get(k);
+    if (j === undefined) { j = u++; map.set(k, j); }
+    remap[i] = j;
+  }
+  const P = new Float32Array(u * 3), N = new Float32Array(u * 3), C = new Float32Array(u * 3);
+  for (let i = 0; i < n; i++) { const j = remap[i], a = 3 * i, b = 3 * j; P[b] = pos[a]; P[b + 1] = pos[a + 1]; P[b + 2] = pos[a + 2]; N[b] = nrm[a]; N[b + 1] = nrm[a + 1]; N[b + 2] = nrm[a + 2]; C[b] = col[a]; C[b + 1] = col[a + 1]; C[b + 2] = col[a + 2]; }
+  const idx = u < 65536 ? new Uint16Array(n) : new Uint32Array(n);
+  idx.set(remap);
+  return { pos: P, nrm: N, col: C, idx };
 }
