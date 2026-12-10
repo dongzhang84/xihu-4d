@@ -80,13 +80,13 @@
         let last = '', at = Date.now(), slow = false;
         const tick = setInterval(() => {
           if (!document.body.classList.contains('loading')) { clearInterval(tick); return; }
-          if (failed) return;
+          if (failed || window.__phoneStop) return; // 手机先不进 3D（src/boot.ts）：不提示“加载得比较慢”
           const now = (box.querySelector('.s')?.textContent || '') + '|' + (box.querySelector('.bar i')?.style.width || '');
           if (now !== last) { last = now; at = Date.now(); if (slow) { slow = false; box.classList.remove('warn'); } return; }
           if (!slow && Date.now() - at > 90000) { slow = true; say('这台设备加载得比较慢，可以继续等。等不及的话，换一台电脑（有独立显卡的更好）会快很多。'); }
         }, 2000);
       })();
     </script>
-    <script type="module" src="/src/main.ts"></script>
+    <script type="module" src="/src/boot.ts"></script>
   </body>
 </html>
