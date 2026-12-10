@@ -23,6 +23,8 @@ export type TaihuArrays = { pos: Float32Array; nrm: Float32Array; col: Float32Ar
 const baked = new Map<string, TaihuArrays>();
 const pending = new Map<string, Promise<void>>();
 export const taihuKey = (height: number, seed: number) => `${height}|${seed}`;
+/** 全部出齐以后清掉（2026-12-09 手机第 2 步：表里的数组就是石头几何体用的那份，放几何体时表还拿着，手机精简版上约 170 MB 一直放不掉） */
+export function clearTaihuCache() { baked.clear(); pending.clear(); }
 type Job = { h: number; s: number; done: () => void };
 /* 几个后台线程，开局就把整张清单按顺序轮流分下去（每个线程自己按收到的顺序算）：不等主线程空下来再派下一块，主线程忙着生成景点时后台也不停 */
 type Wk = { w: Worker; jobs: Job[] };

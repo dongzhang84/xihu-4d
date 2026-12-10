@@ -113,8 +113,8 @@ import santan from '../data/features/santanyinyue.json';
 import vegTerrainBefore from '../data/geo/veg-terrain-before.json';
 import { createStonePagoda } from './generators/stonePagoda';
 import { createFlatBridge, attachToSeat, attachToRect, seatRotation, inSeat, type PavilionSeat, type BridgeEndInfo } from './generators/flatBridge';
-import { createTaihuStone, prebuildTaihu } from './generators/taihuStone';
-import { recomputeTerrainNormals } from './scene/terrainNormals';
+import { createTaihuStone, prebuildTaihu, clearTaihuCache } from './generators/taihuStone';
+import { recomputeTerrainNormals, untrackTerrainNormals } from './scene/terrainNormals';
 import { createCorridor } from './generators/corridor';
 import { createStonePath } from './generators/stonePath';
 import { gravelTexture as zgGravelTexture } from './landmarks/zhanggongci';
@@ -3644,8 +3644,13 @@ async function build() {
     if (query.has('keepcpu') || query.has('nostage') || query.has('nomerge') || query.has('demo')) return;
     cpuReleased = true; // 从这里起显卡掉线就传不回去了，要刷新页面（见上面 webglcontextlost）
     clearAgedCache(); // 做旧墙的底本画布（不再生成新景点，用不到了）
-    const keepObj = new Set<THREE.Object3D>(), keepGeo = new Set<THREE.BufferGeometry>();
-    for (const o of pickList()) o.traverse((c) => keepObj.add(c));
+    clearTaihuCache(); // 太湖石：后台线程算好的数组（就是石头几何体那份，不清的话放几何体也放不掉）
+    untrackTerrainNormals(terrain.mesh.geometry); // 地形法线的底本：不再改地形了
+    const keepObj = new Set<THREE.Object3D>(), keepGeo = new Set<THREE.BufferGeometry>(), pickGeo = new Set<THREE.BufferGeometry>();
+    // ?lite（2026-12-09 手机第 2 步 B 项）：能点的景点不整块留，只留打射线要用的顶点位置和三角形索引，法线、贴图坐标等放掉。
+    // 双击落点和原来一模一样（三角形没变），JS 里这一块少掉一大半。电脑上照旧整块留
+    if (LITE) { for (const o of pickList()) o.traverse((c) => { const g = (c as THREE.Mesh).geometry; if (g) pickGeo.add(g); }); }
+    else for (const o of pickList()) o.traverse((c) => keepObj.add(c));
     keepObj.add(terrain.mesh);
     for (const g of [lingyin, liuzhuang]) { const pch = g?.children[0]; if (pch) keepObj.add(pch); }
     scene.traverse((o) => { if (o.name === '积云') o.traverse((c) => keepObj.add(c)); });
@@ -3665,7 +3670,9 @@ async function build() {
       if (attrs.some((a) => (a as unknown as { isInterleavedBufferAttribute?: boolean }).isInterleavedBufferAttribute || a.usage !== THREE.StaticDrawUsage)) return;
       if (!g.boundingSphere) g.computeBoundingSphere();
       if (!g.boundingBox) g.computeBoundingBox();
+      const pickKeep = pickGeo.has(g) ? new Set<THREE.BufferAttribute | null>([g.getAttribute('position') as THREE.BufferAttribute, g.index]) : null;
       for (const a of attrs) {
+        if (pickKeep?.has(a)) continue;
         if ((a as unknown as { __up?: boolean }).__up) geoMB += freeAttr(a);
         else { a.onUploadCallback = function (this: THREE.BufferAttribute) { freeAttr(this); }; geoLater++; }
       }

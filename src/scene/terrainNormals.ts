@@ -26,6 +26,9 @@ export function trackTerrainNormals(geo: THREE.BufferGeometry, nx: number, nz: n
   tracked.set(geo, { nx, nz, pos: new Float32Array(pa.array as Float32Array), nrm: new Float32Array(na.array as Float32Array) });
 }
 
+/** 全部出齐以后不再改地形：放掉底本（两份 881×881×3 的数组，约 19 MB），之后再调 recomputeTerrainNormals 就整张重算（2026-12-09 手机第 2 步） */
+export function untrackTerrainNormals(geo: THREE.BufferGeometry): void { tracked.delete(geo); }
+
 const pA = new THREE.Vector3(), pB = new THREE.Vector3(), pC = new THREE.Vector3(), cb = new THREE.Vector3(), ab = new THREE.Vector3(), nV = new THREE.Vector3();
 
 /** 代替 `geo.computeVertexNormals()`：登记过的主地形只重算改动处（结果逐位相同），别的几何体照旧整张算 */
