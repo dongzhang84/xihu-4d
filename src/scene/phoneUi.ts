@@ -7,7 +7,10 @@
  * - 加载提示在矮屏幕（高 500 以下）上缩小、往下放。
  * - 12-10 S20 试用（docs/手机平板和加载-2026-12-10.md 第 4 节）：全屏锁了横屏以后只能从屏幕顶上往下划才退得出来，没人知道。
  *   全屏时右下角放“退出”按钮（右上角是指北针，左下角是提示和署名），点了解开横屏锁、退出全屏，竖回来画面跟着转。
- *   竖屏提醒加两个按钮：“横过来看”（进全屏并锁横屏，手机关着自动旋转也能转过来），“竖着看也行”（关掉提醒，这次不再出来）。
+ *   竖屏提醒加一个“确定”按钮：进全屏并锁横屏，手机关着自动旋转也能转过来。不让网页全屏的（iPhone）点了就关掉提醒，请用户自己横过来，不会卡在提醒上。
+ *   （用户 12-10：“什么叫竖着看也行？没有这个”。原来的“竖着看也行”去掉）
+ * - 按钮手指一抬起就处理（pointerup），不只等 click：12-10 用户在 S20 上点这几个按钮“一点反应都没有”，模拟器上复现不出来，
+ *   不同浏览器把触摸转成 click 的做法不一样，抬起每家都有。同一下按的 click 跟着来时不再做第二遍。
  */
 const CSS = `
 body.phone #tabs { top: 6px; left: 8px; right: 62px; transform: none; width: auto; max-width: none; align-items: flex-start; gap: 4px; font-size: 12px; }
@@ -49,7 +52,7 @@ export function setupPhoneUi(canvas: HTMLCanvasElement, toast: (s: string, ms?: 
   const rot = document.createElement('div'); rot.id = 'rotate';
   rot.innerHTML = `<svg viewBox="0 0 64 64" fill="none" stroke="#f2efe6" stroke-width="3"><rect x="20" y="6" width="24" height="44" rx="4"/><line x1="29" y1="44" x2="35" y2="44"/></svg>
     <div>把手机横过来看</div><small>西湖 4D 按横屏做的，横过来看得全</small>
-    <div class="btns"><button class="main" id="rot-go">横过来看</button><button id="rot-skip">竖着看也行</button></div>`;
+    <div class="btns"><button class="main" id="rot-go">确定</button></div>`;
   document.body.appendChild(rot);
   const exitBtn = document.createElement('button'); exitBtn.id = 'fs-exit';
   exitBtn.innerHTML = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M6 1v5H1M10 1v5h5M6 15v-5H1M10 15v-5h5"/></svg>退出`;
@@ -70,11 +73,16 @@ export function setupPhoneUi(canvas: HTMLCanvasElement, toast: (s: string, ms?: 
     else if (ios && !standalone) toast('点分享按钮，“添加到主屏幕”，从桌面打开就是全屏', 5000);
   });
   document.addEventListener('fullscreenchange', () => document.body.classList.toggle('fullscreen', !!document.fullscreenElement));
-  exitBtn.addEventListener('click', () => { asked = true; try { orient.unlock?.(); } catch { /* 没锁过 */ } void document.exitFullscreen?.().catch(() => {}); });
-  rot.querySelector('#rot-go')!.addEventListener('click', () => {
+  /** 手指抬起就处理，同一下按跟着来的 click 不再处理（鼠标照样走 click） */
+  const onTap = (el: Element, fn: () => void) => {
+    let at = 0;
+    el.addEventListener('pointerup', (e) => { if ((e as PointerEvent).pointerType === 'mouse') return; at = performance.now(); fn(); });
+    el.addEventListener('click', () => { if (performance.now() - at > 800) fn(); });
+  };
+  onTap(exitBtn, () => { asked = true; try { orient.unlock?.(); } catch { /* 没锁过 */ } void document.exitFullscreen?.().catch(() => {}); });
+  onTap(rot.querySelector('#rot-go')!, () => {
     asked = true;
-    if (canFull()) void goFull();
-    else { document.body.classList.add('portrait-ok'); toast(ios && !standalone ? '把手机横过来就行。点分享按钮“添加到主屏幕”，从桌面打开是全屏' : '把手机横过来就行', 4000); }
+    if (canFull()) void goFull().then(() => { if (!document.fullscreenElement) document.body.classList.add('portrait-ok'); }); // 全屏被拒了也别卡在提醒上
+    else { document.body.classList.add('portrait-ok'); toast(ios && !standalone ? '请把手机横过来。点分享按钮“添加到主屏幕”，从桌面打开是全屏' : '请把手机横过来', 4000); }
   });
-  rot.querySelector('#rot-skip')!.addEventListener('click', () => document.body.classList.add('portrait-ok'));
 }
