@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { recomputeTerrainNormals } from '../scene/terrainNormals';
 import { createYueFoundation, terrPoly, yueFrame, yueGround, yueMaterials, type YueData } from './yuewang';
 import { createYulou, stoneRetainingWalls, type YulouData } from './yulou';
+import { runSteps, runStepsSliced } from '../scene/steps';
 
 /**
  * 俞楼放进主地图（2026-12-04，用户审过 design/yulou.html v2 后："你直接把俞园楼画到main 3D图上"）。做法同岳王庙（yuewangPlace.ts）：
@@ -10,7 +11,15 @@ import { createYulou, stoneRetainingWalls, type YulouData } from './yulou';
  * - 里面的主地形顶点压到四周一格里局部地面最低处下 0.3 米，边上一圈不动。高度没动过的地方法线照抄主地形，接缝对得上。
  * - 院里、六一泉院、凉亭台上的随机树缩成 0，削低坡上的跟着往下挪。小池、六一泉池水面用西湖同一套静水材质。
  */
-export function placeYulou(D: YueData & YulouData, terrain: { mesh: THREE.Mesh; meta: { nx: number; x0: number; z0: number; cell: number } }, vegGroup: THREE.Object3D, calmWater: THREE.Material): THREE.Group {
+type YlTerrain = { mesh: THREE.Mesh; meta: { nx: number; x0: number; z0: number; cell: number } };
+export function placeYulou(D: YueData & YulouData, terrain: YlTerrain, vegGroup: THREE.Object3D, calmWater: THREE.Material): THREE.Group {
+  return runSteps(yulouSteps(D, terrain, vegGroup, calmWater));
+}
+/** 后台补景点时分段跑（12-10 加载停顿：俞楼原来一口气 1 秒，手机速度）。挪树、压主地形在最后一段一起做，中间让出的帧看不到半成品 */
+export function placeYulouSliced(D: YueData & YulouData, terrain: YlTerrain, vegGroup: THREE.Object3D, calmWater: THREE.Material, slice?: () => Promise<void>): Promise<THREE.Group> {
+  return runStepsSliced(yulouSteps(D, terrain, vegGroup, calmWater), slice);
+}
+function* yulouSteps(D: YueData & YulouData, terrain: YlTerrain, vegGroup: THREE.Object3D, calmWater: THREE.Material): Generator<void, THREE.Group, void> {
   const F = yueFrame(D), mt = terrain.meta, geo = terrain.mesh.geometry as THREE.BufferGeometry;
   const pa = geo.getAttribute('position') as THREE.BufferAttribute, col = geo.getAttribute('color') as THREE.BufferAttribute, spl = geo.getAttribute('splat') as THREE.BufferAttribute;
   const sample = (x: number, z: number, attr: THREE.BufferAttribute, c: number) => {
@@ -62,12 +71,14 @@ export function placeYulou(D: YueData & YulouData, terrain: { mesh: THREE.Mesh; 
       // 整平过的地方（和原地形差半米以上）地表权重重算：没有林地和岩石，只有草和水边泥
       const s0 = [0, 1, 2, 3].map((c) => sample(x, z, spl, c)), w = sm(Math.abs(y0 - y), 0.3, 1.2), mud = 1 - sm(y, 0.4, 1.1), s1 = [Math.max(0, 1 - mud), 0, 0, mud];
       for (let c = 0; c < 4; c++) ss[4 * k + c] = s0[c] * (1 - w) + s1[c] * w;
+      if (i === NX && j % 24 === 23) yield;
     }
     const idx = new Uint32Array(NX * NZ * 6); let t = 0;
     for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) { const a = j * (NX + 1) + i, b = a + 1, d = a + NX + 1, e = d + 1; idx[t++] = a; idx[t++] = d; idx[t++] = b; idx[t++] = b; idx[t++] = d; idx[t++] = e; }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(cc, 3)); g.setAttribute('splat', new THREE.BufferAttribute(ss, 4));
     g.setIndex(new THREE.BufferAttribute(idx, 1)); g.computeVertexNormals();
+    yield;
     { // 高度没动过的地方法线照抄主地形（主地形 12.5 米一格算的法线和 0.5 米算的不一样，坡上明暗差一点，四边看得出接缝）；整平过的地方用自己的
       const gn = g.getAttribute('normal') as THREE.BufferAttribute, mn = geo.getAttribute('normal') as THREE.BufferAttribute, p3 = g.getAttribute('position') as THREE.BufferAttribute, v3 = new THREE.Vector3();
       for (let k = 0; k < gn.count; k++) {
@@ -79,9 +90,12 @@ export function placeYulou(D: YueData & YulouData, terrain: { mesh: THREE.Mesh; 
     const land = new THREE.Mesh(g, terrain.mesh.material); land.name = '俞楼局部地面（0.5 米）'; land.receiveShadow = true; root.add(land);
   }
   const site = new THREE.Group(); site.name = '俞楼（建筑）'; site.position.set(D.frame.x, 0, D.frame.z); site.rotation.y = F.rotY;
+  yield;
   const mats = yueMaterials();
   const found = createYueFoundation(D, mats, G); stoneRetainingWalls(found);
+  yield;
   site.add(found, createYulou(D, mats, G));
+  yield;
   for (const p of D.pools) { // 方池水面
     const [a, b, c, d] = p.rect, w = new THREE.Mesh(new THREE.PlaneGeometry(c - a, d - b).rotateX(-Math.PI / 2), calmWater);
     w.position.set((a + c) / 2, p.water, (b + d) / 2); w.name = `水面·${p.name}`; site.add(w);

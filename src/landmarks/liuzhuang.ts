@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { runSteps } from '../scene/steps';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createHall, type HallParams } from '../generators/hall';
 import { createGableHouse } from '../generators/gableHouse';
@@ -121,6 +122,10 @@ export const nearHardEdge = (d: LiuData, x: number, z: number, r: number) => { c
 export const shoreAt = shoreInfo;
 
 export function createLiuzhuang(d: LiuData, c: LiuCtx): THREE.Group {
+  return runSteps(liuzhuangSteps(d, c));
+}
+/** 同 createLiuzhuang，按段 yield（12-10 加载停顿：后台补刘庄时每段之间可以让一帧，结果逐位相同） */
+export function* liuzhuangSteps(d: LiuData, c: LiuCtx): Generator<void, THREE.Group, void> {
   const grp = new THREE.Group(); grp.name = '刘庄（水竹居）'; grp.userData.kind = '园林';
   const G = c.groundAt, GY = d.groundY, FD = !!c.foundation;
   const plinthBox = (b: { x: number; z: number; rot: number }, w: number, dd: number, top: number, name: string) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, top + 0.8, dd).translate(0, (top - 0.8) / 2, 0), c.stone); m.position.set(b.x, GY, b.z); m.rotation.y = b.rot; add(m, name); }; // 地基版：房、亭的台基块（顶比园地高 top，埋 0.8）
@@ -199,11 +204,12 @@ export function createLiuzhuang(d: LiuData, c: LiuCtx): THREE.Group {
     }
     return h;
   };
-  d.longBuildings.forEach((b, k) => longBuilding(b, 41 + k));
+  for (const [k, b] of d.longBuildings.entries()) { longBuilding(b, 41 + k); yield; }
   longBuilding(d.mainHall, 19, { big: true }); // 主楼（今 1 号楼位置）：两层、比别的大，正面朝东对湖
   const L = d.longHall;
   longBuilding(L, 21, { photo: true });
 
+  yield;
   // ---- 门亭：贴照片那栋长楼正面当中，高台 + 石阶 + 实心石栏板 ----
   { const P = d.gatePavilion, t = new THREE.Group();
     const hall = createHall({ width: P.width, depth: P.depth, bays: 1, storeys: 1, storey1: P.column, roofOver: 0.85, roofHeight: 1.7, lift: 0.75, front: 'open', back: 'open', sides: 'open', aged: 0.4, agedSeed: 23 });
@@ -222,6 +228,7 @@ export function createLiuzhuang(d: LiuData, c: LiuCtx): THREE.Group {
     const back = L.depth / 2 + 0.3 + 0.35 + PD / 2; // 亭台背面离长楼台明 35 厘米
     const [px, pz] = W(L, 0, back); t.position.set(px, GY, pz); t.rotation.y = L.rot; add(t, '门亭'); }
 
+  yield;
   // ---- 内院（照 Ar01-033）：卵石满铺 + 条石路（两边深色卵石收边）+ 椭圆花坛 ----
   const pebble = new THREE.MeshStandardMaterial({ map: pebbleTexture(), color: '#e2d9c8', roughness: 0.95 });
   const pebbleDark = new THREE.MeshStandardMaterial({ map: pebbleTexture(), color: '#7a7770', roughness: 0.95, side: THREE.DoubleSide });
@@ -242,11 +249,13 @@ export function createLiuzhuang(d: LiuData, c: LiuCtx): THREE.Group {
     for (let k = 0; k < 46; k++) { const a = (k / 46) * Math.PI * 2, x = bx + Math.cos(a) * (ra - 0.25), z = bz + Math.sin(a) * (rb - 0.25); tufts.push(new THREE.ConeGeometry(0.2, 0.35, 5).translate(x, GY + 0.35, z)); }
     add(new THREE.Mesh(mergeGeometries(tufts), new THREE.MeshStandardMaterial({ color: '#2c3b1e', roughness: 1 })), '沿阶草'); }
 
+  yield;
   // ---- 内院东侧单层白墙屋（照片右边） ----
   if (FD) plinthBox(d.sideHouse, d.sideHouse.width + 0.6, d.sideHouse.depth + 0.6, 0.35, '内院东屋台基');
   else { const S = d.sideHouse, h = createGableHouse({ width: S.width, depth: S.depth, wallHeight: 3.2, roofHeight: 1.8, front: 'doorWindows', back: 'wall', aged: 0.45, agedSeed: 25, base: 0.35 }, c.stone);
     h.position.set(S.x, GY, S.z); h.rotation.y = S.rot; add(h, '内院东屋'); }
 
+  yield;
   // ---- 刘氏家祠：门屋（硬山）→ 石板院 → 祠（三间）→ 祭坛 → 月华池 → 扇形生圹，一圈白墙围着 ----
   { const S = d.shrine;
     const gh = createGableHouse({ width: S.gate.width + 2, depth: S.gate.depth, wallHeight: 3.6, roofHeight: 2.0, front: 'door', back: 'door', aged: 0.4, agedSeed: 27, base: 0.3 }, c.stone);
@@ -278,10 +287,12 @@ export function createLiuzhuang(d: LiuData, c: LiuCtx): THREE.Group {
       }
       add(new THREE.Mesh(mergeGeometries(ws), white), '生圹'); add(new THREE.Mesh(mergeGeometries(es), earth), '生圹土冢'); } }
 
+  yield;
   // ---- 临湖碑亭（放御赐匾牌）：方亭，台阶朝西接园路 ----
   { const T = d.tabletPavilion, p = createStelePavilion({ ...DEFAULT_PAVILION, span: 4.0, columnHeight: 3.2, overhang: 1.25, roofHeight: 2.3, baseHeight: 0.6, steps: true, content: 'stele', steleFront: true });
     if (FD) plinthBox({ x: T.x, z: T.z, rot: 0 }, 5.6, 5.6, 0.36, '御碑亭台基'); else { p.position.set(T.x, GY - 0.8, T.z); p.rotation.y = Math.PI; add(p, '御碑亭'); } }
 
+  yield;
   // ---- 湖山春晓水榭：一半架在水上，条石台面 + 石墩 ----
   { const H = d.waterHall, t = new THREE.Group();
     if (!FD) t.add(createHall({ width: H.width, depth: H.depth, bays: 3, storeys: 1, storey1: 3.2, roofOver: 1.0, roofHeight: 2.0, lift: 0.7, front: 'lattice', back: 'lattice', sides: 'wall', doorBays: [1], backDoorBays: [1], aged: 0.4, agedSeed: 31 }));
@@ -290,26 +301,31 @@ export function createLiuzhuang(d: LiuData, c: LiuCtx): THREE.Group {
     for (const sx of [-1, 0, 1]) for (const sz of [1, 0.25]) t.add(new THREE.Mesh(new THREE.BoxGeometry(0.6, 2.6, 0.6).translate(sx * (DW / 2 - 0.5), -0.3 - 1.3, sz * (DD / 2 - 0.5)), c.stone)); // 水里一侧（+z = 朝湖）石墩，顶在台面板底下
     t.position.set(H.x, GY + 0.35, H.z); t.rotation.y = E; add(t, '湖山春晓水榭'); }
 
+  yield;
   // ---- 望山楼：两层、一圈回廊，挪到北岛西头水边，朝南看大水面 ----
   if (!d.wangshan.removed) { const S = d.wangshan, h = hallOnPlinth({ width: S.width, depth: S.depth, bays: 3, storeys: 2, storey1: 3.6, storey2: 3.3, upperInset: 0.4, skirtOver: 1.2, veranda: S.veranda, roofOver: 1.2, roofHeight: 2.8, lift: 0.75, front: 'lattice', back: 'window', aged: 0.3, agedSeed: 33 }, { plinth: 0.5, steps: 'both', stone: c.stone, floor: slabMat, name: '望山楼', stepLo: 0.12 });
     h.position.set(S.x, GY, S.z); add(h, '望山楼');
     const B = { x: S.x, z: S.z, rot: 0 }, PD = S.depth + 2 * S.veranda + 0.6, PW = S.width + 2 * S.veranda + 0.6; paved.push(rect(B, -PW / 2, PW / 2, -PD / 2, PD / 2));
     yard(B, PW / 2 + 1, -PD / 2 - 0.02, -1, 6, '望山楼院子'); yard(B, PW / 2 + 1, PD / 2 + 0.02, 1, 3, '望山楼临水石台'); }
+  yield;
   // ---- 梦香阁：两层小阁，挪到南岛南头水边，朝西 ----
   { const S = d.mengxiang, h = hallOnPlinth({ width: S.width, depth: S.depth, bays: 3, storeys: 2, storey1: 3.4, storey2: 3.0, upperInset: 0.6, skirtOver: 1.0, roofOver: 1.0, roofHeight: 2.4, lift: 0.8, front: 'window', back: 'window', aged: 0.3, agedSeed: 35 }, { plinth: 0.5, steps: 'both', stone: c.stone, floor: slabMat, name: '梦香阁', stepLo: 0.12, noHall: FD });
     h.position.set(S.x, GY, S.z); h.rotation.y = -E; add(h, '梦香阁');
     const B = { x: S.x, z: S.z, rot: -E }, PD = S.depth + 0.6, PW = S.width + 0.6; paved.push(rect(B, -PW / 2, PW / 2, -PD / 2, PD / 2));
     yard(B, PW / 2 + 1, -PD / 2 - 0.02, -1, 6, '梦香阁院子'); yard(B, PW / 2 + 1, PD / 2 + 0.02, 1, 3, '梦香阁临水石台'); }
+  yield;
   // ---- 竹亭（水竹居）、桥 ----
   { const B = d.bambooPavilion, p = createStelePavilion({ ...DEFAULT_PAVILION, span: 3.2, columnHeight: 2.8, overhang: 1.0, roofHeight: 2.0, baseHeight: 0.35, steps: true, content: 'none' });
     if (FD) plinthBox({ x: B.x, z: B.z, rot: 0 }, 4.4, 4.4, 0.32, '竹亭台基'); else { p.position.set(B.x, GY - 0.8, B.z); p.rotation.y = Math.PI; add(p, '水竹居（竹亭）'); } }
   if (!FD) for (const b of d.bridges) add(createFlatBridge({ path: b.pts, width: b.rail === 'none' ? 1.5 : 2.6, deckY: b.deck, span: 3.0, rail: b.rail }, { deck: c.stone, pier: c.stone }), b.name);
+  yield;
   // ---- 码头：北岛东岸，石阶下水（每级 0.17 × 0.34），两边条石墙；驳岸在这里照旧，台阶贴在驳岸外 ----
   { const D2 = d.dock, t = new THREE.Group(), st = stairsGeo(D2.width, GY + 0.06, -0.9, 0.34, 0.17);
     t.add(new THREE.Mesh(st.geo.translate(0, 0, STRIP_OUT + 0.02), c.stone));
     for (const s of [-1, 1]) t.add(new THREE.Mesh(new THREE.BoxGeometry(0.5, GY + 0.06 + 1.6 + 0.12, st.run + 0.2).translate(s * (D2.width / 2 + 0.25), (GY + 0.18 - 1.6) / 2, STRIP_OUT + 0.02 + (st.run + 0.2) / 2), c.stone));
     let ex = D2.x; for (let k = 0; k < 60 && liuLand(d, ex, D2.z); k++) ex += 0.25; // 往东找到岸线
     t.position.set(ex, 0, D2.z); t.rotation.y = E; add(t, '码头'); }
+  yield;
   // ---- 丁家山脚一道连续院墙（第三轮用户："这个大门是怎么回事？断了？谁都可以绕进来？"）：离岸线 4 米，两头砌进水里；门楼骑在墙上、正对东北角石桥 ----
   { const Wl = d.shoreWall, P = Wl.pts, Gt = d.gate;
     // 墙线上离门楼最近的一段，定门楼朝向（正面朝外 = 背着水）
@@ -329,6 +345,7 @@ export function createLiuzhuang(d: LiuData, c: LiuCtx): THREE.Group {
     const WG = c.wallGround ?? G, GW = (x: number, z: number) => Math.max(WG(x, z), 0.3); /* 主场景传实际看得见的地面（12-04，只改这一道墙） */
     for (const [s0, s1] of [[0, sg - Wl.gateHalf + 0.25], [sg + Wl.gateHalf - 0.25, total]]) /* 墙头插进门楼山墙 15 厘米（山墙厚 30）：端面藏在山墙里，不和山墙外皮同平面（Z01） */ { const pts = cutAt(P, s0, s1); if (pts.length > 1) { if (FD) wallBase(pts, GW, 0.42, '丁家山脚院墙墙基'); else add(createGardenWall({ path: pts, height: Wl.height, seed: 73 + Math.round(s0), aged: 0.75 }, GW), '丁家山脚院墙'); } } }
 
+  yield;
   // ---- 岛岸：楼前、平台、桥头、码头处砌块石驳岸（一段段：岸线往里 2 米到往外 0.4 米，砌到水下 1.6 米）；其余是土岸、草坡入水（地形做） ----
   { const rub = rubbleTexture(); const bankMat = new THREE.MeshStandardMaterial({ map: rub, color: '#77736a', roughness: 0.97, side: THREE.DoubleSide }), capMat = new THREE.MeshStandardMaterial({ map: slabTex, color: '#8d887e', roughness: 0.92, side: THREE.DoubleSide }); // 顶面颜色同临水平台
     for (const ring of [d.islands.A, d.islands.B]) {
@@ -352,6 +369,7 @@ export function createLiuzhuang(d: LiuData, c: LiuCtx): THREE.Group {
     } }
 
 
+  yield;
   // ---- 园路：青砖侧砌，主路（东北角石桥 → 两岛间石桥）+ 岔路（起头斜切齐主路路面边，主路收边在岔口留缺口）；离地 12 厘米（驳岸石条顶 6 厘米，Z01） ----
   { const brick = new THREE.MeshStandardMaterial({ map: sideBrickTexture(), roughness: 0.93, side: THREE.DoubleSide }), edge = new THREE.MeshStandardMaterial({ map: sideBrickTexture(), color: '#8c8c8c', roughness: 0.93, side: THREE.DoubleSide });
     const HW = 1.8, BW = 1.4, hosts: Record<string, { pts: P2[]; w: number; gaps: { side: -1 | 1; p0: P2; p1: P2 }[]; lift: number }> = { spine: { pts: d.paths.spine, w: HW, gaps: [], lift: 0.18 } }; /* 园路比院子石板（12 厘米）高 6 厘米 */
@@ -363,6 +381,7 @@ export function createLiuzhuang(d: LiuData, c: LiuCtx): THREE.Group {
       add(new THREE.Mesh(r.surface, brick), `园路（${name === 'spine' ? '主路' : name}）`); add(new THREE.Mesh(r.edges!, edge), `园路收边（${name === 'spine' ? '主路' : name}）`);
     } }
 
+  yield;
   // ---- 树 ----
   if (FD) return grp; // 地基版到这里为止（树、芭蕉、竹、蕉石鸣琴以后放）
   const Y = (x: number, z: number) => G(x, z);
@@ -387,6 +406,7 @@ export function createLiuzhuang(d: LiuData, c: LiuCtx): THREE.Group {
   const culmMat = new THREE.MeshStandardMaterial({ map: culm, roughness: 0.6 }), bLeaf = createLeafMaterial('#ffffff', speciesLeafTexture('bamboo'));
   d.bamboo.forEach(([x, z], k) => { const { trunk, leaves } = buildSpeciesTree('bamboo', 3500 + k * 13, { height: 6.5 + (k % 3) }); const t = new THREE.Group(); t.add(new THREE.Mesh(trunk, culmMat), new THREE.Mesh(leaves, bLeaf)); t.position.set(x, Y(x, z) - 0.05, z); t.traverse((o) => { if (o instanceof THREE.Mesh) o.castShadow = true; }); grp.add(t); });
 
+  yield;
   // ---- 蕉石鸣琴：丁家山东北麓一道石壁 + 立石"蕉屏"（1911 照片是荒坡老树；康有为题字 1920 年才有，不做） ----
   { const J = d.jiaoshi, rockMat = new THREE.MeshStandardMaterial({ color: '#6b675d', roughness: 1, flatShading: true });
     const g = new THREE.IcosahedronGeometry(1, 2), p = g.getAttribute('position');

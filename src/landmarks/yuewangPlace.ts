@@ -79,7 +79,10 @@ function* yuewangSteps(D: YueData, terrain: YueTerrain, vegGroup: THREE.Object3D
     // 只有落在过渡带附近的点才逐边算距离（多留 1 毫米）。每个点取到的值和原来 ground() 逐位相同
     const S4 = 4, CN = Math.floor(NX / S4) + 1, coarse = new Float64Array(CN * (Math.floor(NZ / S4) + 1));
     const exact = (u: number, v: number) => { let d = Infinity; for (const P of polys) { if (inP(P, u, v)) return 0; d = Math.min(d, distP(P, u, v)); } return d; };
-    for (let j = 0; j <= NZ; j += S4) for (let i = 0; i <= NX; i += S4) { const [u, v] = F.toLocal(WX0 + i * 0.5, WZ0 + j * 0.5); coarse[(j / S4) * CN + i / S4] = exact(u, v); }
+    for (let j = 0; j <= NZ; j += S4) {
+      if (j && j % (S4 * 16) === 0) yield; // 粗筛也分段（12-10 加载停顿：原来这一段一口气 0.3 秒，手机速度）
+      for (let i = 0; i <= NX; i += S4) { const [u, v] = F.toLocal(WX0 + i * 0.5, WZ0 + j * 0.5); coarse[(j / S4) * CN + i / S4] = exact(u, v); }
+    }
     const groundFast = (i: number, j: number, u: number, v: number) => {
       const dc = coarse[Math.floor(j / S4) * CN + Math.floor(i / S4)], r = Math.hypot((i % S4) * 0.5, (j % S4) * 0.5) + 1e-3;
       if (dc + r <= FULL) return G.ground(u, v);

@@ -34,8 +34,19 @@ export function createCityLite(d: CityData, o: {
   for (const r of d.qiying?.newmarket_roads ?? []) addLine(r.pts, (r.width ?? 6) / 2 + 3);
   addLine([...ring, ring[0]], 16); // 城墙脚
   const inQiying = d.qiying ? pip(d.qiying.polygon) : () => false;
+  // 线段按 100 米分格（12-10 加载停顿：原来每栋房子和全城几千条线段逐条比，手机速度下这一步 1 秒）。
+  // 每条线段放进它外扩“留空半宽 + 房子最大半径”以后碰到的格子，查的时候只看房子所在那一格，判断和逐条比完全一样
+  const GC = 100, R_MAX = 8, grid = new Map<string, Seg[]>();
+  for (const sg of segs) {
+    const [ax, az, bx, bz, h] = sg, pad = h + R_MAX;
+    for (let gx = Math.floor((Math.min(ax, bx) - pad) / GC); gx <= Math.floor((Math.max(ax, bx) + pad) / GC); gx++)
+      for (let gz = Math.floor((Math.min(az, bz) - pad) / GC); gz <= Math.floor((Math.max(az, bz) + pad) / GC); gz++) {
+        const k = gx + ',' + gz; let l = grid.get(k); if (!l) grid.set(k, (l = [])); l.push(sg);
+      }
+  }
   const blocked = (x: number, z: number, r: number) => {
-    for (const [ax, az, bx, bz, h] of segs) {
+    if (r > R_MAX) throw new Error('cityLite: 房子半径超过分格外扩');
+    for (const [ax, az, bx, bz, h] of grid.get(Math.floor(x / GC) + ',' + Math.floor(z / GC)) ?? []) {
       const dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1;
       const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L2));
       if (Math.hypot(x - ax - t * dx, z - az - t * dz) < h + r) return true;

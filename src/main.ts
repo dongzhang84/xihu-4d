@@ -6,7 +6,7 @@ import { createFarProxies } from './scene/farProxy';
 import { createFarTrees } from './scene/farTrees';
 import { setupPhoneUi } from './scene/phoneUi';
 import { rememberStatic, showStatic } from './phoneStatic';
-import { installSharedTextures, clearSharedTextures } from './scene/sharedTextures';
+import { installSharedTextures, clearSharedTextures, setTextureUploadOnLoad, pendingTextureLoads } from './scene/sharedTextures';
 import { DEFAULT_TIME, parseLocalTime, sunPosition } from './scene/sun';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSM } from 'three/addons/csm/CSM.js';
@@ -38,7 +38,7 @@ import quyuanData from '../data/features/quyuan.json';
 import baiyunanData from '../data/features/baiyunan.json';
 import { createBaiyunan, type BaiyunanData } from './landmarks/baiyunan';
 import { createQuyuan, type QuyuanData } from './landmarks/quyuan';
-import { placeGuozhuang } from './landmarks/guozhuangPlace';
+import { placeGuozhuangSliced } from './landmarks/guozhuangPlace';
 import { placeLingyin } from './landmarks/lingyinPlace';
 import { placeLiuzhuang } from './landmarks/liuzhuangPlace';
 import type { LiuData } from './landmarks/liuzhuang';
@@ -47,17 +47,17 @@ import { lingyinFrame, type LingyinData } from './landmarks/lingyin';
 import lingyinData from '../data/features/lingyin.json';
 import { coplanarCheck } from './design/coplanarCheck';
 import { placeYuewangSliced } from './landmarks/yuewangPlace';
-import { placeYulou } from './landmarks/yulouPlace';
-import { placeFanghe } from './landmarks/fanghePlace';
+import { placeYulouSliced } from './landmarks/yulouPlace';
+import { placeFangheSliced } from './landmarks/fanghePlace';
 import { placeJianpao } from './landmarks/jianpaoPlace';
-import { placeBaoqing } from './landmarks/baoqingPlace';
+import { placeBaoqingSliced } from './landmarks/baoqingPlace';
 import { placeZhanggongciGround } from './landmarks/zhanggongciPlace';
 import { PlanTape, type TapeFile } from './landmarks/cityTape';
 import { prewarmCalcWorker, runCalc } from './scene/calcWorker';
 import type { IslandFieldGrid } from './landmarks/santanField';
 import { ZG_TAIHU } from './landmarks/zhanggongci';
-import { placeGuyun } from './landmarks/guyunPlace';
-import { placeBaopu } from './landmarks/baopuPlace';
+import { placeGuyunSliced } from './landmarks/guyunPlace';
+import { placeBaopuSliced } from './landmarks/baopuPlace';
 import { placeTianzhu, placeTianzhuRoad } from './landmarks/tianzhuPlace';
 import { TZ_XIA, TZ_ZHONG, TZ_SHANG } from './landmarks/tianzhu';
 import { BAOPU_ROCKS } from './landmarks/baopu';
@@ -980,13 +980,17 @@ async function build() {
    *  现在等帧的时间最多和算的时间一样长。只改什么时候停，不改算什么，几何指纹不变 */
   // 2026-12-08 Part XI：连续算的时间加上限 SLICE_CAP（?slicecap= 毫秒，平衡表测 0.5 秒、0.2 秒）。原来不封顶，刚放进景点那一帧要编着色器、传几何，
   // 一帧 1–2 秒，下一段就跟着一口气算 1–2 秒
-  const SLICE_CAP = query.has('slicecap') ? +query.get('slicecap')! : 500;
+  // 12-10 加载停顿：手机精简版各处切细以后，上限 150 毫秒比 500 好（手机速度模拟：最长停顿 0.6 → 0.5 秒，帧间隔中位 100 → 83 毫秒，总时长不变）
+  const SLICE_CAP = query.has('slicecap') ? +query.get('slicecap')! : LITE ? 150 : 500;
   let sliceWait = 0, sliceEnd = 0;
   // 人没在动、这一阵不全速画的时候（12-09 第 2 步），让一下不用等一帧：交出去一个任务的空就够处理鼠标键盘、到点的低频帧，不然每 40 毫秒白等 16 毫秒
   let quietBg = () => false;
   const mc = new MessageChannel(), mcQ: (() => void)[] = [];
   mc.port1.onmessage = () => mcQ.shift()?.();
   const taskYield = () => new Promise<void>((r) => { mcQ.push(r); mc.port2.postMessage(0); });
+  /** 只在后台补景点时让帧（12-10 加载停顿：写在 main.ts 里的大段景点加让帧点用，核心阶段照旧一口气做） */
+  let bgPhase = false;
+  const bgSlice = () => (bgPhase ? streamSlice() : Promise.resolve());
   const streamSlice = () => {
     const t0 = performance.now();
     if (t0 - sliceEnd < Math.min(sliceWait, SLICE_CAP)) return Promise.resolve();
@@ -1094,6 +1098,7 @@ async function build() {
       pg.position.set(q.x, 0, q.z);
       santanGrp.add(pg);
     }
+    await bgSlice(); // 后台补时让一帧（12-10 加载停顿）
     // 十字堤（R1-2）：堤身构件（苏堤、白堤、金沙堤同款）——堤面、条石小径、草坡；两边直的灰色块石驳岸；两边一排树（在后面种）
     {
       const dd = santan.dikes;
@@ -1137,6 +1142,7 @@ async function build() {
     const pavs = santan.pavilions.list;
     type SBridge = { name: string; path: number[][]; width: number; rail?: string; startAt?: string; endAt?: string };
     const bridges = santan.bridges.list as SBridge[];
+    await bgSlice(); // 后台补时让一帧（12-10 加载停顿）
     // 桥接亭（R1-3、R1-4）：先定每座亭子的位置和转角，再把桥端接到亭子基座的边中点上
     const farPoint = (b: SBridge, name: string) => {
       // 桥上离亭子够远、又最近的那个点：桥从这个方向来
@@ -1175,6 +1181,7 @@ async function build() {
       }
       seats.set(pv.name, { x, z, sides: pv.sides, apothem: pv.span / 2 + 0.9, rot: seatRotation(axis) });
     }
+    await bgSlice(); // 后台补时让一帧（12-10 加载停顿）
     // 厅堂：有桥接上来的，正面转向桥（九曲桥东支到水榭）
     const hallRot = new Map<string, number>();
     for (const h of santan.halls.list) {
@@ -1199,6 +1206,7 @@ async function build() {
       }
       hallRot.set(h.name, rot);
     }
+    await bgSlice(); // 后台补时让一帧（12-10 加载停顿）
     // 落岸用：堤面上返回堤面高，岸上返回地形高，水里返回 null
     const groundAt = (x: number, z: number): number | null => {
       const dk = onDike(x, z);
@@ -1259,6 +1267,7 @@ async function build() {
       bridgeInfo.set(b.name, br.userData.ends as BridgeEndInfo[]);
       santanGrp.add(br);
     }
+    await bgSlice(); // 后台补时让一帧（12-10 加载停顿）
     // 桥端：接亭、接厅的，量到基座边的距离；落在岸上的，桥端往前 0.3 米还得是陆地，不是就往前找多远才上岸
     const checkJoints = () => {
       for (const b of bridges) {
@@ -1280,6 +1289,7 @@ async function build() {
     // 栏杆两头离桥面端（接亭、落岸的一头）多远，自查 > 0.3 米报错（R2-1）
     for (const b of bridges) for (const e of bridgeInfo.get(b.name) ?? []) if (e.kind === 'seat' || e.kind === 'land') railJoints.push([b.name, e.end, e.railGap]);
     queueMicrotask(checkJoints); // 等堤身登记完再量
+    await bgSlice(); // 后台补时让一帧（12-10 加载停顿）
     for (const pv of pavs) {
       const st = seats.get(pv.name)!;
       const ground = pv.inWater ? deckY : islandH(st.x, st.z);
@@ -1324,6 +1334,7 @@ async function build() {
         santanGrp.add(pg);
       }
     }
+    await bgSlice(); // 后台补时让一帧（12-10 加载停顿）
     // 条石小径（R1-5）：环岛主路按 OSM 步道；每座桥落岸处、先贤祠、闲放轩、我心相印亭门前各接一段到最近的路（十字堤上的小径堤身构件自带）
     {
       const segDist = (x: number, z: number, a: number[], b: number[]) => {
@@ -1386,6 +1397,7 @@ async function build() {
         if (m) santanGrp.add(m);
       }
     }
+    await bgSlice(); // 后台补时让一帧（12-10 加载停顿）
     // 卍字亭：当中一座方亭，四面各伸出一段曲尺形的廊，俯看成卍字（関野貞 1918《西湖卍亭》；1956 毁、2005 照原照片重建）
     {
       const w = santan.wanzi, c = new THREE.Vector2(w.x, w.z), g0 = islandH(w.x, w.z);
@@ -1410,8 +1422,10 @@ async function build() {
       zg.position.set(c.x, 0, c.y);
       santanGrp.add(zg);
     }
+    await bgSlice(); // 后台补时让一帧（12-10 加载停顿）
     // 岛面和岸边驳岸（R2-3）：见上面 islandLand；原来沿格子水边线砌的那圈（和 OSM 对不上、漂在水里的细条）撤掉
     santanGrp.add(islandLand.surface, islandLand.walls);
+    await bgSlice(); // 后台补时让一帧（12-10 加载停顿）
     // 压顶石（R3-1）：岸边一圈浅灰条石，顶面和桥面一样高；桥面搭上来的地方不放（桥面就是那一段的压顶）
     {
       const heads = [...bridgeInfo.values()].flat().filter((e) => e.head).map((e) => e.head!);
@@ -1444,11 +1458,13 @@ async function build() {
         return out;
       };
     }
+    await bgSlice(); // 后台补时让一帧（12-10 加载停顿）
     const rk = createTaihuStone(santan.rock.height, 11);
     rk.position.set(santan.rock.x, 0, santan.rock.z);
     santanGrp.add(rk);
   }
   scene.add(santanGrp);
+  await bgSlice(); // 后台补时让一帧（12-10 加载停顿）
   // 岛上的树：外环堤水边一圈柳树（间距 9–13 米），内湖岸边大树、阔叶树混种；房子、亭子周围不种
   {
     // 岛 = 西湖内环里围住岛心的那一个；岛内的湖 = 外环里围住岛心、又整个在岛里的那一个
@@ -1717,6 +1733,9 @@ async function build() {
   // 湖心亭、阮公墩（12-03 用户审过设计稿 design/huxin.html："放进 3D 大图吧"）：模型原来的两个岛是今天的大小（OSM，1982、1991–93 年扩过），
   // 整个压到水下 1.5 米（岛外 15 米内也压，免得 12.5 米格子的斜面露出水面），再放按 1937 年面积缩小的两个岛；岛上和周围的随机树缩成 0（T03）
   const HX = huxinData as unknown as HuxinData;
+  // 先建两个岛（只用岛的数据和材质，不读地形），中间可以让帧；压地形、清树、放进场景在后面一起做，让出的帧看不到半成品（12-10 加载停顿）
+  const hx = createHuxinting(HX, { stone: bridgeMats.deck, ground: terrain.mesh.material as THREE.Material });
+  await bgSlice();
   {
     const tPos = terrain.mesh.geometry.getAttribute('position') as THREE.BufferAttribute, tMeta = terrain.meta;
     const oldIsl = [HX.huxin.center, HX.ruangong.center].map((c) => geo.lake.inner.find((r) => { const n = r.length; const cx = r.reduce((a, p) => a + p[0], 0) / n, cz = r.reduce((a, p) => a + p[1], 0) / n; return Math.hypot(cx - c[0], cz - c[1]) < 30; }) as [number, number][] | undefined);
@@ -1734,7 +1753,7 @@ async function build() {
       for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, m4); v.setFromMatrixPosition(m4); if (zones.some(({ c, R }) => Math.hypot(v.x - c[0], v.z - c[1]) <= R)) { o.setMatrixAt(i, zero); ch = true; hid++; } }
       if (ch) { o.instanceMatrix.needsUpdate = true; o.computeBoundingSphere(); }
     });
-    const hx = createHuxinting(HX, { stone: bridgeMats.deck, ground: terrain.mesh.material as THREE.Material }), rg = createRuangongdun(HX, { stone: bridgeMats.deck, ground: terrain.mesh.material as THREE.Material }); // 地面用全场地形材质（草地 / 泥地贴图）
+    const rg = createRuangongdun(HX, { stone: bridgeMats.deck, ground: terrain.mesh.material as THREE.Material }); // 地面用全场地形材质（草地 / 泥地贴图）
     scene.add(hx, rg);
     console.log('[湖心亭] 压低格点', n, '清树', hid, '湖心亭树', hx.userData.trees);
   }
@@ -2321,8 +2340,9 @@ async function build() {
   });
   let { dem0, guozhuang } = await seg('郭庄', async () => {
   // 孤山路要按各景点整平以前的地形算路面（同设计稿）：先存一份主地形顶点高度
-  const dem0 = Float32Array.from({ length: (terrain.mesh.geometry.getAttribute('position') as THREE.BufferAttribute).count }, (_, k) => (terrain.mesh.geometry.getAttribute('position') as THREE.BufferAttribute).getY(k));
-  const guozhuang = query.has('nogz') ? new THREE.Group() : placeGuozhuang(guozhuangData as unknown as YueData & GuoData, terrain, vegGroup);
+  // 直接从数组取（12-10 加载停顿：原来每个顶点调两次 getAttribute，手机速度下 0.1 秒）。值和 getY 一样
+  const dem0 = (() => { const pa = terrain.mesh.geometry.getAttribute('position') as THREE.BufferAttribute, a = pa.array as Float32Array, out = new Float32Array(pa.count); if (pa.normalized || pa.itemSize !== 3) { for (let k = 0; k < pa.count; k++) out[k] = pa.getY(k); } else for (let k = 0; k < pa.count; k++) out[k] = a[k * 3 + 1]; return out; })();
+  const guozhuang = query.has('nogz') ? new THREE.Group() : await placeGuozhuangSliced(guozhuangData as unknown as YueData & GuoData, terrain, vegGroup, STREAM ? streamSlice : undefined);
   scene.add(guozhuang);
   // 灵隐寺地基（2026-12-04 lingyin 分支，用户："先在 3D 大图上画好灵隐寺的地基，正确找对位置和尺寸"；设计页 design/lingyin.html?mode=foundation 同一套、同一份 data/features/lingyin.json）：
   // 寺院四周铺一块 1 米一格的局部地面接主地形，主地形压到下面，随机树清理和下移（lingyinPlace.ts）；冷泉溪水面单独一面镜子只画 LY_REFLECT 图层。?nolingyin：调试对照
@@ -2364,7 +2384,7 @@ async function build() {
   // 俞楼（今俞曲园纪念馆，约 1915；2026-12-04 用户审过设计稿 design/yulou.html v2："直接把俞园楼画到main 3D图上"）：孤山西头、六一泉西、孤山路北。
   // 院子连门前孤山路削到 2.5 米平地（孤山地形数据含树冠），泥地院子中轴青石板路（yulouPlace.ts）。?noyl 调试对照
   await prebuildTaihu(yuRocks);
-  const yulou = query.has('noyl') ? new THREE.Group() : placeYulou(yulouData as unknown as YueData & YulouData, terrain, vegGroup, water.calmMaterial());
+  const yulou = query.has('noyl') ? new THREE.Group() : await placeYulouSliced(yulouData as unknown as YueData & YulouData, terrain, vegGroup, water.calmMaterial(), STREAM ? streamSlice : undefined);
   scene.add(yulou);
   return { yulou };
   }, (r) => ({ yulou } = r));
@@ -2414,7 +2434,7 @@ async function build() {
   let { fanghe } = await seg('放鹤亭', async () => {
   // 放鹤亭、林和靖墓、九曲桥（孤山东北麓，约 1915；2026-12-04 用户审过设计稿 design/fanghe.html 设计稿 7："并入3D大图"）：
   // 四周铺 0.5 米局部地面接主地形（fanghePlace.ts），亭前石径平地、墓台、九曲桥下的水。?nofh 调试对照
-  const fanghe = query.has('nofh') ? new THREE.Group() : placeFanghe(terrain, vegGroup);
+  const fanghe = query.has('nofh') ? new THREE.Group() : await placeFangheSliced(terrain, vegGroup, STREAM ? streamSlice : undefined);
   scene.add(fanghe);
   return { fanghe };
   }, (r) => ({ fanghe } = r));
@@ -2425,7 +2445,7 @@ async function build() {
   });
   await seg('抱青别墅', async () => {
   // 抱青别墅（北山街 38–40 号，1907 年建；2026-12-04 用户审过设计稿 design/baoqing.html 设计稿 7）：楼和门前整平到路面高，四周 18 米缓坡接回（baoqingPlace.ts）。?nobq 调试对照
-  const baoqing = query.has('nobq') ? new THREE.Group() : placeBaoqing(terrain, [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])]);
+  const baoqing = query.has('nobq') ? new THREE.Group() : await placeBaoqingSliced(terrain, [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])], STREAM ? streamSlice : undefined);
   scene.add(baoqing);
   });
   await seg('张公祠', async () => {
@@ -2453,13 +2473,13 @@ async function build() {
   });
   await seg('孤云草舍', async () => {
   // 孤云草舍（今新新饭店西楼，北山街 58 号，1912 年建；2026-12-05 用户审过设计稿 design/guyun.html 设计稿 2）：楼和门前整平到路面高，四周 18 米缓坡接回（guyunPlace.ts）。?nogy 调试对照
-  const guyun = query.has('nogy') ? new THREE.Group() : placeGuyun(terrain, [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])]);
+  const guyun = query.has('nogy') ? new THREE.Group() : await placeGuyunSliced(terrain, [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])], STREAM ? streamSlice : undefined);
   scene.add(guyun);
   });
   await seg('抱朴道院', async () => {
   // 抱朴道院（葛岭，1915–1919 大修后；2026-12-05 先打地基、再上房子，用户："可以在上面造房子了"）：地形不挖，台基顺坡砌（baopuPlace.ts）。?nobp 调试对照，?bpbase 只看地基
   if (!query.has('nobp') && !query.has('bpbase')) await prebuildTaihu(BAOPU_ROCKS);
-  const baopu = query.has('nobp') ? new THREE.Group() : placeBaopu(terrain, [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])], query.has('bpbase'));
+  const baopu = query.has('nobp') ? new THREE.Group() : await placeBaopuSliced(terrain, [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])], query.has('bpbase'), STREAM ? streamSlice : undefined);
   scene.add(baopu);
   });
   // 三天竺分四段（2026-12-07 小步 7：原来一段 0.6 秒）：三座寺各一段，香道一段；三座寺照原来等香道一起放进场景，不加 ?stream 时结果不变 // 12-05 上天竺：先打地基、用户"可以，接下来造好上天竺"——放全套，?stzbase 只看地基 // 12-05 中天竺：先打地基、用户"可以了。开始盖中天竺房子"——放全套，?ztzbase 只看地基
@@ -3717,7 +3737,7 @@ async function build() {
     if (query.has('keepcpu') || query.has('nostage') || query.has('nomerge') || query.has('demo')) return;
     cpuReleased = true; // 从这里起显卡掉线就传不回去了，要刷新页面（见上面 webglcontextlost）
     clearAgedCache(); // 做旧墙的底本画布（不再生成新景点，用不到了）
-    clearSharedTextures();
+    clearSharedTextures(); setTextureUploadOnLoad(null);
     clearTaihuCache(); // 太湖石：后台线程算好的数组（就是石头几何体那份，不清的话放几何体也放不掉）
     untrackTerrainNormals(terrain.mesh.geometry); // 地形法线的底本：不再改地形了
     const keepObj = new Set<THREE.Object3D>(), keepGeo = new Set<THREE.BufferGeometry>(), pickGeo = new Set<THREE.BufferGeometry>();
@@ -3826,8 +3846,13 @@ async function build() {
       if (LITE && !query.has('nocitylite')) queue.push({ name: '简化的城', done: false, run: async () => { // ?lite：湖东岸放一层简化的城代替整座杭州城（12-10 Part V 7.6）
         const lakeRing = geo.lake.outer.reduce((a, r) => (r.length > a.length ? r : a), geo.lake.outer[0]) as [number, number][];
         const keep = landmarks.filter((l) => !liteSkipped(l.name));
-        const cl = createCityLite(cityData as unknown as CityData, { heightAt: terrain.heightAt, inLake: pip(lakeRing), avoid: (x, z) => keep.some((l) => Math.hypot(x - l.x, z - l.z) < l.radius + 15) });
-        cl.userData.stat.地面格点 = paintCityGround(cityData as unknown as CityData, terrain.mesh.geometry, { inLake: pip(lakeRing), avoid: (x, z) => keep.some((l) => Math.hypot(x - l.x, z - l.z) < l.radius) });
+        // 按 200 米分格先挑出可能挨得上的景点（12-10 加载停顿：原来每个点和全部景点比，手机速度 0.2 秒）。判断式不变，顺序不变，结果一样
+        const KG = 200, kGrid = new Map<string, typeof keep>();
+        for (const l of keep) { const r = l.radius + 15; for (let gx = Math.floor((l.x - r) / KG); gx <= Math.floor((l.x + r) / KG); gx++) for (let gz = Math.floor((l.z - r) / KG); gz <= Math.floor((l.z + r) / KG); gz++) { const k = gx + ',' + gz; let a = kGrid.get(k); if (!a) kGrid.set(k, (a = [])); a.push(l); } }
+        const nearKeep = (x: number, z: number) => kGrid.get(Math.floor(x / KG) + ',' + Math.floor(z / KG)) ?? [];
+        const cl = createCityLite(cityData as unknown as CityData, { heightAt: terrain.heightAt, inLake: pip(lakeRing), avoid: (x, z) => nearKeep(x, z).some((l) => Math.hypot(x - l.x, z - l.z) < l.radius + 15) });
+        await streamSlice();
+        cl.userData.stat.地面格点 = paintCityGround(cityData as unknown as CityData, terrain.mesh.geometry, { inLake: pip(lakeRing), avoid: (x, z) => nearKeep(x, z).some((l) => Math.hypot(x - l.x, z - l.z) < l.radius) });
         scene.add(cl); console.log('[简化的城]', JSON.stringify(cl.userData.stat));
       } });
       const byName = new Map(queue.map((t) => [t.name, t] as const));
@@ -3836,6 +3861,26 @@ async function build() {
         mergeNow(name); setupShadows(); setupEnvScale(); perf.tag(scene); navPick.splice(0, navPick.length, ...pickList());
         const bt = landmarks.find((l) => l.name === '碑亭'); if (bt) { bt.view.position.copy(pavPos).add(V(14, 4, 12)); bt.view.target.copy(pavPos).add(V(0, 2, 0)); } // 张公祠按自己的地面把碑亭往下挪过（pavPos），镜头按挪过的重算，同不分批时
       };
+      // 新景点的贴图分几帧传上显卡（12-10 加载停顿：原来等它第一次被画时一口气传完，孤山公园、俞楼那一帧光传贴图 0.2 秒多，手机速度）。
+      // 先照常做传之前的处理（preUpload：低档缩小画布），再一张张 initTexture，张和张之间看要不要让一帧。传的内容不变，只是提前、分开
+      const upMatSeen = new WeakSet<THREE.Material>();
+      const uploadNewTextures = async () => {
+        preUpload();
+        const list: THREE.Texture[] = [];
+        scene.traverse((o) => {
+          for (const mat of ([] as THREE.Material[]).concat((o as THREE.Mesh).material ?? [])) {
+            if (!mat || upMatSeen.has(mat)) continue;
+            upMatSeen.add(mat);
+            for (const k in mat) {
+              const tx = (mat as unknown as Record<string, unknown>)[k] as THREE.Texture | undefined;
+              if (!tx?.isTexture || (tx as THREE.CubeTexture).isCubeTexture || (tx as unknown as { isRenderTargetTexture?: boolean }).isRenderTargetTexture || !tx.image || tx.version === 0) continue;
+              if ((renderer.properties.get(tx) as { __version?: number }).__version === tx.version || list.includes(tx)) continue;
+              list.push(tx);
+            }
+          }
+        });
+        for (const tx of list) { renderer.initTexture(tx); await streamSlice(); }
+      };
       const runOne = async (t: Task): Promise<void> => {
         if (t.done) return;
         t.done = true;
@@ -3843,9 +3888,13 @@ async function build() {
         if (!LITE_LATE.has(t.name)) for (const n of LITE_LATE) { const dt = byName.get(n); if (dt) await runOne(dt); } // 手机：先出湖时挪后的几处先补完
         const k = queue.filter((q) => q.done).length; // 含正在做的这一处（12-07 用户：原来“还剩 n 处”到杭州城显示 0，像没在动）
         loadingMsg(jumping ? `正在生成 ${t.name}……` : `正在生成 ${t.name}（${k} / ${queue.length}）`);
+        await streamSlice(); // 上一处的收尾和这一处的开头别挤在同一帧里（12-10 加载停顿）
         await t.run();
+        if (t.name === '简化的城') tmark('简化的城');
         if (t.name !== '杭州城') { wlDone += msOf(t.name); loadingFrac(0.2 + 0.7 * wlDone / wlTotal); }
         finish(t.name);
+        tmark(`合并网格（${t.name}）`);
+        if (!query.has('noprestage')) { await uploadNewTextures(); tmark(`传贴图（${t.name}）`); }
       };
       let chain: Promise<void> = Promise.resolve();
       const exclusive = (f: () => Promise<void>) => (chain = chain.then(f).catch((e) => console.error('[后台补景点]', e))); // 一次只补一个
@@ -3856,7 +3905,8 @@ async function build() {
         if (!t || t.done) return;
         void exclusive(async () => { jumping = true; try { await runOne(t); } finally { jumping = false; } });
       };
-      tmark('开始后台补景点');
+      tmark('开始后台补景点'); bgPhase = true;
+      if (!query.has('noprestage')) setTextureUploadOnLoad((tx) => renderer.initTexture(tx)); // 照片加载完就传（12-10 加载停顿，scene/sharedTextures.ts）
       if (query.has('coreonly')) return; // 量内存用（12-09 手机第 1 步）：只要核心部分，不补别的景点
       for (const t of queue) {
         if (t.done) continue;
@@ -3874,12 +3924,16 @@ async function build() {
         console.log(`[局部地面变粗] ${cnt} / ${list.length} 块，省 ${Math.round(saved / 1048576)} MB`);
       }
       if (LITE && !query.has('nofar')) { // ?lite：远处的景点画简单版（12-10 Part VI 第 2 节第 2 项，scene/farProxy.ts）。?nofar 关掉
-        const fp = await createFarProxies(scene, terrain.mesh.material as THREE.Material, (o) => !o.name || /^(Mesh|Group)$|简化的杭州城|积云|西湖$|天空|湖面/.test(o.name), () => new Promise((r) => setTimeout(r, 0)));
-        farProxies = fp; console.log('[远看版]', JSON.stringify(fp.stat));
+        // 先让贴图都到最终样子（12-10：远看版的颜色取贴图平均色，原来跟着照片加载完没有、画布缩没缩变，几何指纹每次不一样）：
+        // 低档缩画布这一步先做完，照片等加载完（最多 10 秒）
+        preUpload();
+        for (let k = 0; k < 600 && pendingTextureLoads() > 0; k++) await nextFrame();
+        const fp = await createFarProxies(scene, terrain.mesh.material as THREE.Material, (o) => !o.name || /^(Mesh|Group)$|简化的杭州城|积云|西湖$|天空|湖面/.test(o.name), streamSlice); // 让帧用 streamSlice（12-10：原来 setTimeout 不一定让得出一帧，而且每块都停）
+        farProxies = fp; console.log('[远看版]', JSON.stringify(fp.stat)); tmark('远看版');
       }
       if (LITE && !query.has('nofartree')) { // ?lite：远处的树减量（12-10 Part VI 第 2 节第 3 项，scene/farTrees.ts）。?nofartree 关掉
         const ft = createFarTrees(scene, (m) => /简化的城|远看版/.test(m.name));
-        farTrees = ft; console.log('[远处的树]', JSON.stringify(ft.stat));
+        farTrees = ft; console.log('[远处的树]', JSON.stringify(ft.stat)); tmark('远处的树');
       }
       tmark('后台补景点完');
     } else {

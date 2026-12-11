@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { recomputeTerrainNormals } from '../scene/terrainNormals';
+import { runSteps, runStepsSliced } from '../scene/steps';
 import { createFanghe, fangheGround, zigPoints, FANGHE } from './fanghe';
 
 /**
@@ -9,6 +10,13 @@ import { createFanghe, fangheGround, zigPoints, FANGHE } from './fanghe';
  * 坐标就是世界坐标（设计稿本来就用世界坐标）。
  */
 export function placeFanghe(terrain: { mesh: THREE.Mesh; meta: { nx: number; x0: number; z0: number; cell: number } }, vegGroup: THREE.Object3D): THREE.Group {
+  return runSteps(placeFangheSteps(terrain, vegGroup));
+}
+/** 后台补景点时分段跑（12-10 加载停顿，手机速度 0.4–0.5 秒一口气）。挪树、压主地形在最后一段一起做，中间让出的帧看不到半成品 */
+export function placeFangheSliced(terrain: { mesh: THREE.Mesh; meta: { nx: number; x0: number; z0: number; cell: number } }, vegGroup: THREE.Object3D, slice?: () => Promise<void>): Promise<THREE.Group> {
+  return runStepsSliced(placeFangheSteps(terrain, vegGroup), slice);
+}
+function* placeFangheSteps(terrain: { mesh: THREE.Mesh; meta: { nx: number; x0: number; z0: number; cell: number } }, vegGroup: THREE.Object3D): Generator<void, THREE.Group, void> {
   const mt = terrain.meta, geo = terrain.mesh.geometry as THREE.BufferGeometry;
   const pa = geo.getAttribute('position') as THREE.BufferAttribute, col = geo.getAttribute('color') as THREE.BufferAttribute, spl = geo.getAttribute('splat') as THREE.BufferAttribute;
   const sample = (x: number, z: number, attr: THREE.BufferAttribute, c: number) => {
@@ -41,12 +49,14 @@ export function placeFanghe(terrain: { mesh: THREE.Mesh; meta: { nx: number; x0:
       const s0 = [0, 1, 2, 3].map((c) => sample(x, z, spl, c)), w = sm(Math.abs(dem(x, z) - y), 0.3, 1.2); // 改过的地方按主地形同一条规则（低处泥、高处草）
       const mud = 1 - sm(y, 0.4, 1.1), s1 = [Math.max(0, 1 - mud), 0, 0, mud];
       for (let c = 0; c < 4; c++) ss[4 * k + c] = s0[c] * (1 - w) + s1[c] * w;
+      if (i === NX && j % 24 === 23) yield;
     }
     const idx = new Uint32Array(NX * NZ * 6); let t = 0;
     for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) { const a = j * (NX + 1) + i, b = a + 1, d = a + NX + 1, e = d + 1; idx[t++] = a; idx[t++] = d; idx[t++] = b; idx[t++] = b; idx[t++] = d; idx[t++] = e; }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(cc, 3)); g.setAttribute('splat', new THREE.BufferAttribute(ss, 4));
     g.setIndex(new THREE.BufferAttribute(idx, 1)); g.computeVertexNormals();
+    yield;
     { // 没改过高度的地方法线照抄主地形（四边接缝明暗一致）
       const gn = g.getAttribute('normal') as THREE.BufferAttribute, mn = geo.getAttribute('normal') as THREE.BufferAttribute, v3 = new THREE.Vector3(), v4 = new THREE.Vector3();
       for (let k = 0; k < gn.count; k++) {
@@ -57,7 +67,9 @@ export function placeFanghe(terrain: { mesh: THREE.Mesh; meta: { nx: number; x0:
     }
     const land = new THREE.Mesh(g, terrain.mesh.material); land.name = '放鹤亭局部地面（0.5 米）'; land.receiveShadow = true; grp.add(land);
   }
+  yield;
   grp.add(createFanghe({ groundAt: ground, top: FG.top, padY: FG.padY }));
+  yield;
 
   // 随机树：亭台、墓台、石径平地、九曲桥 10 米内和水里的缩成 0；地面改过的地方跟着上下挪（压地形以前算）
   {

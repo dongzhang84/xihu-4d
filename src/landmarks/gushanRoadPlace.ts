@@ -82,16 +82,20 @@ export async function placeGushanRoad(
   if (idx.length) {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(cc, 3)); g.setAttribute('splat', new THREE.Float32BufferAttribute(ss, 4));
+    await slice(); // 12-10 加载停顿：下面几步之间都让一下（路还没放进场景、地形还没压）
     g.setIndex(idx); g.computeVertexNormals();
+    await slice();
     { // 高度没动过的地方法线照抄主地形（接缝对得上），整平、放坡的地方用自己的
       const gn = g.getAttribute('normal') as THREE.BufferAttribute, v3 = new THREE.Vector3(), v4 = new THREE.Vector3();
       for (let v = 0; v < gn.count; v++) {
+        if ((v & 8191) === 8191) await slice();
         const x = pos[3 * v], z = pos[3 * v + 2], w = sm(Math.abs(pos[3 * v + 1] - bil(x, z, (k) => dem0[k])), 0.02, 0.4);
         v3.set(nn[3 * v], nn[3 * v + 1], nn[3 * v + 2]).normalize().multiplyScalar(1 - w).add(v4.set(gn.getX(v), gn.getY(v), gn.getZ(v)).multiplyScalar(w)).normalize();
         gn.setXYZ(v, v3.x, v3.y, v3.z);
       }
     }
     const land = new THREE.Mesh(g, terrain.mesh.material); land.name = '孤山路局部地面（0.5 米）'; land.receiveShadow = true; root.add(land);
+    await slice();
     // 每个主格里局部地面的最低处
     const low = new Map<number, number>();
     for (const k of cells) {
@@ -101,8 +105,11 @@ export async function placeGushanRoad(
     }
     lowOf = (k) => low.get(k) ?? Infinity;
   }
+  await slice();
   root.add(RM.meshes());
+  await slice();
   for (const o of opts.extras?.(G) ?? []) root.add(o);
+  await slice();
 
   // ---- 随机树：路上的清掉，放坡带上的跟着地面挪 ----
   {

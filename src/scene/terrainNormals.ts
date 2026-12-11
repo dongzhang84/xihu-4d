@@ -46,10 +46,13 @@ export function recomputeTerrainNormals(geo: THREE.BufferGeometry): void {
       const a = cj * nx + ci; dirty[a] = dirty[a + 1] = dirty[a + nx] = dirty[a + nx + 1] = 1;
     }
   };
-  let any = false;
+  let any = false, lo = n, hi = -1;
+  // 按位比（12-10 加载停顿：按浮点比慢一些）。按位不同而数值相同的只有 +0/-0，多算几个点结果照样逐位相同
+  const pI = new Int32Array(pos.buffer, pos.byteOffset, pos.length), tpI = new Int32Array(T.pos.buffer, T.pos.byteOffset, T.pos.length);
+  const nI = new Int32Array(nrm.buffer, nrm.byteOffset, nrm.length), tnI = new Int32Array(T.nrm.buffer, T.nrm.byteOffset, T.nrm.length);
   for (let k = 0, q = 0; k < n; k++, q += 3) {
-    if (pos[q] !== T.pos[q] || pos[q + 1] !== T.pos[q + 1] || pos[q + 2] !== T.pos[q + 2]) { markCellsAround(k); any = true; }
-    else if (nrm[q] !== T.nrm[q] || nrm[q + 1] !== T.nrm[q + 1] || nrm[q + 2] !== T.nrm[q + 2]) { dirty[k] = 1; any = true; }
+    if (pI[q] !== tpI[q] || pI[q + 1] !== tpI[q + 1] || pI[q + 2] !== tpI[q + 2]) { markCellsAround(k); any = true; if (k < lo) lo = k; hi = k; }
+    else if (nI[q] !== tnI[q] || nI[q + 1] !== tnI[q + 1] || nI[q + 2] !== tnI[q + 2]) { dirty[k] = 1; any = true; if (k < lo) lo = k; hi = k; }
   }
   if (!any) { na.needsUpdate = true; return; }
   // 要累加的格子：任一角点要重算的格子
@@ -66,5 +69,7 @@ export function recomputeTerrainNormals(geo: THREE.BufferGeometry): void {
   }
   for (let k = 0; k < n; k++) if (dirty[k]) { nV.fromBufferAttribute(na, k); nV.normalize(); na.setXYZ(k, nV.x, nV.y, nV.z); }
   na.needsUpdate = true;
-  T.pos.set(pos); T.nrm.set(nrm);
+  // 底本只更新动过的那几行（12-10：原来两份 9 MB 整张拷）。改动的顶点在 lo–hi 之间，重算的法线在它们上下左右一格以内，外扩一行
+  const a = Math.max(0, lo - nx - 1) * 3, b = Math.min(n, hi + nx + 2) * 3;
+  T.pos.set(pos.subarray(a, b), a); T.nrm.set(nrm.subarray(a, b), a);
 }

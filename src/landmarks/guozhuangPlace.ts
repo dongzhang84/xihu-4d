@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { recomputeTerrainNormals } from '../scene/terrainNormals';
 import { createYueFoundation, yueFrame, yueGround, yueMaterials, type YueData } from './yuewang';
 import { createGuozhuang, type GuoData } from './guozhuang';
+import { runSteps, runStepsSliced } from '../scene/steps';
 
 /**
  * 郭庄放进主地图（2026-12-04，用户审过 design/guozhuang.html 后："先把郭庄加入3D，注意位置和地形都要对"）。
@@ -13,7 +14,15 @@ import { createGuozhuang, type GuoData } from './guozhuang';
  * - 园里、门厅前的随机树缩成 0；削低坡上的随机树跟着往下挪。
  * - 湖水用主地图那一大片湖面（y = 0），池底低于 0 自然有水。
  */
-export function placeGuozhuang(D: YueData & GuoData, terrain: { mesh: THREE.Mesh; meta: { nx: number; x0: number; z0: number; cell: number } }, vegGroup: THREE.Object3D): THREE.Group {
+type GzTerrain = { mesh: THREE.Mesh; meta: { nx: number; x0: number; z0: number; cell: number } };
+export function placeGuozhuang(D: YueData & GuoData, terrain: GzTerrain, vegGroup: THREE.Object3D): THREE.Group {
+  return runSteps(guozhuangSteps(D, terrain, vegGroup));
+}
+/** 后台补景点时分段跑（12-10 加载停顿：郭庄原来一口气 1.2 秒，手机速度）。段之间只在建自己的东西，挪树、压主地形在最后一段一起做，中间让出的帧看不到半成品 */
+export function placeGuozhuangSliced(D: YueData & GuoData, terrain: GzTerrain, vegGroup: THREE.Object3D, slice?: () => Promise<void>): Promise<THREE.Group> {
+  return runStepsSliced(guozhuangSteps(D, terrain, vegGroup), slice);
+}
+function* guozhuangSteps(D: YueData & GuoData, terrain: GzTerrain, vegGroup: THREE.Object3D): Generator<void, THREE.Group, void> {
   const F = yueFrame(D), mt = terrain.meta, geo = terrain.mesh.geometry as THREE.BufferGeometry;
   const pa = geo.getAttribute('position') as THREE.BufferAttribute, col = geo.getAttribute('color') as THREE.BufferAttribute, spl = geo.getAttribute('splat') as THREE.BufferAttribute;
   /** 主地形当前网格上的双线性取值（高度、颜色、权重） */
@@ -46,12 +55,14 @@ export function placeGuozhuang(D: YueData & GuoData, terrain: { mesh: THREE.Mesh
       const s0 = [0, 1, 2, 3].map((c) => sample(x, z, spl, c)), w = sm(dem(u, v) - y, 0.3, 1.2);
       const mud = 1 - sm(y, 0.4, 1.1), s1 = [Math.max(0, 1 - mud), 0, 0, mud];
       for (let c = 0; c < 4; c++) ss[4 * k + c] = s0[c] * (1 - w) + s1[c] * w;
+      if (i === NU && j % 24 === 23) yield;
     }
     const idx = new Uint32Array(NU * NV * 6); let t = 0;
     for (let j = 0; j < NV; j++) for (let i = 0; i < NU; i++) { const a = j * (NU + 1) + i, b = a + 1, d = a + NU + 1, e = d + 1; idx[t++] = a; idx[t++] = d; idx[t++] = b; idx[t++] = b; idx[t++] = d; idx[t++] = e; }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(cc, 3)); g.setAttribute('splat', new THREE.BufferAttribute(ss, 4));
     g.setIndex(new THREE.BufferAttribute(idx, 1)); g.computeVertexNormals();
+    yield;
     { // 高度没动过的地方法线照抄主地形（主地形 12.5 米一格算的法线和 0.5 米算的不一样，坡上明暗差一点，四边看得出接缝）；整平过的地方用自己的
       const gn = g.getAttribute('normal') as THREE.BufferAttribute, mn = geo.getAttribute('normal') as THREE.BufferAttribute, p3 = g.getAttribute('position') as THREE.BufferAttribute, v3 = new THREE.Vector3();
       for (let k = 0; k < gn.count; k++) {
@@ -62,8 +73,12 @@ export function placeGuozhuang(D: YueData & GuoData, terrain: { mesh: THREE.Mesh
     }
     const land = new THREE.Mesh(g, terrain.mesh.material); land.name = '郭庄局部地面（0.5 米）'; land.receiveShadow = true; grp.add(land);
   }
+  yield;
   const mats = yueMaterials();
-  grp.add(createYueFoundation(D, mats, G), createGuozhuang(D, mats, G));
+  const fd = createYueFoundation(D, mats, G);
+  yield;
+  grp.add(fd, createGuozhuang(D, mats, G));
+  yield;
 
   // 主地形：范围里面的顶点压到局部地面下面（边上一圈不动）。压之前记下原高度，随机树要用
   const before = (x: number, z: number) => sample(x, z, pa, 1);

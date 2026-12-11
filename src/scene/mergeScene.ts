@@ -50,7 +50,7 @@ function texKey(t: THREE.Texture | null | undefined): string {
   if ((t as THREE.Texture & { isRenderTargetTexture?: boolean }).isRenderTargetTexture || (t as THREE.VideoTexture).isVideoTexture) return t.uuid;
   t.updateMatrix();
   const src = (t.userData?.srcKey as string | undefined) ?? t.source.uuid;
-  return [src, t.mapping, t.channel, t.wrapS, t.wrapT, t.magFilter, t.minFilter, t.anisotropy, t.format, t.internalFormat, t.type, t.colorSpace, t.flipY, t.generateMipmaps, t.premultiplyAlpha, t.unpackAlignment, t.matrix.elements.join('/'), t.version > 0 ? 'v' : ''].join(':');
+  return [src, t.mapping, t.channel, t.wrapS, t.wrapT, t.magFilter, t.minFilter, t.anisotropy, t.format, t.internalFormat, t.type, t.colorSpace, t.flipY, t.generateMipmaps, t.premultiplyAlpha, t.unpackAlignment, t.matrix.elements.join('/'), t.version > 0 || src.startsWith('url:') ? 'v' : ''].join(':'); // 按网址认的照片：加载完没有不影响分组（12-10，sharedTextures.ts）
 }
 
 function attrKey(g: THREE.BufferGeometry): string | null {

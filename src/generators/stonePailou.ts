@@ -188,11 +188,15 @@ export function createStonePailou(p: StonePailouParams = {}, stoneMap?: THREE.Te
       if (!g.getAttribute('normal')) g.computeVertexNormals();
       const pa = g.getAttribute('position'), na = g.getAttribute('normal'), col = new Float32Array(pa.count * 3);
       const tint = 0.9 + rnd() * 0.18, warm = (rnd() - 0.5) * 0.06;
+      // 只看离这一块够近的石块（12-10 加载停顿：原来每个顶点和全部石块比，柳浪闻莺、抱朴道院各 0.35 秒）。
+      // 这一块的顶点都在它自己的包围盒里，两盒之间最近也有 R 远的，盒里任何一点到那一块都不小于 R，原来也是跳过，颜色不变。顺序不变
+      const bi = boxes[i], gap = (a0: number, a1: number, b0: number, b1: number) => Math.max(0, b0 - a1, a0 - b1);
+      const near = boxes.map((_, j) => j).filter((j) => j !== i && Math.hypot(gap(bi.min.x, bi.max.x, boxes[j].min.x, boxes[j].max.x), gap(bi.min.y, bi.max.y, boxes[j].min.y, boxes[j].max.y), gap(bi.min.z, bi.max.z, boxes[j].min.z, boxes[j].max.z)) < R + 1e-6);
       for (let k = 0; k < pa.count; k++) {
         p.fromBufferAttribute(pa, k); n.fromBufferAttribute(na, k);
         let occ = 1;
-        for (let j = 0; j < boxes.length; j++) {
-          if (j === i || boxes[j].containsPoint(p)) continue;
+        for (const j of near) {
+          if (boxes[j].containsPoint(p)) continue;
           const dist = boxes[j].distanceToPoint(p);
           if (dist >= R) continue;
           boxes[j].clampPoint(p, cp); cp.sub(p);

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
+import { runStepsSliced } from '../scene/steps';
 import { recomputeTerrainNormals } from '../scene/terrainNormals';
-import { createLiuzhuang, liuGround, liuIsland, liuInGarden, liuWaterTris, type LiuData } from './liuzhuang';
+import { liuzhuangSteps, liuGround, liuIsland, liuInGarden, liuWaterTris, type LiuData } from './liuzhuang';
 import { polyDist, mudPatches } from '../design/terrainPatch';
 import { mergeStatic } from './lingyinPlace';
 
@@ -120,7 +121,7 @@ export async function placeLiuzhuang(D: LiuData, terrain: { mesh: THREE.Mesh; me
   };
   const wallGround = (x: number, z: number) => Math.max(shown(x, z), shown(x + 0.4, z), shown(x - 0.4, z), shown(x, z + 0.4), shown(x, z - 0.4)); // 墙厚两边取高的，坡上那侧不埋
   await slice();
-  const found = createLiuzhuang(D, { stone, groundAt: GR.ground, wallGround, foundation: !!opt.foundation });
+  const found = await runStepsSliced(liuzhuangSteps(D, { stone, groundAt: GR.ground, wallGround, foundation: !!opt.foundation }), slice);
   found.name = '刘庄'; grp.add(found);
   if (opt.merge !== false) mergeStatic(found, false, true); // 同材质的静态网格按房子合并（照灵隐）；叠面检查用 ?lzmerge=0
   tm('found');

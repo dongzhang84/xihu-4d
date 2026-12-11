@@ -109,6 +109,7 @@ function* gushanParkSteps(D: YueData & GushanParkData, terrain: GpTerrain, vegGr
   const found = createYueFoundation(D, mats, G); stoneRetainingWalls(found); greyPaving(mats, found); stoneSteps(found);
   yield;
   site.add(found, createGushanPark(D, mats, G));
+  yield;
   for (const p of D.pools) { // 方池水面
     const [a, b, c, d] = p.rect, w = new THREE.Mesh(new THREE.PlaneGeometry(c - a, d - b).rotateX(-Math.PI / 2), calmWater);
     w.position.set((a + c) / 2, p.water, (b + d) / 2); w.name = `水面·${p.name}`; site.add(w);
@@ -118,6 +119,7 @@ function* gushanParkSteps(D: YueData & GushanParkData, terrain: GpTerrain, vegGr
     yield;
     const ns = new THREE.Group(); ns.name = n.name; ns.position.set(n.D.frame.x, 0, n.D.frame.z); ns.rotation.y = n.F.rotY;
     const nm = yueMaterials(), nf = createYueFoundation(n.D, nm, n.G); stoneRetainingWalls(nf);
+    yield; // 地基和楼之间让一下（12-10 加载停顿：文澜阁、浙江图书馆各 0.15 秒左右，手机速度）
     ns.add(nf, ...n.build(nm, n.G, (u, v) => worldGround(...n.F.toWorld(u, v)))); // shown：这块局部地面实际显示的高度（邻院台地外被公园削低、孤山路改过的地方，邻院自己的地面不知道）
     for (const p of n.D.pools) {
       const [a, b, c, d] = p.rect, w = new THREE.Mesh(new THREE.PlaneGeometry(c - a, d - b).rotateX(-Math.PI / 2), calmWater);

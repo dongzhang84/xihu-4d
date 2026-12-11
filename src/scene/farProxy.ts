@@ -32,10 +32,11 @@ function avgColorOf(tex: THREE.Texture | null | undefined): THREE.Color | null {
       const s = d instanceof Float32Array ? 1 : 255; c = new THREE.Color(r / k / s, g / k / s, b / k / s);
       if (tex.colorSpace === THREE.SRGBColorSpace) c.convertSRGBToLinear();
     } else if (img) {
-      const cv = document.createElement('canvas'); cv.width = cv.height = 8; const x = cv.getContext('2d', { willReadFrequently: true })!;
-      x.drawImage(img, 0, 0, 8, 8); const d = x.getImageData(0, 0, 8, 8).data; let r = 0, g = 0, b = 0;
-      for (let i = 0; i < 64; i++) { r += d[4 * i]; g += d[4 * i + 1]; b += d[4 * i + 2]; }
-      c = new THREE.Color(r / 64 / 255, g / 64 / 255, b / 64 / 255);
+      // 64×64 个点按最近点取（不平滑）再平均（12-10：原来缩到 8×8 让浏览器平滑，偶尔差 1 级，远看版颜色和几何指纹跟着变）
+      const S = 64, cv = document.createElement('canvas'); cv.width = cv.height = S; const x = cv.getContext('2d', { willReadFrequently: true })!;
+      x.imageSmoothingEnabled = false; x.drawImage(img, 0, 0, S, S); const d = x.getImageData(0, 0, S, S).data; let r = 0, g = 0, b = 0;
+      for (let i = 0; i < S * S; i++) { r += d[4 * i]; g += d[4 * i + 1]; b += d[4 * i + 2]; }
+      c = new THREE.Color(r / (S * S) / 255, g / (S * S) / 255, b / (S * S) / 255);
       if (tex.colorSpace === THREE.SRGBColorSpace) c.convertSRGBToLinear();
     }
   } catch { c = null; }
@@ -60,7 +61,8 @@ function eligible(o: THREE.Object3D, terrainMat: THREE.Material): o is THREE.Mes
 }
 
 /** 给一处景点做远看版。没东西可合（少于 4 块）返回 null */
-function buildUnit(root: THREE.Object3D, terrainMat: THREE.Material, farMat: THREE.Material): Unit | null {
+// 写成生成器，每合完一块网格 yield（12-10 加载停顿：大景点一处 0.3–0.5 秒，手机速度）。段之间只动局部变量，结果和一口气跑逐位相同
+function* buildUnit(root: THREE.Object3D, terrainMat: THREE.Material, farMat: THREE.Material): Generator<void, Unit | null, void> {
   const meshes: THREE.Mesh[] = [];
   root.updateMatrixWorld(true);
   root.traverse((o) => { if (eligible(o, terrainMat)) meshes.push(o); });
@@ -105,6 +107,7 @@ function buildUnit(root: THREE.Object3D, terrainMat: THREE.Material, farMat: THR
         tris.push(c3[0], c3[1], c3[2]);
       }
     }
+    yield;
   }
   if (!tris.length) return null;
   const n = sum.length / 7, P = new Float32Array(n * 3), C = new Uint8Array(n * 4);
@@ -139,7 +142,9 @@ export async function createFarProxies(scene: THREE.Scene, terrainMat: THREE.Mat
   let tris = 0, verts = 0, merged = 0;
   for (const root of [...scene.children]) {
     if (skip(root)) continue;
-    const u = buildUnit(root, terrainMat, farMat);
+    const it = buildUnit(root, terrainMat, farMat); let r = it.next();
+    while (!r.done) { await yieldFn(); r = it.next(); }
+    const u = r.value;
     if (u && u.radius < 450) { scene.add(u.far); units.push(u); tris += (u.far.geometry.index!.count / 3); verts += u.far.geometry.getAttribute('position').count; merged += u.detail.length; }
     await yieldFn();
   }
