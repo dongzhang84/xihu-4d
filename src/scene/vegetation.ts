@@ -55,6 +55,16 @@ export function barkMaterial(): THREE.MeshStandardMaterial {
 }
 let leafTex: THREE.Texture | null = null;
 
+/**
+ * 苹果的浏览器内核（Mac 上的 Safari，iPhone、iPad 上所有浏览器，iPad 会装成 Mac）开 alphaToCoverage，树叶里会冒出洋红色的点。
+ * 2026-12-10 用 Playwright 的 WebKit 查出来：关掉它洋红点 299 → 0，打开又回来。Chrome 上没有这个毛病，照旧开。
+ * 关掉以后叶片边缘少一点柔化，阴影那边仍按开着处理（userData.a2c，main.ts 接阴影材质那里）
+ */
+const APPLE_WEBKIT = typeof navigator !== 'undefined' && (() => {
+  const ua = navigator.userAgent;
+  return /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1) || (/AppleWebKit/.test(ua) && !/Chrome|Chromium|Android/.test(ua));
+})();
+
 /** 叶片卡片的共用材质（树、灌木） */
 export function leafMaterial(): THREE.MeshStandardMaterial {
   return (leafMat ??= createLeafMaterial());
@@ -67,12 +77,13 @@ export function createLeafMaterial(color: THREE.ColorRepresentation = 0xffffff, 
     color,
     map: map ?? leafTex, // map：别的叶片贴图（2026-12-03 山上五种树，speciesTree.ts）
     alphaTest: 0.35,
-    alphaToCoverage: true,
+    alphaToCoverage: !APPLE_WEBKIT, // 苹果内核上关（见上面 APPLE_WEBKIT）
     side: THREE.DoubleSide,
     roughness: 1,
     // 叶片暗，天空的镜面反射会把它冲成灰白色；压低环境反射
     envMapIntensity: 0.5,
     metalness: 0,
+    userData: { a2c: true },
   });
   // 双面材质默认会把背面的法线翻过来，树冠就一半亮一半黑；叶片卡片不要翻
   leafMat.onBeforeCompile = (sh) => {

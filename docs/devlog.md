@@ -8,6 +8,15 @@
 
 ---
 
+## 2026-12-10 修苹果内核上树叶的洋红点
+
+- 原因：WebKit 上叶片材质开 alphaToCoverage 出洋红点。关掉 299 → 0，打开又回来。
+- 改：`scene/vegetation.ts` 加 `APPLE_WEBKIT`（iPhone、iPad、Mac 上的 Safari），这些浏览器上叶片不开 alphaToCoverage。叶片材质标 `userData.a2c`，`main.ts` 接阴影材质时按它用 0.5 剪透明，苹果上树影不变。
+- 重测：WebKit 模拟 iPad 完整版、iPad `?phone`、iPhone 横屏、竖屏，洋红点全 0，0 个报错。Chrome 几何指纹 `affd1e00` 不变。
+- 结果写在 12-10 文档 Part II 第 4 节。
+
+---
+
 ## 2026-12-10 苹果浏览器内核模拟 iPad、iPhone
 
 - 用户不当测试员，苹果那边改成自己用 Playwright 1.66 的 WebKit 在 Mac 上模拟（装在项目外）。

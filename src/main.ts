@@ -2658,7 +2658,7 @@ async function build() {
     const SIDE = { [THREE.FrontSide]: THREE.BackSide, [THREE.BackSide]: THREE.FrontSide, [THREE.DoubleSide]: THREE.DoubleSide } as Record<THREE.Side, THREE.Side>;
     const depthOf = (m: THREE.Material) => {
       const s = m as THREE.MeshStandardMaterial, d = new THREE.MeshDepthMaterial();
-      d.side = m.shadowSide ?? SIDE[m.side]; d.alphaMap = s.alphaMap ?? null; d.alphaTest = m.alphaToCoverage ? 0.5 : m.alphaTest; d.map = s.map ?? null;
+      d.side = m.shadowSide ?? SIDE[m.side]; d.alphaMap = s.alphaMap ?? null; d.alphaTest = m.alphaToCoverage || m.userData.a2c ? 0.5 : m.alphaTest; d.map = s.map ?? null;
       d.displacementMap = s.displacementMap ?? null; d.displacementScale = s.displacementScale ?? 1; d.displacementBias = s.displacementBias ?? 0; d.visible = m.visible;
       return d;
     };
