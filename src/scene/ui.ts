@@ -58,9 +58,12 @@ export function createTabBar(entries: TabEntry[]): { setActive(name: string | nu
 /** 两级景点栏：groups 第一行，点组展开第二行；items 的 key 是到达后报回来的名字（景点名或单独机位的 label） */
 export interface GroupedTab { name: string; noFly?: boolean; items: { label: string; key: string }[] }
 const PHONE = () => document.body.classList.contains('phone');
-export function createGroupedTabBar(groups: GroupedTab[], on: { group(g: GroupedTab): void; item(g: GroupedTab, key: string, label: string): void }): { setActive(key: string | null): void } {
+/** off：这一处在这台设备上看不了（手机精简版不生成的，12-10 S20 试用：点了才知道“请用电脑看”）。标签变灰、后面加一个小电脑，点了照样交给 on 处理（提示原因） */
+const PC_ICON = '<svg class="pc" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="1.5" y="2.5" width="13" height="8.5" rx="1"/><path d="M5.5 14h5M8 11v3"/></svg>';
+const OFF_CSS = '#tabs button.off { opacity: .55; } #tabs button .pc { width: 12px; height: 12px; margin-left: 3px; vertical-align: -1px; }';
+export function createGroupedTabBar(groups: GroupedTab[], on: { group(g: GroupedTab): void; item(g: GroupedTab, key: string, label: string): void; off?: (key: string, label: string) => boolean }): { setActive(key: string | null): void } {
   const st = document.createElement('style');
-  st.textContent = CSS;
+  st.textContent = CSS + OFF_CSS;
   document.head.appendChild(st);
   const root = document.createElement('div');
   root.id = 'tabs';
@@ -76,12 +79,13 @@ export function createGroupedTabBar(groups: GroupedTab[], on: { group(g: Grouped
   };
   const show = (g: GroupedTab | null) => {
     open = g; sub.replaceChildren();
-    if (g) for (const it of g.items) { const b = document.createElement('button'); b.textContent = it.label; b.dataset.key = it.key; b.addEventListener('click', () => { active = it.key; paint(); on.item(g, it.key, it.label); if (PHONE()) setTimeout(() => show(null), 250); }); /* 手机横屏：点了景点就把第二行收起来，不挡画面（12-10 Part VI 第 5 步） */ /* 一点就变黑，不等飞到（12-04 用户） */ sub.appendChild(b); }
+    if (g) for (const it of g.items) { const b = document.createElement('button'); b.textContent = it.label; b.dataset.key = it.key; if (on.off?.(it.key, it.label)) { b.classList.add('off'); b.insertAdjacentHTML('beforeend', PC_ICON); } b.addEventListener('click', () => { active = it.key; paint(); on.item(g, it.key, it.label); if (PHONE() && !b.classList.contains('off')) setTimeout(() => show(null), 250); }); /* 手机横屏：点了景点就把第二行收起来，不挡画面（12-10 Part VI 第 5 步） */ /* 一点就变黑，不等飞到（12-04 用户） */ sub.appendChild(b); }
     paint();
   };
   for (const g of groups) {
     const b = document.createElement('button');
     b.textContent = g.name;
+    if (g.items.length ? g.items.every((i) => on.off?.(i.key, i.label)) : on.off?.(g.name, g.name)) { b.classList.add('off'); b.insertAdjacentHTML('beforeend', PC_ICON); } // 整组都看不了的（湖外、杭州城）组按钮也灰
     b.addEventListener('click', () => { if (!g.items.length) active = g.name; show(g.items.length ? g : null); on.group(g); });
     gb.set(g, b); row.appendChild(b);
   }

@@ -383,6 +383,9 @@ function loadingMsg(text: string | null, frac?: number) {
   if (st) st.textContent = text; else el.textContent = '西湖 4D · ' + text;
   if (frac !== undefined) loadingFrac(frac);
 }
+/** 换一行加载提示并让浏览器画出来再往下算（12-10 S20 试用：开头一口气算十几秒，字和进度条一直不动，像卡住了）。只在第一帧以前用，多花一帧（十几毫秒） */
+// 最多等 0.1 秒：标签页在后台时浏览器不画（requestAnimationFrame 不来），不能一直停在这里
+const loadingPaint = (text: string, frac?: number) => { loadingMsg(text, frac); return new Promise<void>((r) => { let done = false; const go = () => { if (!done) { done = true; r(); } }; requestAnimationFrame(() => setTimeout(go, 0)); setTimeout(go, 100); }); };
 /** 只推进度条（只往前走，不往回退） */
 let loadingAt = 0;
 function loadingFrac(frac: number) {
@@ -496,8 +499,7 @@ async function build() {
   setReflectionSky(atmo.sky.material as THREE.ShaderMaterial); // 倒影里不画太阳圆盘（12-03，水面硬边白点）
 
   tmark('贴图、地形、湖面下载完');
-  loadingMsg('正在生成西湖和景点……', 0.08);
-  await new Promise<void>((r) => requestAnimationFrame(() => setTimeout(r, 0))); // 让提示文字先画出来（之后一口气生成约 1 秒）
+  await loadingPaint('正在生成 断桥、白堤、苏堤……', 0.08);
   // 断桥（参数取自 data/features/duanqiao.json，全部 [推测]）
   const st = duanqiao.states[0].params;
   const params: ArchBridgeParams = {
@@ -799,6 +801,7 @@ async function build() {
   });
 
   tmark('断桥、白堤、苏堤、桥');
+  await loadingPaint('正在生成 湖边的树……', 0.1);
   // 植被
   const gaps: [number, number][] = [[sDq - st.length / 2 + 1, sDq + st.length / 2 - 1], [sJd - jp.length / 2 + 1, sJd + jp.length / 2 - 1]];
   // 随机树按地形高度取舍，改一块地形会让整个随机序列错位、别处的树全换位置（2026-12-02 三潭印月岛中补地时踩到）。
@@ -847,6 +850,7 @@ async function build() {
   /** 三潭印月一带的地面高：岛面上是岛面高，别处是地形 */
   const islandH = (x: number, z: number) => (islandLand.inside(x, z) ? islandLand.top : terrain.heightAt(x, z));
   tmark('随机植被');
+  await loadingPaint('正在给北山上色……', 0.12);
   let hillOverlayP: Promise<void> = Promise.resolve();
   let hillDetGroup: THREE.Object3D | null = null; // 保俶塔周边要让开里面的立体树、岩石
   // 宝石山"着色为主"（2026-12-04 用户审过 design/baoshi.html："可以，就这么画"）：灌丛、草坡、裸岩画在地面颜色图上叠到地形；
@@ -961,9 +965,14 @@ async function build() {
   // 手机精简版（2026-12-09 手机精简 3D 和加载 Part V 第 6 节 A 项）：?lite 只生成西湖和湖边，杭州城和山里、远处的景点不生成。
   // 这些景点的标签照样显示，点了提示“这一处请用电脑看”（第三方建议、用户同意：手机用户知道电脑上还有更多）
   const LITE = STREAM && query.has('lite');
-  const LITE_SKIP = new Set(['杭州城', '灵隐寺', '韬光寺', '北高峰', '灵隐到韬光接路', '下天竺', '中天竺', '上天竺', '三天竺', '龙井', '六和塔', '钱塘江', '六和塔上山路', '之江大学', '三生石', '昭庆寺', '于谦墓']);
+  // 12-10 S20 试用以后六和塔、钱塘江加回来（几何约 5 MB，塔单加回来旁边是没水的江床）。上山石阶路不加（贴图约 21 MB）
+  const LITE_SKIP = new Set(['杭州城', '灵隐寺', '韬光寺', '北高峰', '灵隐到韬光接路', '下天竺', '中天竺', '上天竺', '三天竺', '龙井', '六和塔上山路', '之江大学', '三生石', '昭庆寺', '于谦墓']);
   // 张公祠也进核心（2026-12-07 第二方测：它补上来时削低北岸、断桥碑亭在开场画面前面往下沉约一米。用户：“只修碑亭”）
   const STREAM_CORE = new Set(['平湖秋月', '等后台太湖石', '三潭印月', '湖心亭、阮公墩', '保俶塔', '保俶塔周边', '雷峰塔、南屏碑亭', '张公祠']);
+  // 手机精简版先出湖（12-10 S20 试用，docs/手机平板和加载-2026-12-10.md 第 4 节）：这几处挪到第一帧以后，排在后台补景点的最前面（按原来的先后）。
+  // 张公祠（削岸、断桥碑亭落地，开场画面正对着）和等后台太湖石（张公祠要用）照旧在前面。点别的标签插队时，先把这几处补完（它们后面的景点可能读它们的结果）
+  const LITE_LATE = new Set(LITE ? ['平湖秋月', '三潭印月', '湖心亭、阮公墩', '保俶塔', '保俶塔周边', '雷峰塔、南屏碑亭'] : []);
+  for (const n of LITE_LATE) STREAM_CORE.delete(n);
   const later: { name: string; run: () => Promise<void> }[] = [];
   /** ?stream 后台补景点时，大景点内部分段让一帧（小步 7）。
    *  2026-12-08（Part VI）：让帧的次数跟着设备快慢走。调用方每算 40 毫秒来一次，这里再看一眼：离上次让完帧算的时间还不到上次等那一帧花的时间，就先不停。
@@ -1002,6 +1011,7 @@ async function build() {
   // 生成任务（2026-12-06 性能 Part IV 小步 2，docs/性能诊断和优化-2026-12-06.md 第 20 节）：每个景点一段，现在仍按原顺序立刻做完，以后改成先出核心、后台补、插队
   const seg = async <T,>(name: string, run: () => Promise<T> | T, assign?: (r: T) => void): Promise<T> => {
     if (STREAM && !STREAM_CORE.has(name)) { later.push({ name, run: async () => { const r = await run(); assign?.(r); tmark(name); } }); return {} as T; } // ?stream：非核心的先排队，第一帧以后在后台补（小步 5）
+    await loadingPaint(`正在生成 ${name}（${segNow + 1} / ${STREAM ? STREAM_CORE.size : 41}）`);
     const r = await run(); tmark(name);
     segNow++; loadingFrac(0.08 + (STREAM ? 0.12 * segNow / STREAM_CORE.size : 0.5 * segNow / 41)); // 第一帧之前：?stream 只做核心（到 20%），不加开关全做（到 58%）
     return r;
@@ -1731,6 +1741,7 @@ async function build() {
 
   return { HX };
   }, (r) => ({ HX } = r));
+  HX ??= huxinData as unknown as HuxinData; // 手机上湖心亭挪到后面补时，标签位置先按数据放（和补出来的一样，都是这份数据）
   const LIUHE = { x: -1961.3, z: 6957.5 };
   const liuheY = terrain.heightAt(LIUHE.x, LIUHE.z);
   await seg('六和塔', async () => {
@@ -2606,6 +2617,7 @@ async function build() {
     console.log(`[合并] ${label} ` + JSON.stringify(st));
     (window as unknown as { __mergeStats: unknown[] }).__mergeStats = [...((window as unknown as { __mergeStats?: unknown[] }).__mergeStats ?? []), [label, st]];
   };
+  await loadingPaint('正在准备画面……', 0.2);
   mergeNow('西湖');
   tmark('合并网格');
   const done = new Set<THREE.Material>();
@@ -2691,9 +2703,11 @@ async function build() {
   const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
   const hj = THREE.MathUtils.degToRad(jd.heading);
   const jdAx = V(Math.sin(hj), 0, -Math.cos(hj)), jdSide = V(Math.cos(hj), 0, Math.sin(hj));
-  const pg = pagoda.position;
+  const pg = (pagoda as THREE.Object3D | undefined)?.position ?? V(geo.baochuta.x, terrain.heightAt(geo.baochuta.x, geo.baochuta.z), geo.baochuta.z); // 手机上保俶塔挪到后面补时按数据放（和补出来时同一个算法）
   const GUSHAN = { x: -889, z: 742 }; // OSM 孤山岛屿节点
   const GZF = (guozhuangData as unknown as YueData).frame; // 郭庄原点（= guozhuang.position；?stream 时郭庄还没生成，标签按数据放）
+  // 手机先出湖时雷峰塔挪到后面补，标签按数据放（和补出来时同一个算法）
+  const lfP = (leifeng as THREE.Object3D | undefined)?.position ?? V(leifengta.placement.x, terrain.heightAt(leifengta.placement.x, leifengta.placement.z), leifengta.placement.z);
   const landmarks: Landmark[] = [
     { name: '碑亭', x: pavPos.x, z: pavPos.z, radius: 10, nearOnly: true,
       view: { position: pavPos.clone().add(V(14, 4, 12)), target: pavPos.clone().add(V(0, 2, 0)) } },
@@ -2714,9 +2728,9 @@ async function build() {
       view: { position: V(-700, 650, 2900), target: V(1900, 0, 700) } },
     { name: '保俶塔', x: pg.x, z: pg.z, radius: 70,
       view: { position: V(pg.x + 45, pg.y + 18, pg.z + 110), target: V(pg.x, pg.y + 20, pg.z) } },
-    { name: '雷峰塔', x: leifeng.position.x, z: leifeng.position.z, radius: 60,
+    { name: '雷峰塔', x: lfP.x, z: lfP.z, radius: 60,
       // 从湖上往南看，和二我轩《雷峰夕照》那张差不多的方向
-      view: { position: V(leifeng.position.x - 60, 12, leifeng.position.z - 420), target: V(leifeng.position.x, leifeng.position.y + 18, leifeng.position.z) } },
+      view: { position: V(lfP.x - 60, 12, lfP.z - 420), target: V(lfP.x, lfP.y + 18, lfP.z) } },
     { name: '蒋庄', x: -945, z: 3035, radius: 90,
       // 12-04 蒋庄（小万柳堂）进主场景：小南湖上从东南往西北看，主楼正面、寂照亭、南岸石栏
       view: { position: V(-900, 14, 3105), target: V(-945, 5, 3035) } },
@@ -2904,9 +2918,10 @@ async function build() {
   // 景点标签栏：两级，分组在 scene/tabGroups.ts（2026-12-04：按区域 + 西湖十景 + 名园）
   const overview = { position: V(700, 2200, 3000), target: V(-600, 0, 1300) };
   const liteSkipped = (name: string) => LITE && LITE_SKIP.has(STREAM_TAB_TASK[name] ?? name);
-  const liteSay = () => { toast.textContent = '这一处请用电脑看'; toast.style.opacity = '1'; clearTimeout(toastTimer); toastTimer = window.setTimeout(() => (toast.style.opacity = '0'), 2500); };
+  // 提示带上名字和原因（12-10 S20 试用：原来只说“这一处请用电脑看”，不知道为什么）
+  const liteSay = (name: string) => { toast.textContent = `手机内存放不下${name}，这一处请用电脑看`; toast.style.opacity = '1'; clearTimeout(toastTimer); toastTimer = window.setTimeout(() => (toast.style.opacity = '0'), 2500); };
   const goTo = (name: string) => {
-    if (liteSkipped(name)) return liteSay();
+    if (liteSkipped(name)) return liteSay(name);
     jumpTo(name);
     if (name === '全景') return nav.flyTo(overview.position, overview.target, '全景');
     const l = landmarks.find((x) => x.name === name);
@@ -2925,11 +2940,12 @@ async function build() {
       nav.flyTo(V(cx + span * 0.5, span * 0.42, cz + span * 1.1), V(cx, 0, cz), null);
     },
     item(_g, key, label) {
-      if (liteSkipped(key) || liteSkipped(label)) return liteSay();
+      if (liteSkipped(key) || liteSkipped(label)) return liteSay(label);
       jumpTo(key); if (label !== key) jumpTo(label);
       const v = tabViews.get(key);
       if (v) nav.flyTo(V(...v.position), V(...v.target), label); else goTo(key);
     },
+    off: (key, label) => liteSkipped(key) || liteSkipped(label),
   });
   tabs.setActive(query.get('cam') ? null : '断桥');
   const compass = createCompass(camera, () => controls.target, (p, t) => nav.flyTo(p, t, null));
@@ -3544,7 +3560,7 @@ async function build() {
   let farTrees: { update: (c: THREE.Camera) => void } | null = null; // 精简版远处的树（scene/farTrees.ts）
   let farProxies: { update: (c: THREE.Camera) => void } | null = null; // 精简版远看版（scene/farProxy.ts），全部景点补完以后才有
   const WATCHDOG = ((window as unknown as { __phone?: boolean }).__phone && !query.has('nowatchdog')) || query.has('watchdog');
-  let wdLast = 0, wdSlow = -1, wdBreak = true; // 手机兜底：上一帧“活动”档的时刻、从什么时候开始一直慢
+  let wdLast = 0, wdSlow = -1, wdBreak = true; const wdCamM = new Float64Array(16); // 手机兜底：上一帧“活动”档的时刻、从什么时候开始一直慢
   const lastCamM = new Float64Array(16); // 上一帧镜头（精简版判断在不在拖动，见下面阴影）
   const DBG_NOREFL = query.get('dbg') === 'norefl' || query.get('dbg') === 'none', DBG_NOSHADOW = query.get('dbg') === 'noshadow' || query.get('dbg') === 'none'; // 性能调试：倒影、阴影不更新（2026-12-06，只用来量各占多少）
   /**
@@ -3665,6 +3681,9 @@ async function build() {
     let camMoving = false;
     if (LITE && !query.has('liveshadow')) { camera.updateMatrixWorld(); const e = camera.matrixWorld.elements; camMoving = e.some((v, i) => Math.abs(v - lastCamM[i]) > 1e-6); lastCamM.set(e); }
     renderer.shadowMap.autoUpdate = full && !DBG_NOSHADOW && !camMoving;
+    // 手机兜底只算镜头在动的帧（12-10 模拟器：转屏以后镜头不动、还在活动档，每帧连阴影一起画，软件显卡一帧一百多毫秒，10 秒后被误退回静帧。人没在拖不算卡）
+    let wdMove = false;
+    if (WATCHDOG) { camera.updateMatrixWorld(); const e = camera.matrixWorld.elements; wdMove = e.some((v, i) => Math.abs(v - wdCamM[i]) > 1e-6); wdCamM.set(e); if (!wdMove) wdBreak = true; }
     farProxies?.update(camera);
     farTrees?.update(camera);
     compass.update();
@@ -3675,9 +3694,9 @@ async function build() {
     if (full && !firstFrame && freezeAt === undefined && !frozen && renderer.info.memory.geometries + renderer.info.memory.textures + renderer.info.programs!.length === mem0) autoTier.sample(performance.now() - r0, r0, drawCalls.n - c0);
     else autoTier.skip(); // 不算的帧：下一帧和它之间的间隔也不算（截图工具、冻住画面时不判断，12-08 截图之间的停顿被当成卡，降过一次）
     renderCount++;
-    // 手机兜底：加载完以后，连续 10 秒每帧都超过 0.1 秒（低于 10 帧）就退回静帧（12-10 Part VI 第 4 步）。只看“活动”档连着画的帧（中间降过档就算断开，
+    // 手机兜底：加载完以后，拖动（镜头在动）时连续 10 秒每帧都超过 0.1 秒（低于 10 帧）就退回静帧（12-10 Part VI 第 4 步）。只看“活动”档、镜头在动、连着画的帧（中间降过档或镜头停过就算断开，
     // 镜头停下以后降档不算），有新东西传上显卡、编着色器的那一帧不算。?nowatchdog 关掉，?watchdog 在电脑上也打开（测试用）
-    if (WATCHDOG && full && !firstFrame && freezeAt === undefined && !frozen && (window as unknown as { __xihuReady?: boolean }).__xihuReady) {
+    if (WATCHDOG && full && wdMove && !firstFrame && freezeAt === undefined && !frozen && (window as unknown as { __xihuReady?: boolean }).__xihuReady) {
       // 中间一直在“活动”档（没降过档）的两帧才算连着，不管隔多久：很慢的手机一帧两三秒也要算进去，人不动降档的空当不算。
       // 120 Hz 的手机按 60 帧上限隔一圈画一次，也算连着
       const now = performance.now(), dt = now - wdLast, consec = !wdBreak; wdLast = now; wdBreak = false;
@@ -3821,6 +3840,7 @@ async function build() {
         if (t.done) return;
         t.done = true;
         for (const d of STREAM_DEPS[t.name] ?? []) { const dt = byName.get(d); if (dt) await runOne(dt); }
+        if (!LITE_LATE.has(t.name)) for (const n of LITE_LATE) { const dt = byName.get(n); if (dt) await runOne(dt); } // 手机：先出湖时挪后的几处先补完
         const k = queue.filter((q) => q.done).length; // 含正在做的这一处（12-07 用户：原来“还剩 n 处”到杭州城显示 0，像没在动）
         loadingMsg(jumping ? `正在生成 ${t.name}……` : `正在生成 ${t.name}（${k} / ${queue.length}）`);
         await t.run();
