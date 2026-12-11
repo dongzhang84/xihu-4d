@@ -11,7 +11,7 @@ import { DEFAULT_TIME, parseLocalTime, sunPosition } from './scene/sun';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSM } from 'three/addons/csm/CSM.js';
 import { createAtmosphere, DEFAULT_ATMOSPHERE } from './scene/atmosphere';
-import { createCanalWater, createWater, setReflectionSky, reflections, setReflectScale } from './scene/water';
+import { createCanalWater, createWater, setReflectionSky, reflections, setReflectScale, renderWithMirrors } from './scene/water';
 import { compressMesh } from './scene/compressGeometry';
 import { clearAgedCache, prewarmAgedWalls } from './generators/gardenWall';
 import { createIdleRender } from './scene/idleRender';
@@ -2662,6 +2662,9 @@ async function build() {
   // D=2（低档）湖面倒影一直画天、主地形、山上的树、山的叠加细节、积云（别的按离镜头远近，perfTier.ts）。要在 perf.tag 之前
   for (const o of [atmo.sky, terrain.mesh, vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])]) o.traverse((c) => c.layers.enable(LAKE_BASIC_LAYER));
   scene.traverse((o) => { if (o.name === '积云') o.traverse((c) => c.layers.enable(LAKE_BASIC_LAYER)); });
+  // 灯也进低档倒影的图层（12-11 手机第 5 步）。原来低档倒影相机只看这一层，灯不在里面，倒影那一遍一盏灯都没有（山、树的倒影偏暗），
+  // 和主画面灯光配置不同，三维库每个材质每帧要在两套着色器之间重查一次（俞楼每帧 810 次绘制里 362 次）。中档、高档倒影本来就有灯。?darkrefl 回到原来
+  if (!query.has('darkrefl')) scene.traverse((o) => { if ((o as THREE.Light).isLight) o.layers.enable(LAKE_BASIC_LAYER); });
   perf.tag(scene); // 远处阴影、湖面倒影的图层（perfTier.ts）
   tmark('阴影材质');
   // 着色器提前编好（2026-12-08 性能 Part XI 第 2 项）：第一帧里约 0.35 秒在等着色器链接（getProgramInfoLog）。显卡支持并行编译时，
@@ -3285,7 +3288,7 @@ async function build() {
     demoPose(t);
     keepCamAboveGround(); camera.lookAt(controls.target);
     csm.update();
-    renderer.render(scene, camera);
+    renderWithMirrors(renderer, scene, camera);
   };
   (window as unknown as { DURATION: number }).DURATION = demo ? demo.duration : 0;
   (window as unknown as { __demoCam: () => number[] }).__demoCam = () => [camera.position.x, camera.position.y, camera.position.z, controls.target.x, controls.target.y, controls.target.z].map((v) => +v.toFixed(1)); // 出片调试：当前机位和目标点
@@ -3709,7 +3712,7 @@ async function build() {
     compass.update();
     if (full) csm.update();
     const r0 = performance.now(), c0 = drawCalls.n, mem0 = renderer.info.memory.geometries + renderer.info.memory.textures + renderer.info.programs!.length;
-    renderer.render(scene, camera);
+    renderWithMirrors(renderer, scene, camera);
     // 这一帧有新东西传上显卡、或编了新着色器的不算（加载时新景点第一次画的那几帧特别慢，12-08 用户的电脑被这种帧误判降过一次）
     if (full && !firstFrame && freezeAt === undefined && !frozen && renderer.info.memory.geometries + renderer.info.memory.textures + renderer.info.programs!.length === mem0) autoTier.sample(performance.now() - r0, r0, drawCalls.n - c0);
     else autoTier.skip(); // 不算的帧：下一帧和它之间的间隔也不算（截图工具、冻住画面时不判断，12-08 截图之间的停顿被当成卡，降过一次）

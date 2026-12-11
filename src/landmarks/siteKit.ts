@@ -66,12 +66,15 @@ export function hallOnPlinth(hp: HallParams, o: { plinth?: number; steps?: 'fron
 
 /** 一棵树（tree.ts 的形状），落在 groundAt 上（埋 5 厘米） */
 let bark: THREE.Material | null = null;
+// 带颜色的叶片材质按颜色共用一份（12-11 手机第 5 步）：原来每棵树新建一个，材质带自定义着色器，合并网格只能按材质对象认，
+// 放鹤亭 39 棵梅、坚匏别墅 16 棵各自一次绘制。材质只由颜色决定，共用以后画面不变
+const tinted = new Map<string, THREE.Material>(), TINT_PER_TREE = typeof location !== 'undefined' && new URLSearchParams(location.search).has('tintpertree'); // ?tintpertree 对照：回到每棵一个
 export function treeAt(kind: keyof typeof SHAPES, seed: number, s: number, x: number, z: number, y: number, tint?: string): THREE.Group {
   bark ??= barkMaterial();
   const { trunk, leaves } = buildTree(SHAPES[kind], seed);
   const t = new THREE.Group();
   if (trunk) t.add(new THREE.Mesh(trunk, bark));
-  t.add(new THREE.Mesh(leaves, tint ? createLeafMaterial(tint) : leafMaterial()));
+  t.add(new THREE.Mesh(leaves, tint ? (TINT_PER_TREE ? createLeafMaterial(tint) : tinted.get(tint) ?? (tinted.set(tint, createLeafMaterial(tint)), tinted.get(tint)!)) : leafMaterial()));
   t.scale.setScalar(s); t.rotation.y = seed * 1.3; t.position.set(x, y - 0.05, z);
   t.traverse((o) => { if (o instanceof THREE.Mesh) o.castShadow = true; });
   return t;

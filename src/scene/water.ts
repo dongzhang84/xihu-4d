@@ -49,6 +49,39 @@ export const reflections = { paused: false };
 /** 西湖倒影里画哪些图层（2026-12-08 Part IX，中档、低档的 D：倒影里不画杭州城和远处小东西）。null = 和主相机一样（原来的做法） */
 export const lakeReflLayers: { mask: number | null } = { mask: null };
 
+/**
+ * 先画倒影、再画主画面（12-11 手机第 5 步）。three.js 原来的做法是画主画面画到湖面那一下，在湖面的 onBeforeRender 里嵌套画倒影。
+ * 嵌套的那一遍用另一套灯光状态，两套的版本号各数各的，主画面和倒影一切换就对不上，每个材质两遍都要重查一次着色器
+ * （模拟 S20 从俞楼拖动：每帧 810 次绘制里 362 次重查，占一帧 CPU 约四分之一）。改成在最外层先把这一帧要画的倒影都画好，
+ * 主画面里湖面那一下不再画。倒影用的相机、图层、藏起来的东西都和原来一样，只是先后次序变了。
+ * 场景矩阵在最前面算一次，两遍都不再算（原来主画面、倒影各算一遍）。
+ */
+const query = new URLSearchParams(typeof location !== 'undefined' ? location.search : ''); // ?nestrefl：回到原来的嵌套画法（对照）
+const mirrors: THREE.Mesh[] = [];
+const preDone = new Set<THREE.Object3D>();
+const _frustum = new THREE.Frustum(), _pm = new THREE.Matrix4();
+function shownTo(m: THREE.Object3D, scene: THREE.Object3D, camera: THREE.Camera): boolean {
+  if (!m.layers.test(camera.layers)) return false;
+  let o: THREE.Object3D | null = m;
+  for (; o && o !== scene; o = o.parent) if (!o.visible) return false;
+  if (o !== scene || !scene.visible) return false; // 不在这个场景里
+  return !m.frustumCulled || _frustum.intersectsObject(m);
+}
+export function renderWithMirrors(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera) {
+  if (scene.matrixWorldAutoUpdate) scene.updateMatrixWorld();
+  if (camera.parent === null && camera.matrixWorldAutoUpdate) camera.updateMatrixWorld();
+  const sceneAuto = scene.matrixWorldAutoUpdate, info = renderer.info, infoAuto = info.autoReset;
+  if (infoAuto) info.reset(); // 绘制计数从倒影算起（原来倒影在主画面里面，也算在这一帧）
+  scene.matrixWorldAutoUpdate = false; info.autoReset = false;
+  try {
+    if (!reflections.paused && !query.has('nestrefl')) {
+      _frustum.setFromProjectionMatrix(_pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+      for (const m of mirrors) if (shownTo(m, scene, camera)) { m.onBeforeRender(renderer, scene, camera, m.geometry, m.material as THREE.Material, null as unknown as THREE.Group); preDone.add(m); }
+    }
+    renderer.render(scene, camera);
+  } finally { preDone.clear(); scene.matrixWorldAutoUpdate = sceneAuto; info.autoReset = infoAuto; }
+}
+
 /** 倒影画布的尺寸倍数（2026-12-07 省内存第 5 项画质分档：中、低档 0.5，main.ts 在建水面之前设） */
 let REFLECT_SCALE = 1;
 export function setReflectScale(k: number) { REFLECT_SCALE = k; }
@@ -87,12 +120,13 @@ export function createWater(opts: {
   u.size.value = 6; // 浪纹尺度：越大越细
   // 城里的河要倒影：湖面网格平时被视锥裁掉时不更新倒影图，城里的河就没倒影了——一律更新（湖大部分时候本来就在画面里）
   mesh.frustumCulled = false;
+  mirrors.push(mesh);
   let calm: THREE.ShaderMaterial | null = null;
   const hideInReflection: THREE.Object3D[] = [];
   // 画西湖倒影的那一下把城里的河藏起来：河面在读这张倒影图，倒影里再画河就是边读边写（WebGL 反馈回路）
   const origBefore = mesh.onBeforeRender;
   mesh.onBeforeRender = function (...args: Parameters<typeof origBefore>) {
-    if (reflections.paused) return;
+    if (reflections.paused || preDone.has(this)) return; // 这一帧已经在最外层画过（renderWithMirrors）
     const [renderer, , camera] = args;
     // 镜像相机默认只看图层 0；院落、城里的树在 HOUSE_LAYER（只让最近一层阴影画它们），倒影里就没有房子和树
     // （12-03 用户："城里河水还是没有西湖那样的倒映，应该有房屋倒映"）。画倒影那一下，让镜像相机和主相机看同样的图层
@@ -188,9 +222,10 @@ export function createCanalWater(pos: number[], o: { normals: THREE.Texture; sun
   mat.uniforms.size.value = o.rough?.size ?? 10;
   if (o.rough) { const sp = o.rough.speed; mesh.userData.update = (t: number) => { mat.uniforms.time.value = t * sp; }; }
   mesh.name = '城里的河水面';
+  mirrors.push(mesh);
   const origBefore = mesh.onBeforeRender;
   mesh.onBeforeRender = function (...args: Parameters<typeof origBefore>) {
-    if (reflections.paused) return;
+    if (reflections.paused || preDone.has(this)) return; // 这一帧已经在最外层画过（renderWithMirrors）
     const [renderer, , camera] = args;
     if (!o.near(camera.position)) return; // 镜头离城远：不更新倒影图（远看河面只有几个像素）
     const r0 = renderer.render;

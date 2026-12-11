@@ -220,12 +220,12 @@ export function createJiangzhuang(d: JiangData, c: JiangCtx): THREE.Group {
   // 附属平房门口：两块条石踏步（后院是夯土地）
   d.service.forEach((h) => { for (const dx of [-0.7, 0.7]) { const sl = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.12, 0.7), c.stone); sl.position.set(h.x + dx, G(h.x, h.z) + 0.04, h.z + h.depth / 2 + 0.55); sl.receiveShadow = true; grp.add(sl); } });
   // ---- 树：广玉兰两棵（今天高 30 米、约百年，1915 年还小 → 6 米上下 [推测]）、湖边垂柳、北墙下竹丛 ----
-  const bark = barkMaterial();
+  const bark = barkMaterial(), tinted = new Map<string, THREE.Material>();
   const tree = (kind: keyof typeof SHAPES, seed: number, s: number, x: number, z: number, tint?: string) => {
     for (let k = 0; k < 40 && G(x, z) < 0.5; k++) { x += (d.main.x - x) * 0.04; z += (d.main.z - z) * 0.04; } // 落在水里、岸坡下就往院子里挪
     const { trunk, leaves } = buildTree(SHAPES[kind], seed); const t = new THREE.Group();
     if (trunk) t.add(new THREE.Mesh(trunk, bark));
-    const lm = tint ? createLeafMaterial(tint) : leafMaterial(); t.add(new THREE.Mesh(leaves, lm));
+    const lm = tint ? (tinted.get(tint) ?? (tinted.set(tint, createLeafMaterial(tint)), tinted.get(tint)!)) : leafMaterial(); t.add(new THREE.Mesh(leaves, lm)); // 同色共用一份才合得了网格（12-11）
     t.scale.setScalar(s); t.rotation.y = seed * 1.3; t.position.set(x, G(x, z) - 0.05, z);
     t.traverse((o) => { if (o instanceof THREE.Mesh) o.castShadow = true; }); grp.add(t);
   };
