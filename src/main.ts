@@ -201,6 +201,7 @@ const upToDate = (a: THREE.BufferAttribute) => { const u = a as unknown as { __u
 // 显卡掉线（2026-12-07 第二方测出）：手机切后台、内存紧时浏览器会清掉显卡里的东西，再让网页重传。全部出齐以后 JS 那份已经放掉（releaseCpuCopies），
 // 传不回去，画面会坏（天空黑、湖没了、建筑不见）。这时提示一句、自动刷新页面。一分钟内已经自动刷新过一次的不再自动刷（免得内存特别紧的手机一直刷），改成点一下刷新
 let cpuReleased = false;
+const query0 = new URLSearchParams(location.search);
 // 手机兜底（12-10 Part VI 第 4 步，phoneStatic.ts）：停掉 3D、放掉显卡，换成静帧加一行字，记住这台手机，下次直接看静帧
 let phoneFell = false;
 const phoneFallback = (reason: string) => {
@@ -216,7 +217,9 @@ const phoneFallback = (reason: string) => {
 (window as unknown as { __phoneFallback: (r: string) => void }).__phoneFallback = phoneFallback; // 测试用
 renderer.domElement.addEventListener('webglcontextlost', () => {
   if (phoneFell) return;
-  if (!cpuReleased) return; // 没放掉的照原来的处理（three.js 自己恢复）
+  // 12-11 第三方查出：加载途中掉线原来交给 three.js 自己恢复，可那时已经有东西放掉、缩过（照片、画布、几何），恢复出来树没叶子、地面发暗。
+  // 掉两次或浏览器不给恢复，一直白屏。改成和出齐以后一样：提示、自动刷新，手机一分钟里掉两次退回静帧。?ctxrestore 回到原来（对照）
+  if (!cpuReleased && query0.has('ctxrestore')) return;
   let last = 0;
   try { last = Number(sessionStorage.getItem('xihuCtxReload') || 0); } catch { /* 存不了就当没刷过 */ }
   const auto = Date.now() - last > 60000;
