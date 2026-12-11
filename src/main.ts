@@ -179,7 +179,7 @@ function detectQuality(): Quality {
   const mem = (navigator as unknown as { deviceMemory?: number }).deviceMemory, cores = navigator.hardwareConcurrency || 8;
   let gpu = '';
   try { const c = document.createElement('canvas').getContext('webgl'); const e = c?.getExtension('WEBGL_debug_renderer_info'); if (c && e) gpu = String(c.getParameter(e.UNMASKED_RENDERER_WEBGL)); } catch { /* 拿不到就按别的判断 */ }
-  if (touch && small) return 'low'; // 手机
+  if ((touch && small) || (window as unknown as { __phone?: boolean }).__phone) return 'low'; // 手机（含 ?phone，boot.ts 定）
   if ((mem !== undefined && mem <= 4) || /SwiftShader|llvmpipe|Mali|Adreno|PowerVR/i.test(gpu)) return 'low'; // 小内存、手机类显卡、软件渲染
   // 内存不进中档的判断：Chrome 报的内存只有 0.25、0.5、1、2、4、8 几档，16、32 GB 的电脑也报 8（2026-12-08 第三方指出），按“≤ 8”判会让用 Chrome 的电脑全落中档。
   // 代价：Chrome 分不清 8 GB 和 16 GB，8 GB 的电脑只能靠下面显卡、核数两条区分。判断用的这块小画布没要求高性能显卡，双显卡电脑读到的是集成显卡（偏保守）
