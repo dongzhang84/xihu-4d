@@ -11,6 +11,11 @@
       /* 加载画面（12-03 加载优化）：开场视角的静帧（程序自己渲染的截图，public/loading.webp），西湖第一帧画出来后淡出 */
       #loading { position: fixed; inset: 0; z-index: 50; background: #c9d3d8; transition: opacity .8s; }
       #loading img { width: 100%; height: 100%; object-fit: cover; display: block; }
+      /* 等的时候静帧从近慢慢拉远（12-11 用户定，第三方建议）：先放大 6%，10 秒退回原样，正好接上 3D 开场（同一个视角）。
+         用浏览器自带的动画：不走程序那条线，程序再忙也顺。3D 提前好了，main.ts 的 loadingDone 用半秒退完再淡出。系统里关了动画的不动 */
+      #loading img.pull { animation: xihu-pullback 10s cubic-bezier(.3, .1, .3, 1) both; will-change: transform; }
+      @keyframes xihu-pullback { from { transform: scale(1.06); } to { transform: none; } }
+      @media (prefers-reduced-motion: reduce) { #loading img.pull { animation: none; } }
       #loading.gone { opacity: 0; pointer-events: none; }
       /* 加载提示（12-07 用户：字太小看不清；标题一行、进度条、当前步骤，放在最下面居中，从打开到全部生成完不挪。用户选无底板：白字加淡阴影，湖面上看得清） */
       #loading-msg { position: fixed; left: 50%; bottom: 64px; transform: translateX(-50%); z-index: 51; min-width: 400px; padding: 14px 32px 12px; color: #f2efe6; text-shadow: 0 1px 2px rgba(0,0,0,.6), 0 0 14px rgba(0,0,0,.45); font-family: system-ui, sans-serif; text-align: center; transition: opacity .6s; pointer-events: none; white-space: nowrap; }
@@ -41,7 +46,7 @@
     </style>
   </head>
   <body class="loading">
-    <div id="loading"><img src="/loading.webp" alt="" /></div>
+    <div id="loading"><img src="/loading.webp" alt="" onload="this.classList.add('pull')" /></div>
     <div id="loading-msg"><div class="t"><b>西湖 4D</b> · 约 1915 年的杭州</div><div class="bar"><i></i></div><div class="s">正在下载地形……</div><div class="w"></div></div>
     <div id="toast"></div>
     <div id="hud"><div id="hud-tip">西湖 4D · <span id="hud-time">约 1915 年</span> · 点上方景点直接过去，点右上角指北针转到朝北 · 拖动旋转，滚轮缩放，右键平移 · 双击地点飞过去，双击天空回全景</div><div id="hud-credit">地图数据 © OpenStreetMap contributors · 地形 Copernicus DEM（© DLR e.V., © Airbus，欧盟哥白尼计划）· 土地覆盖 © ESA WorldCover</div></div>

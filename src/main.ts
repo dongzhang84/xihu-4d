@@ -403,6 +403,17 @@ function loadingFrac(frac: number) {
 function loadingDone() {
   const el = document.getElementById('loading');
   if (!el) return;
+  // 静帧还没拉远到原样（3D 比 10 秒早好，电脑上常见）：停在当前大小，半秒退完再淡出，不在半路切（切过去画面会跳）（12-11）
+  const img = el.querySelector('img');
+  const m = img ? getComputedStyle(img).transform : 'none';
+  const sc = m.startsWith('matrix(') ? parseFloat(m.slice(7)) : 1;
+  if (img && sc > 1.001) {
+    img.style.transform = m; img.style.animation = 'none';
+    void img.offsetWidth; // 先定住当前大小，下面的过渡才从这里开始
+    img.style.transition = 'transform .5s ease-out'; img.style.transform = 'none';
+    setTimeout(() => { el.classList.add('gone'); setTimeout(() => el.remove(), 900); }, 500);
+    return;
+  }
   el.classList.add('gone');
   setTimeout(() => el.remove(), 900);
 }
