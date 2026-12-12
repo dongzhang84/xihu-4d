@@ -289,8 +289,10 @@ scene.addEventListener('childadded', () => { preUploadDirty = true; });
 const halfCanvas = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
 /** 这个物件已经合并处理过了吗（顶层物件在合并记录里）。后台补景点时新景点在合并之前就会被画，先压了就和别的合不到一起，所以等合并完再压（build 里接上） */
 let preUploadSettled: (o: THREE.Object3D) => boolean = () => true;
+/** 现在是不是低档（12-11 第 11 节第 6 条）：开场判成高档、加载途中自动降到低档的电脑，后面补的景点也按低档缩画布。原来只看开场的档位，普通电脑模拟要多占约 0.9 GB */
+let lowNow = QUALITY === 'low';
 function preUpload() {
-  if (!preUploadDirty || (!COMPRESS && QUALITY !== 'low')) return;
+  if (!preUploadDirty || (!COMPRESS && !lowNow)) return;
   preUploadDirty = false;
   scene.traverse((o) => {
     const m = o as THREE.Mesh;
@@ -301,7 +303,7 @@ function preUpload() {
       const p = g.getAttribute('position') as (THREE.BufferAttribute & { __up?: boolean }) | undefined;
       if (p && !p.__up) { const b = compressMesh(m, { maxHalf: 100, positions: m.name.startsWith('合并（') }); if (b) { preUploadStat.压缩个数++; preUploadStat.压缩MB += b / 1048576; } }
     }
-    if (QUALITY === 'low') for (const mat of ([] as THREE.Material[]).concat(m.material ?? [])) {
+    if (lowNow) for (const mat of ([] as THREE.Material[]).concat(m.material ?? [])) {
       if (!mat) continue;
       for (const k in mat) {
         const t = (mat as unknown as Record<string, unknown>)[k] as THREE.Texture | undefined;
@@ -3624,6 +3626,7 @@ async function build() {
       st.log.push(`${Math.round(at / 100) / 10} 秒：一帧 ${Math.round(m)} 毫秒，${tier} → ${next}`);
       console.log('[自动降档]', st.log[st.log.length - 1]);
       tier = next; st.tier = tier;
+      if (tier === 'low' && !lowNow && !query.has('nolowcanvas')) { lowNow = true; preUploadDirty = true; } // 降到低档以后补的景点也缩画布（?nolowcanvas 对照：照原来只看开场档位）
       perf.apply(fxWithQuery(TIER_FX[tier], query));
       if (!(DPR_Q > 0)) renderer.setPixelRatio(tier === 'high' ? DPR0 : 1);
       over = 0; under = 0; rs.length = 0; gaps.length = 0; per.length = 0; cs.length = 0; lastAt = 0;

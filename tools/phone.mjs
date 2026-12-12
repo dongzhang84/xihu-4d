@@ -14,7 +14,9 @@ import { join } from 'node:path';
 const args = process.argv.slice(2);
 const opt = (k, d) => { const i = args.indexOf('--' + k); return i >= 0 ? args[i + 1] : d; };
 const flag = (k) => args.includes('--' + k);
-const BASE = opt('url', 'http://localhost:4179/xihu-4d/'), Q = opt('q', 'force3d'), THR = +opt('thr', '6');
+// --pc：普通电脑（12-11，12-10 文档第 11 节第 6 条）：1366×768、1 倍像素、不是触屏、电脑 UA，CPU 慢 4 倍，网址不加 force3d（走完整版）
+const PC = flag('pc');
+const BASE = opt('url', 'http://localhost:4179/xihu-4d/'), Q = opt('q', PC ? '' : 'force3d'), THR = +opt('thr', PC ? '4' : '6');
 const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const MB = (b) => Math.round(b / 1048576);
@@ -42,9 +44,12 @@ async function run(keepcpu) {
   const send = (method, params = {}) => new Promise((r) => { const i = ++id; pend[i] = r; ws.send(JSON.stringify({ id: i, method, params })); });
   const evp = async (e) => (await send('Runtime.evaluate', { expression: e, returnByValue: true, awaitPromise: true })).result?.result?.value;
   const ev = async (e) => { const d = (await send('Runtime.evaluate', { expression: e, returnByValue: true })).result; if (d?.exceptionDetails) console.error('页面里出错：', JSON.stringify(d.exceptionDetails).slice(0, 300)); return d?.result?.value; };
+  if (PC) await send('Emulation.setDeviceMetricsOverride', { width: 1366, height: 768, deviceScaleFactor: 1, mobile: false, screenWidth: 1366, screenHeight: 768 });
+  else {
   await send('Emulation.setDeviceMetricsOverride', { width: 360, height: 800, deviceScaleFactor: 3, mobile: true, screenWidth: 360, screenHeight: 800 });
   await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
-  await send('Emulation.setUserAgentOverride', { userAgent: 'Mozilla/5.0 (Linux; Android 13; SM-G981U) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36' });
+  }
+  if (!PC) await send('Emulation.setUserAgentOverride', { userAgent: 'Mozilla/5.0 (Linux; Android 13; SM-G981U) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36' });
   if (THR > 1) await send('Emulation.setCPUThrottlingRate', { rate: THR });
   await send('Page.enable');
   await send('Page.addScriptToEvaluateOnNewDocument', { source: `window.__THREE_DEVTOOLS__ = new EventTarget(); window.__three = { scenes: [] };
@@ -138,7 +143,7 @@ function deep() {
   return { 照片按文件: dup.slice(0, 20), cat: Object.fromEntries(Object.entries(cat).map(([k, v]) => [k, MB(v)])), 贴图张数: seenT.size, 最大的贴图: tex.slice(0, 25) };
 }
 
-console.log(`模拟三星 Galaxy S20（360×800、3 倍像素、触屏，CPU 放慢 ${THR} 倍）· ${BASE} ?${Q}`);
+console.log(PC ? `模拟普通电脑（1366×768、1 倍像素，CPU 放慢 ${THR} 倍）· ${BASE} ?${Q}` : `模拟三星 Galaxy S20（360×800、3 倍像素、触屏，CPU 放慢 ${THR} 倍）· ${BASE} ?${Q}`);
 const a = await run(false);
 console.log('时刻\t秒\t页面进程 MB\t显卡进程 MB\t合计 MB');
 for (const [k, s, m] of a.marks) console.log(`${k}\t${s}\t${MB(m.renderer)}\t${MB(m.gpu)}\t${MB(m.renderer + m.gpu)}`);
