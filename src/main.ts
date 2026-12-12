@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { pip } from './geo/pip';
-import { createCityLite, paintCityGround } from './landmarks/cityLite';
+import { createCityLite, paintCityGround, restoreCityGround, type CityGroundUndo } from './landmarks/cityLite';
 import { coarsenGridPatch } from './scene/coarsenPatch';
 import { createFarProxies } from './scene/farProxy';
 import { createFarTrees } from './scene/farTrees';
@@ -970,6 +970,10 @@ async function build() {
   // 手机精简版（2026-12-09 手机精简 3D 和加载 Part V 第 6 节 A 项）：?lite 只生成西湖和湖边，杭州城和山里、远处的景点不生成。
   // 这些景点的标签照样显示，点了提示“这一处请用电脑看”（第三方建议、用户同意：手机用户知道电脑上还有更多）
   const LITE = STREAM && query.has('lite');
+  // 电脑上杭州城等用户去了再生成（12-11 第 7 步，用户选办法 3）：先放一层简化的城（和手机同一层），点城里的标签或镜头进城才生成整座城。
+  // ?cityall 回到原来的做法（出齐时城也补完）。录杭州城布局（?cityplan=record）要整座城，也按原来做
+  const DEFER_CITY = STREAM && !LITE && !query.has('cityall') && !query.has('cityplan');
+  let cityPending = DEFER_CITY; // 城还没生成：出齐时主地形、几个缓存先不放（城生成时要改地形、要用这些）
   // 12-10 S20 试用以后六和塔、钱塘江加回来（几何约 5 MB，塔单加回来旁边是没水的江床）。上山石阶路不加（贴图约 21 MB）
   const LITE_SKIP = new Set(['杭州城', '灵隐寺', '韬光寺', '北高峰', '灵隐到韬光接路', '下天竺', '中天竺', '上天竺', '三天竺', '龙井', '六和塔上山路', '之江大学', '三生石', '昭庆寺', '于谦墓']);
   // 张公祠也进核心（2026-12-07 第二方测：它补上来时削低北岸、断桥碑亭在开场画面前面往下沉约一米。用户：“只修碑亭”）
@@ -1948,7 +1952,7 @@ async function build() {
   // 视频逐帧出片（?demo）和 ?nostage 一口气生成，顺序和原来一样
   const stageCity = !query.has('demo') && !query.has('nostage');
   /** 城里各处的调度钩子（?stream，2026-12-07）：want 返回用户点的那处（先做它），onItem 报进度 */
-  type CityHooks = { want?: () => string | null; onItem?: (name: string, k: number, n: number) => void; onDone?: (name: string) => void; onBase?: () => void };
+  type CityHooks = { want?: () => string | null; onItem?: (name: string, k: number, n: number) => void; onDone?: (name: string) => void; onBase?: () => void; onAdded?: () => void };
   const buildCityStage = async (yieldFn?: () => Promise<void>, hooks?: CityHooks) => {
     const cityWall = (bridgeMats.wall as THREE.MeshStandardMaterial).clone();
     cityWall.color.multiplyScalar(0.85); // 城砖、条石比桥石旧、暗一点
@@ -1969,6 +1973,7 @@ async function build() {
     })();
     const city = await createCity(cityData as unknown as CityData, { yieldFn, heightAt: vegHeightAt, wallMat: cityWall, wallTopMat: cityWallTop, terrainMeta: terrain.meta, terrainMesh: terrain.mesh, inLake, reserve: joinReserve(query.has('nohubin') ? undefined : hubinReserve(terrain.heightAt), query.has('nows') ? undefined : wushanReserve(terrain.heightAt), query.has('nohxy') ? undefined : huxueyanReserve(), query.has('nogl') ? undefined : gulouReserve(), query.has('nohqy') ? undefined : huqingyuReserve(), query.has('nocz') ? undefined : chengzhanReserve(), query.has('norail') ? undefined : railwayReserve(cityData as unknown as Parameters<typeof railwayReserve>[0])), laneAvoid: (x, z) => (!query.has('nohqy') && inHuqingyu(x, z)) || (!query.has('nocz') && inChengzhan(x, z, 2)) || (!query.has('norail') && inRailway(cityData as unknown as Parameters<typeof inRailway>[0], x, z)), wallBreaks: query.has('norail') ? undefined : railwayWallBreaks(cityData as unknown as Parameters<typeof railwayWallBreaks>[0]), lakeRings: geo.lake.outer as [number, number][][], canalWater: water.calmMaterial(), innerWaterExternal: true, roadTex: { dirt: cwTex.dirt, dirtNormal: cwTex.dirtNormal, worn: cwTex.worn }, tape: cityTape }); // 原始地面高：河道格子挖下去了，城墙、城门、地面按原来的高度放
     scene.add(city);
+    hooks?.onAdded?.(); // 城的底子放进场景了：电脑上这时才拿掉简化的城（12-11 第 7 步，第三方：等的时候东岸别空着）
     citySurfaceAt = city.userData.surfaceAt;
     (window as unknown as { __cityPlan: unknown }).__cityPlan = cityTape?.mode === 'record' ? cityTape.export(__CITY_PLAN_KEY__, cityCtx) : { used: !!cityTape && !city.userData.tapeFailed, why: !cityTape ? '没有可用的记录' : city.userData.tapeFailed || '' }; // tools/city-plan.mjs 取录好的；平时看用没用上
     // 城里各处先登记、再按顺序做（2026-12-07：?stream 时用户点了哪处，先做哪处；不加开关时照原顺序，每处之前让一帧，同原来）
@@ -2960,6 +2965,7 @@ async function build() {
   const tabs = createGroupedTabBar(tabGroups, {
     group(g) {
       if (!g.items.length) return goTo(g.name);
+      if (!liteSkipped(g.name)) jumpTo(g.name); // 点“杭州城”这一组就开始生成城（12-11 第 7 步，城等用户去了再生成）
       if (g.noFly) return; // 分散的组（西湖十景、名园、湖外）只展开，不飞（12-04 用户："湖外的tab指向哪里啊？有点诡异"）
       // 组总览：组里各景点的中心，往东南上空退开，看得到整组
       const pts = g.items.map((i) => { const l = landmarks.find((x) => x.name === i.key); if (l) return [l.x, l.z, l.radius] as const; const v = tabViews.get(i.key)!; return [v.target[0], v.target[2], 300] as const; });
@@ -3745,10 +3751,14 @@ async function build() {
   const releaseCpuCopies = () => {
     if (query.has('keepcpu') || query.has('nostage') || query.has('nomerge') || query.has('demo')) return;
     cpuReleased = true; // 从这里起显卡掉线就传不回去了，要刷新页面（见上面 webglcontextlost）
+    // 杭州城还没生成（12-11 第 7 步）：主地形整块留着，地形法线底本、做旧墙底本、共用照片、太湖石的缓存也留着，城生成完再调一次放掉
+    const partial = cityPending;
+    if (!partial) {
     clearAgedCache(); // 做旧墙的底本画布（不再生成新景点，用不到了）
     clearSharedTextures(); setTextureUploadOnLoad(null);
     clearTaihuCache(); // 太湖石：后台线程算好的数组（就是石头几何体那份，不清的话放几何体也放不掉）
     untrackTerrainNormals(terrain.mesh.geometry); // 地形法线的底本：不再改地形了
+    }
     const keepObj = new Set<THREE.Object3D>(), keepGeo = new Set<THREE.BufferGeometry>(), pickGeo = new Set<THREE.BufferGeometry>();
     // ?lite（2026-12-09 手机第 2 步 B 项）：能点的景点不整块留，只留打射线要用的顶点位置和三角形索引，法线、贴图坐标等放掉。
     // 双击落点和原来一模一样（三角形没变），JS 里这一块少掉一大半。电脑上照旧整块留
@@ -3785,6 +3795,7 @@ async function build() {
     // 法线、颜色、混合权重只有生成时各景点改地形要读写，全部出齐以后没人再碰，传上显卡就放（主地形约 30 MB，刘庄约 10 MB）。
     // 还原法线的函数拿着一份法线底本（约 9 MB），也不再用了，一起放掉
     for (const g of keepGeo) {
+      if (partial && g === terrain.mesh.geometry) continue;
       if (g !== terrain.mesh.geometry && ![lingyin, liuzhuang].some((p) => (p?.children[0] as THREE.Mesh | undefined)?.geometry === g)) continue;
       for (const [k, a] of Object.entries(g.attributes) as [string, THREE.BufferAttribute][]) {
         if (k === 'position' || a.usage !== THREE.StaticDrawUsage || (a as unknown as { isInterleavedBufferAttribute?: boolean }).isInterleavedBufferAttribute) continue;
@@ -3792,8 +3803,8 @@ async function build() {
         else { a.onUploadCallback = function (this: THREE.BufferAttribute) { freeAttr(this); }; geoLater++; }
       }
     }
-    for (const p of [lingyin, liuzhuang]) if (p) delete p.userData.restoreNormals;
-    for (const k of ['__liuSeam', '__liuMismatch', '__liuT', '__lingyinContact', '__lingyinSeam']) delete (window as unknown as Record<string, unknown>)[k];
+    if (!partial) for (const p of [lingyin, liuzhuang]) if (p) delete p.userData.restoreNormals; // 城还没生成：城生成完还要再还原一次
+    if (!partial) for (const k of ['__liuSeam', '__liuMismatch', '__liuT', '__lingyinContact', '__lingyinSeam']) delete (window as unknown as Record<string, unknown>)[k];
     // 画布：按画布分组，组里每张贴图都传上显卡了才放（还没传的每 2 秒再看一次）
     const groups = new Map<HTMLCanvasElement, Set<THREE.Texture>>();
     scene.traverse((o) => {
@@ -3833,7 +3844,8 @@ async function build() {
       let cyWait = 0, cyEnd = 0;
       const cityYield = async () => {
         const t0 = performance.now();
-        if (!jumping && !cityUrgent && t0 - cyEnd < Math.min(cyWait, SLICE_CAP) && !busy()) return;
+        // 插队补城（点了城、镜头进了城）：连着算满 50 毫秒才让一帧（12-11 第 7 步：原来每段都让一帧，城的底子要切上千段，一段只有零点几毫秒，一秒只走 60 段，城要好几分钟才出来）
+        if (jumping || cityUrgent ? t0 - cyEnd < 50 : t0 - cyEnd < Math.min(cyWait, SLICE_CAP) && !busy()) return;
         await (jumping || cityUrgent ? nextFrame() : yieldBusy()); // 插队补杭州城、或用户点了城里某处时不等用户停手
         cyEnd = performance.now(); cyWait = cyEnd - t0;
       };
@@ -3844,25 +3856,53 @@ async function build() {
       const msOf = (name: string) => STREAM_MS[name] ?? 80;
       const cityFrac = (f: number) => loadingFrac(0.9 + 0.1 * f); // 杭州城里的进度（0–1）→ 总进度 90–100%
       const CITY_TAB_ITEM: Record<string, string> = { '胡雪岩宅': '胡雪岩故居', '艮山门站': '铁路', '南星桥站': '铁路' }; // 城里标签名 → 城里那一处（同名的不用列）
+      // 出齐以后才生成城（12-11 第 7 步）：加载提示已经拿掉了，用底下那行提示说一声，城生成完再收起
+      const citySay = (t: string) => { if (document.getElementById('loading-msg')) return loadingMsg(t); toast.textContent = t; toast.style.opacity = '1'; clearTimeout(toastTimer); };
       const cityHooks: CityHooks = {
         want: () => cityWant,
-        onBase: () => { cityFrac(0); loadingMsg('正在生成 杭州城：城墙、河道、街巷、院落……'); },
-        onItem: (name, k, n) => { cityN = n; cityFrac(0.5 + 0.5 * (k - 1) / n); loadingMsg(`正在生成 杭州城·${name}（城里 ${k} / ${n}）`); },
+        onBase: () => { cityFrac(0); citySay('正在生成 杭州城：城墙、河道、街巷、院落……'); },
+        onAdded: () => {
+          if (!cityLite) return;
+          const cl = cityLite; cityLite = null;
+          for (const o of [cl, ...scene.children.filter((c) => c.name === '合并网格（简化的城）')]) { scene.remove(o); o.traverse((c) => (c as THREE.Mesh).geometry?.dispose()); }
+        },
+        onItem: (name, k, n) => { cityN = n; cityFrac(0.5 + 0.5 * (k - 1) / n); citySay(`正在生成 杭州城·${name}（城里 ${k} / ${n}）`); },
         onDone: (name) => { if (name === cityWant) { cityWant = null; cityUrgent = false; } cityItemsDone++; cityFrac(0.5 + 0.5 * cityItemsDone / cityN); },
       };
       const queue: Task[] = [...later.map((t) => ({ ...t, done: false })),
-        { name: '杭州城', done: false, run: async () => { tmark('开始生成杭州城（西湖已能拖动）'); await buildCityStage(cityYield, cityHooks); tmark('杭州城'); } }].filter((t) => !LITE || !LITE_SKIP.has(t.name)); // ?lite：不生成的直接不排队
-      if (LITE && !query.has('nocitylite')) queue.push({ name: '简化的城', done: false, run: async () => { // ?lite：湖东岸放一层简化的城代替整座杭州城（12-10 Part V 7.6）
+        { name: '杭州城', done: false, run: async () => {
+          // 简化的城刷过的地面颜色先逐位还原（城生成时按原来的地面改），简化的城本身留着，等城的底子放进场景再拿掉（onAdded）：等的时候东岸不空
+          if (cityGroundUndo) { restoreCityGround(terrain.mesh.geometry, cityGroundUndo); cityGroundUndo = null; }
+          const late = !!(window as unknown as { __xihuAllDone?: boolean }).__xihuAllDone;
+          if (late) citySay('正在生成 杭州城……');
+          tmark('开始生成杭州城（西湖已能拖动）'); await buildCityStage(cityYield, cityHooks); tmark('杭州城');
+          if (late) { // 出齐时已经把灵隐寺、刘庄局部地面四周的主地形法线还原过，城改地形时重算法线又冲掉了，再还原一次（和原来城在出齐前生成逐位相同）
+            (lingyin?.userData.restoreNormals as (() => void) | undefined)?.();
+            (liuzhuang?.userData.restoreNormals as (() => void) | undefined)?.();
+          }
+          cityPending = false;
+          (window as unknown as { __xihuCityDone: boolean }).__xihuCityDone = true;
+          if (late) { // 出齐以后才生成的：收尾在 runOne 里（合并、传贴图）做完以后，再放一遍 JS 那份（见 cityLateDone）
+            cityLateDone = () => { perf.tag(scene); releaseCpuCopies(); citySay('杭州城生成好了'); toastTimer = window.setTimeout(() => (toast.style.opacity = '0'), 1800); };
+          }
+        } }].filter((t) => !LITE || !LITE_SKIP.has(t.name)); // ?lite：不生成的直接不排队
+      let cityLite: THREE.Object3D | null = null, cityGroundUndo: CityGroundUndo | null = null, cityLateDone: (() => void) | null = null;
+      const cityPart = (n: string) => (STREAM_TAB_TASK[n] ?? n) === '杭州城';
+      if ((LITE || DEFER_CITY) && !query.has('nocitylite')) queue.push({ name: '简化的城', done: false, run: async () => { // ?lite：湖东岸放一层简化的城代替整座杭州城（12-10 Part V 7.6）。电脑上城没生成以前也放（12-11 第 7 步）
+        if (!LITE && byName.get('杭州城')?.done) return; // 用户已经先去了城里
+
         const lakeRing = geo.lake.outer.reduce((a, r) => (r.length > a.length ? r : a), geo.lake.outer[0]) as [number, number][];
-        const keep = landmarks.filter((l) => !liteSkipped(l.name));
+        const keep = landmarks.filter((l) => !liteSkipped(l.name) && !(DEFER_CITY && cityPart(l.name))); // 电脑上城里那几处也还没生成，和手机一样不避让
         // 按 200 米分格先挑出可能挨得上的景点（12-10 加载停顿：原来每个点和全部景点比，手机速度 0.2 秒）。判断式不变，顺序不变，结果一样
         const KG = 200, kGrid = new Map<string, typeof keep>();
         for (const l of keep) { const r = l.radius + 15; for (let gx = Math.floor((l.x - r) / KG); gx <= Math.floor((l.x + r) / KG); gx++) for (let gz = Math.floor((l.z - r) / KG); gz <= Math.floor((l.z + r) / KG); gz++) { const k = gx + ',' + gz; let a = kGrid.get(k); if (!a) kGrid.set(k, (a = [])); a.push(l); } }
         const nearKeep = (x: number, z: number) => kGrid.get(Math.floor(x / KG) + ',' + Math.floor(z / KG)) ?? [];
         const cl = createCityLite(cityData as unknown as CityData, { heightAt: terrain.heightAt, inLake: pip(lakeRing), avoid: (x, z) => nearKeep(x, z).some((l) => Math.hypot(x - l.x, z - l.z) < l.radius + 15) });
         await streamSlice();
-        cl.userData.stat.地面格点 = paintCityGround(cityData as unknown as CityData, terrain.mesh.geometry, { inLake: pip(lakeRing), avoid: (x, z) => nearKeep(x, z).some((l) => Math.hypot(x - l.x, z - l.z) < l.radius) });
-        scene.add(cl); console.log('[简化的城]', JSON.stringify(cl.userData.stat));
+        if (DEFER_CITY) cityGroundUndo = { k: [], s: [], c: [] };
+        cl.userData.stat.地面格点 = paintCityGround(cityData as unknown as CityData, terrain.mesh.geometry, { inLake: pip(lakeRing), avoid: (x, z) => nearKeep(x, z).some((l) => Math.hypot(x - l.x, z - l.z) < l.radius), undo: cityGroundUndo ?? undefined });
+        if (!LITE && byName.get('杭州城')?.done) { restoreCityGround(terrain.mesh.geometry, cityGroundUndo!); cityGroundUndo = null; return; } // 让帧的时候用户点进了城
+        scene.add(cl); if (DEFER_CITY) cityLite = cl; console.log('[简化的城]', JSON.stringify(cl.userData.stat));
       } });
       const byName = new Map(queue.map((t) => [t.name, t] as const));
       wlTotal = queue.filter((t) => t.name !== '杭州城').reduce((a, t) => a + msOf(t.name), 0);
@@ -3904,6 +3944,7 @@ async function build() {
         finish(t.name);
         tmark(`合并网格（${t.name}）`);
         if (!query.has('noprestage')) { await uploadNewTextures(); tmark(`传贴图（${t.name}）`); }
+        if (cityLateDone) { const f = cityLateDone; cityLateDone = null; f(); }
       };
       let chain: Promise<void> = Promise.resolve();
       const exclusive = (f: () => Promise<void>) => (chain = chain.then(f).catch((e) => console.error('[后台补景点]', e))); // 一次只补一个
@@ -3915,10 +3956,29 @@ async function build() {
         void exclusive(async () => { jumping = true; try { await runOne(t); } finally { jumping = false; } });
       };
       tmark('开始后台补景点'); bgPhase = true;
+      if (DEFER_CITY) { // 镜头靠近城也生成城，不只靠点标签（12-11 第三方：拖过去、双击飞过去的人看到的是一堆灰瓦方块）。
+        // 按到城墙一圈的距离（城里算 0）：镜头离城 350 米以内、离地 400 米以下，或者镜头对着的那一点（拖动、双击飞行的目标）离城 200 米以内。
+        // 城里五处、湖滨公园、铁路、钱王祠、柳浪闻莺、昭庆寺的机位会触发，张公祠（370 米）、断桥（480 米）和湖上别的机位不会
+        const ring: [number, number][] = [];
+        for (const w of (cityData as unknown as CityData).wall) for (const q of w.pts) { const l = ring[ring.length - 1]; if (!l || Math.hypot(l[0] - q[0], l[1] - q[1]) > 0.5) ring.push([q[0], q[1]]); }
+        const inRing = pip(ring);
+        const distCity = (x: number, z: number) => {
+          if (inRing(x, z)) return 0;
+          let d = Infinity;
+          for (let i = 0; i < ring.length; i++) { const [a, b] = ring[i], [c, e] = ring[(i + 1) % ring.length], L = (c - a) ** 2 + (e - b) ** 2 || 1e-9, u = Math.max(0, Math.min(1, ((x - a) * (c - a) + (z - b) * (e - b)) / L)); d = Math.min(d, Math.hypot(x - a - u * (c - a), z - b - u * (e - b))); }
+          return d;
+        };
+        const iv = window.setInterval(() => {
+          if (byName.get('杭州城')?.done) return clearInterval(iv);
+          const p = camera.position, t = controls.target;
+          if ((p.y < 400 && distCity(p.x, p.z) < 350) || distCity(t.x, t.z) < 200) { clearInterval(iv); jumpTo('杭州城'); }
+        }, 500);
+      }
       if (!query.has('noprestage')) setTextureUploadOnLoad((tx) => renderer.initTexture(tx)); // 照片加载完就传（12-10 加载停顿，scene/sharedTextures.ts）
       if (query.has('coreonly')) return; // 量内存用（12-09 手机第 1 步）：只要核心部分，不补别的景点
       for (const t of queue) {
         if (t.done) continue;
+        if (DEFER_CITY && t.name === '杭州城') continue; // 等用户去了再生成（jumpTo）
         while (busy()) await nextFrame();
         await exclusive(() => runOne(t));
         await nextFrame();

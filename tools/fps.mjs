@@ -7,6 +7,7 @@
 //   node tools/fps.mjs [--url http://localhost:4179/xihu-4d/] [--dpr 2] [--views 断桥,吴山|all|key] [--json out.json] [--blocks]
 //   --views key（默认）：全景 + 9 个代表机位；all：全部景点
 //   --hash [--hashout f.json] [--hashonly]：几何指纹（每块一个哈希），只改速度的步骤前后必须相同
+//   --gocity：出齐以后先把镜头飞到湖滨公园（电脑上杭州城等用户去了再生成，12-11），等城生成完再往下量
 //   --budget：性能预算，超了退出码 1（新景点上线前跑，CLAUDE.md 第 15 条）
 //   --passes / --cpu / --low / --profile：每遍调用、render 的 CPU 时间、降档时一次 render 多久、帧的 CPU 采样
 //   --blocks：打印每块（scene 直接子物件）的网格数、材质对象数、材质参数种类
@@ -60,6 +61,13 @@ await send('Page.navigate', { url: URL0 + (URL0.includes('?') ? '&' : '?') + 'ke
 const t0 = Date.now();
 let drag = null;
 while (!(await ev('!!window.__xihuReady'))) { if (drag === null && (await ev('!!window.__xihu'))) drag = Date.now() - t0; await sleep(200); if (Date.now() - t0 > 300e3 * Math.max(1, THR / 2)) throw new Error('没生成完'); }
+if (flag('gocity')) {
+  const tc = Date.now();
+  await ev(`(() => { const l = __xihu.landmarks.find((x) => x.name === '湖滨公园'); const a = (v) => (Array.isArray(v) ? v : [v.x, v.y, v.z]); __xihu.setCam(a(l.view.position), a(l.view.target)); })()`);
+  while (!(await ev('!!window.__xihuCityDone'))) { await sleep(300); if (Date.now() - tc > 300e3) throw new Error('杭州城没生成完'); }
+  await sleep(5000); // 合并、传贴图
+  console.log(`杭州城：镜头飞过去以后 ${((Date.now() - tc - 5000) / 1000).toFixed(1)} 秒生成完`);
+}
 const ready = Date.now() - t0;
 if (THR > 1 && !flag('thrload')) await send('Emulation.setCPUThrottlingRate', { rate: THR });
 await sleep(1500);

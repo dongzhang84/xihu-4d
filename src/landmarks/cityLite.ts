@@ -170,7 +170,14 @@ export function createCityLite(d: CityData, o: {
  * 城里的地面改成灰土（泥为主、略压暗），盖掉房子之间的绿草。改的是主地形的混合权重（草、林、石、泥）和顶点色，不加网格、不占内存。
  * 城墙圈里、不在湖里、不在 avoid 里的地形格点才改。旗营旧址也改（1914 年拆光，是空场）。返回改了几个格点
  */
-export function paintCityGround(d: CityData, geo: THREE.BufferGeometry, o: { inLake: (x: number, z: number) => boolean; avoid?: (x: number, z: number) => boolean }): number {
+/** undo：传进来就记下改过的格点原来的值，生成整座城之前用 restoreCityGround 逐位还原（12-11 电脑上杭州城等用户去了再生成） */
+export type CityGroundUndo = { k: number[]; s: number[]; c: number[] };
+export function restoreCityGround(geo: THREE.BufferGeometry, u: CityGroundUndo) {
+  const ca = geo.getAttribute('color') as THREE.BufferAttribute, sa = geo.getAttribute('splat') as THREE.BufferAttribute;
+  u.k.forEach((k, i) => { sa.setXYZW(k, u.s[4 * i], u.s[4 * i + 1], u.s[4 * i + 2], u.s[4 * i + 3]); ca.setXYZ(k, u.c[3 * i], u.c[3 * i + 1], u.c[3 * i + 2]); });
+  sa.needsUpdate = true; ca.needsUpdate = true;
+}
+export function paintCityGround(d: CityData, geo: THREE.BufferGeometry, o: { inLake: (x: number, z: number) => boolean; avoid?: (x: number, z: number) => boolean; undo?: CityGroundUndo }): number {
   const ring: [number, number][] = [];
   for (const w of d.wall) for (const p of w.pts) { const l = ring[ring.length - 1]; if (!l || Math.hypot(l[0] - p[0], l[1] - p[1]) > 0.5) ring.push(p); }
   const inRing = pip(ring);
@@ -182,6 +189,7 @@ export function paintCityGround(d: CityData, geo: THREE.BufferGeometry, o: { inL
     const x = pa.getX(k), z = pa.getZ(k);
     if (x < minX || x > maxX || z < minZ || z > maxZ || !inRing(x, z) || o.inLake(x, z) || o.avoid?.(x, z)) continue;
     if (sa.getZ(k) > 0.3) continue; // 陡处露岩（吴山）照旧
+    if (o.undo) { o.undo.k.push(k); o.undo.s.push(sa.getX(k), sa.getY(k), sa.getZ(k), sa.getW(k)); o.undo.c.push(ca.getX(k), ca.getY(k), ca.getZ(k)); }
     sa.setXYZW(k, 0.12, 0, 0.18, 0.7);
     ca.setXYZ(k, ca.getX(k) * 0.9, ca.getY(k) * 0.9, ca.getZ(k) * 0.9);
     n++;

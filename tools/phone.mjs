@@ -4,6 +4,8 @@
 //   node tools/phone.mjs [--url http://localhost:4179/xihu-4d/] [--q force3d] [--thr 6] [--nostats]
 //   --core：只量画面出来时（网址配 coreonly，不补别的景点），8 秒后回收垃圾再量。做开关实验用：--q 'force3d&coreonly&dbg=none'
 //   --tour：全部出齐以后每个景点飞过去看几帧再量（看过的才传上显卡，这才是逛完以后的内存）
+//   --tourskip 正则：逛的时候跳过名字对得上的景点（12-11 第 7 步：电脑上不进城，--tourskip '杭州城|鼓楼|吴山|城站|湖滨|铁路|胡|钱王祠|柳浪|昭庆'）。
+//     逛的途中杭州城开始生成了（镜头进了城），等它生成完再逛一圈，城里的贴图看过了才算
 //   --base：不进 3D（手机第 0 步的样子），8 秒后量一次，看浏览器本身占多少
 //   网址自动加 ?force3d（第 0 步以后手机默认不进 3D）
 import { spawn, execFileSync } from 'node:child_process';
@@ -95,7 +97,13 @@ async function run(keepcpu) {
     if (await ev('!!window.__xihuAllDone')) { await sleep(3000); marks.push(['全部出齐（3 秒后）', at(), sample()]);
       if (flag('tour')) { // 逛一圈：每个景点的机位看几帧（看过的才传上显卡），模拟用户到处转过以后
         const n = await ev('__xihu.landmarks.length');
-        for (let k = 0; k < n; k++) { if (k % 10 === 0) console.error("逛到", k, "/", n, at()); await evp(`new Promise((r) => { const l = __xihu.landmarks[${k}]; __xihu.setCam(l.view.position, l.view.target); let i = 0; const f = () => { __xihu.invalidate(); if (++i < 4) requestAnimationFrame(f); else r(1); }; f(); })`); }
+        const skip = opt('tourskip') ? new RegExp(opt('tourskip')) : null, names = JSON.parse(await ev('JSON.stringify(__xihu.landmarks.map((l) => l.name))'));
+        const cityStarted = () => ev('(window.__timing || []).some((x) => /开始生成杭州城/.test(x[0]))'), cityBefore = await cityStarted();
+        for (let pass = 0; pass < 2; pass++) {
+        for (let k = 0; k < n; k++) { if (skip?.test(names[k])) continue; if (k % 10 === 0) console.error("逛到", k, "/", n, at()); await evp(`new Promise((r) => { const l = __xihu.landmarks[${k}]; __xihu.setCam(l.view.position, l.view.target); let i = 0; const f = () => { __xihu.invalidate(); if (++i < 4) requestAnimationFrame(f); else r(1); }; f(); })`); }
+        if (pass === 1 || cityBefore || !(await cityStarted())) break;
+        for (let w = 0; w < 600 && !(await ev('!!window.__xihuCityDone')); w++) await sleep(500); await sleep(5000); console.error('杭州城逛的途中生成完', at(), '，再逛一圈');
+        }
         await sleep(2000); marks.push([`逛完 ${n} 个景点`, at(), sample()]);
       } await send('HeapProfiler.collectGarbage'); await sleep(1000); heapEnd = await ev('performance.memory?.usedJSHeapSize'); marks.push(['回收垃圾以后', at(), sample()]); glEnd = await ev('JSON.stringify(window.__glBytes)'); break; }
   }

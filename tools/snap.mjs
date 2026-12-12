@@ -36,7 +36,7 @@ print(f'合计不同像素 {tot}')
 }
 if (cmd !== 'shoot' || !A) { console.log('用法：node tools/snap.mjs shoot <目录> | diff <目录A> <目录B>'); process.exit(1); }
 mkdirSync(A, { recursive: true });
-const URL0 = process.env.URL0 || 'http://localhost:4179/xihu-4d/';
+const URL0 = process.env.URL0 || 'http://localhost:4179/xihu-4d/?cityall'; // ?cityall：回归截图要整座杭州城（12-11 起电脑上城等用户去了再生成）
 const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const PORT = 9950 + Math.floor(Math.random() * 40);
 const W = 1000, H = 640;
