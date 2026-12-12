@@ -2737,8 +2737,11 @@ async function build() {
   // 开场镜头绕断桥转（12-11，12-10 文档 Part VII，scene/attract.ts）：照片淡出以后往湖心那边摆一次，出齐以后用户还没碰过就在水面上来回慢慢摆，一碰就停。
   // 网址带 ?cam=、演示、回归截图（冻住时间的）、系统里关了动画的不转。?noattract 关掉（截开场照片、对照用）。?attract=摆一次的度数,秒数,来回摆的度数,一个来回的秒数 调快慢
   const attractQ = (query.get('attract') ?? '').split(',').map(Number);
+  // 手机上开场那一次只转 4 秒（电脑 8 秒）：转的时候一直在画，手机上一帧约 0.1 秒，抢后台补景点的时间。
+  // 12-12 线上手机 4G、人不动，和 ?noattract 交替量 5 轮：8 秒晚 1.1–1.4 秒，超过用户定的 1 秒（第三方量到 1.0–2.2 秒），4 秒晚约 0.5 秒。电脑 8 秒没有变晚
+  const phoneSwing = (matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 600) || !!(window as unknown as { __phone?: boolean }).__phone;
   const attract = query.has('cam') || query.has('noattract') || query.has('demo') || (window as unknown as { __xihuFreezeAt?: number }).__xihuFreezeAt !== undefined || matchMedia('(prefers-reduced-motion: reduce)').matches ? null
-    : createAttract(camera, controls.target, { pivot: new THREE.Vector3(bc.x, 4, bc.z), home: homeView, swingDeg: attractQ[0] || undefined, swingSec: attractQ[1] || undefined, orbitDeg: attractQ[2] || undefined, orbitSec: attractQ[3] || undefined });
+    : createAttract(camera, controls.target, { pivot: new THREE.Vector3(bc.x, 4, bc.z), home: homeView, swingDeg: attractQ[0] || undefined, swingSec: attractQ[1] || (phoneSwing ? 4 : undefined), orbitDeg: attractQ[2] || undefined, orbitSec: attractQ[3] || undefined });
   if (attract) onLoadingGone = () => attract.start();
   // 调试用：?cam=x,y,z,tx,ty,tz 指定机位和目标点
   const cam = query.get('cam')?.split(',').map(Number);
@@ -3861,6 +3864,8 @@ async function build() {
     const touch = () => { lastInput = performance.now(); };
     window.addEventListener('pointerdown', () => { pressing = true; touch(); }, true);
     window.addEventListener('pointerup', () => { pressing = false; touch(); }, true);
+    // 被系统打断（侧滑返回、下拉通知栏、来电，电脑上按住开场照片拖）浏览器发的是“取消”不是“松手”，原来没认，以为手一直按着，后台一直不补景点（第三方 12-12 查出）
+    window.addEventListener('pointercancel', () => { pressing = false; touch(); }, true);
     window.addEventListener('pointermove', () => { if (pressing) touch(); }, true);
     window.addEventListener('wheel', touch, { capture: true, passive: true });
     window.addEventListener('keydown', touch, true);
