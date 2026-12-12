@@ -150,6 +150,7 @@ import { HOUSE_LAYER } from './landmarks/cityHouses';
 import { createPerfTier, TIER_FX, fxWithQuery, LAKE_BASIC_LAYER } from './scene/perfTier';
 import cityData from '../data/geo/city-1915.json';
 import { mergeScene } from './scene/mergeScene';
+import { createAttract } from './scene/attract';
 
 const BASE = import.meta.env.BASE_URL;
 
@@ -399,6 +400,8 @@ function loadingFrac(frac: number) {
   const bar = document.querySelector('#loading-msg .bar i') as HTMLElement | null;
   if (bar) bar.style.width = `${Math.round(Math.min(1, frac) * 100)}%`;
 }
+/** 开场照片淡出完、拿掉以后调（开场镜头绕断桥摆一次从这里开始，12-11） */
+let onLoadingGone: (() => void) | null = null;
 /** 西湖第一帧画出来后，静帧淡出 */
 function loadingDone() {
   const el = document.getElementById('loading');
@@ -411,11 +414,11 @@ function loadingDone() {
     img.style.transform = m; img.style.animation = 'none';
     void img.offsetWidth; // 先定住当前大小，下面的过渡才从这里开始
     img.style.transition = 'transform .5s ease-out'; img.style.transform = 'none';
-    setTimeout(() => { el.classList.add('gone'); setTimeout(() => el.remove(), 900); }, 500);
+    setTimeout(() => { el.classList.add('gone'); setTimeout(() => { el.remove(); onLoadingGone?.(); }, 900); }, 500);
     return;
   }
   el.classList.add('gone');
-  setTimeout(() => el.remove(), 900);
+  setTimeout(() => { el.remove(); onLoadingGone?.(); }, 900);
 }
 async function build() {
   (window as unknown as { __xihuReady: boolean }).__xihuReady = false; // 全部生成完（含后加载的杭州城）才置 true；自查、截图脚本等它
@@ -2731,6 +2734,12 @@ async function build() {
   controls.target.set(bc.x - 60 * Math.sin(h), 4, bc.z + 60 * Math.cos(h));
   // 断桥的预设视角就是这个默认机位；要在 ?cam= 覆盖之前记下来
   const homeView = { position: camera.position.clone(), target: controls.target.clone() };
+  // 开场镜头绕断桥转（12-11，12-10 文档 Part VII，scene/attract.ts）：照片淡出以后往湖心那边摆一次，出齐以后用户还没碰过就在水面上来回慢慢摆，一碰就停。
+  // 网址带 ?cam=、演示、回归截图（冻住时间的）、系统里关了动画的不转。?noattract 关掉（截开场照片、对照用）。?attract=摆一次的度数,秒数,来回摆的度数,一个来回的秒数 调快慢
+  const attractQ = (query.get('attract') ?? '').split(',').map(Number);
+  const attract = query.has('cam') || query.has('noattract') || query.has('demo') || (window as unknown as { __xihuFreezeAt?: number }).__xihuFreezeAt !== undefined || matchMedia('(prefers-reduced-motion: reduce)').matches ? null
+    : createAttract(camera, controls.target, { pivot: new THREE.Vector3(bc.x, 4, bc.z), home: homeView, swingDeg: attractQ[0] || undefined, swingSec: attractQ[1] || undefined, orbitDeg: attractQ[2] || undefined, orbitSec: attractQ[3] || undefined });
+  if (attract) onLoadingGone = () => attract.start();
   // 调试用：?cam=x,y,z,tx,ty,tz 指定机位和目标点
   const cam = query.get('cam')?.split(',').map(Number);
   if (cam && cam.length === 6 && cam.every(Number.isFinite)) {
@@ -2965,6 +2974,7 @@ async function build() {
   // 提示带上名字和原因（12-10 S20 试用：原来只说“这一处请用电脑看”，不知道为什么）
   const liteSay = (name: string) => { toast.textContent = `手机内存放不下${name}，这一处请用电脑看`; toast.style.opacity = '1'; clearTimeout(toastTimer); toastTimer = window.setTimeout(() => (toast.style.opacity = '0'), 2500); };
   const goTo = (name: string) => {
+    attract?.stop(); // 程序里点标签（测试工具）也停下，不和飞行抢镜头
     if (liteSkipped(name)) return liteSay(name);
     jumpTo(name);
     if (name === '全景') return nav.flyTo(overview.position, overview.target, '全景');
@@ -3360,7 +3370,12 @@ async function build() {
       renderCount: () => renderCount,
       /** 镜头位置、朝向四元数、视角（只读，测惯性滑行用） */
       camPose: () => ({ p: camera.position.toArray(), q: camera.quaternion.toArray(), fov: camera.fov, h: renderer.domElement.clientHeight }),
+      /** 开场镜头自己转（12-11）：现在在哪一段、转到几度（只读，测量用） */
+      attract: () => (attract ? { st: attract.state(), deg: +attract.angleDeg().toFixed(2) } : null),
+      /** 调试：镜头放到开场机位绕断桥转 deg 度的位置（找转的路线用） */
+      attractAt: (deg: number) => { attract?.peek(deg); idle.invalidate(); },
       setCam(p: number[], t: number[]) {
+        attract?.stop(); // 测试工具放镜头：开场自己转的那个停下，不然会把镜头转走
         idle.invalidate();
         camera.position.fromArray(p);
         controls.target.fromArray(t);
@@ -3697,6 +3712,7 @@ async function build() {
     if (demo) {
       demoPose(((performance.now() - demoStart) / 1000) % (demo.duration + 2));
     } else {
+      attract?.update(performance.now());
       nav.update(performance.now());
       controls.update();
     }
@@ -3707,6 +3723,9 @@ async function build() {
     // 现在开场判断做完以后就和加载完一样按需画：人在动全速，停下 1 秒每秒 10 帧，10 秒后定格。补上一个景点画两帧全套（tmark → idle.kick）。?bgfull 回到原来一直全速
     const loading = !(window as unknown as { __xihuReady?: boolean }).__xihuReady;
     const legacy = IDLE_OFF || freezeAt !== undefined || frozen || (loading && (firstFrame || !STREAM || BG_FULL || !autoTier.settled())) || !!demo;
+    // 镜头自己转的时候每秒最多画 30 帧（加载时少抢后台补景点的时间）。下面 WATCHDOG 手机兜底也不算这些帧：只看用户拖的时候卡不卡
+    if (attract?.moving()) idle.invalidate(); // 摆到两头很慢，一帧挪不到 1 像素，按需渲染会当成没动、一帧都不画（12-11 手机模拟上来回摆时画面定住）
+    if (!legacy && attract?.shouldSkipFrame()) return;
     const mode = idle.tick(legacy);
     if (!legacy && idle.mode() !== 'full') wdBreak = true; // 手机兜底：降过档（人停下了）就算断开
     if (mode === null) return;
@@ -3742,7 +3761,7 @@ async function build() {
     renderCount++;
     // 手机兜底：加载完以后，拖动（镜头在动）时连续 10 秒每帧都超过 0.1 秒（低于 10 帧）就退回静帧（12-10 Part VI 第 4 步）。只看“活动”档、镜头在动、连着画的帧（中间降过档或镜头停过就算断开，
     // 镜头停下以后降档不算），有新东西传上显卡、编着色器的那一帧不算。?nowatchdog 关掉，?watchdog 在电脑上也打开（测试用）
-    if (WATCHDOG && full && wdMove && !firstFrame && freezeAt === undefined && !frozen && (window as unknown as { __xihuReady?: boolean }).__xihuReady) {
+    if (WATCHDOG && full && wdMove && !attract?.moving() && !firstFrame && freezeAt === undefined && !frozen && (window as unknown as { __xihuReady?: boolean }).__xihuReady) {
       // 中间一直在“活动”档（没降过档）的两帧才算连着，不管隔多久：很慢的手机一帧两三秒也要算进去，人不动降档的空当不算。
       // 120 Hz 的手机按 60 帧上限隔一圈画一次，也算连着
       const now = performance.now(), dt = now - wdLast, consec = !wdBreak; wdLast = now; wdBreak = false;
@@ -4035,6 +4054,7 @@ async function build() {
   releaseCpuCopies();
   (window as unknown as { __xihuReady: boolean; __xihuAllDone: boolean }).__xihuReady = true;
   (window as unknown as { __xihuAllDone: boolean }).__xihuAllDone = true; // 自动降档从这里起也看两帧间隔
+  attract?.allDone(); // 出齐以后用户还没碰过：摆完接着一直慢慢转
   loadingMsg(null);
 }
 
