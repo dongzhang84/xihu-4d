@@ -216,6 +216,9 @@ const phoneFallback = (reason: string) => {
   console.log('[手机兜底]', reason);
 };
 (window as unknown as { __phoneFallback: (r: string) => void }).__phoneFallback = phoneFallback; // 测试用
+// 退回静帧以后生成也停下（GPT 12-13 反馈 P0：原来只停了画面、放了显卡，后台还在接着生成景点，最吃力的手机白白耗电发热）。
+// 生成流程每走一步前（loadingPaint、streamSlice、runOne）看一眼，退回了就等这个永远不完的 Promise，停在原处，不再往下走
+const HALT = new Promise<never>(() => { /* 永远不完 */ });
 renderer.domElement.addEventListener('webglcontextlost', () => {
   if (phoneFell) return;
   // 12-11 第三方查出：加载途中掉线原来交给 three.js 自己恢复，可那时已经有东西放掉、缩过（照片、画布、几何），恢复出来树没叶子、地面发暗。
@@ -323,7 +326,7 @@ function preUpload() {
 // 同一张照片各处设的不一样（16、8、4、1），three.js 只有设置一样才共用一份显卡贴图；统一以后同一张照片只传一份。
 // 在贴图类上把这一项定死（各处代码怎么设都读到这个值），建出来就是它，不用事后改、不重传。默认不加，画面不变
 // 12-10 用户看过对比图：手机精简版（?lite）默认用 4（省 32 MB，原来设成 1 的几处反而更清楚）。?aniso=0 关掉，电脑版照旧不加
-{ const sp = new URLSearchParams(location.search), A = +(sp.get('aniso') ?? (sp.has('lite') && !sp.has('nostream') ? 4 : 0)); if (A > 0) Object.defineProperty(THREE.Texture.prototype, 'anisotropy', { get: () => A, set: () => {}, configurable: true }); }
+{ const sp = new URLSearchParams(location.search), A = +(sp.get('aniso') ?? ((sp.has('lite') || !!(window as unknown as { __xihuLite?: boolean }).__xihuLite) && !sp.has('nostream') ? 4 : 0)); if (A > 0) Object.defineProperty(THREE.Texture.prototype, 'anisotropy', { get: () => A, set: () => {}, configurable: true }); }
 { const r0 = renderer.render.bind(renderer); renderer.render = (sc, cam) => { if (sc === scene) preUpload(); r0(sc, cam); }; }
 const atmo = createAtmosphere(renderer, scene, atmoOpts);
 // 调试：?linear&exp=0.1 换成线性色调映射，按线性值测亮度；?env=天光强度 ?sunI=直射光强度；?shadowtest 在 ?cam 目标处放红方块和白板看影子
@@ -391,7 +394,7 @@ function loadingMsg(text: string | null, frac?: number) {
 }
 /** 换一行加载提示并让浏览器画出来再往下算（12-10 S20 试用：开头一口气算十几秒，字和进度条一直不动，像卡住了）。只在第一帧以前用，多花一帧（十几毫秒） */
 // 最多等 0.1 秒：标签页在后台时浏览器不画（requestAnimationFrame 不来），不能一直停在这里
-const loadingPaint = (text: string, frac?: number) => { loadingMsg(text, frac); return new Promise<void>((r) => { let done = false; const go = () => { if (!done) { done = true; r(); } }; requestAnimationFrame(() => setTimeout(go, 0)); setTimeout(go, 100); }); };
+const loadingPaint = (text: string, frac?: number): Promise<void> => { if (phoneFell) return HALT; loadingMsg(text, frac); return new Promise<void>((r) => { let done = false; const go = () => { if (!done) { done = true; r(); } }; requestAnimationFrame(() => setTimeout(go, 0)); setTimeout(go, 100); }); };
 /** 只推进度条（只往前走，不往回退） */
 let loadingAt = 0;
 function loadingFrac(frac: number) {
@@ -983,7 +986,7 @@ async function build() {
   const STREAM = !query.has('nostream') && !query.has('demo') && !query.has('nostage');
   // 手机精简版（2026-12-09 手机精简 3D 和加载 Part V 第 6 节 A 项）：?lite 只生成西湖和湖边，杭州城和山里、远处的景点不生成。
   // 这些景点的标签照样显示，点了提示“这一处请用电脑看”（第三方建议、用户同意：手机用户知道电脑上还有更多）
-  const LITE = STREAM && query.has('lite');
+  const LITE = STREAM && (query.has('lite') || !!(window as unknown as { __xihuLite?: boolean }).__xihuLite); // 手机由 boot.ts 判，不写进网址
   // 电脑上杭州城等用户去了再生成（12-11 第 7 步，用户选办法 3）：先放一层简化的城（和手机同一层），点城里的标签或镜头进城才生成整座城。
   // ?cityall 回到原来的做法（出齐时城也补完）。录杭州城布局（?cityplan=record）要整座城，也按原来做
   const DEFER_CITY = STREAM && !LITE && !query.has('cityall') && !query.has('cityplan');
@@ -1014,7 +1017,8 @@ async function build() {
   /** 只在后台补景点时让帧（12-10 加载停顿：写在 main.ts 里的大段景点加让帧点用，核心阶段照旧一口气做） */
   let bgPhase = false;
   const bgSlice = () => (bgPhase ? streamSlice() : Promise.resolve());
-  const streamSlice = () => {
+  const streamSlice = (): Promise<void> => {
+    if (phoneFell) return HALT;
     const t0 = performance.now();
     if (t0 - sliceEnd < Math.min(sliceWait, SLICE_CAP)) return Promise.resolve();
     if (quietBg()) return taskYield().then(() => { sliceEnd = performance.now(); sliceWait = sliceEnd - t0; });
@@ -3345,6 +3349,12 @@ async function build() {
     (window as unknown as { __xihu: unknown }).__xihu = {
       get landmarks() { return landmarks.map((l) => ({ name: l.name, x: l.x, z: l.z, radius: l.radius, view: { position: l.view.position.toArray(), target: l.view.target.toArray() } })); }, // 读的时候现算（?stream 后台补完会改碑亭的镜头）
       heightAt: (x: number, z: number) => terrain.heightAt(x, z),
+      /** 测试：像点标签一样插队生成某处（12-13 验证出错重试） */
+      jump: (name: string) => jumpTo(name),
+      /** 测试：场景里叫这个名字的东西有几个（12-13 查重试以后有没有重复） */
+      countNamed: (name: string) => { let n = 0; scene.traverse((o) => { if (o.name === name) n++; }); return n; },
+      /** 测试：场景里所有网格的顶点数之和（实例化的乘上个数），查重试以后有没有多出东西 */
+      vertsTotal: () => { let v = 0; scene.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && m.geometry?.attributes.position) v += m.geometry.attributes.position.count * ((o as THREE.InstancedMesh).isInstancedMesh ? (o as THREE.InstancedMesh).count : 1); }); return v; },
       /** 调试：地形叠加颜色图（北山、吴山）逐像素的 FNV 指纹（2026-12-08 北山颜色图挪进 Worker，几何指纹管不到贴图，用这个对） */
       overlayHash() {
         const u = (terrain.mesh.material as THREE.MeshStandardMaterial).userData.overlay as Record<string, { value: THREE.Texture | null }> | undefined;
@@ -3969,14 +3979,31 @@ async function build() {
         for (const tx of list) { renderer.initTexture(tx); await streamSlice(); }
       };
       const runOne = async (t: Task): Promise<void> => {
+        if (phoneFell) return HALT;
         if (t.done) return;
         t.done = true;
+        // 出错以后能重试（GPT 12-13 反馈：原来一开始就标成做完，中途出错这一处就永远缺着，再点标签也不补）。
+        // 出错时标回没做、拿掉这一处已经放进场景的东西，点它的标签会重新生成。地形上已经改过的没法退回，重做一遍是同样的改法
+        try { await runOneBody(t); } catch (e) { t.done = false; throw e; }
+      };
+      const failOnce = new Set((query.get('failonce') ?? '').split(',').filter(Boolean)); // 测试用：?failonce=景点名 让这一处第一次生成完故意报错一次
+      const runOneBody = async (t: Task): Promise<void> => {
         for (const d of STREAM_DEPS[t.name] ?? []) { const dt = byName.get(d); if (dt) await runOne(dt); }
         if (!LITE_LATE.has(t.name)) for (const n of LITE_LATE) { const dt = byName.get(n); if (dt) await runOne(dt); } // 手机：先出湖时挪后的几处先补完
         const k = queue.filter((q) => q.done).length; // 含正在做的这一处（12-07 用户：原来“还剩 n 处”到杭州城显示 0，像没在动）
         loadingMsg(jumping ? `正在生成 ${t.name}……` : `正在生成 ${t.name}（${k} / ${queue.length}）`);
         await streamSlice(); // 上一处的收尾和这一处的开头别挤在同一帧里（12-10 加载停顿）
-        await t.run();
+        // 记下场景和场景下面每一组（树组 vegGroup 这类几处共用的）原有的东西，出错时新加的两层都拿掉
+        const before = new Map<THREE.Object3D, Set<THREE.Object3D>>([[scene, new Set(scene.children)]]);
+        for (const c of scene.children) before.set(c, new Set(c.children));
+        try {
+          await t.run();
+          if (failOnce.delete(t.name)) throw new Error('测试：故意报错一次（?failonce）');
+        } catch (e) {
+          for (const [par, had] of before) for (const c of [...par.children]) if (!had.has(c)) par.remove(c);
+          console.error('[后台补景点] 生成出错，点标签会重试：', t.name);
+          throw e;
+        }
         if (t.name === '简化的城') tmark('简化的城');
         if (t.name !== '杭州城') { wlDone += msOf(t.name); loadingFrac(0.2 + 0.7 * wlDone / wlTotal); }
         finish(t.name);
