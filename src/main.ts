@@ -3353,6 +3353,8 @@ async function build() {
       jump: (name: string) => jumpTo(name),
       /** 测试：场景里叫这个名字的东西有几个（12-13 查重试以后有没有重复） */
       countNamed: (name: string) => { let n = 0; scene.traverse((o) => { if (o.name === name) n++; }); return n; },
+      /** 测试：按场景下两层分组的顶点数（查重试以后多在哪一组） */
+      vertsByGroup: () => { const r: Record<string, number> = {}; const add = (k: string, o: THREE.Object3D) => o.traverse((c) => { const m = c as THREE.Mesh; if (m.isMesh && m.geometry?.attributes.position) r[k] = (r[k] ?? 0) + m.geometry.attributes.position.count * ((c as THREE.InstancedMesh).isInstancedMesh ? (c as THREE.InstancedMesh).count : 1); }); for (const c of scene.children) { if (c.children.length) for (const d of c.children) add((c.name || c.type) + '/' + (d.name || d.type), d); else add(c.name || c.type, c); } return r; },
       /** 测试：场景里所有网格的顶点数之和（实例化的乘上个数），查重试以后有没有多出东西 */
       vertsTotal: () => { let v = 0; scene.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && m.geometry?.attributes.position) v += m.geometry.attributes.position.count * ((o as THREE.InstancedMesh).isInstancedMesh ? (o as THREE.InstancedMesh).count : 1); }); return v; },
       /** 调试：地形叠加颜色图（北山、吴山）逐像素的 FNV 指纹（2026-12-08 北山颜色图挪进 Worker，几何指纹管不到贴图，用这个对） */
@@ -3928,8 +3930,7 @@ async function build() {
             (lingyin?.userData.restoreNormals as (() => void) | undefined)?.();
             (liuzhuang?.userData.restoreNormals as (() => void) | undefined)?.();
           }
-          cityPending = false;
-          (window as unknown as { __xihuCityDone: boolean }).__xihuCityDone = true;
+          // cityPending 和 __xihuCityDone 挪到 runOneBody：合并、传贴图都成功以后再改（12-13）
           if (late) { // 出齐以后才生成的：收尾在 runOne 里（合并、传贴图）做完以后，再放一遍 JS 那份（见 cityLateDone）
             cityLateDone = () => { perf.tag(scene); releaseCpuCopies(); citySay('杭州城生成好了'); toastTimer = window.setTimeout(() => (toast.style.opacity = '0'), 1800); };
           }
@@ -3993,22 +3994,28 @@ async function build() {
         const k = queue.filter((q) => q.done).length; // 含正在做的这一处（12-07 用户：原来“还剩 n 处”到杭州城显示 0，像没在动）
         loadingMsg(jumping ? `正在生成 ${t.name}……` : `正在生成 ${t.name}（${k} / ${queue.length}）`);
         await streamSlice(); // 上一处的收尾和这一处的开头别挤在同一帧里（12-10 加载停顿）
-        // 记下场景和场景下面每一组（树组 vegGroup 这类几处共用的）原有的东西，出错时新加的两层都拿掉
-        const before = new Map<THREE.Object3D, Set<THREE.Object3D>>([[scene, new Set(scene.children)]]);
-        for (const c of scene.children) before.set(c, new Set(c.children));
+        // 出错时拿掉这一处新加的东西：只记下现在的物体编号（three.js 每新建一个物体编号加一），出错时编号更大的整棵拿掉，多深都管得到。
+        // 12-13 原来是把场景和下面每一组的东西各记一遍，树组里成千上万棵，每处都记，手机上费时间，而且管不到更深的（杭州城往吴山里加的）。用户：不卡、加载快最硬
+        const idMark = new THREE.Object3D().id, sceneHad = new Set(scene.children);
+        // 生成、合并网格、传贴图三步都包进来（12-13 Codex 复测：原来只包了生成，合并、传贴图出错时新放的东西不拿掉，重试会重复）
         try {
           await t.run();
-          if (failOnce.delete(t.name)) throw new Error('测试：故意报错一次（?failonce）');
+          if (t.name === '简化的城') tmark('简化的城');
+          finish(t.name);
+          tmark(`合并网格（${t.name}）`);
+          if (!query.has('noprestage')) { await uploadNewTextures(); tmark(`传贴图（${t.name}）`); }
+          if (failOnce.delete(t.name)) throw new Error('测试：故意报错一次（?failonce）'); // 放在最后：三步都做完再报错，收尾也一起测到
         } catch (e) {
-          for (const [par, had] of before) for (const c of [...par.children]) if (!had.has(c)) par.remove(c);
+          const drop: THREE.Object3D[] = [];
+          scene.traverse((o) => { if (o !== scene && o.parent && (o.id > idMark || (o.parent === scene && !sceneHad.has(o))) && (o.parent === scene || o.parent.id <= idMark)) drop.push(o); });
+          for (const o of drop) o.removeFromParent();
+          if (t.name === '杭州城') { cityPending = true; cityLateDone = null; } // 城没好：出齐时主地形、几个缓存照旧先不放，重试还要用
           console.error('[后台补景点] 生成出错，点标签会重试：', t.name);
           throw e;
         }
-        if (t.name === '简化的城') tmark('简化的城');
         if (t.name !== '杭州城') { wlDone += msOf(t.name); loadingFrac(0.2 + 0.7 * wlDone / wlTotal); }
-        finish(t.name);
-        tmark(`合并网格（${t.name}）`);
-        if (!query.has('noprestage')) { await uploadNewTextures(); tmark(`传贴图（${t.name}）`); }
+        // “杭州城生成好了”的记号等合并、传贴图都成功以后再立（12-13 Codex 复测：原来生成一结束就立，后面出错也说好了，测试工具会被骗过去）
+        if (t.name === '杭州城') { cityPending = false; (window as unknown as { __xihuCityDone: boolean }).__xihuCityDone = true; }
         if (cityLateDone) { const f = cityLateDone; cityLateDone = null; f(); }
       };
       let chain: Promise<void> = Promise.resolve();

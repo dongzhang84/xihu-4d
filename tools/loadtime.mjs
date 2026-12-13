@@ -4,6 +4,7 @@
 //   node tools/loadtime.mjs [--url http://localhost:4179/xihu-4d/ | --online] [--thr 4] [--size 1366x768] [--dpr 1] [--quality mid] [--runs 2] [--stalls] [--mobile] [--net 4g|3g]
 //   --online：从线上 https://dongzhang84.github.io/xihu-4d/ 打开
 //   --stalls：列出每次超过 0.2 秒的停顿和对到的那一步
+//   --dumptm f.json：每一步的计时（__timing）存成 f-1.json、f-2.json……（12-13 加，按步比新旧版）
 //   --idle：不请程序重画（像打开以后人不动，12-09 第 2 步加）。这时帧间隔只是程序自己画的帧，不代表拖起来卡不卡
 import { spawn } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -52,6 +53,7 @@ async function once() {
 const fmt = (ms) => (ms / 1000).toFixed(1);
 for (let k = 0; k < RUNS; k++) {
   const d = await once();
+  if (opt('dumptm')) (await import('node:fs')).writeFileSync(opt('dumptm').replace('.json', `-${k + 1}.json`), JSON.stringify(d.tm)); // --dumptm f.json：每一步的计时存下来（12-13 按步比新旧版）
   const tm = new Map(d.tm), at = (n) => tm.get(n);
   const first = at('第一帧画完'), lake = at('净慈寺外、清树') ?? at('后台补景点完'), all = at('后台补景点完') ?? at('杭州城');
   // 帧间隔：第一帧画完到全部出齐；分西湖段、杭州城段
