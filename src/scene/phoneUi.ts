@@ -46,7 +46,15 @@ body.phone.fullscreen #fs-exit { display: flex; }
 }
 `;
 
-export function setupPhoneUi(canvas: HTMLCanvasElement, toast: (s: string, ms?: number) => void) {
+/** 给开场镜头自己转用（scene/attract.ts，12-12）：哪些按下不算用户要自己操作，什么时候画面被盖着 */
+export interface PhoneUiApi {
+  /** 竖屏提醒正盖着画面 */
+  rotateShowing(): boolean;
+  /** 'ignore'：点的是“确定”“退出”按钮。'tap'：横着、还没进过全屏，这一下点画面只用来进全屏 */
+  classify(e: Event): 'ignore' | 'tap' | undefined;
+}
+
+export function setupPhoneUi(canvas: HTMLCanvasElement, toast: (s: string, ms?: number) => void): PhoneUiApi | undefined {
   if (!document.body.classList.contains('phone')) return;
   const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
   const rot = document.createElement('div'); rot.id = 'rotate';
@@ -85,4 +93,15 @@ export function setupPhoneUi(canvas: HTMLCanvasElement, toast: (s: string, ms?: 
     if (canFull()) void goFull().then(() => { if (!document.fullscreenElement) document.body.classList.add('portrait-ok'); }); // 全屏被拒了也别卡在提醒上
     else { document.body.classList.add('portrait-ok'); toast(ios && !standalone ? '请把手机横过来。点分享按钮“添加到主屏幕”，从桌面打开是全屏' : '请把手机横过来', 4000); }
   });
+  const portraitMq = window.matchMedia('(orientation: portrait)');
+  return {
+    rotateShowing: () => portraitMq.matches && !document.body.classList.contains('portrait-ok'), // 和上面 CSS 里 #rotate 显示的条件一样，每帧调，不读样式
+    classify(e) {
+      const t = e.target as Element | null;
+      if (t && (rot.contains(t) || exitBtn.contains(t))) return 'ignore';
+      // 和上面 canvas 的 pointerup 同一个条件：这一下松手会拿去进全屏（或在 iPhone 上弹“添加到主屏幕”的提示）
+      if (t === canvas && !asked && window.innerHeight <= window.innerWidth && (canFull() || (ios && !standalone))) return 'tap';
+      return undefined;
+    },
+  };
 }

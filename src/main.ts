@@ -4,7 +4,7 @@ import { createCityLite, paintCityGround, restoreCityGround, type CityGroundUndo
 import { coarsenGridPatch } from './scene/coarsenPatch';
 import { createFarProxies } from './scene/farProxy';
 import { createFarTrees } from './scene/farTrees';
-import { setupPhoneUi } from './scene/phoneUi';
+import { setupPhoneUi, type PhoneUiApi } from './scene/phoneUi';
 import { rememberStatic, showStatic } from './phoneStatic';
 import { installSharedTextures, clearSharedTextures, setTextureUploadOnLoad, pendingTextureLoads } from './scene/sharedTextures';
 import { DEFAULT_TIME, parseLocalTime, sunPosition } from './scene/sun';
@@ -2739,9 +2739,12 @@ async function build() {
   const attractQ = (query.get('attract') ?? '').split(',').map(Number);
   // 手机上开场那一次只转 4 秒（电脑 8 秒）：转的时候一直在画，手机上一帧约 0.1 秒，抢后台补景点的时间。
   // 12-12 线上手机 4G、人不动，和 ?noattract 交替量 5 轮：8 秒晚 1.1–1.4 秒，超过用户定的 1 秒（第三方量到 1.0–2.2 秒），4 秒晚约 0.5 秒。电脑 8 秒没有变晚
+  // 手机界面（下面 setupPhoneUi）告诉开场转动：点“确定”“退出”、第一次点画面进全屏不算碰，竖屏提醒盖着时先不转（12-12 用户在 S20 上发现点了“确定”画面就不动了）
+  let phoneUiApi: PhoneUiApi | undefined;
   const phoneSwing = (matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 600) || !!(window as unknown as { __phone?: boolean }).__phone;
   const attract = query.has('cam') || query.has('noattract') || query.has('demo') || (window as unknown as { __xihuFreezeAt?: number }).__xihuFreezeAt !== undefined || matchMedia('(prefers-reduced-motion: reduce)').matches ? null
-    : createAttract(camera, controls.target, { pivot: new THREE.Vector3(bc.x, 4, bc.z), home: homeView, swingDeg: attractQ[0] || undefined, swingSec: attractQ[1] || (phoneSwing ? 4 : undefined), orbitDeg: attractQ[2] || undefined, orbitSec: attractQ[3] || undefined });
+    : createAttract(camera, controls.target, { pivot: new THREE.Vector3(bc.x, 4, bc.z), home: homeView, swingDeg: attractQ[0] || undefined, swingSec: attractQ[1] || (phoneSwing ? 4 : undefined), orbitDeg: attractQ[2] || undefined, orbitSec: attractQ[3] || undefined,
+      classify: (e) => phoneUiApi?.classify(e), hold: () => !!phoneUiApi?.rotateShowing() });
   if (attract) onLoadingGone = () => attract.start();
   // 调试用：?cam=x,y,z,tx,ty,tz 指定机位和目标点
   const cam = query.get('cam')?.split(',').map(Number);
@@ -3008,7 +3011,7 @@ async function build() {
   tabs.setActive(query.get('cam') ? null : '断桥');
   const compass = createCompass(camera, () => controls.target, (p, t) => nav.flyTo(p, t, null));
   // 手机界面（12-10 Part VI 第 5 步，scene/phoneUi.ts）：竖屏提示横过来、横屏收标签栏、点一下进全屏
-  setupPhoneUi(renderer.domElement, (msg, ms = 3000) => { toast.textContent = msg; toast.style.opacity = '1'; clearTimeout(toastTimer); toastTimer = window.setTimeout(() => (toast.style.opacity = '0'), ms); });
+  phoneUiApi = setupPhoneUi(renderer.domElement, (msg, ms = 3000) => { toast.textContent = msg; toast.style.opacity = '1'; clearTimeout(toastTimer); toastTimer = window.setTimeout(() => (toast.style.opacity = '0'), ms); });
   // ?go=平湖秋月：打开网页直接到这个景点（方便分享）
   const goParam = query.get('go');
   if (goParam) {
