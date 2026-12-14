@@ -49,6 +49,59 @@ function carvingTexture(cols: string[], w: number, h: number): THREE.CanvasTextu
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 
+/**
+ * 荒园地面（2026-12-14 设计稿 2，用户："这个地面还是跟外面山的地面是一样的颜色"，"这是个荒芜的园子……杂草画在地上，尽量简单"）。
+ * 照 Ar01-017：门前石板路两边是踩实的黄土、稀稀拉拉的枯草，墙脚一丛丛杂草，没有绿草坪。
+ * 一张贴图画在一块贴地的薄地皮上（不加立体的草）：院墙里枯草和黄土斑驳；路边、门前、琴台四周踩出来的光土；竹林下落叶土；旧堂残基四周碎石碎瓦和杂草斑；池边湿泥；墙脚杂草。院外山坡只画路边一条。
+ */
+const GP = { x0: -34, x1: 104, z0: -14, z1: 212, res: 0.25 };
+function vnoise(x: number, z: number, seed: number) {
+  const h = (i: number, j: number) => { let n = Math.imul(i, 374761393) ^ Math.imul(j, 668265263) ^ Math.imul(seed, 2147483647); n = Math.imul(n ^ (n >>> 13), 1274126177); return ((n ^ (n >>> 16)) >>> 0) / 4294967296; };
+  const i = Math.floor(x), j = Math.floor(z), fx = x - i, fz = z - j, sx = fx * fx * (3 - 2 * fx), sz = fz * fz * (3 - 2 * fz);
+  return (h(i, j) * (1 - sx) + h(i + 1, j) * sx) * (1 - sz) + (h(i, j + 1) * (1 - sx) + h(i + 1, j + 1) * sx) * sz;
+}
+function segDist(pts: [number, number][], x: number, z: number) {
+  let d = Infinity;
+  for (let i = 0; i < pts.length - 1; i++) { const [ax, az] = pts[i], [bx, bz] = pts[i + 1], dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz))); d = Math.min(d, Math.hypot(x - ax - dx * t, z - az - dz * t)); }
+  return d;
+}
+function wasteGroundTexture(pondRing: [number, number][]): THREE.CanvasTexture {
+  const W = Math.round((GP.x1 - GP.x0) / GP.res), Hh = Math.round((GP.z1 - GP.z0) / GP.res);
+  const c = document.createElement('canvas'); c.width = W; c.height = Hh; const g = c.getContext('2d')!, im = g.createImageData(W, Hh), d = im.data;
+  const mix = (a: number[], b: number[], t: number) => a.map((v, i) => v + (b[i] - v) * t);
+  // 第一次的颜色（140,130,88 一类）设计页里亮得像沙地、雪地，整体压暗、加饱和，和外面山坡的明暗接近，只是发黄发褐
+  const DRY = [104, 94, 52], EARTH = [110, 86, 56], TROD = [126, 104, 72], LITTER = [56, 42, 30], WEED = [52, 62, 32], MUD = [48, 42, 32], RUBBLE = [92, 88, 80];
+  const pondC = pondRing.reduce((a, [x, z]) => [a[0] + x / pondRing.length, a[1] + z / pondRing.length], [0, 0]);
+  const pondR = (x: number, z: number) => { const a = Math.atan2(z - pondC[1], x - pondC[0]); let best = 0; for (const [px, pz] of pondRing) { const b = Math.atan2(pz - pondC[1], px - pondC[0]); if (Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b))) < 0.12) best = Math.max(best, Math.hypot(px - pondC[0], pz - pondC[1])); } return best || 8; };
+  const B = XYT.bamboo, ss = (e0: number, e1: number, v: number) => { const t = Math.max(0, Math.min(1, (v - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
+  for (let j = 0; j < Hh; j++) for (let i = 0; i < W; i++) {
+    const x = GP.x0 + (i + 0.5) * GP.res, z = GP.z0 + (j + 0.5) * GP.res;
+    const n1 = vnoise(x / 6, z / 6, 1), n2 = vnoise(x / 1.6, z / 1.6, 2), n3 = vnoise(x / 0.5, z / 0.5, 3);
+    // 院子：墙线（西 −30、东 46、北 0）以内，往南到残基后面约 75 米渐渐淡出，边缘按噪声抖
+    const edge = 2.5 * (n1 - 0.5);
+    const inYard = ss(-31 + edge, -28 + edge, x) * (1 - ss(44 + edge, 47 + edge, x)) * ss(-1, 1.5, z) * (1 - ss(64 + 8 * n1, 80 + 8 * n1, z));
+    const dPath = Math.min(segDist(XYT.path, x, z), segDist(XYT.climb, x, z), segDist(XYT.climb2, x, z));
+    const trod = Math.max(1 - ss(1.3, 2.6 + 1.2 * n2, dPath), (1 - ss(5, 8 + 2 * n1, Math.hypot(x, z + 4))) * (z < 2 ? 1 : 0), 1 - ss(6, 9 + 2 * n1, Math.hypot(x - XYT.terrace.x, z - XYT.terrace.z)), 1 - ss(4, 6.5 + 2 * n1, Math.hypot(x - XYT.pavilion.x, z - XYT.pavilion.z)), 1 - ss(5, 7.5 + 2 * n1, Math.hypot(x - XYT.cave.x, z - XYT.cave.z + 4)));
+    const a = Math.max(inYard, trod * (0.75 + 0.25 * n2));
+    if (a < 0.01) { d[(j * W + i) * 4 + 3] = 0; continue; }
+    let col = mix(DRY, EARTH, ss(0.35, 0.65, n1 * 0.6 + n2 * 0.4)); // 枯草和黄土斑驳
+    col = mix(col, WEED, ss(0.68, 0.82, n2 * 0.7 + n3 * 0.3) * 0.7 * (1 - trod)); // 杂草斑
+    const wallFoot = Math.min(Math.abs(x + 30) < 3 && z > 0 && z < 48 ? Math.abs(x + 30) : 9, Math.abs(x - 46) < 3 && z > 0 && z < 40 ? Math.abs(x - 46) : 9, Math.abs(z) < 3 && (x < -3 || x > 8) && x > -30 && x < 46 ? Math.abs(z) : 9);
+    col = mix(col, WEED, (1 - ss(0.6, 2.4, wallFoot)) * ss(0.4, 0.6, n2) * 0.85); // 墙脚杂草
+    const inBamboo = ss(B.x0 - 1.5, B.x0 + 1.5, x) * (1 - ss(B.x1 - 1.5, B.x1 + 1.5, x)) * ss(B.z0 - 1.5, B.z0 + 1.5, z) * (1 - ss(B.z1 - 1.5, B.z1 + 1.5, z));
+    col = mix(col, LITTER, inBamboo * (0.75 + 0.25 * n3)); // 竹林落叶土
+    for (const R of XYT.ruins) { const dx = Math.max(0, Math.abs(x) - R.w / 2), dz = Math.max(0, Math.abs(z - R.z) - R.d / 2), dr = Math.hypot(dx, dz);
+      if (dr < 5) { const k = 1 - ss(1.5, 4.5 + n1, dr); col = mix(col, RUBBLE, k * ss(0.55, 0.7, n3) * 0.8); col = mix(col, WEED, k * ss(0.62, 0.75, n2) * 0.6); } } // 残基四周碎石碎瓦、杂草
+    const dc = Math.hypot(x - pondC[0], z - pondC[1]), dp = dc < 18 ? dc - pondR(x, z) : 99;
+    if (dp > -1 && dp < 3) col = mix(col, MUD, (1 - ss(0.3, 2.5 + n2, dp)) * 0.8); // 池边湿泥
+    col = mix(col, TROD, trod * (0.7 + 0.3 * n2)); // 路边、门前、台四周踩出来的光土
+    const sh = 0.88 + 0.2 * n3; // 细碎深浅
+    const o = (j * W + i) * 4; d[o] = col[0] * sh; d[o + 1] = col[1] * sh; d[o + 2] = col[2] * sh; d[o + 3] = Math.min(1, a * 1.15) * 255;
+  }
+  g.putImageData(im, 0, 0);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.anisotropy = 4; return t;
+}
+
 export function createXiaoyoutian(o: { ground: (x: number, z: number) => number; foundation?: boolean; label?: (t: string, x: number, y: number, z: number) => void }): THREE.Group {
   const grp = new THREE.Group(); grp.name = '小有天园';
   const G = o.ground, FD = !!o.foundation, L = o.label ?? (() => {});
@@ -222,6 +275,25 @@ export function createXiaoyoutian(o: { ground: (x: number, z: number) => number;
     const trees: [Species, number, number, number][] = [['sweetgum', 3.2, -2.2, 13], ['camphor', 30, 20, 12], ['camphor', -14, 66, 11], ['kuzhu', 20, 78, 9], ['pine', 70, 190, 10], ['kuzhu', 54, 170, 8], ['pine', 98, 206, 11], ['camphor', 40, 104, 10]];
     trees.forEach(([kind, x, z, h], i) => { const { trunk, leaves } = buildSpeciesTree(kind, 5100 + i * 19, { height: h }); leaf[kind] ??= createLeafMaterial(0xffffff, speciesLeafTexture(kind)); const y = G(x, z) - 0.2;
       for (const [geo, mat] of [[trunk, bark], [leaves, leaf[kind]!]] as const) { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.y = i * 1.7; m.name = '树'; m.castShadow = true; m.receiveShadow = true; grp.add(m); } });
+  }
+  // ---- 荒园地面：贴地一块薄地皮（比地面高 5 厘米），透明的地方不画三角形 ----
+  {
+    const pond = grp.userData.pond as { ring: [number, number][] };
+    const tex = wasteGroundTexture(pond.ring), img = tex.image as HTMLCanvasElement, px = img.getContext('2d')!.getImageData(0, 0, img.width, img.height).data;
+    const alphaAt = (x: number, z: number) => { const i = Math.min(img.width - 1, Math.max(0, Math.floor((x - GP.x0) / GP.res))), j = Math.min(img.height - 1, Math.max(0, Math.floor((z - GP.z0) / GP.res))); return px[(j * img.width + i) * 4 + 3]; };
+    const step = 1, nx = Math.round((GP.x1 - GP.x0) / step), nz = Math.round((GP.z1 - GP.z0) / step), pos: number[] = [], uv: number[] = [], idx: number[] = [];
+    const inPondCell = (x: number, z: number) => { let c = false; const r = pond.ring; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const [xi, zi] = r[i], [xj, zj] = r[j]; if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c = !c; } return c; };
+    for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) { const x = GP.x0 + i * step, z = GP.z0 + j * step; pos.push(x, G(x, z) + 0.05, z); uv.push((x - GP.x0) / (GP.x1 - GP.x0), (z - GP.z0) / (GP.z1 - GP.z0)); }
+    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+      const x = GP.x0 + (i + 0.5) * step, z = GP.z0 + (j + 0.5) * step;
+      if (inPondCell(x, z)) continue;
+      let any = false; for (const [dx, dz] of [[-0.5, -0.5], [0.5, -0.5], [-0.5, 0.5], [0.5, 0.5], [0, 0]]) if (alphaAt(x + dx, z + dz) > 0) { any = true; break; }
+      if (!any) continue;
+      const a = j * (nx + 1) + i, b = a + 1, c = a + nx + 1, e = c + 1; idx.push(a, c, b, b, c, e);
+    }
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx); geo.computeVertexNormals();
+    const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: tex, transparent: true, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+    m.name = '荒园地面'; m.receiveShadow = true; m.renderOrder = -1; grp.add(m);
   }
   return grp;
 }

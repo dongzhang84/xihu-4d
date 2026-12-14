@@ -69,7 +69,7 @@ const label = (text: string, x: number, y: number, z: number) => {
 
 const xyt = createXiaoyoutian({ ground, label, foundation: query.has('foundation') });
 scene.add(xyt);
-installCoplanar(xyt, (o) => o.name === '树' || o.name === '毛竹');
+installCoplanar(xyt, (o) => o.name === '树' || o.name === '毛竹' || o.name === '荒园地面');
 // 地面：池里压到池底（水面下 1 米）
 const pond = xyt.userData.pond as { ring: [number, number][]; y: number };
 const inPond = (x: number, z: number) => { let c = false; const r = pond.ring; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const [xi, zi] = r[i], [xj, zj] = r[j]; if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c = !c; } return c; };
