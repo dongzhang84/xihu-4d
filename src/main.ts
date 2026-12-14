@@ -2773,9 +2773,11 @@ async function build() {
     const tex = await hillColorMapAsync(xo);
     setTerrainOverlay(terrain.mesh, tex, [xo.box.x0, xo.box.z0, xo.box.x1, xo.box.z1], 3);
     // 树写意几棵（12-14 用户："一棵树都没有也不行"）：山脊一排、塔东一丛、林子里零星小树，夕照寺、白云庵、南屏碑亭四周让开
+    if (!query.has('noxzt')) { // ?noxzt：不种树，只着色（12-14 量性能对照）
     const xt = createXizhaoTrees(terrain.heightAt, { x: lp.x, z: lp.z }, [[-246, 2753, 45], [byP.x0, byP.z0, 55], [-254, 3163, 25]]);
     scene.add(xt.group); console.log('[夕照山] 树', xt.count, '棵');
-    (window as unknown as { __xihu?: { invalidate?: () => void } }).__xihu?.invalidate?.(); // 人不动时也画一帧（idle 在后面才建，这里按名字找）
+    }
+    // 不调 invalidate：段完 tmark 会 idle.kick() 画两帧。invalidate 算“有动静”，人不动也接着画 10 秒低频，手机上把后面的远看版拖慢约 2.5 秒（12-14 量出来）
   });
 
   // 双击导航：景点飞到预设视角，别处以点为中心拉近，天空回全景
