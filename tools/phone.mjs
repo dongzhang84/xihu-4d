@@ -1,4 +1,4 @@
-// 模拟手机量内存（2026-12-09 手机精简 3D 和加载 Part IV 第 1 步）。按用户的三星 Galaxy S20：Chrome 里 360×800、3 倍像素、触屏、安卓 UA，CPU 放慢 6 倍。
+// 模拟手机量内存（2026-12-09 手机精简 3D 和加载 Part IV 第 1 步）。按用户的三星 Galaxy S20：Chrome 里横屏 800×360（12-13 起，原来竖屏 360×800）、3 倍像素、触屏、安卓 UA，CPU 放慢 6 倍。
 // 内存按系统实际计费（footprint，含显卡），分页面进程（renderer）和显卡进程（gpu），在画面出来、西湖出齐、全部出齐三个时刻各记一次。
 // 再加 keepcpu 开一次，读程序自己的估算（__xihu.memStats）：几何体、贴图、倒影、阴影、画布，各块几何体。
 //   node tools/phone.mjs [--url http://localhost:4179/xihu-4d/] [--q force3d] [--thr 6] [--nostats]
@@ -48,7 +48,7 @@ async function run(keepcpu) {
   const ev = async (e) => { const d = (await send('Runtime.evaluate', { expression: e, returnByValue: true })).result; if (d?.exceptionDetails) console.error('页面里出错：', JSON.stringify(d.exceptionDetails).slice(0, 300)); return d?.result?.value; };
   if (PC) await send('Emulation.setDeviceMetricsOverride', { width: 1366, height: 768, deviceScaleFactor: 1, mobile: false, screenWidth: 1366, screenHeight: 768 });
   else {
-  await send('Emulation.setDeviceMetricsOverride', { width: 360, height: 800, deviceScaleFactor: 3, mobile: true, screenWidth: 360, screenHeight: 800 });
+  await send('Emulation.setDeviceMetricsOverride', { width: 800, height: 360, deviceScaleFactor: 3, mobile: true, screenWidth: 800, screenHeight: 360 }); // 12-13 SOP 定稿：和 loadtime --phone 统一成横屏（原来竖屏 360×800）
   await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
   }
   if (!PC) await send('Emulation.setUserAgentOverride', { userAgent: 'Mozilla/5.0 (Linux; Android 13; SM-G981U) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36' });
