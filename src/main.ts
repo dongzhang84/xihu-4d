@@ -77,6 +77,7 @@ import { placeTaoguang } from './landmarks/taoguangPlace';
 import { placeBeigaofeng } from './landmarks/beigaofengPlace';
 import { placeSanshengshi } from './landmarks/sanshengshiPlace';
 import { placeXizhaosi } from './landmarks/xizhaosiPlace';
+import { placeXiaoyoutian } from './landmarks/xiaoyoutianPlace';
 import { placeZhijiang } from './landmarks/zhijiangPlace';
 import { placeHubinParkSliced, inHubinPark, hubinReserve } from './landmarks/hubinPlace';
 import { placeWushan, wushanReserve } from './landmarks/wushanPlace';
@@ -2762,6 +2763,14 @@ async function build() {
   // 雷峰夕照寺（约 1915；12-06 用户审过 design/xizhaosi.html 设计稿 3："你去 3D 的大图上先打个地基吧"）：塔北脚小岬西北岸，先打地基、再盖房子（12-06 用户："把夕照寺的房子盖上"，xizhaosiPlace.ts）。?noxz 对照。
   // 放在所有地形处理之后：原来放在三生石旁边，后面净慈寺寺外按 1937 年湖岸又把驳岸里侧的格点压回水下，驳岸东北头立在水里
   if (!query.has('noxz')) { const xz = placeXizhaosi(terrain, [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])], bridgeMats.deck, { foundation: false, grass: new THREE.MeshStandardMaterial({ map: grass, roughness: 1, color: new THREE.Color().setRGB(0.95, 1.3, 0.8, THREE.LinearSRGBColorSpace) }) /* 驳岸里侧草地：同白云庵平台 */ }); scene.add(xz); console.log('[夕照寺] 改格点', xz.userData.terrainChanged, '清树', xz.userData.vegHidden); tmark('夕照寺'); }
+
+  // 小有天园（约 1915，残园；12-14 用户审过 design/xiaoyoutian.html 设计稿 3："接下来你就去原土 3D 上打地基吧"）：净慈寺西、湖边土路南，xiaoyoutianPlace.ts。
+  // 现在只打地基（石板路、门屋台基、残基、池、琴台、南山亭台、乱石、荒园地面）；?xytfull 看全套，?noxyt 对照。第一帧以后在后台放，不拖画面出来的时间
+  await seg('小有天园', async () => {
+    if (query.has('noxyt')) return;
+    const xyt = placeXiaoyoutian(terrain, [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])], { foundation: !query.has('xytfull') });
+    scene.add(xyt); console.log('[小有天园] 改格点', xyt.userData.terrainChanged, '清树', xyt.userData.vegHidden);
+  });
 
   // 夕照山"着色为主"（2026-12-14 用户："雷峰塔下的山现在还是毛坯山"，"照宝石山的办法做"，"树写意、象征性弄弄就行了"）：
   // 和宝石山一样把连片林子画在地面颜色图上（地形第三张叠加图），不加任何物体，绘制次数、三角形、倒影都不变。

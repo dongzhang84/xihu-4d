@@ -54,7 +54,7 @@ function carvingTexture(cols: string[], w: number, h: number): THREE.CanvasTextu
  * 照 Ar01-017：门前石板路两边是踩实的黄土、稀稀拉拉的枯草，墙脚一丛丛杂草，没有绿草坪。
  * 一张贴图画在一块贴地的薄地皮上（不加立体的草）：院墙里枯草和黄土斑驳；路边、门前、琴台四周踩出来的光土；竹林下落叶土；旧堂残基四周碎石碎瓦和杂草斑；池边湿泥；墙脚杂草。院外山坡只画路边一条。
  */
-const GP = { x0: -34, x1: 104, z0: -14, z1: 212, res: 0.25 };
+const GP = { x0: -34, x1: 104, z0: -14, z1: 212, res: 0.5 }; /* 主地图打地基时手机上这一段 1.2 秒（超 0.5 秒上限），0.25 米一像素改 0.5 米、院外先判离路远近就跳过 */
 function vnoise(x: number, z: number, seed: number) {
   const h = (i: number, j: number) => { let n = Math.imul(i, 374761393) ^ Math.imul(j, 668265263) ^ Math.imul(seed, 2147483647); n = Math.imul(n ^ (n >>> 13), 1274126177); return ((n ^ (n >>> 16)) >>> 0) / 4294967296; };
   const i = Math.floor(x), j = Math.floor(z), fx = x - i, fz = z - j, sx = fx * fx * (3 - 2 * fx), sz = fz * fz * (3 - 2 * fz);
@@ -76,8 +76,11 @@ function wasteGroundTexture(pondRing: [number, number][]): THREE.CanvasTexture {
   const B = XYT.bamboo, ss = (e0: number, e1: number, v: number) => { const t = Math.max(0, Math.min(1, (v - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
   for (let j = 0; j < Hh; j++) for (let i = 0; i < W; i++) {
     const x = GP.x0 + (i + 0.5) * GP.res, z = GP.z0 + (j + 0.5) * GP.res;
-    const n1 = vnoise(x / 6, z / 6, 1), n2 = vnoise(x / 1.6, z / 1.6, 2), n3 = vnoise(x / 0.5, z / 0.5, 3);
     // 院子：墙线（西 −30、东 46、北 0）以内，往南到残基后面约 75 米渐渐淡出，边缘按噪声抖
+    // 院外：离路、台都远的像素直接透明（大部分山坡像素走这里，不算噪声）
+    const outY = x < -34 || x > 49 || z < -3 || z > 90;
+    if (outY && Math.min(segDist(XYT.path, x, z), segDist(XYT.climb, x, z), segDist(XYT.climb2, x, z)) > 4.5 && Math.hypot(x - XYT.terrace.x, z - XYT.terrace.z) > 12 && Math.hypot(x - XYT.pavilion.x, z - XYT.pavilion.z) > 10 && Math.hypot(x - XYT.cave.x, z - XYT.cave.z + 4) > 10) { d[(j * W + i) * 4 + 3] = 0; continue; }
+    const n1 = vnoise(x / 6, z / 6, 1), n2 = vnoise(x / 1.6, z / 1.6, 2), n3 = vnoise(x / 0.5, z / 0.5, 3);
     const edge = 2.5 * (n1 - 0.5);
     const inYard = ss(-31 + edge, -28 + edge, x) * (1 - ss(44 + edge, 47 + edge, x)) * ss(-1, 1.5, z) * (1 - ss(64 + 8 * n1, 80 + 8 * n1, z));
     const dPath = Math.min(segDist(XYT.path, x, z), segDist(XYT.climb, x, z), segDist(XYT.climb2, x, z));
