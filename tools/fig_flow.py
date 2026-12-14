@@ -31,9 +31,12 @@ NODES = {
     'r2':     ('skill', '复述 → 用户说"改" → 改\n（每一轮算一版）', 'box'),
     's3':     ('skill', '③ 主地图打地基\n在主地图里量地面、路、河；\n周围院落让开；只垫不挖', 'box'),
     'w3':     ('stop', '用户看地基', 'box'),
-    's4':     ('skill', '④ 盖房子\n主地图放全套，合进 main', 'box'),
+    's4':     ('skill', '④ 盖房子\n主地图放全套', 'box'),
     'w4':     ('stop', '用户在主地图里看', 'box'),
-    's5':     ('skill', '⑤ 之后每轮意见\n复述 → 改 → 自查（每轮一版）', 'box'),
+    's5':     ('skill', '⑥ 之后每轮意见\n复述 → 改 → 自查（每轮一版）', 'box'),
+    't5':     ('skill', '⑤ 性能测试（AI 自己跑，5 分钟以内）\n快速验收，和基线比：画面出来不变慢、\n拖动不变卡、手机生成 ≤ 0.5 秒\ndocs/景点与渲染性能验收SOP.md', 'box'),
+    'tp':     ('check', '过了吗？', 'diamond'),
+    'tf':     ('check', '不合并：先压下来再测\n要保留画质的交给用户定', 'box'),
     'docs':   ('check', '每一版都做：四份文档同步\nREADME 版本表 · CHANGELOG · DAILY · design/README\n+ devlog', 'box'),
     'cd':     ('check', 'npm run check:docs\n有 ✗ 吗？', 'diamond'),
     'fix':    ('check', '先改掉 ✗，不提交、不推', 'box'),
@@ -45,11 +48,12 @@ EDGES = [
     ('skill', 's1', ''), ('s1', 'w1', ''), ('w1', 's2', ''),
     ('s2', 'c2', ''), ('c2', 'w2', ''), ('w2', 'r2', '有意见'), ('r2', 'c2', '改完'), ('w2', 's3', '可以了，打地基'),
     ('s3', 'w3', ''), ('w3', 's3', '有意见，改'), ('w3', 's4', '地基对了'),
-    ('s4', 'w4', ''), ('w4', 's5', '有意见'), ('s5', 'w4', '改完上线'),
+    ('s4', 'w4', ''), ('w4', 's5', '有意见'), ('s5', 'w4', '改完'),
+    ('w4', 't5', '看过了'), ('t5', 'tp', ''), ('tp', 'tf', '没过'), ('tf', 't5', ''), ('tp', 'docs', '过了'),  # 12-14 加第 ⑤ 步性能测试
     ('cd', 'fix', '有'), ('fix', 'cd', ''), ('cd', 'push', '没有'),
 ]
 # 每一版收尾（虚线）：从这几步出来都要走记账
-DOC_FROM = ['r2', 's3', 's4', 's5']
+DOC_FROM = ['r2', 's3']
 
 
 def esc(t: str) -> str:
@@ -71,7 +75,8 @@ def dot_source() -> str:
     L.append('  docs -> cd [color="#38761d"];')
     L.append('  { rank=same; is_new; other; }')
     L.append('  { rank=same; w2; r2; }')
-    L.append('  { rank=same; s5; docs; }')
+    L.append('  { rank=same; w4; s5; }')
+    L.append('  { rank=same; tp; tf; }')
     # 图例
     leg = ''.join(f'<TR><TD BGCOLOR="{f}" WIDTH="18"> </TD><TD ALIGN="LEFT"> {t}</TD></TR>' for f, _, t in KIND.values())
     leg += '<TR><TD>⇢</TD><TD ALIGN="LEFT"> 虚线：每一版都要做的记账</TD></TR>'

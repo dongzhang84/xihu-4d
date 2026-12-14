@@ -16,9 +16,12 @@ digraph G {
   r2 [label="复述 → 用户说\"改\" → 改\n（每一轮算一版）", shape=box, fillcolor="#cfe2f3", color="#1155cc", style="filled,rounded"];
   s3 [label="③ 主地图打地基\n在主地图里量地面、路、河；\n周围院落让开；只垫不挖", shape=box, fillcolor="#cfe2f3", color="#1155cc", style="filled,rounded"];
   w3 [label="用户看地基", shape=box, fillcolor="#fff2cc", color="#bf9000", style="filled,rounded"];
-  s4 [label="④ 盖房子\n主地图放全套，合进 main", shape=box, fillcolor="#cfe2f3", color="#1155cc", style="filled,rounded"];
+  s4 [label="④ 盖房子\n主地图放全套", shape=box, fillcolor="#cfe2f3", color="#1155cc", style="filled,rounded"];
   w4 [label="用户在主地图里看", shape=box, fillcolor="#fff2cc", color="#bf9000", style="filled,rounded"];
-  s5 [label="⑤ 之后每轮意见\n复述 → 改 → 自查（每轮一版）", shape=box, fillcolor="#cfe2f3", color="#1155cc", style="filled,rounded"];
+  s5 [label="⑥ 之后每轮意见\n复述 → 改 → 自查（每轮一版）", shape=box, fillcolor="#cfe2f3", color="#1155cc", style="filled,rounded"];
+  t5 [label="⑤ 性能测试（AI 自己跑，5 分钟以内）\n快速验收，和基线比：画面出来不变慢、\n拖动不变卡、手机生成 ≤ 0.5 秒\ndocs/景点与渲染性能验收SOP.md", shape=box, fillcolor="#cfe2f3", color="#1155cc", style="filled,rounded"];
+  tp [label="过了吗？", shape=diamond, fillcolor="#d9ead3", color="#38761d", style="filled"];
+  tf [label="不合并：先压下来再测\n要保留画质的交给用户定", shape=box, fillcolor="#d9ead3", color="#38761d", style="filled,rounded"];
   docs [label="每一版都做：四份文档同步\nREADME 版本表 · CHANGELOG · DAILY · design/README\n+ devlog", shape=box, fillcolor="#d9ead3", color="#38761d", style="filled,rounded"];
   cd [label="npm run check:docs\n有 ✗ 吗？", shape=diamond, fillcolor="#d9ead3", color="#38761d", style="filled"];
   fix [label="先改掉 ✗，不提交、不推", shape=box, fillcolor="#d9ead3", color="#38761d", style="filled,rounded"];
@@ -41,18 +44,22 @@ digraph G {
   w3 -> s4 [label=" 地基对了 "];
   s4 -> w4;
   w4 -> s5 [label=" 有意见 "];
-  s5 -> w4 [label=" 改完上线 "];
+  s5 -> w4 [label=" 改完 "];
+  w4 -> t5 [label=" 看过了 "];
+  t5 -> tp;
+  tp -> tf [label=" 没过 "];
+  tf -> t5;
+  tp -> docs [label=" 过了 "];
   cd -> fix [label=" 有 "];
   fix -> cd;
   cd -> push [label=" 没有 "];
   r2 -> docs [style=dashed, color="#38761d", constraint=false];
   s3 -> docs [style=dashed, color="#38761d", constraint=false];
-  s4 -> docs [style=dashed, color="#38761d", constraint=false];
-  s5 -> docs [style=dashed, color="#38761d", constraint=false];
   docs -> cd [color="#38761d"];
   { rank=same; is_new; other; }
   { rank=same; w2; r2; }
-  { rank=same; s5; docs; }
+  { rank=same; w4; s5; }
+  { rank=same; tp; tf; }
   legend [shape=plaintext, style="", label=<<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="3"><TR><TD COLSPAN="2"><B>图例</B></TD></TR><TR><TD BGCOLOR="#e8e8e8" WIDTH="18"> </TD><TD ALIGN="LEFT"> Claude Code 自动做</TD></TR><TR><TD BGCOLOR="#fce5cd" WIDTH="18"> </TD><TD ALIGN="LEFT"> 用户</TD></TR><TR><TD BGCOLOR="#cfe2f3" WIDTH="18"> </TD><TD ALIGN="LEFT"> /new-landmark 技能里的步骤</TD></TR><TR><TD BGCOLOR="#fff2cc" WIDTH="18"> </TD><TD ALIGN="LEFT"> 停下来等用户</TD></TR><TR><TD BGCOLOR="#d9ead3" WIDTH="18"> </TD><TD ALIGN="LEFT"> 自查、记账</TD></TR><TR><TD>⇢</TD><TD ALIGN="LEFT"> 虚线：每一版都要做的记账</TD></TR></TABLE>>];
   { rank=same; open; legend; }
 }

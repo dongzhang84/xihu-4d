@@ -10,11 +10,57 @@ West Lake in Hangzhou as a 4D model: 3D space plus time. v1 rebuilds the 1910s B
 
 ## 怎么建一个景点（流程图）
 
-在 xihu-4d 目录里开 Claude Code 会话，先自动读进 `CLAUDE.md`（规矩）；用户说"/new-landmark 某某"或"研究某某，然后建模"时，再加载 `/new-landmark` 技能（[`.claude/skills/new-landmark/SKILL.md`](.claude/skills/new-landmark/SKILL.md)），照五步走。每一步停下来等用户；每一轮算一版，每一版都同步四份文档，文档自查有 ✗ 就不推。
+在 xihu-4d 目录里开 Claude Code 会话，说“/new-landmark 某某”或“做某某景点”，就按 [`.claude/skills/new-landmark/SKILL.md`](.claude/skills/new-landmark/SKILL.md) 走下面这条流程（2026-12-14 加了第 ⑤ 步性能测试，做法见 [`docs/景点与渲染性能验收SOP.md`](docs/景点与渲染性能验收SOP.md)）。黄色是停下来等用户看，蓝色是 AI 做的步骤，绿色是性能测试，灰色圆柱是资料库。
 
-![建模流程](docs/flow/建模流程.png)
+```mermaid
+flowchart TD
+    R1[("调研资料<br/>docs/research/景点名.md<br/>模板 docs/templates/景点卡.md<br/>1915 地名对照")]
+    P1[("老照片库<br/>pictures/景点名/<br/>登记出处")]
+    K1[("构件库<br/>docs/构件库.md<br/>现成的房子、亭、桥、墙……")]
 
-流程图由 [`tools/fig_flow.py`](tools/fig_flow.py) 生成（graphviz），流程改了改这个脚本再跑 `python3 tools/fig_flow.py`。
+    S1["① 调研卡<br/>找老照片、定位置、查文献<br/>扫一遍构件库：哪些能直接用、缺什么"]
+    W1{{"⏸ 用户看调研结论<br/>说“开始建模”"}}
+    S2["② 设计页（独立页面，不进大地图）<br/>design/景点.html<br/>用构件库的构件拼出整个景点，缺的新做<br/>和老照片同角度截图对照，AI 先自查"]
+    W2{{"⏸ 用户审设计页"}}
+    S3["③ 大地图打地基<br/>前提：设计页用户已说“可以了”<br/>在大地图上量地面、路、河<br/>只放台基、地坪、水池、台阶，只垫不挖"]
+    W3{{"⏸ 用户看地基"}}
+    S4["④ 大地图盖房子<br/>把 ② 设计好的房子放上去，不重新设计"]
+    W4{{"⏸ 用户在大地图里看"}}
+    T5["⑤ 性能测试（AI 自己跑，5 分钟以内）<br/>画面出来不变慢<br/>这个景点生成不超过 0.5 秒<br/>全部出齐不超过 47.5 秒<br/>拖动不变卡，绘制、贴图、内存不超预算"]
+    TP{"过了吗？"}
+    TF["不合并<br/>先把这个景点压下来再测<br/>要保留画质的交给用户定"]
+    UP["合进 main，上线<br/>devlog 附测试结果，四份文档同步<br/>文档检查没有 ✗ 才推"]
+    S6["⑥ 之后每轮修改<br/>复述 → 改 → 自查，每轮算一版<br/>新做的、能复用的构件补进构件库"]
+
+    R1 -.-> S1
+    P1 -.-> S1
+    K1 -.-> S1
+    K1 -.-> S2
+    S1 --> W1 --> S2 --> W2
+    W2 -- "有意见，改（可以很多轮）" --> S2
+    W2 -- "可以了" --> S3 --> W3
+    W3 -- "有意见，改" --> S3
+    W3 -- "地基对了" --> S4 --> W4
+    W4 -- "有意见，改" --> S4
+    W4 -- "看过了" --> T5 --> TP
+    TP -- "没过" --> TF --> T5
+    TP -- "过了" --> UP
+    UP --> S6
+    S6 -- "改完再测" --> T5
+
+    classDef lib fill:#eeeeee,stroke:#888888,color:#333333
+    classDef step fill:#d6e6f7,stroke:#1155cc,color:#111111
+    classDef stop fill:#fff2cc,stroke:#bf9000,color:#111111
+    classDef test fill:#d9ead3,stroke:#38761d,color:#111111,stroke-width:3px
+    classDef up fill:#e8e8e8,stroke:#555555,color:#111111
+    class R1,P1,K1 lib
+    class S1,S2,S3,S4,S6 step
+    class W1,W2,W3,W4 stop
+    class T5,TP,TF test
+    class UP up
+```
+
+更细的图（会话怎么开、每一版怎么记账）见 [`docs/flow/建模流程.png`](docs/flow/建模流程.png)，由 [`tools/fig_flow.py`](tools/fig_flow.py) 生成（graphviz），流程改了改这个脚本再跑 `python3 tools/fig_flow.py`。
 
 ## 各景点版本
 
