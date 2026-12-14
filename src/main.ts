@@ -4011,6 +4011,9 @@ async function build() {
           for (const o of drop) o.removeFromParent();
           if (t.name === '杭州城') { cityPending = true; cityLateDone = null; } // 城没好：出齐时主地形、几个缓存照旧先不放，重试还要用
           console.error('[后台补景点] 生成出错，点标签会重试：', t.name);
+          // 页面上也告诉用户（12-13 Codex 建议：原来只写在开发者控制台里，用户看不到）。只在出错时走到，不影响正常加载
+          toast.textContent = `${t.name}没生成出来，请再点一次它的标签重试`; toast.style.opacity = '1';
+          clearTimeout(toastTimer); toastTimer = window.setTimeout(() => (toast.style.opacity = '0'), 6000);
           throw e;
         }
         if (t.name !== '杭州城') { wlDone += msOf(t.name); loadingFrac(0.2 + 0.7 * wlDone / wlTotal); }
