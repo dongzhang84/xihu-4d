@@ -19,7 +19,7 @@ import { loadTerrain, createOuterGround, fetchTerrainData, setTerrainOverlay } f
 import { createCauseway, type CausewayHead } from './scene/causeway';
 import { createVegetation, createLeafMaterial, barkMaterial } from './scene/vegetation';
 import { paintFarHills } from './scene/farHills';
-import { hillColorMapAsync, createHillDetail, hillOwns, beishanOpts, type HillDetailOpts } from './scene/hillDetail';
+import { hillColorMapAsync, createHillDetail, hillOwns, beishanOpts, createXizhaoTrees, type HillDetailOpts } from './scene/hillDetail';
 import { createWeeds } from './scene/weeds';
 import { buildTree, SHAPES } from './generators/tree';
 import { leafMaterial } from './scene/vegetation';
@@ -1028,7 +1028,8 @@ async function build() {
   const STREAM_DEPS: Record<string, string[]> = {
     '花港观鱼、玉带桥、金沙堤': ['等后台太湖石（花港）'], '郭庄': ['等后台太湖石（郭庄）'], '六和塔上山路': ['六和塔', '钱塘江'],
     '孤山路': ['郭庄', '俞楼', '孤山公园', '放鹤亭'], '灵隐到韬光接路': ['郭庄', '灵隐寺', '韬光寺'], '净慈寺外、清树': ['净慈寺'], '三天竺': ['下天竺', '中天竺', '上天竺'],
-    '杭州城': ['柳浪闻莺'], // 杭州城最后要按岸带把柳浪闻莺的柳树、钱王祠甬道重新落地（liulangGrp），插队补城时柳浪闻莺得先有（12-07 先点鼓楼查出：不然整排柳树没了）
+    '杭州城': ['柳浪闻莺'],
+    '夕照山着色': ['白云庵', '净慈寺外、清树'], // 12-14：颜色按改完的地形算（白云庵、净慈寺外都压过夕照山脚的地） // 杭州城最后要按岸带把柳浪闻莺的柳树、钱王祠甬道重新落地（liulangGrp），插队补城时柳浪闻莺得先有（12-07 先点鼓楼查出：不然整排柳树没了）
   };
   /** 标签名 → 生成它的那一段（同名的不用列） */
   const STREAM_TAB_TASK: Record<string, string> = {
@@ -2761,6 +2762,21 @@ async function build() {
   // 雷峰夕照寺（约 1915；12-06 用户审过 design/xizhaosi.html 设计稿 3："你去 3D 的大图上先打个地基吧"）：塔北脚小岬西北岸，先打地基、再盖房子（12-06 用户："把夕照寺的房子盖上"，xizhaosiPlace.ts）。?noxz 对照。
   // 放在所有地形处理之后：原来放在三生石旁边，后面净慈寺寺外按 1937 年湖岸又把驳岸里侧的格点压回水下，驳岸东北头立在水里
   if (!query.has('noxz')) { const xz = placeXizhaosi(terrain, [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])], bridgeMats.deck, { foundation: false, grass: new THREE.MeshStandardMaterial({ map: grass, roughness: 1, color: new THREE.Color().setRGB(0.95, 1.3, 0.8, THREE.LinearSRGBColorSpace) }) /* 驳岸里侧草地：同白云庵平台 */ }); scene.add(xz); console.log('[夕照寺] 改格点', xz.userData.terrainChanged, '清树', xz.userData.vegHidden); tmark('夕照寺'); }
+
+  // 夕照山"着色为主"（2026-12-14 用户："雷峰塔下的山现在还是毛坯山"，"照宝石山的办法做"，"树写意、象征性弄弄就行了"）：
+  // 和宝石山一样把连片林子画在地面颜色图上（地形第三张叠加图），不加任何物体，绘制次数、三角形、倒影都不变。
+  // 不在核心里：第一帧以后在后台算（Worker），不影响画面出来的时间。?noxzs 对照
+  await seg('夕照山着色', async () => {
+    if (query.has('noxzs')) return;
+    const lp = leifengta.placement as { x: number; z: number };
+    const xo: HillDetailOpts = { box: { x0: -600, x1: 200, z0: 2640, z1: 3200 }, heightAt: terrain.heightAt, summit: { x: lp.x, z: lp.z }, px: 1.25, cover: 'xizhao', label: '夕照山颜色图' };
+    const tex = await hillColorMapAsync(xo);
+    setTerrainOverlay(terrain.mesh, tex, [xo.box.x0, xo.box.z0, xo.box.x1, xo.box.z1], 3);
+    // 树写意几棵（12-14 用户："一棵树都没有也不行"）：山脊一排、塔东一丛、林子里零星小树，夕照寺、白云庵、南屏碑亭四周让开
+    const xt = createXizhaoTrees(terrain.heightAt, { x: lp.x, z: lp.z }, [[-246, 2753, 45], [byP.x0, byP.z0, 55], [-254, 3163, 25]]);
+    scene.add(xt.group); console.log('[夕照山] 树', xt.count, '棵');
+    (window as unknown as { __xihu?: { invalidate?: () => void } }).__xihu?.invalidate?.(); // 人不动时也画一帧（idle 在后面才建，这里按名字找）
+  });
 
   // 双击导航：景点飞到预设视角，别处以点为中心拉近，天空回全景
   const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);

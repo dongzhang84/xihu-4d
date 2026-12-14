@@ -27,6 +27,10 @@ export interface HillDetailOpts {
   excludeName?: keyof typeof EXCLUDES;
   /** 颜色图一个像素几米 */
   px?: number;
+  /** 覆盖规则：默认宝石山（baoshiCover）；'xizhao' = 夕照山（12-14）：整座山连片林子，塔脚一圈空地 */
+  cover?: 'baoshi' | 'xizhao';
+  /** Worker 里记的名字 */
+  label?: string;
   seed?: number;
 }
 
@@ -58,6 +62,21 @@ export function baoshiCover(H: (x: number, z: number) => number, x: number, z: n
   return { rock, scrub, mottle: fine, vl, sl };
 }
 
+/**
+ * 夕照山的地面覆盖（2026-12-14 用户："照宝石山的办法做"，"树写意、象征性弄弄就行了"）：
+ * 二我轩明信片约 1910 整座山是连片的阔叶林，看不见地面；布里斯托 1920 塔脚一圈是空地、草和矮灌木。
+ * 所以海拔 8 米以上连片墨绿（斑块深浅），塔脚 16 米内是草地、到 26 米渐变回林子；岩石只零星几块。
+ */
+export function xizhaoCover(_H: (x: number, z: number) => number, x: number, z: number, y: number, summit?: { x: number; z: number }) {
+  const patch = valueNoise(x / 60, z / 60, 41), fine = valueNoise(x / 9, z / 9, 31);
+  const dTop = summit ? Math.hypot(x - summit.x, z - summit.z) : Infinity;
+  const clear = ss(dTop + 6 * (valueNoise(x / 8, z / 8, 43) - 0.5), 16, 26); // 塔脚空地，边撕毛
+  const rock = 0.5 * ss(valueNoise(x / 25, z / 25, 44), 0.8, 0.95) * ss(y, 15, 30) * clear;
+  const gap = ss(valueNoise(x / 16, z / 16, 45) + 0.25 * (patch - 0.5), 0.2, 0.38); // 林间零星的小空地、浅色树冠（宝石山那种一丛丛、深浅斑驳；全盖满远看是一层糊的）
+  const scrub = Math.min(1, ss(y, 7, 13) * (0.65 + 0.45 * patch) * (0.35 + 0.65 * gap) * clear * (1 - rock));
+  return { rock, scrub, mottle: fine, vl: 0, sl: 0 };
+}
+
 /** 颜色图的粗网格：覆盖度先在 5 米一格上算（每点要取 10 次地形高），像素上插值；只有细的斑点逐像素算。原来逐像素算，主地图加载多 0.7 秒（12-04）。
  *  要读地形，只能在主线程算 */
 function hillColorJob(o: HillDetailOpts, kind: 'data' | 'color'): HillPixelJob {
@@ -66,7 +85,7 @@ function hillColorJob(o: HillDetailOpts, kind: 'data' | 'color'): HillPixelJob {
   const GC = 5, gw = Math.ceil((box.x1 - box.x0) / GC) + 2, gh = Math.ceil((box.z1 - box.z0) / GC) + 2;
   const gRock = new Float32Array(gw * gh), gScrub = new Float32Array(gw * gh), gY = new Float32Array(gw * gh);
   for (let j = 0; j < gh; j++) for (let i = 0; i < gw; i++) {
-    const x = box.x0 + i * GC, z = box.z0 + j * GC, y = H(x, z), c = baoshiCover(H, x, z, y), k = j * gw + i;
+    const x = box.x0 + i * GC, z = box.z0 + j * GC, y = H(x, z), c = o.cover === 'xizhao' ? xizhaoCover(H, x, z, y, o.summit) : baoshiCover(H, x, z, y), k = j * gw + i;
     gRock[k] = c.rock; gScrub[k] = c.scrub; gY[k] = y;
   }
   return { box: { ...box }, CP, cw, ch, GC, gw, gh, gRock, gScrub, gY, kind };
@@ -94,7 +113,7 @@ export function hillColorMap(o: HillDetailOpts, kind: 'data' | 'color' = 'data')
 export async function hillColorMapAsync(o: HillDetailOpts, kind: 'data' | 'color' = 'data'): Promise<THREE.CanvasTexture> {
   const job = hillColorJob(o, kind);
   const named = (!o.mask || (o.maskName && MASKS[o.maskName] === o.mask)) && (!o.exclude || (o.excludeName && EXCLUDES[o.excludeName] === o.exclude));
-  const d = named ? await runCalc<Uint8ClampedArray<ArrayBuffer>>('北山颜色图', { type: 'hill', job, mask: o.maskName, exclude: o.excludeName }) : null;
+  const d = named ? await runCalc<Uint8ClampedArray<ArrayBuffer>>(o.label ?? '北山颜色图', { type: 'hill', job, mask: o.maskName, exclude: o.excludeName }) : null;
   if (d) return hillColorTexture(job, d);
   const d2 = new Uint8ClampedArray(job.cw * job.ch * 4); hillColorPixels(job, d2, o.mask, o.exclude);
   return hillColorTexture(job, d2);
@@ -164,4 +183,45 @@ export function createHillDetail(o: HillDetailOpts): { group: THREE.Group; count
   const rockMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.95, userData: { envScale: 0.4 } }), rt = rng(88);
   rockGeos().forEach((g, s) => inst(g, rockMat, rocks.filter((_, i) => i % 4 === s), () => new THREE.Color().setHSL(0.05 + rt() * 0.04, 0.12 + rt() * 0.1, 0.13 + rt() * 0.08)));
   return { group: grp, counts: { 树: Object.values(T).reduce((a, L) => a + L.length, 0), 岩石: rocks.length } };
+}
+
+/**
+ * 夕照山立体的树（2026-12-14 用户："一棵树都没有也不行"，"看雷峰夕照的老照片再做决定"）。照宝石山"立体的只留看得出形状的"：
+ * 布里斯托、1911 照片集《雷峰夕照》从湖上看，山脊天际线上一棵棵树冠突出来，塔右边（东）一丛；波尔希曼 1906–09 从南屏山看，南坡林子里看得出树干。
+ * 所以只种三种：山脊一排（隔 9 米左右、六成有）、塔东边一丛、林子里零星小树，都只在塔四周 90 米内（塔所在的山头）；塔脚 18 米内、夕照寺、白云庵、南屏碑亭四周不种。
+ * 两种树（苦槠两个样子、马尾松一个），一共 4 组实例，绘制次数加得很少。
+ */
+export function createXizhaoTrees(H: (x: number, z: number) => number, summit: { x: number; z: number }, avoid: [number, number, number][]): { group: THREE.Group; count: number } {
+  const r = rng(1915), grp = new THREE.Group(); grp.name = '夕照山·树';
+  const T: Placement[][] = [[], [], []]; // 苦槠 a、苦槠 b、马尾松
+  // 12-14 用户："树种得太蔓延了，只要在雷峰塔那个山头种树就行"：只种塔四周 90 米内、海拔 15 米以上，西头、东头的山头只着色不种
+  const ok = (x: number, z: number) => { const d = Math.hypot(x - summit.x, z - summit.z); return d > 18 && d < 90 && H(x, z) > 15 && avoid.every(([ax, az, ar]) => Math.hypot(x - ax, z - az) > ar); };
+  const put = (x: number, z: number, scale: number, pine = false) => { if (!ok(x, z)) return; T[pine ? 2 : r() < 0.5 ? 0 : 1].push({ x, y: H(x, z) - 0.3, z, scale, rot: r() * Math.PI * 2 }); };
+  // 山脊：每隔约 9 米找这一列最高的地方
+  for (let x = summit.x - 90; x <= summit.x + 90; x += 7 + r() * 4) {
+    let bz = 0, by = -1; for (let z = 2880; z <= 3160; z += 4) { const y = H(x, z); if (y > by) { by = y; bz = z; } }
+    if (by > 18 && r() < 0.6) put(x + (r() - 0.5) * 4, bz + (r() - 0.5) * 10, 0.8 + r() * 0.45, r() < 0.2);
+  }
+  // 塔东边一丛（照片里塔右边）
+  for (let i = 0; i < 7; i++) { const a = -0.6 + r() * 1.4, d = 20 + r() * 14; put(summit.x + Math.cos(a) * d, summit.z + Math.sin(a) * d, 0.75 + r() * 0.4); }
+  // 林子里零星小树：12 米一格，坡上（海拔 12 米以上）一成左右
+  for (let x = summit.x - 90; x < summit.x + 90; x += 12) for (let z = summit.z - 90; z < summit.z + 90; z += 12) {
+    const px = x + r() * 12, pz = z + r() * 12, y = H(px, pz);
+    if (y > 12 && r() < 0.1) put(px, pz, 0.5 + r() * 0.35, r() < 0.25);
+  }
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sv = new THREE.Vector3(), pv = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), tr = rng(92);
+  const inst = (geo: THREE.BufferGeometry, mat: THREE.Material, items: Placement[], tint?: () => THREE.Color) => {
+    if (!items.length) return;
+    const im = new THREE.InstancedMesh(geo, mat, items.length);
+    items.forEach((p, i) => { q.setFromAxisAngle(up, p.rot); sv.setScalar(p.scale); im.setMatrixAt(i, m4.compose(pv.set(p.x, p.y, p.z), q, sv)); if (tint) im.setColorAt(i, tint()); });
+    im.castShadow = true; im.receiveShadow = true; im.computeBoundingSphere(); grp.add(im);
+  };
+  const bark = barkMaterial();
+  ([['kuzhu', 0, 7101], ['kuzhu', 1, 7102], ['pine', 2, 7103]] as [Species, number, number][]).forEach(([k, i, seed]) => {
+    const g = buildSpeciesTree(k, seed, { detail: 'low' });
+    // 12-14 用户："山下的树是淡绿色的，山上的树是深绿色的……区别那么大"：山上五种树的叶片贴图本来深绿，这里只给夕照山这几棵提亮、往黄绿拉，接近山下景点的树，留一点深浅（宝石山那套不动）
+    inst(g.leaves, createLeafMaterial(0xffffff, speciesLeafTexture(k)), T[i], () => { const v = 0.9 + tr() * 0.2; return new THREE.Color(1.45 * v, 1.55 * v, 0.95 * v); });
+    inst(g.trunk, bark, T[i]);
+  });
+  return { group: grp, count: T[0].length + T[1].length + T[2].length };
 }
