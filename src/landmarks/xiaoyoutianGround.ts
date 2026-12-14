@@ -44,7 +44,7 @@ export const gpSize = () => ({ W: Math.round((GP.x1 - GP.x0) / GP.res), H: Math.
  * 照 Ar01-017：门前石板路两边是踩实的黄土、稀稀拉拉的枯草，墙脚一丛丛杂草，没有绿草坪。
  * 一张贴图画在一块贴地的薄地皮上（不加立体的草）：院墙里枯草和黄土斑驳；路边、门前、琴台四周踩出来的光土；竹林下落叶土；旧堂残基四周碎石碎瓦和杂草斑；池边湿泥；墙脚杂草。院外山坡只画路边一条。
  */
-export const GP = { x0: -34, x1: 104, z0: -14, z1: 212, res: 0.5 }; /* 主地图打地基时手机上这一段 1.2 秒（超 0.5 秒上限），0.25 米一像素改 0.5 米、院外先判离路远近就跳过 */
+export const GP = { x0: -34, x1: 104, z0: -14, z1: 212, res: 0.25 }; /* v6 回到 0.25 米（用户："地面还是比较模糊"）：像素在 Worker 里算，主线程只传显卡 */ /* 主地图打地基时手机上这一段 1.2 秒（超 0.5 秒上限），0.25 米一像素改 0.5 米、院外先判离路远近就跳过 */
 export function vnoise(x: number, z: number, seed: number) {
   const h = (i: number, j: number) => { let n = Math.imul(i, 374761393) ^ Math.imul(j, 668265263) ^ Math.imul(seed, 2147483647); n = Math.imul(n ^ (n >>> 13), 1274126177); return ((n ^ (n >>> 16)) >>> 0) / 4294967296; };
   const i = Math.floor(x), j = Math.floor(z), fx = x - i, fz = z - j, sx = fx * fx * (3 - 2 * fx), sz = fz * fz * (3 - 2 * fz);

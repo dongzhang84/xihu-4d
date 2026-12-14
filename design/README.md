@@ -55,7 +55,7 @@
 | 胡雪岩故居（约 1915，元宝街） | [huxueyan.html](huxueyan.html) | 共 11 版（每条意见一版：设计页 7 版、地基、盖房子、转正、种树，最近 2026-12-06）；主地图 v11 | — | [胡雪岩故居](../docs/research/胡雪岩故居.md) |
 | 鼓楼（镇海楼，约 1915，御街上） | [gulou.html](gulou.html) | 主地图 v6（共 6 版：v1–v3 设计页，v4 地基，v5 盖全套，v6 补垛墙；2026-12-06） | — | [鼓楼](../docs/research/鼓楼.md) |
 | 雷峰夕照寺（约 1915，塔北脚湖岸） | [xizhaosi.html](xizhaosi.html) | 共 5 版（设计页 3 轮、主地图地基、盖房子，最近 2026-12-06）；主地图 v5 | — | [雷峰夕照寺](../docs/research/雷峰夕照寺.md) |
-| 小有天园（约 1915，残园，净慈寺西） | [xiaoyoutian.html](xiaoyoutian.html) | v5 主地图盖房子（2026-12-14，待审） | — | [小有天园](../docs/research/小有天园.md) |
+| 小有天园（约 1915，残园，净慈寺西） | [xiaoyoutian.html](xiaoyoutian.html) | v6 地面变清楚（2026-12-14，待审） | — | [小有天园](../docs/research/小有天园.md) |
 | 三生石（下天竺寺后，约 1915） | [sanshengshi.html](sanshengshi.html) | 共 4 版（设计页、地基、主地图逐轮算，最近 2026-12-05）；主地图 v4 | — | — |
 | 之江大学（Hangchow Christian College，约 1915） | [zhijiang.html](zhijiang.html) | **已进主场景（2026-12-06）**，设计稿 4 + 主地图地基、江岸、盖楼 3 轮 | — | [之江大学](../docs/research/之江大学.md) |
 | 城站（杭州站，1910 落成、1937 炸毁） | [chengzhan.html](chengzhan.html) | v5：主地图全套（2026-12-06） | — | [城站](../docs/research/城站.md) |
@@ -1025,7 +1025,7 @@ v4 主地图地基（用户："感觉可以了，你去 3D 的大图上先打个
 
 ## 小有天园（约 1915，残园）
 
-页面 [xiaoyoutian.html](xiaoyoutian.html)（`?view=photo|bird|top|gate|ruins|hill|terrace`，`?labels=0`，`?foundation` 只看地基），状态：**主地图盖了房子（v5），待审**（2026-12-14）。代码 `src/landmarks/xiaoyoutian.ts`，预览 `src/design/xiaoyoutianPreview.ts`。
+页面 [xiaoyoutian.html](xiaoyoutian.html)（`?view=photo|bird|top|gate|ruins|hill|terrace`，`?labels=0`，`?foundation` 只看地基），状态：**v6 地面变清楚，待审**（2026-12-14）。代码 `src/landmarks/xiaoyoutian.ts`，预览 `src/design/xiaoyoutianPreview.ts`。
 
 用户 2026-12-14："先做小有天园，从调研开始"；看了调研卡后"可以，按残园做，开始做设计页"。依据见调研卡：徐珂 1915"幽居洞、琴臺、丹崖、摩崖石經、南山亭——多已破損"，布里斯托 Ar01-017 门屋，《南巡盛典》园图格局。
 
@@ -1051,7 +1051,10 @@ v4 主地图打地基（用户："可以了，接下来你就去原土 3D 上打
 v5 盖房子（用户："可以，你把房子盖上去吧"）：`?xytfoundation` 只看地基。景点栏南山一组加"小有天园"（湖边土路西北往东南看门屋、土墙、竹林）。主地图的天光是统一挂的，材质上设 envMapIntensity 不起作用：乱石和池水加 `userData.envScale`（0.35、0.4），后台段加进来时自己挂环境贴图（赶不上 setupEnvScale 那一次）。手机上这一段第一次 0.87 秒，压到 0.43 秒：荒园地面逐像素挪进 Worker（`xiaoyoutianGround.ts` 不引 three，`calc.worker.ts` 加 `xytGround`），两座屋改用湖心亭龙王庙同一组做旧参数（缓存里已有），土墙贴图去掉逐像素颗粒，同种树只生成一次。
 
 ![v5 景点机位](../docs/figures/小有天园-v5-景点机位.jpg)
-![v5 门前](../docs/figures/小有天园-v5-门前.jpg)
+
+v6 地面变清楚（用户问"地面还是比较模糊……加精细会不会卡"，选"两样一起做"）：荒园颜色图回到 0.25 米一像素，直接做 DataTexture（不经画布、不再 getImageData 读回）；再叠 `wasteGrainTexture`，256 像素、1.5 米一张、四边接得上的灰底颗粒（土粒、枯草茎、小石子），着色时颜色乘"颗粒 ×2"（灰 128 不变）。第一次手机上这一段 0.52 秒（等 Worker 算 4 倍像素），改成后台补景点一开始就把这张图交给 Worker（`prefetchXiaoyoutianGround`），轮到时已算好，0.31–0.35 秒。
+
+![v6 残基近看](../docs/figures/小有天园-v6-残基近看.jpg)
 
 设计稿 1 截图见 `docs/figures/小有天园-设计稿1-*.jpg`。
 

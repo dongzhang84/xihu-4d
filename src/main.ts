@@ -77,7 +77,7 @@ import { placeTaoguang } from './landmarks/taoguangPlace';
 import { placeBeigaofeng } from './landmarks/beigaofengPlace';
 import { placeSanshengshi } from './landmarks/sanshengshiPlace';
 import { placeXizhaosi } from './landmarks/xizhaosiPlace';
-import { placeXiaoyoutian } from './landmarks/xiaoyoutianPlace';
+import { placeXiaoyoutian, prefetchXiaoyoutianGround } from './landmarks/xiaoyoutianPlace';
 import { placeZhijiang } from './landmarks/zhijiangPlace';
 import { placeHubinParkSliced, inHubinPark, hubinReserve } from './landmarks/hubinPlace';
 import { placeWushan, wushanReserve } from './landmarks/wushanPlace';
@@ -4062,6 +4062,7 @@ async function build() {
         void exclusive(async () => { jumping = true; try { await runOne(t); } finally { jumping = false; } });
       };
       tmark('开始后台补景点'); bgPhase = true;
+      if (!query.has('noxyt')) prefetchXiaoyoutianGround(); // 小有天园荒园地面先交给 Worker 算（12-14 v6）
       if (DEFER_CITY) { // 镜头靠近城也生成城，不只靠点标签（12-11 第三方：拖过去、双击飞过去的人看到的是一堆灰瓦方块）。
         // 按到城墙一圈的距离（城里算 0）：镜头离城 350 米以内、离地 400 米以下，或者镜头对着的那一点（拖动、双击飞行的目标）离城 200 米以内。
         // 城里五处、湖滨公园、铁路、钱王祠、柳浪闻莺、昭庆寺的机位会触发，张公祠（370 米）、断桥（480 米）和湖上别的机位不会

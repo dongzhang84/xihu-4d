@@ -8,6 +8,23 @@
 
 ---
 
+## 2026-12-14 小有天园 v6：地面变清楚
+
+- 用户："可以，地面两样一起做"（颜色图回 0.25 米 + 颗粒小图）。
+- `xiaoyoutianGround.ts` GP.res 0.5 → 0.25。`wasteGroundTexture` 改成直接 `DataTexture`（不经画布 putImageData、也不再 getImageData 读回给地皮判透明，直接读像素数组）。
+- `wasteGrainTexture`：256 像素、1.5 米一张、四边接得上（跨边的草茎、石子在九宫格里各画一遍），灰 128 底上 2600 粒土、230 根枯草茎、45 颗带影子的小石子。地皮材质 onBeforeCompile 在 map_fragment 后乘 `mix(1, 颗粒 ×2, 0.85)`，`customProgramCacheKey` 'xyt-waste-grain'。
+- 性能：第一次这一段 0.515 秒（主线程空着等 Worker 算 4 倍像素，SOP 按整段算），全部出齐 45.1 秒。改：`prefetchXiaoyoutianGround()` 在"开始后台补景点"时先发给 Worker，轮到这一段直接拿结果。
+
+| | 开 | 关（?noxyt） |
+|---|---|---|
+| 第一对 | 46.2 秒（这一段 0.354） | 45.6 秒 |
+| 第二对 | 46.8 秒（这一段 0.312） | 47.8 秒 |
+
+  加载时最长一帧都是 0.5 秒。改了 src，城布局记录重录（`npm run build`，a2bfa2c22cf4695d）。
+- 自查：设计页叠面 0；主地图残基近看、院里中景截图看过，颗粒近看可见、远处不出花纹。
+
+---
+
 ## 2026-12-14 重录杭州城布局记录（Codex 复测指出）
 
 - Codex 复测小有天园 v5：性能达标（这一段 0.384 秒，全部出齐 46.3 秒，开关对照帧率不降、只多约 9MB），但 `public/data/city-plan.json` 指纹过期（记录 2c3a4569a8d449a1，代码要 63c89dbdc4437026），电脑进杭州城要现场重算布局。

@@ -9,6 +9,10 @@ import { runCalc } from '../scene/calcWorker';
  * 地面：不铲不垫（山上不改地貌），所有东西都按主地形网格的真实三角面取高（不是双线性插值：12.5 米一格，坡上两者差得出几十厘米，贴地的地皮会被地形顶穿）。
  * 只改一处地形：池子范围压到池水下 0.3 米，不然池里的地形盖住水面（和设计页一样）。压的是池子碰到的那几格的格点，池外一格以内跟着往下斜，在院子里，被荒园地面盖住。
  */
+/** 荒园地面像素提前交给 Worker（v6：0.25 米一像素以后，轮到这一段才发要等它算完，手机上这一段 0.52 秒；后台补景点一开始就发，轮到时早算好了） */
+let groundP: Promise<Uint8ClampedArray<ArrayBuffer> | null> | null = null;
+export function prefetchXiaoyoutianGround(): void { groundP ??= runCalc<Uint8ClampedArray<ArrayBuffer>>('小有天园荒园地面', { type: 'xytGround' }); }
+
 export async function placeXiaoyoutian(terrain: { mesh: THREE.Mesh; meta: { nx: number; nz: number; x0: number; z0: number; cell: number } }, vegGroups: THREE.Object3D[], opt: { foundation: boolean }): Promise<THREE.Group> {
   const mt = terrain.meta, geo = terrain.mesh.geometry as THREE.BufferGeometry, pa = geo.getAttribute('position') as THREE.BufferAttribute;
   const [ox, oz] = XYT.origin;
@@ -25,7 +29,7 @@ export async function placeXiaoyoutian(terrain: { mesh: THREE.Mesh; meta: { nx: 
   };
   const G = (lx: number, lz: number) => Gw(ox + lx, oz + lz);
   // 荒园地面贴图逐像素交给 Worker（手机上主线程算要 0.4 秒），Worker 起不来就在主线程算
-  const px = await runCalc<Uint8ClampedArray<ArrayBuffer>>('小有天园荒园地面', { type: 'xytGround' });
+  prefetchXiaoyoutianGround(); const px = await groundP; groundP = null;
   const g = createXiaoyoutian({ ground: G, foundation: opt.foundation, groundPixels: px ?? undefined });
   // 池：池子外框碰到的格子，四角格点都压到池水下 0.3 米
   const pond = g.userData.pond as { ring: [number, number][]; y: number };

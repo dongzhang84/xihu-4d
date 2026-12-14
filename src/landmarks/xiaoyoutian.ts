@@ -22,11 +22,28 @@ function carvingTexture(cols: string[], w: number, h: number): THREE.CanvasTextu
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 
-/** 荒园地面贴图：像素给了就用（主地图 Worker 算好的），没给就在这里算 */
-function wasteGroundTexture(px?: Uint8ClampedArray<ArrayBuffer>): THREE.CanvasTexture {
-  const { W, H } = gpSize(), d = px ?? wastePixels();
-  const c = document.createElement('canvas'); c.width = W; c.height = H; c.getContext('2d')!.putImageData(new ImageData(d, W, H), 0, 0);
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.anisotropy = 4; return t;
+/** 荒园地面贴图：像素给了就用（主地图 Worker 算好的），没给就在这里算。直接做 DataTexture，不经画布（v6：0.25 米一像素以后画布 putImageData、再读回 getImageData 在手机上要几十毫秒） */
+function wasteGroundTexture(px?: Uint8ClampedArray<ArrayBuffer>): { tex: THREE.DataTexture; data: Uint8ClampedArray<ArrayBuffer>; W: number; H: number } {
+  const { W, H } = gpSize(), data = px ?? wastePixels();
+  const tex = new THREE.DataTexture(data, W, H, THREE.RGBAFormat); tex.colorSpace = THREE.SRGBColorSpace; tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.generateMipmaps = true; tex.anisotropy = 4; tex.needsUpdate = true;
+  return { tex, data, W, H };
+}
+/**
+ * 荒园地面的近看颗粒（2026-12-14 v6，用户："地面还是比较模糊"，选了"两样一起做"）：一张 256 像素、1.5 米一张的灰底小图，四边接得上，
+ * 土粒、枯草茎、小石子，乘在大颜色图上（灰 128 = 不变）。只画一次，大图管颜色斑驳、它管近看的质感
+ */
+const GRAIN_M = 1.5;
+function wasteGrainTexture(): THREE.CanvasTexture {
+  const S = 256, c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d')!;
+  let sd = 913; const r = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+  g.fillStyle = '#808080'; g.fillRect(0, 0, S, S);
+  const wrap = (f: (ox: number, oy: number) => void) => { for (const ox of [-S, 0, S]) for (const oy of [-S, 0, S]) f(ox, oy); };
+  for (let k = 0; k < 2600; k++) { const x = r() * S, y = r() * S, w = 1 + r() * 2.2, v = r() < 0.55 ? 70 + r() * 40 : 150 + r() * 40; g.fillStyle = `rgba(${v},${v * 0.97},${v * 0.92},${0.35 + r() * 0.35})`; g.fillRect(x, y, w, w); } // 土粒（1–2 像素约 1 厘米，不跨边）
+  for (let k = 0; k < 230; k++) { const x = r() * S, y = r() * S, a = r() * Math.PI, l = 8 + r() * 22, light = r() < 0.65; g.strokeStyle = light ? `rgba(196,186,140,${0.45 + r() * 0.3})` : `rgba(70,66,50,${0.35 + r() * 0.3})`; g.lineWidth = 0.8 + r() * 0.9;
+    wrap((ox, oy) => { g.beginPath(); g.moveTo(x + ox, y + oy); g.quadraticCurveTo(x + ox + Math.cos(a) * l * 0.5 + (r() - 0.5) * 4, y + oy + Math.sin(a) * l * 0.5, x + ox + Math.cos(a) * l, y + oy + Math.sin(a) * l); g.stroke(); }); } // 枯草茎（5–15 厘米）
+  for (let k = 0; k < 45; k++) { const x = r() * S, y = r() * S, rx = 2.5 + r() * 4, ry = rx * (0.6 + r() * 0.3), rot = r() * 3, v = 120 + r() * 50;
+    wrap((ox, oy) => { g.fillStyle = 'rgba(50,48,44,0.45)'; g.beginPath(); g.ellipse(x + ox + 1, y + oy + 1.2, rx, ry, rot, 0, 7); g.fill(); g.fillStyle = `rgb(${v},${v * 0.98},${v * 0.93})`; g.beginPath(); g.ellipse(x + ox, y + oy, rx, ry, rot, 0, 7); g.fill(); }); } // 小石子（带一点影子）
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return t; // 线性（不当颜色）：乘子，128 灰 = 0.5
 }
 /**
  * 夯土墙贴图（2026-12-14 设计稿 3，用户："土墙……你现在只是个色块，稍微加一点斑驳"）。u 沿墙 4 米一张（可重复），v 从墙底（埋进地里那截，0）到墙顶（1）。
@@ -236,8 +253,8 @@ export function createXiaoyoutian(o: { ground: (x: number, z: number) => number;
   // ---- 荒园地面：贴地一块薄地皮（比地面高 5 厘米），透明的地方不画三角形 ----
   {
     const pond = grp.userData.pond as { ring: [number, number][] };
-    const tex = wasteGroundTexture(o.groundPixels), img = tex.image as HTMLCanvasElement, px = img.getContext('2d')!.getImageData(0, 0, img.width, img.height).data;
-    const alphaAt = (x: number, z: number) => { const i = Math.min(img.width - 1, Math.max(0, Math.floor((x - GP.x0) / GP.res))), j = Math.min(img.height - 1, Math.max(0, Math.floor((z - GP.z0) / GP.res))); return px[(j * img.width + i) * 4 + 3]; };
+    const { tex, data: px, W: IW, H: IH } = wasteGroundTexture(o.groundPixels);
+    const alphaAt = (x: number, z: number) => { const i = Math.min(IW - 1, Math.max(0, Math.floor((x - GP.x0) / GP.res))), j = Math.min(IH - 1, Math.max(0, Math.floor((z - GP.z0) / GP.res))); return px[(j * IW + i) * 4 + 3]; };
     const step = 1, nx = Math.round((GP.x1 - GP.x0) / step), nz = Math.round((GP.z1 - GP.z0) / step), pos: number[] = [], uv: number[] = [], idx: number[] = [];
     const inPondCell = (x: number, z: number) => { let c = false; const r = pond.ring; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const [xi, zi] = r[i], [xj, zj] = r[j]; if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c = !c; } return c; };
     for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) { const x = GP.x0 + i * step, z = GP.z0 + j * step; pos.push(x, G(x, z) + 0.05, z); uv.push((x - GP.x0) / (GP.x1 - GP.x0), (z - GP.z0) / (GP.z1 - GP.z0)); }
@@ -249,7 +266,15 @@ export function createXiaoyoutian(o: { ground: (x: number, z: number) => number;
       const a = j * (nx + 1) + i, b = a + 1, c = a + nx + 1, e = c + 1; idx.push(a, c, b, b, c, e);
     }
     const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx); geo.computeVertexNormals();
-    const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: tex, transparent: true, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+    const mat = new THREE.MeshStandardMaterial({ map: tex, transparent: true, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    const grain = wasteGrainTexture(), rep = new THREE.Vector2((GP.x1 - GP.x0) / GRAIN_M, (GP.z1 - GP.z0) / GRAIN_M);
+    mat.onBeforeCompile = (sh) => { // 颜色乘颗粒（×2：128 灰不变），透明度不动
+      sh.uniforms.tGrain = { value: grain }; sh.uniforms.uGrainRep = { value: rep };
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tGrain;\nuniform vec2 uGrainRep;')
+        .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb *= mix(vec3(1.0), texture2D(tGrain, vMapUv * uGrainRep).rgb * 2.0, 0.85);');
+    };
+    mat.customProgramCacheKey = () => 'xyt-waste-grain';
+    const m = new THREE.Mesh(geo, mat);
     m.name = '荒园地面'; m.receiveShadow = true; m.renderOrder = -1; grp.add(m);
   }
   return grp;
