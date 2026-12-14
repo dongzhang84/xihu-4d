@@ -102,6 +102,33 @@ function wasteGroundTexture(pondRing: [number, number][]): THREE.CanvasTexture {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.anisotropy = 4; return t;
 }
 
+/**
+ * 夯土墙贴图（2026-12-14 设计稿 3，用户："土墙……你现在只是个色块，稍微加一点斑驳"）。u 沿墙 4 米一张（可重复），v 从墙底（埋进地里那截，0）到墙顶（1）。
+ * 黑白老照片看不出颜色，按杭州一带夯土墙的灰黄褐 [推测]：一层层夯土缝、墙头往下的雨痕、墙脚潮湿发黑和青苔、几处剥落露出的浅土、草筋。
+ */
+function rammedEarthTexture(): THREE.CanvasTexture {
+  const W = 512, H = 256, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d')!;
+  let sd = 77; const r = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+  g.fillStyle = '#6c5e4c'; g.fillRect(0, 0, W, H); // 第一次 #857561 设计页里发白
+  // 大块深浅（左右两头接得上：画在 x 和 x±W 两处）
+  const blot = (x: number, y: number, rad: number, col: string) => { for (const ox of [0, -W, W]) { const gr = g.createRadialGradient(x + ox, y, 0, x + ox, y, rad); gr.addColorStop(0, col); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(x + ox - rad, y - rad, rad * 2, rad * 2); } };
+  for (let k = 0; k < 40; k++) blot(r() * W, r() * H, 20 + r() * 60, r() < 0.5 ? `rgba(60,48,36,${0.12 + r() * 0.15})` : `rgba(170,150,118,${0.1 + r() * 0.15})`);
+  // 夯土层：每层约 0.18 米（墙全高 2.1 米 ≈ 256 像素，一层约 22 像素），层缝深一点、不完全水平
+  for (let y = H - 14; y > 0; y -= 20 + r() * 5) { g.strokeStyle = `rgba(55,44,32,${0.25 + r() * 0.2})`; g.lineWidth = 1.5 + r(); g.beginPath(); let yy = y; g.moveTo(0, yy); for (let x = 0; x <= W; x += 16) { yy += (r() - 0.5) * 1.5; g.lineTo(x, yy); } g.stroke(); }
+  // 剥落：几块不规则的浅色土
+  for (let k = 0; k < 7; k++) { const cx = r() * W, cy = 40 + r() * (H - 90), n = 9; g.fillStyle = `rgba(150,132,104,${0.25 + r() * 0.15})`; /* 剥落不要太亮（第一次像贴了纸片） */ g.beginPath(); for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2, rr = (8 + r() * 18) * (0.7 + 0.6 * r()); g[i ? 'lineTo' : 'moveTo'](cx + Math.cos(a) * rr * 1.4, cy + Math.sin(a) * rr); } g.closePath(); g.fill(); g.strokeStyle = 'rgba(50,40,30,0.2)'; g.lineWidth = 1; g.stroke(); }
+  // 雨痕：从墙头（v=1，画布顶）往下的深色竖条，越往下越淡
+  for (let k = 0; k < 60; k++) { const x = r() * W, len = 30 + r() * 120, w = 1 + r() * 4, gr = g.createLinearGradient(0, 0, 0, len); gr.addColorStop(0, `rgba(45,38,30,${0.25 + r() * 0.25})`); gr.addColorStop(1, 'rgba(45,38,30,0)'); g.fillStyle = gr; g.fillRect(x, 0, w, len); }
+  // 墙脚潮湿发黑（下面约 0.8 米，含埋进地里的一截）、青苔点
+  { const gr = g.createLinearGradient(0, H, 0, H - 150); gr.addColorStop(0, 'rgba(34,32,24,0.75)'); gr.addColorStop(1, 'rgba(34,32,24,0)'); g.fillStyle = gr; g.fillRect(0, H - 150, W, 150); } // 下面 0.6 米埋在地里，露出来的墙脚也要看得到发黑
+  for (let k = 0; k < 600; k++) { const y = H - Math.pow(r(), 1.8) * 150; g.fillStyle = `rgba(${55 + r() * 25},${70 + r() * 30},${35 + r() * 15},${0.3 + r() * 0.4})`; g.fillRect(r() * W, y, 1 + r() * 4, 1 + r() * 3); }
+  // 草筋：短短的浅色斜线
+  for (let k = 0; k < 400; k++) { const x = r() * W, y = r() * H, a = (r() - 0.5) * 1.2, l = 2 + r() * 5; g.strokeStyle = `rgba(190,170,120,${0.25 + r() * 0.3})`; g.lineWidth = 0.8; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke(); }
+  // 细颗粒
+  const im = g.getImageData(0, 0, W, H), d = im.data; for (let i = 0; i < d.length; i += 4) { const k = 0.9 + r() * 0.2; d[i] *= k; d[i + 1] *= k; d[i + 2] *= k; } g.putImageData(im, 0, 0);
+  const t = new THREE.CanvasTexture(c); t.wrapS = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+}
+
 export function createXiaoyoutian(o: { ground: (x: number, z: number) => number; foundation?: boolean; label?: (t: string, x: number, y: number, z: number) => void }): THREE.Group {
   const grp = new THREE.Group(); grp.name = '小有天园';
   const G = o.ground, FD = !!o.foundation, L = o.label ?? (() => {});
@@ -166,16 +193,20 @@ export function createXiaoyoutian(o: { ground: (x: number, z: number) => number;
 
   // ---- 茅草顶土墙（照片右边）、乱石矮墙（照片左边） ----
   if (!FD) {
-    const earth = new THREE.MeshStandardMaterial({ color: '#76685a', roughness: 1 });
+    const earth = new THREE.MeshStandardMaterial({ map: rammedEarthTexture(), roughness: 1 });
     const thatch = new THREE.MeshStandardMaterial({ map: thatchTexture(), color: '#a39474', roughness: 1, side: THREE.DoubleSide });
     const wallParts: THREE.BufferGeometry[] = [], capParts: THREE.BufferGeometry[] = [], rub: THREE.BufferGeometry[] = [];
     const run = (pts: [number, number][], f: (x: number, z: number, len: number, ang: number) => void, seg = 2) => {
       for (let i = 0; i < pts.length - 1; i++) { const [ax, az] = pts[i], [bx, bz] = pts[i + 1], len = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.round(len / seg)), ang = Math.atan2(bx - ax, bz - az);
         for (let k = 0; k < n; k++) { const t = (k + 0.5) / n; f(ax + (bx - ax) * t, az + (bz - az) * t, len / n, ang); } }
     };
+    let along = 0; // 沿墙累计长度：贴图 u 接着走，段和段之间花纹连得上
     run(XYT.mudWall, (x, z, len, ang) => {
-      const y = Math.min(G(x, z), G(x + 1, z + 1), G(x - 1, z - 1)), hh = 1.5;
-      wallParts.push(new THREE.BoxGeometry(0.55, hh + 0.6, len + 0.02).rotateY(ang).translate(x, y + (hh - 0.6) / 2, z).toNonIndexed());
+      const y = Math.min(G(x, z), G(x + 1, z + 1), G(x - 1, z - 1)), hh = 1.5, H0 = hh + 0.6;
+      const bg = new THREE.BoxGeometry(0.55, H0, len + 0.02).toNonIndexed(), bp = bg.getAttribute('position'), buv = bg.getAttribute('uv');
+      for (let i = 0; i < bp.count; i++) buv.setXY(i, (along + bp.getZ(i) + len / 2) / 4 + (bp.getX(i) > 0 ? 0.37 : 0), (bp.getY(i) + H0 / 2) / H0); // u 沿墙 4 米一张（两面错开一点），v 墙底 0 到墙顶 1
+      along += len;
+      wallParts.push(bg.rotateY(ang).translate(x, y + (hh - 0.6) / 2, z));
       // 草顶：两片斜铺的草帘，出墙 0.35，中间拱起
       for (const s of [1, -1]) capParts.push(addRoofUV(new THREE.BoxGeometry(0.75, 0.2, len + 0.05).rotateZ(s * 0.55).translate(s * 0.3, y + hh + 0.12, 0).rotateY(ang).translate(x, 0, z).toNonIndexed())); // 草帘厚 0.2、出墙约 0.35
     });
