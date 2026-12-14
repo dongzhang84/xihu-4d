@@ -2765,10 +2765,11 @@ async function build() {
   if (!query.has('noxz')) { const xz = placeXizhaosi(terrain, [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])], bridgeMats.deck, { foundation: false, grass: new THREE.MeshStandardMaterial({ map: grass, roughness: 1, color: new THREE.Color().setRGB(0.95, 1.3, 0.8, THREE.LinearSRGBColorSpace) }) /* 驳岸里侧草地：同白云庵平台 */ }); scene.add(xz); console.log('[夕照寺] 改格点', xz.userData.terrainChanged, '清树', xz.userData.vegHidden); tmark('夕照寺'); }
 
   // 小有天园（约 1915，残园；12-14 用户审过 design/xiaoyoutian.html 设计稿 3："接下来你就去原土 3D 上打地基吧"）：净慈寺西、湖边土路南，xiaoyoutianPlace.ts。
-  // 现在只打地基（石板路、门屋台基、残基、池、琴台、南山亭台、乱石、荒园地面）；?xytfull 看全套，?noxyt 对照。第一帧以后在后台放，不拖画面出来的时间
+  // v5 盖房子（12-14 用户："可以，你把房子盖上去吧"）：门屋、矮屋、看守屋、土墙、乱石墙、竹林、树、柱础、题刻、残亭；?xytfoundation 只看地基，?noxyt 对照。第一帧以后在后台放，不拖画面出来的时间
   await seg('小有天园', async () => {
     if (query.has('noxyt')) return;
-    const xyt = placeXiaoyoutian(terrain, [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])], { foundation: !query.has('xytfull') });
+    const xyt = await placeXiaoyoutian(terrain, [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])], { foundation: query.has('xytfoundation') });
+    xyt.traverse((o) => { if (!(o instanceof THREE.Mesh)) return; for (const m of Array.isArray(o.material) ? o.material : [o.material]) if (m instanceof THREE.MeshStandardMaterial && m.userData.envScale !== undefined && !m.envMap) { m.envMap = scene.environment; m.envMapIntensity = scene.environmentIntensity * m.userData.envScale; } }); // 天光按比例降（同 setupEnvScale：后台段加进来，赶不上那一次）
     scene.add(xyt); console.log('[小有天园] 改格点', xyt.userData.terrainChanged, '清树', xyt.userData.vegHidden);
   });
 
@@ -2836,6 +2837,9 @@ async function build() {
     // 雷峰夕照寺：湖上西北往东南看，寺在岬的西北岸、背后雷峰塔（12-06）
     { name: '夕照寺', x: -246, z: 2753, radius: 50, // v5 盖了房子（12-06）
       view: { position: V(-345, 45, 2650), target: V(-240, 4, 2760) } },
+    // 小有天园：湖边土路西北往东南看门屋、土墙、竹林，院里残基和池在后面（12-14 v5）
+    { name: '小有天园', x: -425, z: 3245, radius: 70,
+      view: { position: V(-472, 24, 3158), target: V(-428, 6, 3238) } },
     { name: '白云庵', x: byP.x0 + 15, z: byP.z0 + 25, radius: 70,
       // 布里斯托 Ar01-026 的方向：湖上看门楼、码头、沿水花窗长墙
       view: { position: V(byP.x0 - 42, 2.5, byP.z0 + 14), target: V(byP.x0 + 4, 4, byP.z0 + 18) } },

@@ -9,35 +9,8 @@ import { bambooCulm } from './taoguang';
 import { stoneSlabTexture, meterUV } from './siteKit';
 import { ashlarTexture } from './zhanggongci';
 
-/**
- * 小有天园（约 1915，残园）设计稿 1（2026-12-14，用户："按残园做，开始做设计页"）。调研卡 docs/research/小有天园.md。
- * 依据：徐珂 1915 p.43"幽居洞、琴臺、丹崖、摩崖石經、南山亭——多已破損"；布里斯托 Ar01-017（约 1908–1910）门屋、石板路、茅草顶土墙、竹林；
- * 《南巡盛典》园图（1771）：坐南朝北、中轴几进、东边池塘、后山慧日峰；1929 图标"小有天園址"。房子剩多少、池子在不在都是 [推测]。
- * 本地坐标：原点 = 门屋正面中点（世界约 (-440, 3205)，湖边土路南沿），x 往东、z 往南（往山里），y 世界高度。坐南朝北，门朝路。
- */
-export const XYT = {
-  origin: [-440, 3205] as [number, number],
-  gate: { w: 4.6, d: 4.2, h: 3.1 },
-  /** 门屋东边一间矮屋（照片左边那间，有门、一扇堵上的窗） */
-  wing: { x: 5.2, w: 5.4, d: 4.6 },
-  /** 门屋后一座看守屋（照片里门屋屋顶后面露出的高一点的屋脊）[推测] */
-  keeper: { z: 10.5, w: 9, d: 5.5 },
-  /** 茅草顶土墙：门屋西头往西，再往南（照片右边）；东边乱石矮墙（照片左边） */
-  mudWall: [[-2.6, 0.2], [-30, 0.2], [-30, 48]] as [number, number][],
-  rubbleWall: [[8.2, 0.2], [46, 0.2], [46, 40]] as [number, number][],
-  bamboo: { x0: -28, x1: -12, z0: 5, z1: 26 },
-  /** 中轴旧堂的残基（《南巡盛典》中轴三进；1915 年只剩台基和柱础 [推测]） */
-  ruins: [{ z: 34, w: 15, d: 10 }, { z: 60, w: 13, d: 9 }],
-  pond: { x: 27, z: 38, rx: 10, rz: 7 },
-  /** 坡上：幽居洞、琴台（崖壁上米芾"琴臺"、司马光"家人卦"）、南山亭残亭。位置按"拾級而登，歷幽居洞……抵琴臺……其上為南山亭"顺坡往上排 [推测] */
-  cave: { x: 62, z: 158 },
-  cliff: { x: 76, z: 176, w: 14 },
-  terrace: { x: 76, z: 169, w: 10, d: 6 },
-  pavilion: { x: 86, z: 200 },
-  path: [[0, -9], [0, 4], [0, 72], [12, 95], [34, 122], [52, 145], [60, 156]] as [number, number][],
-  climb: [[60, 156], [68, 162], [74, 166]] as [number, number][],
-  climb2: [[82, 172], [86, 186], [86, 196]] as [number, number][],
-};
+import { XYT, GP, gpSize, pondRingOf, wastePixels } from './xiaoyoutianGround';
+export { XYT };
 
 /** 文字贴图（崖壁题刻）：竖排、从右往左 */
 function carvingTexture(cols: string[], w: number, h: number): THREE.CanvasTexture {
@@ -49,62 +22,12 @@ function carvingTexture(cols: string[], w: number, h: number): THREE.CanvasTextu
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 
-/**
- * 荒园地面（2026-12-14 设计稿 2，用户："这个地面还是跟外面山的地面是一样的颜色"，"这是个荒芜的园子……杂草画在地上，尽量简单"）。
- * 照 Ar01-017：门前石板路两边是踩实的黄土、稀稀拉拉的枯草，墙脚一丛丛杂草，没有绿草坪。
- * 一张贴图画在一块贴地的薄地皮上（不加立体的草）：院墙里枯草和黄土斑驳；路边、门前、琴台四周踩出来的光土；竹林下落叶土；旧堂残基四周碎石碎瓦和杂草斑；池边湿泥；墙脚杂草。院外山坡只画路边一条。
- */
-const GP = { x0: -34, x1: 104, z0: -14, z1: 212, res: 0.5 }; /* 主地图打地基时手机上这一段 1.2 秒（超 0.5 秒上限），0.25 米一像素改 0.5 米、院外先判离路远近就跳过 */
-function vnoise(x: number, z: number, seed: number) {
-  const h = (i: number, j: number) => { let n = Math.imul(i, 374761393) ^ Math.imul(j, 668265263) ^ Math.imul(seed, 2147483647); n = Math.imul(n ^ (n >>> 13), 1274126177); return ((n ^ (n >>> 16)) >>> 0) / 4294967296; };
-  const i = Math.floor(x), j = Math.floor(z), fx = x - i, fz = z - j, sx = fx * fx * (3 - 2 * fx), sz = fz * fz * (3 - 2 * fz);
-  return (h(i, j) * (1 - sx) + h(i + 1, j) * sx) * (1 - sz) + (h(i, j + 1) * (1 - sx) + h(i + 1, j + 1) * sx) * sz;
-}
-function segDist(pts: [number, number][], x: number, z: number) {
-  let d = Infinity;
-  for (let i = 0; i < pts.length - 1; i++) { const [ax, az] = pts[i], [bx, bz] = pts[i + 1], dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz))); d = Math.min(d, Math.hypot(x - ax - dx * t, z - az - dz * t)); }
-  return d;
-}
-function wasteGroundTexture(pondRing: [number, number][]): THREE.CanvasTexture {
-  const W = Math.round((GP.x1 - GP.x0) / GP.res), Hh = Math.round((GP.z1 - GP.z0) / GP.res);
-  const c = document.createElement('canvas'); c.width = W; c.height = Hh; const g = c.getContext('2d')!, im = g.createImageData(W, Hh), d = im.data;
-  const mix = (a: number[], b: number[], t: number) => a.map((v, i) => v + (b[i] - v) * t);
-  // 第一次的颜色（140,130,88 一类）设计页里亮得像沙地、雪地，整体压暗、加饱和，和外面山坡的明暗接近，只是发黄发褐
-  const DRY = [104, 94, 52], EARTH = [110, 86, 56], TROD = [126, 104, 72], LITTER = [56, 42, 30], WEED = [52, 62, 32], MUD = [48, 42, 32], RUBBLE = [92, 88, 80];
-  const pondC = pondRing.reduce((a, [x, z]) => [a[0] + x / pondRing.length, a[1] + z / pondRing.length], [0, 0]);
-  const pondR = (x: number, z: number) => { const a = Math.atan2(z - pondC[1], x - pondC[0]); let best = 0; for (const [px, pz] of pondRing) { const b = Math.atan2(pz - pondC[1], px - pondC[0]); if (Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b))) < 0.12) best = Math.max(best, Math.hypot(px - pondC[0], pz - pondC[1])); } return best || 8; };
-  const B = XYT.bamboo, ss = (e0: number, e1: number, v: number) => { const t = Math.max(0, Math.min(1, (v - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
-  for (let j = 0; j < Hh; j++) for (let i = 0; i < W; i++) {
-    const x = GP.x0 + (i + 0.5) * GP.res, z = GP.z0 + (j + 0.5) * GP.res;
-    // 院子：墙线（西 −30、东 46、北 0）以内，往南到残基后面约 75 米渐渐淡出，边缘按噪声抖
-    // 院外：离路、台都远的像素直接透明（大部分山坡像素走这里，不算噪声）
-    const outY = x < -34 || x > 49 || z < -3 || z > 90;
-    if (outY && Math.min(segDist(XYT.path, x, z), segDist(XYT.climb, x, z), segDist(XYT.climb2, x, z)) > 4.5 && Math.hypot(x - XYT.terrace.x, z - XYT.terrace.z) > 12 && Math.hypot(x - XYT.pavilion.x, z - XYT.pavilion.z) > 10 && Math.hypot(x - XYT.cave.x, z - XYT.cave.z + 4) > 10) { d[(j * W + i) * 4 + 3] = 0; continue; }
-    const n1 = vnoise(x / 6, z / 6, 1), n2 = vnoise(x / 1.6, z / 1.6, 2), n3 = vnoise(x / 0.5, z / 0.5, 3);
-    const edge = 2.5 * (n1 - 0.5);
-    const inYard = ss(-31 + edge, -28 + edge, x) * (1 - ss(44 + edge, 47 + edge, x)) * ss(-1, 1.5, z) * (1 - ss(64 + 8 * n1, 80 + 8 * n1, z));
-    const dPath = Math.min(segDist(XYT.path, x, z), segDist(XYT.climb, x, z), segDist(XYT.climb2, x, z));
-    const trod = Math.max(1 - ss(1.3, 2.6 + 1.2 * n2, dPath), (1 - ss(5, 8 + 2 * n1, Math.hypot(x, z + 4))) * (z < 2 ? 1 : 0), 1 - ss(6, 9 + 2 * n1, Math.hypot(x - XYT.terrace.x, z - XYT.terrace.z)), 1 - ss(4, 6.5 + 2 * n1, Math.hypot(x - XYT.pavilion.x, z - XYT.pavilion.z)), 1 - ss(5, 7.5 + 2 * n1, Math.hypot(x - XYT.cave.x, z - XYT.cave.z + 4)));
-    const a = Math.max(inYard, trod * (0.75 + 0.25 * n2));
-    if (a < 0.01) { d[(j * W + i) * 4 + 3] = 0; continue; }
-    let col = mix(DRY, EARTH, ss(0.35, 0.65, n1 * 0.6 + n2 * 0.4)); // 枯草和黄土斑驳
-    col = mix(col, WEED, ss(0.68, 0.82, n2 * 0.7 + n3 * 0.3) * 0.7 * (1 - trod)); // 杂草斑
-    const wallFoot = Math.min(Math.abs(x + 30) < 3 && z > 0 && z < 48 ? Math.abs(x + 30) : 9, Math.abs(x - 46) < 3 && z > 0 && z < 40 ? Math.abs(x - 46) : 9, Math.abs(z) < 3 && (x < -3 || x > 8) && x > -30 && x < 46 ? Math.abs(z) : 9);
-    col = mix(col, WEED, (1 - ss(0.6, 2.4, wallFoot)) * ss(0.4, 0.6, n2) * 0.85); // 墙脚杂草
-    const inBamboo = ss(B.x0 - 1.5, B.x0 + 1.5, x) * (1 - ss(B.x1 - 1.5, B.x1 + 1.5, x)) * ss(B.z0 - 1.5, B.z0 + 1.5, z) * (1 - ss(B.z1 - 1.5, B.z1 + 1.5, z));
-    col = mix(col, LITTER, inBamboo * (0.75 + 0.25 * n3)); // 竹林落叶土
-    for (const R of XYT.ruins) { const dx = Math.max(0, Math.abs(x) - R.w / 2), dz = Math.max(0, Math.abs(z - R.z) - R.d / 2), dr = Math.hypot(dx, dz);
-      if (dr < 5) { const k = 1 - ss(1.5, 4.5 + n1, dr); col = mix(col, RUBBLE, k * ss(0.55, 0.7, n3) * 0.8); col = mix(col, WEED, k * ss(0.62, 0.75, n2) * 0.6); } } // 残基四周碎石碎瓦、杂草
-    const dc = Math.hypot(x - pondC[0], z - pondC[1]), dp = dc < 18 ? dc - pondR(x, z) : 99;
-    if (dp > -1 && dp < 3) col = mix(col, MUD, (1 - ss(0.3, 2.5 + n2, dp)) * 0.8); // 池边湿泥
-    col = mix(col, TROD, trod * (0.7 + 0.3 * n2)); // 路边、门前、台四周踩出来的光土
-    const sh = 0.88 + 0.2 * n3; // 细碎深浅
-    const o = (j * W + i) * 4; d[o] = col[0] * sh; d[o + 1] = col[1] * sh; d[o + 2] = col[2] * sh; d[o + 3] = Math.min(1, a * 1.15) * 255;
-  }
-  g.putImageData(im, 0, 0);
+/** 荒园地面贴图：像素给了就用（主地图 Worker 算好的），没给就在这里算 */
+function wasteGroundTexture(px?: Uint8ClampedArray<ArrayBuffer>): THREE.CanvasTexture {
+  const { W, H } = gpSize(), d = px ?? wastePixels();
+  const c = document.createElement('canvas'); c.width = W; c.height = H; c.getContext('2d')!.putImageData(new ImageData(d, W, H), 0, 0);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.anisotropy = 4; return t;
 }
-
 /**
  * 夯土墙贴图（2026-12-14 设计稿 3，用户："土墙……你现在只是个色块，稍微加一点斑驳"）。u 沿墙 4 米一张（可重复），v 从墙底（埋进地里那截，0）到墙顶（1）。
  * 黑白老照片看不出颜色，按杭州一带夯土墙的灰黄褐 [推测]：一层层夯土缝、墙头往下的雨痕、墙脚潮湿发黑和青苔、几处剥落露出的浅土、草筋。
@@ -127,18 +50,18 @@ function rammedEarthTexture(): THREE.CanvasTexture {
   for (let k = 0; k < 600; k++) { const y = H - Math.pow(r(), 1.8) * 150; g.fillStyle = `rgba(${55 + r() * 25},${70 + r() * 30},${35 + r() * 15},${0.3 + r() * 0.4})`; g.fillRect(r() * W, y, 1 + r() * 4, 1 + r() * 3); }
   // 草筋：短短的浅色斜线
   for (let k = 0; k < 400; k++) { const x = r() * W, y = r() * H, a = (r() - 0.5) * 1.2, l = 2 + r() * 5; g.strokeStyle = `rgba(190,170,120,${0.25 + r() * 0.3})`; g.lineWidth = 0.8; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke(); }
-  // 细颗粒
-  const im = g.getImageData(0, 0, W, H), d = im.data; for (let i = 0; i < d.length; i += 4) { const k = 0.9 + r() * 0.2; d[i] *= k; d[i + 1] *= k; d[i + 2] *= k; } g.putImageData(im, 0, 0);
+  // 细颗粒：零散小点（原来逐像素读写整张画布，手机上太慢，12-14 v5）
+  for (let k = 0; k < 1500; k++) { const v = r() < 0.5 ? '40,32,24' : '180,160,128'; g.fillStyle = `rgba(${v},${0.12 + r() * 0.15})`; g.fillRect(r() * W, r() * H, 1 + r() * 2, 1 + r() * 2); }
   const t = new THREE.CanvasTexture(c); t.wrapS = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
 }
 
-export function createXiaoyoutian(o: { ground: (x: number, z: number) => number; foundation?: boolean; label?: (t: string, x: number, y: number, z: number) => void }): THREE.Group {
+export function createXiaoyoutian(o: { ground: (x: number, z: number) => number; foundation?: boolean; groundPixels?: Uint8ClampedArray<ArrayBuffer>; label?: (t: string, x: number, y: number, z: number) => void }): THREE.Group {
   const grp = new THREE.Group(); grp.name = '小有天园';
   const G = o.ground, FD = !!o.foundation, L = o.label ?? (() => {});
   const shadow = (obj: THREE.Object3D) => obj.traverse((m) => { if (m instanceof THREE.Mesh) { m.castShadow = true; m.receiveShadow = true; } });
   const ashlar = new THREE.MeshStandardMaterial({ map: ashlarTexture(53), color: '#8a867e', roughness: 0.95 });
   const slab = new THREE.MeshStandardMaterial({ map: stoneSlabTexture(23), color: '#8e8a83', roughness: 0.93 });
-  const rock = new THREE.MeshStandardMaterial({ color: '#57534b', roughness: 0.97, flatShading: true }); // 原来 #77736a 设计页里发白
+  const rock = new THREE.MeshStandardMaterial({ color: '#57534b', roughness: 0.97, flatShading: true }); rock.userData.envScale = 0.35; /* 主地图天光强，石头发白（12-14 盖房子时看到）：envScale 让主地图给它挂自己的环境贴图、天光按比例降（同黑瓦） */ // 原来 #77736a 设计页里发白
   const white = (_seed: number) => new THREE.MeshStandardMaterial({ color: '#d9d3c6', roughness: 0.95 }); // 门屋墙：素白偏灰（贴做旧墙贴图在这几块墙上 UV 不对、成竖条纹，先不用）
   const wood = new THREE.MeshStandardMaterial({ color: '#4a3a2e', roughness: 0.85 });
   const box = (w: number, h: number, d: number, x: number, y: number, z: number, scale = 1) => meterUV(new THREE.BoxGeometry(w, h, d).translate(x, y, z).toNonIndexed(), scale);
@@ -187,9 +110,9 @@ export function createXiaoyoutian(o: { ground: (x: number, z: number) => number;
   }
   // ---- 门屋东边矮屋、门屋后看守屋：硬山白墙小青瓦，做旧 [推测] ----
   if (!FD) {
-    const W = XYT.wing, wing = createGableHouse({ width: W.w, depth: W.d, wallHeight: 2.6, roofHeight: 1.3, front: 'door', back: 'wall', wallColor: '#ddd8cc', base: 0.2, sink: 0.6, aged: 0.75, agedSeed: 82, pier: false }, ashlar);
+    const W = XYT.wing, wing = createGableHouse({ width: W.w, depth: W.d, wallHeight: 2.6, roofHeight: 1.3, front: 'door', back: 'wall', wallColor: '#ddd8cc', base: 0.2, sink: 0.6, aged: 0.7, agedSeed: 9, /* 和湖心亭龙王庙同一组参数：贴图缓存里已有，不另画（12-14 v5 压生成时间） */ pier: false }, ashlar);
     wing.position.set(W.x, G(W.x, W.d / 2) + 0.2, W.d / 2 + 0.2); wing.rotation.y = Math.PI; wing.name = '矮屋'; shadow(wing); grp.add(wing);
-    const K = XYT.keeper, kh = createGableHouse({ width: K.w, depth: K.d, wallHeight: 3.4, roofHeight: 1.8, front: 'doorWindows', back: 'wall', wallColor: '#ddd8cc', base: 0.3, sink: 0.6, aged: 0.7, agedSeed: 83, pier: false, sideWindows: true }, ashlar);
+    const K = XYT.keeper, kh = createGableHouse({ width: K.w, depth: K.d, wallHeight: 3.4, roofHeight: 1.8, front: 'doorWindows', back: 'wall', wallColor: '#ddd8cc', base: 0.3, sink: 0.6, aged: 0.7, agedSeed: 9, pier: false, sideWindows: true }, ashlar);
     kh.position.set(0, G(0, K.z) + 0.3, K.z); kh.rotation.y = Math.PI; kh.name = '看守屋'; shadow(kh); grp.add(kh);
     L('看守屋 [推测]', 0, G(0, K.z) + 8, K.z);
   }
@@ -237,11 +160,10 @@ export function createXiaoyoutian(o: { ground: (x: number, z: number) => number;
 
   // ---- 池（"泉自石罅出，匯為深池"）：东边一汪水，条石池岸，水面比地低 0.5 [推测] ----
   {
-    const P = XYT.pond, n = 28, ring: [number, number][] = [];
-    for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2, k = 1 + 0.12 * Math.sin(3 * a + 1) + 0.08 * Math.cos(5 * a); ring.push([P.x + Math.cos(a) * P.rx * k, P.z + Math.sin(a) * P.rz * k]); }
+    const P = XYT.pond, ring = pondRingOf(), n = ring.length;
     const yW = Math.min(...ring.map(([x, z]) => G(x, z))) - 0.5;
     const sh = new THREE.Shape(ring.map(([x, z]) => new THREE.Vector2(x, -z)));
-    const water = new THREE.Mesh(new THREE.ShapeGeometry(sh).rotateX(-Math.PI / 2).translate(0, yW, 0), new THREE.MeshStandardMaterial({ color: '#33443c', roughness: 0.08, metalness: 0.1 }));
+    const water = new THREE.Mesh(new THREE.ShapeGeometry(sh).rotateX(-Math.PI / 2).translate(0, yW, 0), new THREE.MeshStandardMaterial({ color: '#33443c', roughness: 0.22, metalness: 0.1, userData: { envScale: 0.4 } }) /* 主地图里把天反得发白，像结冰：天光降到四成 */);
     water.name = '池水'; grp.add(water);
     const rim: THREE.BufferGeometry[] = [];
     for (let i = 0; i < n; i++) { const [ax, az] = ring[i], [bx, bz] = ring[(i + 1) % n], len = Math.hypot(bx - ax, bz - az), x = (ax + bx) / 2, z = (az + bz) / 2, top = Math.max(G(x, z), yW + 0.35);
@@ -307,13 +229,14 @@ export function createXiaoyoutian(o: { ground: (x: number, z: number) => number;
     L('竹林', (B.x0 + B.x1) / 2, G(-17, 16) + 13, (B.z0 + B.z1) / 2);
     const bark = barkMaterial(), leaf: Partial<Record<Species, THREE.MeshStandardMaterial>> = {};
     const trees: [Species, number, number, number][] = [['sweetgum', 3.2, -2.2, 13], ['camphor', 30, 20, 12], ['camphor', -14, 66, 11], ['kuzhu', 20, 78, 9], ['pine', 70, 190, 10], ['kuzhu', 54, 170, 8], ['pine', 98, 206, 11], ['camphor', 40, 104, 10]];
-    trees.forEach(([kind, x, z, h], i) => { const { trunk, leaves } = buildSpeciesTree(kind, 5100 + i * 19, { height: h }); leaf[kind] ??= createLeafMaterial(0xffffff, speciesLeafTexture(kind)); const y = G(x, z) - 0.2;
-      for (const [geo, mat] of [[trunk, bark], [leaves, leaf[kind]!]] as const) { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.y = i * 1.7; m.name = '树'; m.castShadow = true; m.receiveShadow = true; grp.add(m); } });
+    const built: Partial<Record<Species, { trunk: THREE.BufferGeometry; leaves: THREE.BufferGeometry; h: number }>> = {}; // 同种只生成一次、其他按高缩放（12-14 v5：手机上这一段超时，八棵现生成要 18 毫秒）
+    trees.forEach(([kind, x, z, h], i) => { const b = (built[kind] ??= { ...buildSpeciesTree(kind, 5100 + i * 19, { height: h }), h }), { trunk, leaves } = b, sc = h / b.h; leaf[kind] ??= createLeafMaterial(0xffffff, speciesLeafTexture(kind)); const y = G(x, z) - 0.2;
+      for (const [geo, mat] of [[trunk, bark], [leaves, leaf[kind]!]] as const) { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.y = i * 1.7; m.scale.setScalar(sc); m.name = '树'; m.castShadow = true; m.receiveShadow = true; grp.add(m); } });
   }
   // ---- 荒园地面：贴地一块薄地皮（比地面高 5 厘米），透明的地方不画三角形 ----
   {
     const pond = grp.userData.pond as { ring: [number, number][] };
-    const tex = wasteGroundTexture(pond.ring), img = tex.image as HTMLCanvasElement, px = img.getContext('2d')!.getImageData(0, 0, img.width, img.height).data;
+    const tex = wasteGroundTexture(o.groundPixels), img = tex.image as HTMLCanvasElement, px = img.getContext('2d')!.getImageData(0, 0, img.width, img.height).data;
     const alphaAt = (x: number, z: number) => { const i = Math.min(img.width - 1, Math.max(0, Math.floor((x - GP.x0) / GP.res))), j = Math.min(img.height - 1, Math.max(0, Math.floor((z - GP.z0) / GP.res))); return px[(j * img.width + i) * 4 + 3]; };
     const step = 1, nx = Math.round((GP.x1 - GP.x0) / step), nz = Math.round((GP.z1 - GP.z0) / step), pos: number[] = [], uv: number[] = [], idx: number[] = [];
     const inPondCell = (x: number, z: number) => { let c = false; const r = pond.ring; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const [xi, zi] = r[i], [xj, zj] = r[j]; if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c = !c; } return c; };
