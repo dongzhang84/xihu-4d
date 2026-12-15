@@ -140,6 +140,24 @@ export function createWulinmen(o: WulinmenOpts): THREE.Group {
     for (const [hx, D, y0, H] of [[9, 7.5, 0, 3.0], [8.8, 7.1, 3.7, 2.64]] as const)
       for (const s of [-1, 1]) parts.push(new THREE.BoxGeometry(t, H, D).translate(s * (hx + 0.06 - t / 2 + 0.06), y0 + H / 2, 0));
     const m = new THREE.Mesh(mergeGeometries(parts), pl); m.name = '白山墙（一、二层）'; m.castShadow = m.receiveShadow = true; hall.add(m);
+    /* 转角立深色木角柱，把白侧墙和正面砖墙分开（用户 12-14："二楼正面的墙……要和旁边的侧墙稍微区分开来"） */
+    const posts: THREE.BufferGeometry[] = [];
+    for (const [hx, hd, y0, H] of [[9, 3.8, 0, 3.0], [8.8, 3.6, 3.7, 2.64]] as const)
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) posts.push(new THREE.BoxGeometry(0.28, H, 0.28).translate(sx * (hx + 0.02), y0 + H / 2, sz * (hd + 0.02)));
+    const pm = new THREE.Mesh(mergeGeometries(posts), new THREE.MeshStandardMaterial({ color: '#2f2620', roughness: 0.85, userData: { envScale: 0.4 } })); pm.name = '转角木柱'; pm.castShadow = true; hall.add(pm);
+    /* 一楼正面砖墙再淡一点（用户 12-14："一楼正面的墙可以稍微再做淡一点点"）：厅的墙是一块网格，按三角形高度拆出一楼那部分换个材质 */
+    const wallMesh: THREE.Mesh[] = [];
+    hall.traverse((o) => { const mm = o as THREE.Mesh; const mt = mm.material as THREE.MeshStandardMaterial | undefined; if (mm.isMesh && mt?.color?.getHex() === 0x7b7369) wallMesh.push(mm); });
+    for (const wm of wallMesh) {
+      const g = wm.geometry.index ? wm.geometry.toNonIndexed() : wm.geometry, pa = g.getAttribute('position');
+      const lo: number[] = [], hi: number[] = [];
+      for (let t = 0; t < pa.count; t += 3) ((pa.getY(t) + pa.getY(t + 1) + pa.getY(t + 2)) / 3 < 3.35 ? lo : hi).push(t);
+      if (!lo.length || !hi.length) continue;
+      const pick = (ids: number[]) => { const ng = new THREE.BufferGeometry(); for (const [k, at] of Object.entries(g.attributes)) { const A = at as THREE.BufferAttribute, out = new Float32Array(ids.length * 3 * A.itemSize); ids.forEach((t, i) => { for (let v = 0; v < 3; v++) for (let c = 0; c < A.itemSize; c++) out[(i * 3 + v) * A.itemSize + c] = A.array[(t + v) * A.itemSize + c]; }); ng.setAttribute(k, new THREE.BufferAttribute(out, A.itemSize)); } return ng; };
+      wm.geometry = pick(hi);
+      const m1 = (wm.material as THREE.MeshStandardMaterial).clone(); m1.color.set('#c2baae');
+      const low = new THREE.Mesh(pick(lo), m1); low.position.copy(wm.position); low.rotation.copy(wm.rotation); low.scale.copy(wm.scale); low.name = '一楼正面砖墙'; low.castShadow = low.receiveShadow = true; wm.parent!.add(low);
+    }
   }
   hall.rotation.y = Math.PI / 2; // 厅的面阔（x）转到沿墙（z），正面（+z）转到城外（+x）
   hall.position.y = tai.h + 0.05;
