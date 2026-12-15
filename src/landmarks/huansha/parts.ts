@@ -228,3 +228,15 @@ export function boat(b: Bins, kind: 'wupeng' | 'firewood', seed = 1) {
 
 /** 岸缝草 */
 export function tuft(b: Bins, x: number, y: number, z: number, s: number, a: number, tint = '#8f9468') { for (const k of [0, 1.2]) { const g = new THREE.PlaneGeometry(s, s); g.translate(0, s / 2 - 0.03, 0); g.rotateY(a + k); g.translate(x, y, z); b.add('weed', g, tint); } }
+/** 院墙：石脚、抹灰、压瓦；墙沿 x 居中，+z 朝外；door = 门在 x 的位置（石框板门，墙头抬高一段） */
+export function yardWall(b: Bins, L: number, H: number, tint: string, uo = 0, door?: number) {
+  b.box('stone', L + 0.06, 0.9, 0.4, 0, -0.05, 0, '#bdb8ac', undefined, uo); b.box('plaster', L, H - 0.3, 0.3, 0, (H + 0.3) / 2, 0, tint, undefined, uo);
+  b.box('tile', L + 0.12, 0.1, 0.66, 0, H + 0.035, 0, '#8e8e8e'); b.box('tile', L + 0.08, 0.16, 0.2, 0, H + 0.16, 0, '#a0a0a0');
+  if (door !== undefined) { const q = new Bins(); q.box('plaster', 2.3, 2.95, 0.46, 0, 1.475, -0.05, tint, undefined, uo + 3); q.box('tile', 2.7, 0.1, 0.84, 0, 2.985, -0.05, '#8e8e8e'); q.box('tile', 2.62, 0.16, 0.2, 0, 3.11, -0.05, '#a0a0a0'); backDoor(q, 0, false); q.each((m, g) => { g.translate(door, 0, m === 'plaster' || m === 'tile' ? 0.06 : 0.235); b.add(m, g); }); }
+}
+/** 竹篱笆：篾片一面、几根桩、一道横竿 */
+export function matFence(b: Bins, L: number, H: number, sd: number) {
+  const r = rnd(sd * 91 + 3), n = Math.max(1, Math.round(L / 1.5)); for (let i = 0; i < n; i++) { const w = L / n, h = H * (0.9 + r() * 0.16); const g = new THREE.PlaneGeometry(w - 0.03, h), v = g.getAttribute('uv') as THREE.BufferAttribute; for (let k = 0; k < 4; k++) v.setXY(k, (v.getX(k) * w) / 0.5, (v.getY(k) * h) / 0.5); g.rotateY((r() - 0.5) * 0.012); g.translate(-L / 2 + (i + 0.5) * w, h / 2 - 0.12, 0); b.add('mat', g, r() < 0.5 ? '#b3a27c' : '#a39472'); }
+  for (let i = 0; i <= n; i++) b.box('plain', 0.06, H + 0.35, 0.06, -L / 2 + (i * L) / n, (H + 0.35) / 2 - 0.25, -0.06, '#75674a', [0, 0, (r() - 0.5) * 0.06]);
+  b.box('plain', L, 0.045, 0.045, 0, H * 0.72, 0.045, '#8d7c56');
+}
