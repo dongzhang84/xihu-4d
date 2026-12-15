@@ -2775,10 +2775,10 @@ async function build() {
   });
 
   // 蕉石鸣琴（约 1915，丁家山东北脚荒坡；12-14 用户审过 design/jiaoshi.html 设计稿 2："首先建立地基"）：jiaoshiPlace.ts。
-  // v3 地基：石壁、蕉屏、石床石几、残磴道、方亭台基、八角亭残台基、荒坡地皮；树、藤、灌木细竹、亭身后放。?jsfull 看全套，?nojs 对照
+  // v3 地基：石壁、蕉屏、石床石几、残磴道、方亭台基、八角亭残台基、荒坡地皮。v4 全套（12-14 用户："把房子盖上去，然后去测量"）：截干老树、藤、灌木细竹、方亭。?jsfoundation 只看地基，?nojs 对照
   await seg('蕉石鸣琴', async () => {
     if (query.has('nojs')) return;
-    const js = placeJiaoshi(terrain, [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])], { foundation: !query.has('jsfull'), shownAt: liuzhuang.userData.shownAt as ((x: number, z: number) => number) | undefined });
+    const js = placeJiaoshi(terrain, [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])], { foundation: query.has('jsfoundation'), shownAt: liuzhuang.userData.shownAt as ((x: number, z: number) => number) | undefined });
     js.traverse((o) => { if (!(o instanceof THREE.Mesh)) return; for (const m of Array.isArray(o.material) ? o.material : [o.material]) if (m instanceof THREE.MeshStandardMaterial && m.userData.envScale !== undefined && !m.envMap) { m.envMap = scene.environment; m.envMapIntensity = scene.environmentIntensity * m.userData.envScale; } });
     scene.add(js); console.log('[蕉石鸣琴] 清树', js.userData.vegHidden);
   });
@@ -2847,6 +2847,9 @@ async function build() {
     // 雷峰夕照寺：湖上西北往东南看，寺在岬的西北岸、背后雷峰塔（12-06）
     { name: '夕照寺', x: -246, z: 2753, radius: 50, // v5 盖了房子（12-06）
       view: { position: V(-345, 45, 2650), target: V(-240, 4, 2760) } },
+    // 蕉石鸣琴：照 1911 二我轩照片，坡下灌木丛里往西南看蕉屏、石壁、截干老树（12-14 v4）
+    { name: '蕉石鸣琴', x: -1505, z: 2158, radius: 45,
+      view: { position: V(-1488, 12, 2145), target: V(-1503, 9, 2161) } },
     // 小有天园：湖边土路西北往东南看门屋、土墙、竹林，院里残基和池在后面（12-14 v5）
     { name: '小有天园', x: -425, z: 3245, radius: 70,
       view: { position: V(-472, 24, 3158), target: V(-428, 6, 3238) } },

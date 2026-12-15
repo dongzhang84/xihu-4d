@@ -56,7 +56,7 @@
 | 鼓楼（镇海楼，约 1915，御街上） | [gulou.html](gulou.html) | 主地图 v6（共 6 版：v1–v3 设计页，v4 地基，v5 盖全套，v6 补垛墙；2026-12-06） | — | [鼓楼](../docs/research/鼓楼.md) |
 | 雷峰夕照寺（约 1915，塔北脚湖岸） | [xizhaosi.html](xizhaosi.html) | 共 5 版（设计页 3 轮、主地图地基、盖房子，最近 2026-12-06）；主地图 v5 | — | [雷峰夕照寺](../docs/research/雷峰夕照寺.md) |
 | 小有天园（约 1915，残园，净慈寺西） | [xiaoyoutian.html](xiaoyoutian.html) | v6 地面变清楚（2026-12-14，待审） | — | [小有天园](../docs/research/小有天园.md) |
-| 蕉石鸣琴（约 1915，丁家山东北脚荒坡） | [jiaoshi.html](jiaoshi.html) | v3 主地图打地基（2026-12-14，待审） | — | [丁家山](../docs/research/丁家山.md) |
+| 蕉石鸣琴（约 1915，丁家山东北脚荒坡） | [jiaoshi.html](jiaoshi.html) | v4 盖全套（2026-12-14，待审） | — | [丁家山](../docs/research/丁家山.md) |
 | 三生石（下天竺寺后，约 1915） | [sanshengshi.html](sanshengshi.html) | 共 4 版（设计页、地基、主地图逐轮算，最近 2026-12-05）；主地图 v4 | — | — |
 | 之江大学（Hangchow Christian College，约 1915） | [zhijiang.html](zhijiang.html) | **已进主场景（2026-12-06）**，设计稿 4 + 主地图地基、江岸、盖楼 3 轮 | — | [之江大学](../docs/research/之江大学.md) |
 | 城站（杭州站，1910 落成、1937 炸毁） | [chengzhan.html](chengzhan.html) | v5：主地图全套（2026-12-06） | — | [城站](../docs/research/城站.md) |
@@ -1061,7 +1061,7 @@ v6 地面变清楚（用户问"地面还是比较模糊……加精细会不会�
 
 ## 蕉石鸣琴（约 1915，丁家山东北脚荒坡）
 
-页面 [jiaoshi.html](jiaoshi.html)（`?view=photo|bird|top|steps|bed|rocks|side|pavilion|octagon`，`?labels=0`），代码 `src/landmarks/jiaoshi.ts`、`src/design/jiaoshiPreview.ts`。状态：v3 主地图打地基，待审。
+页面 [jiaoshi.html](jiaoshi.html)（`?view=photo|bird|top|steps|bed|rocks|side|pavilion|octagon`，`?labels=0`），代码 `src/landmarks/jiaoshi.ts`、`src/design/jiaoshiPreview.ts`。状态：v4 盖全套，待审。
 
 用户 2026-12-14："先把丁家山的给加完"；看了调研卡（1915 年基本是荒山）后"你就用蕉石鸣琴吧，就用这个东西，然后做成 1915 年的效果"。
 
@@ -1075,10 +1075,15 @@ v6 地面变清楚（用户问"地面还是比较模糊……加精细会不会�
 
 v3 主地图打地基（用户："基本可以这样子……首先建立地基"）：`src/landmarks/jiaoshiPlace.ts`，`main.ts` 第一帧以后后台一段"蕉石鸣琴"（`?jsfull` 看全套，`?nojs` 对照）。原点世界 (-1500, 2160)。这一块在刘庄的局部地面里（刘庄在丁家山脚铺了一块 1 米一格的地面，主地形在下面压低了），第一次按主地形取高，石头、地皮全埋；刘庄放置时交出 `shownAt`（看得见的地面高），和主地形三角面取高的那个。地皮改成一整块：顶点带透明度（蕉石一圈、八角台一圈两个圆取大），贴图 8 米一张平铺。刘庄 `liuzhuang.ts` 里原来那块圆石头和小石板删掉（刘庄设计页也跟着没有了）。山上自动种的树在荒坡半径 30 米、八角台四周 11 米、磴道两边 3 米让开。
 
-![v3 地基鸟瞰](../docs/figures/蕉石鸣琴-地基-鸟瞰.jpg)
-![v3 地基近看：石壁、蕉屏、磴道](../docs/figures/蕉石鸣琴-地基-近看.jpg)
+地基截图见 `docs/figures/蕉石鸣琴-地基-*.jpg`。
 
-八角台截图见 `docs/figures/蕉石鸣琴-地基-八角台.jpg`。
+v4 盖全套（用户："把房子盖上去，然后去测量吧"）：默认放全套，`?jsfoundation` 只看地基。景点栏西岸一组加"蕉石鸣琴"，排刘庄后（机位坡下往西南看蕉屏、石壁、截干老树）。性能（手机模拟，开关交替两对）：这一段 0.23 秒，合并网格 0.02 秒，传贴图 0.12 秒。全部出齐开 45.4 / 45.4 秒，关 45.0 / 45.5 秒。最长卡顿 0.5 秒，和关掉时一样。
+
+![v4 景点机位](../docs/figures/蕉石鸣琴-v4-景点机位.jpg)
+![v4 磴道口方亭](../docs/figures/蕉石鸣琴-v4-方亭.jpg)
+![v4 八角亭残台基](../docs/figures/蕉石鸣琴-v4-八角台.jpg)
+
+鸟瞰见 `docs/figures/蕉石鸣琴-v4-鸟瞰.jpg`。
 
 ## 城站（杭州站，1910–1937）
 
