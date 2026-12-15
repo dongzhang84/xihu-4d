@@ -5,8 +5,8 @@ import { rng } from '../generators/tree';
 import { barkMaterial, createLeafMaterial } from './vegetation';
 import { valueNoise, type Placement } from './hillPlanting';
 import { runCalc } from './calcWorker';
-import { hillColorPixels, yueMask, gushanExclude, lingyinMask, MASKS, EXCLUDES, type HillPixelJob } from './hillColorCore';
-export { lingyinMask };
+import { hillColorPixels, yueMask, gushanExclude, lingyinMask, tianzhuMask, MASKS, EXCLUDES, type HillPixelJob } from './hillColorCore';
+export { lingyinMask, tianzhuMask };
 
 /**
  * 近山"着色为主"（2026-12-04 用户审过宝石山效果图 design/baoshi.html ?mode=c："可以，就这么画"）。
@@ -293,11 +293,11 @@ export function createNanpingTrees(H: (x: number, z: number) => number, avoidBox
 
 /** 灵隐、飞来峰、韬光、北高峰一带（2026-12-15，第一轮）：照南屏山，山脊、山头成丛；谷底、寺四周山脚成团（颜色浅一点）；坡上零星很少。
  *  holes：寺院让开（圆）。山上的用深色，山脚的提亮一点（12-15 定：院墙里、路边浅，山上深） */
-export function createLingyinTrees(H: (x: number, z: number) => number, box: { x0: number; x1: number; z0: number; z1: number }, holes: [number, number, number][]): { group: THREE.Group; count: number } {
-  const r = rng(1917), grp = new THREE.Group(); grp.name = '灵隐山·树';
+export function createLingyinTrees(H: (x: number, z: number) => number, box: { x0: number; x1: number; z0: number; z1: number }, holes: [number, number, number][], more?: { mask: (x: number, z: number) => number; seed: number; name: string }): { group: THREE.Group; count: number } {
+  const r = rng(more?.seed ?? 1917), grp = new THREE.Group(); grp.name = more?.name ?? '灵隐山·树'; // more：第二轮三天竺（12-15）按 mask 让开寺院
   const hill: Placement[][] = [[], [], []], foot: Placement[][] = [[], [], []];
   const lowAt = lowMap(H, box);
-  const free = (x: number, z: number, pad: number) => x > box.x0 + 40 && x < box.x1 - 40 && z > box.z0 + 40 && z < box.z1 - 40 && holes.every(([cx, cz, cr]) => Math.hypot(x - cx, z - cz) > cr + pad);
+  const free = (x: number, z: number, pad: number) => x > box.x0 + 40 && x < box.x1 - 40 && z > box.z0 + 40 && z < box.z1 - 40 && holes.every(([cx, cz, cr]) => Math.hypot(x - cx, z - cz) > cr + pad) && (!more || more.mask(x, z) > 0.95);
   const put = (T: Placement[][], x: number, z: number, scale: number, pine: boolean) => T[pine ? 2 : r() < 0.5 ? 0 : 1].push({ x, y: H(x, z) - 0.3, z, scale, rot: r() * Math.PI * 2 });
   const clump = (T: Placement[][], cx: number, cz: number, n: number, rad: number, pad: number, pineP: number) => { for (let i = 0; i < n; i++) { const a = r() * Math.PI * 2, d = rad * Math.sqrt(r()), x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d; if (free(x, z, pad)) put(T, x, z, 0.75 + r() * 0.5, r() < pineP); } };
   // 山脊、山头：20 米一格找局部最高（比四周 40 米都高）、比谷底高 40 米以上的点，按噪声成丛

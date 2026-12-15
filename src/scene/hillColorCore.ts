@@ -30,7 +30,14 @@ const lyIn = (x: number, z: number) => { // 12-15 用户："阴影周围有个�
   return ss(d + 24 * (fastNoise(x / 30, z / 30, 74) - 0.5), 5, 55);
 };
 export const lingyinMask = (x: number, z: number) => { let m = lyIn(x, z); for (const [cx, cz, r] of LY_HOLES) m = Math.min(m, ss(Math.hypot(x - cx, z - cz), r, r + 30)); return m; };
-export const MASKS = { yue: yueMask, lingyin: lingyinMask } as const;
+/** 三天竺一带（12-15 第二轮）：下、中、上天竺按院墙矩形（tianzhu.ts 的 origin、dir、wall s0–s1、±u）外 5 米起 55 米渐变加噪声（照灵隐寺）；三生石四周 60 米保持原样 */
+const TZ_RECTS: [number, number, number, number, number, number][] = [[-4486, 2423, -0.661, -0.751, 85, 22], [-4777, 2790, 0.196, -0.981, 100, 25], [-5497, 3548, -0.406, -0.914, 226, 28]];
+export const tianzhuMask = (x: number, z: number) => {
+  let d = Infinity;
+  for (const [ox, oz, a, b, s1, u] of TZ_RECTS) { const n = Math.hypot(a, b), dx = x - ox, dz = z - oz, s = (dx * a + dz * b) / n, w = Math.abs(dx * b - dz * a) / n; d = Math.min(d, Math.hypot(Math.max(0, -s, s - s1), Math.max(0, w - u))); }
+  return Math.min(ss(d + 24 * (fastNoise(x / 30, z / 30, 75) - 0.5), 5, 55), ss(Math.hypot(x + 4716, z - 2402), 60, 90));
+};
+export const MASKS = { yue: yueMask, lingyin: lingyinMask, tianzhu: tianzhuMask } as const;
 /** 南屏山（12-15）：净慈寺院墙里（footprint.ring、eastBlock 外放 3 米）不上山色 */
 export const nanpingExclude = (x: number, z: number) => (x > -371 && x < -208 && z > 3232 && z < 3399) || (x > -145 && x < -89 && z > 3237 && z < 3285);
 export const EXCLUDES = { gushan: gushanExclude, nanping: nanpingExclude } as const;

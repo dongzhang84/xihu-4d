@@ -19,7 +19,7 @@ import { loadTerrain, createOuterGround, fetchTerrainData, setTerrainOverlay } f
 import { createCauseway, type CausewayHead } from './scene/causeway';
 import { createVegetation, createLeafMaterial, barkMaterial } from './scene/vegetation';
 import { paintFarHills } from './scene/farHills';
-import { hillColorMapAsync, createHillDetail, hillOwns, beishanOpts, createXizhaoTrees, createNanpingTrees, createLingyinTrees, lingyinMask, type HillDetailOpts } from './scene/hillDetail';
+import { hillColorMapAsync, createHillDetail, hillOwns, beishanOpts, createXizhaoTrees, createNanpingTrees, createLingyinTrees, lingyinMask, tianzhuMask, type HillDetailOpts } from './scene/hillDetail';
 import { nanpingExclude } from './scene/hillColorCore';
 import { createWeeds } from './scene/weeds';
 import { buildTree, SHAPES } from './generators/tree';
@@ -1035,7 +1035,8 @@ async function build() {
     '孤山路': ['郭庄', '俞楼', '孤山公园', '放鹤亭'], '灵隐到韬光接路': ['郭庄', '灵隐寺', '韬光寺'], '净慈寺外、清树': ['净慈寺'], '三天竺': ['下天竺', '中天竺', '上天竺'],
     '杭州城': ['柳浪闻莺'],
     '夕照山着色': ['白云庵', '净慈寺外、清树', '小有天园'],
-    '灵隐山色': ['灵隐寺', '韬光寺', '北高峰', '灵隐到韬光接路'], // 12-14：颜色按改完的地形算（白云庵、净慈寺外都压过夕照山脚的地） // 杭州城最后要按岸带把柳浪闻莺的柳树、钱王祠甬道重新落地（liulangGrp），插队补城时柳浪闻莺得先有（12-07 先点鼓楼查出：不然整排柳树没了）
+    '灵隐山色': ['灵隐寺', '韬光寺', '北高峰', '灵隐到韬光接路'],
+    '天竺山色': ['三天竺', '三生石'], // 12-14：颜色按改完的地形算（白云庵、净慈寺外都压过夕照山脚的地） // 杭州城最后要按岸带把柳浪闻莺的柳树、钱王祠甬道重新落地（liulangGrp），插队补城时柳浪闻莺得先有（12-07 先点鼓楼查出：不然整排柳树没了）
   };
   /** 标签名 → 生成它的那一段（同名的不用列） */
   const STREAM_TAB_TASK: Record<string, string> = {
@@ -2907,6 +2908,17 @@ async function build() {
     setTerrainOverlay(terrain.mesh, tex, [lo.box.x0, lo.box.z0, lo.box.x1, lo.box.z1], 4, { rock: [0.82, 0.8, 0.74] });
     const lt = createLingyinTrees(terrain.heightAt, lo.box, [[-4805, 2000, 140], [-5335, 1793, 55], [-5225, 1458, 50], [-4470, 2380, 75], [-4716, 2402, 30]]);
     scene.add(lt.group); (window as unknown as { __lyTrees?: THREE.Group }).__lyTrees = lt.group; console.log('[灵隐山] 树', lt.count, '棵');
+  });
+
+  // 三天竺一带山色（2026-12-15 第二轮；用户："可以，你开始做吧"）：地形第五张叠加图，做法同灵隐（lingyinCover）；往北和第四张重叠 60 米免得接缝；
+  // 原地形是岩石的地方不盖（中天竺西边光秃坡）；寺院按院墙软让开、三生石四周 60 米不动（tianzhuMask）。?notzs 关掉对照，__tzTrees 给 fps.mjs --toggle
+  await seg('天竺山色', async () => {
+    if (query.has('notzs')) return;
+    const to: HillDetailOpts = { box: { x0: -5850, x1: -4350, z0: 2260, z1: 3700 }, heightAt: terrain.heightAt, px: 2 /* 1.5 时手机这一段 0.54 秒、1.75 时 0.46–0.53 秒，面积比灵隐大三成；西、南边各收 50 米 */, cover: 'lingyin', mask: tianzhuMask, maskName: 'tianzhu', label: '天竺山色图' };
+    const tex = await hillColorMapAsync(to);
+    setTerrainOverlay(terrain.mesh, tex, [to.box.x0, to.box.z0, to.box.x1, to.box.z1], 5);
+    const tt = createLingyinTrees(terrain.heightAt, { ...to.box, z0: 2340 }, [], { mask: tianzhuMask, seed: 1918, name: '天竺山·树' }); // 树从 z 2380 起（第一轮的树到 2340）
+        scene.add(tt.group); (window as unknown as { __tzTrees?: THREE.Group }).__tzTrees = tt.group; console.log('[天竺山] 树', tt.count, '棵');
   });
 
   // 双击导航：景点飞到预设视角，别处以点为中心拉近，天空回全景
