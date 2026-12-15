@@ -1040,7 +1040,7 @@ async function build() {
     '蒋庄': '花港观鱼、玉带桥、金沙堤', '花港观鱼': '花港观鱼、玉带桥、金沙堤', '玉带桥': '花港观鱼、玉带桥、金沙堤', '钱王祠': '柳浪闻莺',
     '文澜阁': '孤山公园', '浙江图书馆': '孤山公园', '冯小青墓': '孤山路', '孤山': '孤山路', '净慈寺': '净慈寺外、清树', '张公祠': '张公祠·房子',
     '上天竺': '三天竺', '中天竺': '三天竺', '下天竺': '三天竺', '天竺香道': '三天竺', // 三座寺等香道一起放进场景，点哪座都补到香道
-    '鼓楼': '杭州城', '胡雪岩宅': '杭州城', '吴山': '杭州城', '城站': '杭州城', '铁路': '杭州城', '艮山门站': '杭州城', '南星桥站': '杭州城', '胡庆余堂': '杭州城', '湖滨公园': '杭州城',
+    '鼓楼': '杭州城', '胡雪岩宅': '杭州城', '吴山': '杭州城', '城站': '杭州城', '铁路': '杭州城', '艮山门站': '杭州城', '南星桥站': '杭州城', '胡庆余堂': '杭州城', '湖滨公园': '杭州城', '武林门': '杭州城', // 武林门 12-15 补（手机上漏了，点了只看到一段城墙）
   };
   /** 点标签时调：?stream 下那个景点还没补就插到最前面先补（第一帧以后才接上） */
   let jumpTo: (name: string) => void = () => {};
@@ -2023,27 +2023,63 @@ async function build() {
             roadMat: (city.userData.streets as { dirtMaterial?: THREE.Material } | undefined)?.dirtMaterial /* 城里巷子那份土路材质（路上给了顶点色和米制贴图坐标） */, houseWall: '#dcd7cc', houseAged: 0.45 });
           g0.remove(tmp);
           outG.rotation.y = wl.rotation.y; g0.add(outG);
+          outG.traverse((q) => { if (/^(竹排|晾的衣服|河埠头|棚柱晾竿|牌坊斗拱|草棚顶)$/.test(q.name)) { q.userData.noCastShadow = true; q.castShadow = false; } });
+          outG.traverse((q) => { if ((q as THREE.Mesh).isMesh) q.layers.set(HOUSE_LAYER); }); // 和城里院落一样只进最近一层级联阴影（12-15 高配：四层都画时帧率掉约两成） // 小件不投影（12-15 普通电脑帧率：每个网格要在主画面、阴影几层、护城河倒影里各画一次）
           outG.traverse((q) => { if (!(q instanceof THREE.Mesh)) return; for (const m of Array.isArray(q.material) ? q.material : [q.material]) if (m instanceof THREE.MeshStandardMaterial && m.userData.envScale !== undefined) { m.envMap = scene.environment; m.envMapIntensity = scene.environmentIntensity * m.userData.envScale; } });
-          (window as unknown as { __wlmOut: unknown }).__wlmOut = { moat: mo, waterY: wy };
+          (window as unknown as { __wlmOut: unknown }).__wlmOut = { moat: mo, waterY: wy, group: outG }; // group：测帧率时同一页面里开关对照
           // 门里一小片院落转到和进城的石板路平行（12-14 用户："城墙后面至少在一个局部区域里面，它应该按照武林门通出来的这条石头路来排布，而不是跟另外一条路平行"）。
           // 不重新生成（会全城重排）：院落、小屋是 InstancedMesh，同一个院落在墙、瓦、门、院子几块里矩阵一样；在这一片里的，原地绕自己中心转到最近的"顺路"朝向
           const [dx0, dz0] = mo.dir, gx = g0.position.x, gz = g0.position.z, phi = Math.atan2(dx0, dz0), q90 = Math.PI / 2;
           const inZone = (x: number, z: number) => { const rx = x - gx, rz = z - gz, along = -(rx * dx0 + rz * dz0), lat = rx * dz0 - rz * dx0; return along > 6 && along < 75 && Math.abs(lat) < 55; };
           const mt = new THREE.Matrix4(), pp = new THREE.Vector3(), qq = new THREE.Quaternion(), sc = new THREE.Vector3(), eu = new THREE.Euler();
+          const IM: THREE.InstancedMesh[] = [];
+          city.traverse((q) => { if (q instanceof THREE.InstancedMesh && /^(院落|凉棚|小庙|木板屋|临路小门)/.test(q.name)) IM.push(q); });
+          // 第一遍：这一片里每个院落（按中心位置认，同一个院落各块矩阵一样）的占地 = 各块几何外框的并（局部坐标）
+          const keyOf = (v: THREE.Vector3) => `${Math.round(v.x * 10)},${Math.round(v.z * 10)}`;
+          const foot = new Map<string, { x0: number; x1: number; z0: number; z1: number; m: THREE.Matrix4 }>();
+          for (const q of IM) {
+            if (q.name === '临路小门') continue;
+            if (!q.geometry.boundingBox) q.geometry.computeBoundingBox();
+            const bb = q.geometry.boundingBox!;
+            for (let k = 0; k < q.count; k++) {
+              q.getMatrixAt(k, mt); mt.decompose(pp, qq, sc); if (!inZone(pp.x, pp.z)) continue;
+              const key = keyOf(pp), f = foot.get(key);
+              if (f) { f.x0 = Math.min(f.x0, bb.min.x); f.x1 = Math.max(f.x1, bb.max.x); f.z0 = Math.min(f.z0, bb.min.z); f.z1 = Math.max(f.z1, bb.max.z); }
+              else foot.set(key, { x0: bb.min.x, x1: bb.max.x, z0: bb.min.z, z1: bb.max.z, m: mt.clone() });
+            }
+          }
+          // 第二遍：转过以后压到路的院落不转（12-14 用户："转转的房子太多了，把压路的房子都转回来"）。路 = 城里所有街巷（含进城石板路），占地每 1 米取点，离路中线 < 半宽 + 0.3 就算压路
+          const roads = ((city.userData.streets as { roads?: { width: number; pts: [number, number][] }[] } | undefined)?.roads ?? [])
+            .filter((r) => r.pts.some(([x, z]) => Math.hypot(x - gx, z - gz) < 220));
+          const segD = (x: number, z: number, ax: number, az: number, bx: number, bz: number) => { const dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L2)); return Math.hypot(ax + t * dx - x, az + t * dz - z); };
+          const onRoad = (x: number, z: number) => roads.some((r) => { for (let k = 1; k < r.pts.length; k++) if (segD(x, z, r.pts[k - 1][0], r.pts[k - 1][1], r.pts[k][0], r.pts[k][1]) < r.width / 2 + 0.3) return true; return false; });
+          // 用户点名不转的（12-15：土巷边一列三个院落，靠石板路口的那个保持转正，后面两个转回原样）。城布局录在 city-plan.json，位置不变
+          const KEEP: [number, number][] = [[424.8, -1272.9], [428.3, -1293.3]];
+          const newYaw = new Map<string, number>(); let kept = 0;
+          for (const [key, f] of foot) {
+            f.m.decompose(pp, qq, sc); eu.setFromQuaternion(qq, 'YXZ');
+            const y1 = phi + Math.round((eu.y - phi) / q90) * q90; if (Math.abs(y1 - eu.y) < 0.01) continue;
+            const q1 = new THREE.Quaternion().setFromEuler(new THREE.Euler(eu.x, y1, eu.z, 'YXZ')), m1 = new THREE.Matrix4().compose(pp, q1, sc);
+            let hit = false;
+            for (let x = f.x0; x <= f.x1 + 1e-6 && !hit; x += Math.max(0.5, (f.x1 - f.x0) / Math.ceil(f.x1 - f.x0))) for (let z = f.z0; z <= f.z1 + 1e-6 && !hit; z += Math.max(0.5, (f.z1 - f.z0) / Math.ceil(f.z1 - f.z0))) { const w = new THREE.Vector3(x, 0, z).applyMatrix4(m1); if (onRoad(w.x, w.z)) hit = true; }
+            if (hit || KEEP.some(([x, z]) => Math.hypot(x - pp.x, z - pp.z) < 3)) kept++; else newYaw.set(key, y1);
+          }
           let turned = 0;
-          city.traverse((q) => {
-            if (!(q instanceof THREE.InstancedMesh) || !/^(院落|凉棚|小庙|木板屋|临路小门)/.test(q.name)) return;
+          const inv = [...newYaw.keys()].map((k) => { const f = foot.get(k)!; return { f, m: f.m.clone().invert() }; }), lp = new THREE.Vector3();
+          const doorTurned = (x: number, z: number) => inv.some(({ f, m }) => { lp.set(x, f.m.elements[13], z).applyMatrix4(m); return lp.x > f.x0 - 1 && lp.x < f.x1 + 1 && lp.z > f.z0 - 1 && lp.z < f.z1 + 1; }); // 小门贴在转过的院落原来的墙上才去掉
+          for (const q of IM) {
             let ch = false;
             for (let k = 0; k < q.count; k++) {
               q.getMatrixAt(k, mt); mt.decompose(pp, qq, sc);
+              if (q.name === '临路小门') { if (doorTurned(pp.x, pp.z)) { mt.makeScale(0, 0, 0); q.setMatrixAt(k, mt); ch = true; } continue; } // 贴在院墙上的临街小门：院落转了它就悬空，转过的院落旁边不要
               if (!inZone(pp.x, pp.z)) continue;
-              if (q.name === '临路小门') { mt.makeScale(0, 0, 0); q.setMatrixAt(k, mt); ch = true; continue; } // 贴在院墙上的临街小门：院落转了它就悬空，这一片里不要
-              eu.setFromQuaternion(qq, 'YXZ'); const y0r = eu.y, d = Math.round((y0r - phi) / q90), y1 = phi + d * q90;
-              if (Math.abs(y1 - y0r) < 0.01) continue;
-              eu.y = y1; qq.setFromEuler(eu); mt.compose(pp, qq, sc); q.setMatrixAt(k, mt); ch = true; if (q.name.endsWith(' wall') || !q.name.startsWith('院落')) turned++;
+              const y1 = newYaw.get(keyOf(pp)); if (y1 === undefined) continue;
+              eu.setFromQuaternion(qq, 'YXZ'); eu.y = y1; qq.setFromEuler(eu); mt.compose(pp, qq, sc); q.setMatrixAt(k, mt); ch = true;
             }
             if (ch) { q.instanceMatrix.needsUpdate = true; q.computeBoundingSphere(); }
-          });
+          }
+          turned = newYaw.size;
+          (window as unknown as { __wlmKept: number }).__wlmKept = kept;
           (window as unknown as { __wlmTurn: number }).__wlmTurn = turned;
         }
       }
