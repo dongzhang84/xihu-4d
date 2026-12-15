@@ -2038,6 +2038,8 @@ async function build() {
         return { coplanar: hits.reduce((s2, h) => s2 + h.pairs, 0), hits: hits.slice(0, 8), inside };
       };
     } });
+    // 浣纱河斜桥南约 170 米两岸（2026-12-14，样板 design/huansha.html）：城照原样生成，再藏掉压到的旧房子、换上临河的新房子。?nohsh 对照
+    item('浣纱河', [], async () => { if (!query.has('nohsh')) { const { placeHuansha } = await import('./landmarks/huanshaPlace'); /* 用到才下载，首屏不带 */ const t0 = performance.now(), hsh = await placeHuansha(city, { slice: STREAM ? streamSlice : undefined, reflectLayer: CITY_REFLECT, foundation: query.has('hshbase') }); scene.add(hsh); tmark('浣纱河'); console.log('[浣纱河] ' + Math.round(performance.now() - t0) + ' ms，藏旧院落', hsh.userData.yards, hsh.userData.timing); (window as unknown as { __hsh: unknown }).__hsh = hsh; if (query.has('hshcheck')) (window as unknown as { __hshCheck: unknown }).__hshCheck = hsh.userData.check(coplanarCheck); } });
     // 铁路（1915 沪杭、江墅线杭州段，12-06 railway 分支。用户："新开一个branch，然后在上面按照既定路线铺设铁路，把模型放上去"）：
     // 艮山门站 → 城东贴沙河外 → 清泰门北钢板梁桥跨贴沙河、穿城墙豁口进城 → 贴墙里侧经城站 → 望江门西南出城 → 南星桥站（landmarks/railwayPlace.ts）。?norail 对照
     item('铁路', ['城站'], async () => { if (!query.has('norail')) {

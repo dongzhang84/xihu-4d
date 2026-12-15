@@ -5,8 +5,8 @@ import { installCoplanar } from '../../src/design/coplanarCheck';
 import { createCanalWater, setReflectionSky } from '../../src/scene/water';
 import { createArchBridge } from '../../src/generators/archBridge';
 import { treeAt } from '../../src/landmarks/siteKit';
-import { Bins, boat, bucket, dryingPole, faggot, gableHouse, materials, tuft, waterSteps, whiteHouse, woodHouse } from './parts';
-import { rnd } from './textures';
+import { Bins, boat, bucket, dryingPole, faggot, gableHouse, materials, tuft, waterSteps, whiteHouse, woodHouse } from '../../src/landmarks/huansha/parts';
+import { rnd } from '../../src/landmarks/huansha/textures';
 
 /**
  * 浣纱河 60 米样板（design/huansha.html，2026-12-14）。单独一页，不进主地图，主地图没有引用这里任何文件。

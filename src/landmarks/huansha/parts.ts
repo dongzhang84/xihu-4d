@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { stoneSlabTexture } from '../../src/landmarks/siteKit';
+import { stoneSlabTexture } from '../siteKit';
 import { AT, atlas, matting, planks, plaster, rnd, stoneWall, tiles, weeds } from './textures';
 
 /**
  * 浣纱河样板的零件（2026-12-14，调研卡 docs/research/浣纱河.md）。
  * 所有零件先攒进 Bins，按材质合成一个网格：样板不管多少栋房子，一共就这 9 个网格（绘制次数不随房子增加）。
- * 放在 design/ 下不放 src/：src/ 里任何文件变了，杭州城布局记录（city-plan.json）就失效，线上进城会变慢。
+ * 设计页（design/huansha/main.ts）和主地图（landmarks/huanshaPlace.ts）共用。
  * 局部坐标（房子）：x 沿河，z = 0 是临河墙面、+z 朝河，y = 0 是岸面。
  */
 export type Mat = 'stone' | 'slab' | 'plank' | 'plaster' | 'atlas' | 'tile' | 'mat' | 'plain' | 'weed';
@@ -56,7 +56,7 @@ export function materials() {
   if (MATS) return MATS;
   const std = (map: THREE.Texture | null, o: THREE.MeshStandardMaterialParameters = {}, bump = 0) => new THREE.MeshStandardMaterial({ map, vertexColors: true, roughness: 0.94, ...(bump ? { bumpMap: map, bumpScale: bump } : {}), ...o });
   return (MATS = {
-    stone: std(stoneWall(), { color: '#aaa494' }, 2.6), slab: std(stoneSlabTexture(), { color: '#fff8e8', envMapIntensity: 0.75, userData: { envScale: 0.75 } }, 1.2), plank: std(planks(), {}, 1.4), plaster: std(plaster()), atlas: std(atlas(), { roughness: 0.8 }, 1.6),
+    stone: std(stoneWall(), { color: '#aaa494' }, 2.6), slab: std(stoneSlabTexture(), { color: '#fffaf0', envMapIntensity: 0.45, userData: { envScale: 0.45 } }, 1.2), plank: std(planks(), {}, 1.4), plaster: std(plaster()), atlas: std(atlas(), { roughness: 0.8 }, 1.6),
     tile: std(tiles(), { side: THREE.DoubleSide, userData: { envScale: 0.25, roof: true } }), mat: std(matting(), { side: THREE.DoubleSide }, 1), plain: std(null, { side: THREE.DoubleSide }), weed: std(weeds(), { side: THREE.DoubleSide, alphaTest: 0.4 }),
   });
 }
