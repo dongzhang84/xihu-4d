@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { createArchBridge } from '../generators/archBridge';
 import { createGableHouse } from '../generators/gableHouse';
 import { stoneTexture } from '../generators/stonePailou';
 import { mergeStatic } from './lingyinPlace';
@@ -17,7 +16,7 @@ import { mergeStatic } from './lingyinPlace';
  * - 545：城外岸地上有棚子、晾着的衣服；河上撑竹排。
  * 尺寸全部 [推测]。
  */
-const WATER_Y = -0.6;
+const WATER_Y = -0.6; // 竹排、河埠头用
 
 /** 歇山/庑殿式的石屋顶（牌坊用）：四坡到一道脊，四角起翘 lift；底下一块檐板 */
 function stoneRoof(w: number, d: number, h: number, lift: number): THREE.BufferGeometry {
@@ -47,6 +46,7 @@ function stoneRoof(w: number, d: number, h: number, lift: number): THREE.BufferG
 function plaqueTex(text: string): THREE.CanvasTexture {
   const c = document.createElement('canvas'); c.width = 512; c.height = 160; const g = c.getContext('2d')!;
   g.fillStyle = '#2f2c28'; g.fillRect(0, 0, 512, 160); g.strokeStyle = '#1c1a18'; g.lineWidth = 10; g.strokeRect(8, 8, 496, 144);
+  if (!text) { const t0 = new THREE.CanvasTexture(c); t0.colorSpace = THREE.SRGBColorSpace; return t0; } // 不写字：素面字牌
   g.fillStyle = '#b8b0a0'; g.font = '700 96px "Songti SC", "STSong", serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
   const cs = [...text]; cs.forEach((ch, i) => g.fillText(ch, 512 - (512 / cs.length) * (i + 0.5), 84));
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
@@ -107,18 +107,11 @@ function plankTex(): THREE.CanvasTexture {
 
 export interface WulinmenOutsideOpts { wallMat: THREE.Material }
 
-export function createWulinmenOutside(o: WulinmenOutsideOpts): THREE.Group {
+export function createWulinmenOutside(_o: WulinmenOutsideOpts): THREE.Group { // wallMat 留给以后的桥
   const grp = new THREE.Group(); grp.name = '武林门城外';
   const stone = new THREE.MeshStandardMaterial({ map: stoneTexture(), color: '#46433d', roughness: 0.92 }); // 照片里桥、牌坊都是发黑的旧石头
 
-  // ---- 石拱桥：跨护城河，正对城门。单孔半圆券、两头长踏步、矮实心栏板（2067） ----
-  const br = createArchBridge({ span: 6, crownHeight: 4.8, length: 30, deckWidth: 3.4, steps: 17, riser: 0.24, tread: 0.42, footHeight: -WATER_Y, ringThickness: 0.55, profile: 'stepped', parapet: { height: 0.55, thickness: 0.22, postSpacing: 2.4 }, vines: 0.25 },
-    { wall: o.wallMat, deck: o.wallMat, ring: o.wallMat }, 67); // 桥身同城墙条石（2067 桥和城墙一个颜色）
-  br.position.set(26, WATER_Y, 0); br.name = '护城河石拱桥'; grp.add(br);
-  { // 桥头宝顶石柱：八角柱、柱头一圈、宝珠（2067 右边）
-    const col = [new THREE.BoxGeometry(0.9, 0.5, 0.9).translate(0, 0.25, 0), new THREE.CylinderGeometry(0.2, 0.22, 3.4, 8).translate(0, 2.2, 0), new THREE.CylinderGeometry(0.32, 0.26, 0.28, 8).translate(0, 4.0, 0), new THREE.SphereGeometry(0.24, 10, 8).translate(0, 4.36, 0), new THREE.ConeGeometry(0.09, 0.3, 8).translate(0, 4.72, 0)].map((gg) => { gg.deleteAttribute('uv'); return gg.index ? gg.toNonIndexed() : gg; });
-    const m = new THREE.Mesh(mergeGeometries(col), stone); m.position.set(26 + 15.6, 0, 2.6); m.castShadow = true; m.name = '桥头宝顶石柱'; grp.add(m);
-  }
+  // 石拱桥、桥头宝顶石柱先不做（12-14 用户：照片 2067 那座桥和城门差不多平行，跨的是另一条河，不是出门正对护城河这座）。护城河上仍是设计页原来的平桥
   { // 河埠头：岸边石级伸进水里（2067 房前）
     const st: THREE.BufferGeometry[] = [];
     for (const [z0, n] of [[15, 4], [-17, 4]] as const) for (let i = 0; i < n; i++) st.push(new THREE.BoxGeometry(0.55, 0.3, 2.2).translate(19.6 + i * 0.5, -0.2 - i * 0.22, z0).toNonIndexed());
@@ -126,8 +119,8 @@ export function createWulinmenOutside(o: WulinmenOutsideOpts): THREE.Group {
   }
 
   // ---- 牌坊：过桥后出城路上，加一座残坊 ----
-  const pl = createTieredPailou('恩纶奕世', stone); pl.position.set(50, 0, 0); pl.rotation.y = Math.PI / 2; grp.add(pl);
-  const ru = createTieredPailou('', stone, true); ru.position.set(60, 0, 0); ru.rotation.y = Math.PI / 2; grp.add(ru);
+  // 只一座、额上不写字（12-14 用户：字没查到就先别写。"恩纶奕世"出自一张出处不明的拆牌坊照片，形制和 2259 这座对不上；2259 里也没有第二座残框，是我读错了）
+  const pl = createTieredPailou('', stone); pl.position.set(50, 0, 0); pl.rotation.y = Math.PI / 2; grp.add(pl);
   { const road = new THREE.Mesh(new THREE.PlaneGeometry(60, 4).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#7d725e', roughness: 1 })); road.position.set(71, 0.01, 0); road.receiveShadow = true; road.name = '出城土路'; grp.add(road); }
 
   // ---- 房子 ----

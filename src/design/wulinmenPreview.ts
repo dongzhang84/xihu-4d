@@ -60,9 +60,9 @@ scene.add(water.mesh);
   const bank = new THREE.MeshStandardMaterial({ color: '#4a463e', roughness: 1 });
   for (const sx of [19, 33]) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.6, 1.2, 160), bank); b.position.set(sx, -0.6, 0); scene.add(b); }
   const bed = new THREE.Mesh(new THREE.PlaneGeometry(14, 160).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#2c3128' })); bed.position.set(26, -1.1, 0); scene.add(bed);
-  // 平桥换成城外那一片里的石拱桥（设计稿 7）
+  const br = new THREE.Mesh(new THREE.BoxGeometry(15.2, 0.5, 4.4), wallMat); br.position.set(26, -0.2, 0); br.castShadow = br.receiveShadow = true; br.name = '护城河桥'; scene.add(br); // 设计稿 8：石拱桥先不做，回到平桥
 }
-{ // 城外一片：石拱桥、牌坊、房子、棚子、竹排（设计稿 7，2026-12-14）
+{ // 城外一片：牌坊、房子、棚子、竹排（设计稿 7，2026-12-14）
   const out = createWulinmenOutside({ wallMat });
   out.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined; if (m?.userData?.envScale !== undefined) { m.envMap = scene.environment; m.envMapIntensity = scene.environmentIntensity * m.userData.envScale; } });
   scene.add(out);
