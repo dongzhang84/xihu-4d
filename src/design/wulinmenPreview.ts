@@ -74,7 +74,7 @@ scene.add(water.mesh);
   const br = new THREE.Mesh(new THREE.BoxGeometry(15.2, 0.5, 4.4), wallMat); br.position.set(26, -0.2, 0); br.castShadow = br.receiveShadow = true; br.name = '护城河桥'; scene.add(br); // 设计稿 8：石拱桥先不做，回到平桥
 }
 { // 城外一片：牌坊、房子、棚子、竹排（设计稿 7，2026-12-14）
-  const out = createWulinmenOutside({ wallMat });
+  const out = createWulinmenOutside({ wallMat, berm: [3.5, 19], across: 41, waterY: -0.6 });
   out.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined; if (m?.userData?.envScale !== undefined) { m.envMap = scene.environment; m.envMapIntensity = scene.environmentIntensity * m.userData.envScale; } });
   scene.add(out);
   const names: Record<string, number> = {}; let n = 0; out.traverse((o) => { if ((o as THREE.Mesh).isMesh) { n++; names[o.name || (o.parent?.name ?? '?')] = (names[o.name || (o.parent?.name ?? '?')] ?? 0) + 1; } });
