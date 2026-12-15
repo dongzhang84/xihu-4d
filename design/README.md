@@ -58,7 +58,7 @@
 | 小有天园（约 1915，残园，净慈寺西） | [xiaoyoutian.html](xiaoyoutian.html) | v6 地面变清楚（2026-12-14，待审） | — | [小有天园](../docs/research/小有天园.md) |
 | 蕉石鸣琴（约 1915，丁家山东北脚荒坡） | [jiaoshi.html](jiaoshi.html) | v5 近景帧率（2026-12-14，待审） | — | [丁家山](../docs/research/丁家山.md) |
 | 武林门（约 1915，杭州城北关） | [wulinmen.html](wulinmen.html) | 设计稿 9（2026-12-14，待审） | — | [武林门](../docs/research/武林门.md) |
-| 浣纱河（约 1915，斜桥南） | [huansha.html](huansha.html) | 设计稿 1（2026-12-14，60 米样板，待审） | — | [浣纱河](../docs/research/浣纱河.md) |
+| 浣纱河（约 1915，斜桥南） | [huansha.html](huansha.html) | 主地图 v2（2026-12-14，huansha 分支，待审） | `?cam=837.1,4.8,-1168,840.5,3.6,-1090` | [浣纱河](../docs/research/浣纱河.md) |
 | 三生石（下天竺寺后，约 1915） | [sanshengshi.html](sanshengshi.html) | 共 4 版（设计页、地基、主地图逐轮算，最近 2026-12-05）；主地图 v4 | — | — |
 | 之江大学（Hangchow Christian College，约 1915） | [zhijiang.html](zhijiang.html) | **已进主场景（2026-12-06）**，设计稿 4 + 主地图地基、江岸、盖楼 3 轮 | — | [之江大学](../docs/research/之江大学.md) |
 | 城站（杭州站，1910 落成、1937 炸毁） | [chengzhan.html](chengzhan.html) | v5：主地图全套（2026-12-06） | — | [城站](../docs/research/城站.md) |
@@ -1091,15 +1091,17 @@ v5 近景帧率（Codex 复测：景点机位开 30.3、关 37.7 FPS，掉 19.6%
 
 ## 浣纱河（约 1915，斜桥南）
 
-页面 [huansha.html](huansha.html)（`?view=fly|mid|west|steps|east|boat|bridge|low|bird`，`?still` 停住镜头），代码 `design/huansha/`（不放 `src/`，免得全城预先算好的数据失效）。局部坐标：河中线 x=0，水面 y=0，岸顶 1.7 米，河宽 8 米，往南是 +z。
+页面 [huansha.html](huansha.html)（`?view=fly|mid|west|steps|east|boat|bridge|low|bird`，`?still` 停住镜头），代码 `design/huansha/main.ts`，零件在 `src/landmarks/huansha/`，主地图放置在 `src/landmarks/huanshaPlace.ts`。局部坐标：河中线 x=0，水面 y=0，岸顶 1.7 米，河宽 8 米，往南是 +z。
 
 设计稿 1（2026-12-14）：60 米样板，不进主地图。`fly` 机位离水 3.5 米沿河低飞。房子形制照城里别的河道的老照片，排列和尺寸 [推测]。
 
 本机测：生成 0.13–0.15 秒，约 9.3 万三角形，每帧多 43 次绘制（含倒影、阴影），低飞稳定 60 帧（无头浏览器封顶 60）。叠面检查 0。手机没测，主地图里的影响没测。
 
-![和老照片对比](../docs/figures/浣纱河-样板1-照片对比.jpg)
-![沿河低飞](../docs/figures/浣纱河-样板1-沿河低飞.jpg)
-![石拱桥](../docs/figures/浣纱河-样板1-石拱桥.jpg)
+v2（2026-12-14，huansha 分支）：斜桥南约 170 米进主地图，做法见 [CHANGELOG](../CHANGELOG.md#浣纱河约-1915)。
+
+![主地图前后对比](../docs/figures/浣纱河-主地图-前后对比.jpg)
+![主地图沿河低飞](../docs/figures/浣纱河-主地图-沿河低飞.jpg)
+![样板和老照片对比](../docs/figures/浣纱河-样板1-照片对比.jpg)
 
 
 ## 武林门（约 1915，杭州城北关）
