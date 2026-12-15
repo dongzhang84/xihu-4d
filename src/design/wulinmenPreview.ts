@@ -5,12 +5,13 @@ import { DEFAULT_TIME, parseLocalTime, sunPosition } from '../scene/sun';
 import { createWater } from '../scene/water';
 import { loadTiled } from '../scene/textures';
 import { createWulinmen, WLM } from '../landmarks/wulinmen';
+import { createWulinmenOutside } from '../landmarks/wulinmenOutside';
 import { installCoplanar } from './coplanarCheck';
 
 /**
  * 武林门设计稿预览页（design/wulinmen.html，2026-12-14），不进主场景。
  * 平地 + 城台城楼 + 两侧各 34 米城墙，城外（+x）一条护城河、过门一条石板路。城墙沿 z，+x 是城外。
- * ?view=photo（照 Turner 照片：城墙顶上、城里一侧斜看城楼）| inside（照"石拱桥"那张：城里地面看城楼背面）| front（城外正面）| side | bird | arch | plaque；?labels=0；?cam=x,y,z,tx,ty,tz
+ * ?view=photo（照 Turner 照片：城墙顶上、城里一侧斜看城楼）| inside（照"石拱桥"那张：城里地面看城楼背面）| front（城外正面）| side | bird | arch | plaque | bridge | pailou | outside；?labels=0；?cam=x,y,z,tx,ty,tz
  */
 const query = new URLSearchParams(location.search);
 const renderer = new THREE.WebGLRenderer({ antialias: true, logarithmicDepthBuffer: true, preserveDrawingBuffer: true });
@@ -59,7 +60,14 @@ scene.add(water.mesh);
   const bank = new THREE.MeshStandardMaterial({ color: '#4a463e', roughness: 1 });
   for (const sx of [19, 33]) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.6, 1.2, 160), bank); b.position.set(sx, -0.6, 0); scene.add(b); }
   const bed = new THREE.Mesh(new THREE.PlaneGeometry(14, 160).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#2c3128' })); bed.position.set(26, -1.1, 0); scene.add(bed);
-  const br = new THREE.Mesh(new THREE.BoxGeometry(15.2, 0.5, 4.4), wallMat); br.position.set(26, -0.2, 0); br.castShadow = br.receiveShadow = true; br.name = '护城河桥'; scene.add(br);
+  // 平桥换成城外那一片里的石拱桥（设计稿 7）
+}
+{ // 城外一片：石拱桥、牌坊、房子、棚子、竹排（设计稿 7，2026-12-14）
+  const out = createWulinmenOutside({ wallMat });
+  out.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined; if (m?.userData?.envScale !== undefined) { m.envMap = scene.environment; m.envMapIntensity = scene.environmentIntensity * m.userData.envScale; } });
+  scene.add(out);
+  const names: Record<string, number> = {}; let n = 0; out.traverse((o) => { if ((o as THREE.Mesh).isMesh) { n++; names[o.name || (o.parent?.name ?? '?')] = (names[o.name || (o.parent?.name ?? '?')] ?? 0) + 1; } });
+  (window as unknown as { __outside: unknown }).__outside = { meshes: n, names };
 }
 // 河槽里的地面要挖空：把地面中间那条河槽盖住的部分换成两块
 scene.getObjectByName('地面')!.visible = false;
@@ -84,7 +92,7 @@ const center = new THREE.Vector3(0, 10, 0);
 const sun = new THREE.DirectionalLight(0xfff1dc, 10.5);
 sun.position.copy(center).addScaledVector(atmo.sunDir, 600); sun.target.position.copy(center);
 sun.castShadow = true; sun.shadow.mapSize.set(4096, 4096);
-Object.assign(sun.shadow.camera, { left: -60, right: 60, top: 60, bottom: -60, near: 100, far: 1200 });
+Object.assign(sun.shadow.camera, { left: -90, right: 90, top: 90, bottom: -90, near: 100, far: 1200 });
 sun.shadow.camera.updateProjectionMatrix(); sun.shadow.bias = -0.0003; sun.shadow.normalBias = 0.03;
 scene.add(sun, sun.target);
 scene.add(new THREE.HemisphereLight(0x000000, 0x9a967f, 14));
@@ -93,11 +101,15 @@ const T = WLM.tai.h;
 const VIEWS: Record<string, [THREE.Vector3, THREE.Vector3]> = {
   photo: [V(34, T + 1.5, 30), V(0, T + 6.5, 0)], // 照 Turner "武林"照片：看得见匾，是对着城外一面（+x）；门在城墙西北角拐弯下面，人站在拐过去的北墙上斜看
   inside: [V(-42, 2, 14), V(0, T + 5, 0)], // 照"石拱桥"那张：城里地面看城楼背面
-  front: [V(55, 6, 0), V(0, T + 3, 0)],
+  front: [V(80, 6, 0), V(0, T + 3, 0)], // 设计稿 7：退到出城路上，牌坊、桥、城门一条线
   side: [V(30, 7, 48), V(0, T, 0)],
   bird: [V(48, 46, 52), V(0, 6, 0)],
   arch: [V(17, 2.2, 3), V(0, 3, 0)],
   plaque: [V(16, T + 10, 2), V(0, T + 9, 0)],
+  bridge: [V(44, 1.7, 17), V(8, 6, -1)], // 照 2067"Outside the gate"：对岸桥脚边看，桥在右、旧房在左、城楼在后
+  pailou: [V(-2, T + 1.6, 37), V(40, 6, -4)], // 照 2259：城墙顶上看，城楼在左、牌坊在右
+  paifang: [V(71, 2.5, 5), V(50, 5.5, 0)], // 牌坊近看
+  outside: [V(80, 22, 38), V(22, 3, 0)], // 城外一片鸟瞰
 };
 const setCam = (p: THREE.Vector3, t: THREE.Vector3) => { camera.position.copy(p); controls.target.copy(t); camera.lookAt(t); controls.update(); };
 const camArg = query.get('cam')?.split(',').map(Number);

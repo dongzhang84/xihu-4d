@@ -32,7 +32,7 @@ function stoneBlock(w: number, h: number, d: number, r = 0.03, step = 0.3): THRE
 
 /** 石面贴图（程序画，可平铺，2 米一张）：暖灰底、低频斑驳、细颗粒、从上往下变淡的雨水痕。只画一次 */
 let stoneTexCache: THREE.CanvasTexture | null = null;
-function stoneTexture(): THREE.CanvasTexture {
+export function stoneTexture(): THREE.CanvasTexture {
   if (stoneTexCache) return stoneTexCache;
   const N = 512, cv = document.createElement('canvas'); cv.width = cv.height = N;
   const g = cv.getContext('2d')!;
