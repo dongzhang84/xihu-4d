@@ -128,12 +128,16 @@ export function createWulinmen(o: WulinmenOpts): THREE.Group {
     plaque: '武林', woodColor: '#2f2620', wallColor: '#615a52', aged: 0.6, agedSeed: 113,
   });
   // 底层两头山墙是白墙（用户 12-14："城门楼一层侧面的两个是白色的……可以稍微做得旧一点，但得是白墙"；照片左边一层山墙也是白的）。
-  // 厅自带的山墙是深色，外面贴一层做旧白粉墙盖住：外皮比原山墙凸 8 厘米，前后缩进 5 厘米
+  // 厅自带的山墙是深色，外面贴一层做旧白粉墙盖住：外皮比原山墙凸 6 厘米
   {
-    const H1 = 3.0, y0 = 0.85, D = 7.6 - 0.1, t = 0.16;
-    const tex = agedWallTexture(171, 0.7, 0, 0.5); tex.wrapS = THREE.RepeatWrapping; tex.repeat.set(D / 6, 1);
+    /* 二层两头也是白墙（用户 12-14："如果三层的话，第二层的侧面也是白墙面"）。尺寸同 createHall：一层墙 0–3.0 米、半面阔 9；
+       二层每边缩 0.2（半面阔 8.8、半进深 3.6），墙脚在 3.0 + 0.75 − 0.05 = 3.7，高 2.7 */
+    const t = 0.12, tex = agedWallTexture(171, 0.7, 0, 0.5); tex.wrapS = THREE.RepeatWrapping; tex.repeat.set(7.5 / 6, 1);
     const pl = new THREE.MeshStandardMaterial({ map: tex, color: '#ebe6da', roughness: 0.97, userData: { envScale: 0.4 } });
-    for (const s of [-1, 1]) { const m = new THREE.Mesh(new THREE.BoxGeometry(t, H1, D).translate(s * (18 / 2 + 0.08 - t / 2), y0 + H1 / 2, 0), pl); m.name = '一层白山墙'; m.castShadow = m.receiveShadow = true; hall.add(m); }
+    const parts: THREE.BufferGeometry[] = [];
+    for (const [hx, D, y0, H] of [[9, 7.5, 0, 3.0], [8.8, 7.1, 3.7, 2.64]] as const)
+      for (const s of [-1, 1]) parts.push(new THREE.BoxGeometry(t, H, D).translate(s * (hx + 0.06 - t / 2 + 0.06), y0 + H / 2, 0));
+    const m = new THREE.Mesh(mergeGeometries(parts), pl); m.name = '白山墙（一、二层）'; m.castShadow = m.receiveShadow = true; hall.add(m);
   }
   hall.rotation.y = Math.PI / 2; // 厅的面阔（x）转到沿墙（z），正面（+z）转到城外（+x）
   hall.position.y = tai.h + 0.05;
