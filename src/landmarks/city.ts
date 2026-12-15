@@ -273,6 +273,7 @@ export async function createCity(d: CityData, c: {
         m.position.set(xo * (td / 2 - 1.2 - leaf / 2), y0 + PF + dh / 2, sz * (PW / 2 - 0.14));
         g.add(m);
       }
+      g.userData.gate = { y0, top: y0 + th, out: xo }; // 换专门城楼用（武林门，2026-12-14）：城台底、顶的高，城外在局部 x 的哪边
       if (gt.exists) { // 城楼：两层重檐（照片：钱塘门、清泰门城楼）[推测：尺寸]
         const hall = createHall({ width: 16, depth: 8, bays: 5, storeys: 2, storey1: 3.6, storey2: 3.0, upperInset: 0.6, skirtOver: 1.0, veranda: 0, roofOver: 1.1, roofHeight: 2.8, lift: 0.7, front: 'window', back: 'window', sillHeight: 1.0, aged: 0.4, agedSeed: 71 });
         hall.rotation.y = Math.PI / 2; // 厅的面阔（x）沿墙

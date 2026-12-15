@@ -479,8 +479,70 @@ def render(data):
         img.convert("RGB").save(outdir / fn, quality=80, optimize=True)
 
 
+# ---- 西北角按 1937 外邦图改（2026-12-14，用户定："可以"）----
+# 1937《二万分一杭州近傍图》（Stanford jk583dp9826）在原图上描城墙，用 data/geo/affine-1937.json 的 global 换算。
+# z −950 以南 1937 墙线和这里的骨架、今天的环城西路重合（钱塘门差 20 米）。往北 1937 的城墙往东北拐，
+# 门在 (622, −1430)，约 (830, −1608) 接上北墙。原来骨架顺着今天的环城西路画到 (275, −1560)，多画进一块三角，
+# 门放在今天叫"武林门"的公交站一带。今万向公园 (532, −1449)，1994 年"古武林门"碑在园内。图 docs/figures/武林门-配准-1937图与模型.png
+NW1937_WALL = [(484.9, -1029.4), (554.1, -1112.5), (588.7, -1162.8), (605.5, -1248.6), (610.1, -1335.1), (621.7, -1429.9),
+               (630.1, -1472.8), (647.2, -1524.0), (690.4, -1573.7), (742.6, -1597.0)]
+NW1937_JOIN = (830.0, -1608.5)   # 落在原北墙 (529.1,−1581.9)–(1026.5,−1625.9) 这一段上
+NW1937_GATE = (621.7, -1429.9)
+NW1937_RIVER = [(687.3, -1525.3), (708.5, -1486.1), (723.0, -1415.9), (730.6, -1328.8), (790.0, -1250.0)]  # 浣纱河北端：出城处、洗马桥（1937），再斜接回原来的中线 [推测]
+
+
+def _offset(pts, d, away_from=(1800.0, 0.0)):
+    """折线往城外平移 d 米（逐点取两边法线平均，朝离城中心远的一侧）"""
+    P = np.asarray(pts, float); out = []
+    for i in range(len(P)):
+        a = P[max(i - 1, 0)]; b = P[min(i + 1, len(P) - 1)]; t = (b - a) / np.linalg.norm(b - a); n = np.array([-t[1], t[0]])
+        if np.dot(P[i] + n - np.array(away_from), P[i] + n - np.array(away_from)) < np.dot(P[i] - n - np.array(away_from), P[i] - n - np.array(away_from)): n = -n
+        out.append(P[i] + n * d)
+    return [[round(float(x), 1), round(float(z), 1)] for x, z in out]
+
+
+def lane_frame(out):
+    """巷子网格的原点和范围（同 src/landmarks/cityStreets.ts：原点 = 城墙各点平均，u 沿城的主方向）"""
+    ring = np.array([p for w in out["wall"] for p in w["pts"]], float); o = ring.mean(0)
+    b = math.radians(out["extent"]["axis_bearing_deg"]); a = np.array([math.sin(b), -math.cos(b)]); q = np.array([math.cos(b), math.sin(b)])
+    u = (ring - o) @ a; v = (ring - o) @ q
+    return {"ox": round(float(o[0]), 3), "oz": round(float(o[1]), 3), "u0": round(float(u.min()), 3), "u1": round(float(u.max()), 3),
+            "v0": round(float(v.min()), 3), "v1": round(float(v.max()), 3),
+            "notes": "2026-12-14 西北角改墙前的城墙算出来的，固定住：改墙不让全城巷子网格挪动（cityStreets.ts 有它就用它）"}
+
+
+def nw1937(out):
+    if out.get("nw1937"): return out
+    out["lane_frame"] = lane_frame(out)
+    W = {w["name"]: w for w in out["wall"]}
+    west = W["西墙北段（钱塘门—武林门—西北角）"]; north = W["北墙（西北角—城东北角）"]
+    keep = [p for p in west["pts"] if p[1] > -1000]
+    west["pts"] = keep + [list(p) for p in NW1937_WALL] + [list(NW1937_JOIN)]
+    west["notes"] = (west.get("notes", "") + " 2026-12-14：z −1000 以北按 1937 外邦图改（原来顺今环城西路画到西北角 (275, −1560)，不对）").strip()
+    north["pts"] = [list(NW1937_JOIN)] + [p for p in north["pts"] if p[0] > NW1937_JOIN[0]]
+    for w in (west, north): w["length_m"] = round(poly_len(np.array(w["pts"])))
+    for g in out["gates"]:
+        if g["name"] == "武林门":
+            g.update(x=NW1937_GATE[0], z=NW1937_GATE[1], confidence="中", source="1937《二万分一杭州近傍图》（Stanford jk583dp9826）",
+                     notes="北关门。1937 外邦图门在西墙北端、西北角转弯下面约 110 米，门洞朝西，门外西护城河。今万向公园离这里 90 米，1994 年“古武林门”碑在园内。原来按 1915 日本铁道院图放在 (322, −1210)，那是今天的“武林门”公交站一带。照片 武林门城楼与贞节牌坊_UMN_1913-1925")
+    for g in out["gates"]:
+        if g["name"] in ("武林门", "武林水门"): lat, lon = from_local(g["x"], g["z"]); g["lat"], g["lon"] = round(lat, 6), round(lon, 6)
+    C = {c["name"]: c for c in out["canals"]}
+    # 浣纱河这次不动：它排在河道表中间，改中线会让后面几条河的河街随机数全变（全城院落跟着重排）。
+    # 1937 图上它在武林门北边约 100 米出城（NW1937_RIVER），以后单独做（用 drawFrom 那样只改画法、不改中线）
+    wm = C["西护城河（名称待查，今古新河一线）"]; nm = C["北护城河"]
+    wm["pts"] = [p for p in wm["pts"] if p[1] > -1000] + _offset(NW1937_WALL + [NW1937_JOIN], 35)
+    wm["notes"] += " 2026-12-14：z −1000 以北跟着 1937 城墙改，仍贴墙外 35 米"
+    j = _offset([NW1937_WALL[-1], NW1937_JOIN, (1026.5, -1625.9)], 56)[1]
+    nm["pts"] = [j] + [p for p in nm["pts"] if p[0] > NW1937_JOIN[0] + 50]
+    out["nw1937"] = "2026-12-14 西北角按 1937 外邦图改过（tools/city_1915.py nw1937）"
+    return out
+
+
 def main():
     cmd = sys.argv[1] if len(sys.argv) > 1 else "all"
+    if cmd == "nw1937":  # 只改西北角，不重跑 build（build 会丢掉后来手补的西护城河等）
+        f = GEO / "city-1915.json"; d = json.loads(f.read_text()); f.write_text(json.dumps(nw1937(d), ensure_ascii=False, indent=1)); print(d["nw1937"]); return
     if cmd == "fit":
         for k, t in transforms().items():
             r = t.report()

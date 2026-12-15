@@ -57,7 +57,7 @@
 | 雷峰夕照寺（约 1915，塔北脚湖岸） | [xizhaosi.html](xizhaosi.html) | 共 5 版（设计页 3 轮、主地图地基、盖房子，最近 2026-12-06）；主地图 v5 | — | [雷峰夕照寺](../docs/research/雷峰夕照寺.md) |
 | 小有天园（约 1915，残园，净慈寺西） | [xiaoyoutian.html](xiaoyoutian.html) | v6 地面变清楚（2026-12-14，待审） | — | [小有天园](../docs/research/小有天园.md) |
 | 蕉石鸣琴（约 1915，丁家山东北脚荒坡） | [jiaoshi.html](jiaoshi.html) | v5 近景帧率（2026-12-14，待审） | — | [丁家山](../docs/research/丁家山.md) |
-| 武林门（约 1915，杭州城北关） | [wulinmen.html](wulinmen.html) | 设计稿 3（2026-12-14，待审） | — | [武林门](../docs/research/武林门.md) |
+| 武林门（约 1915，杭州城北关） | [wulinmen.html](wulinmen.html) | v4 进主地图（2026-12-14，待审） | — | [武林门](../docs/research/武林门.md) |
 | 三生石（下天竺寺后，约 1915） | [sanshengshi.html](sanshengshi.html) | 共 4 版（设计页、地基、主地图逐轮算，最近 2026-12-05）；主地图 v4 | — | — |
 | 之江大学（Hangchow Christian College，约 1915） | [zhijiang.html](zhijiang.html) | **已进主场景（2026-12-06）**，设计稿 4 + 主地图地基、江岸、盖楼 3 轮 | — | [之江大学](../docs/research/之江大学.md) |
 | 城站（杭州站，1910 落成、1937 炸毁） | [chengzhan.html](chengzhan.html) | v5：主地图全套（2026-12-06） | — | [城站](../docs/research/城站.md) |

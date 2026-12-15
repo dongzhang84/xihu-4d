@@ -26,6 +26,8 @@ export interface WulinmenOpts {
   wings?: boolean;
   /** 墙面藤草（Liddell 水彩的荒旧感） */
   weeds?: boolean;
+  /** 只要城楼和藤草（主地图：城台、门扇用杭州城通用城门那一份，尺寸相同，2026-12-14） */
+  towerOnly?: boolean;
 }
 
 /** 条石贴图坐标：竖面 u 沿墙（x + z）、v 按高，水平面按水平铺，一块 4 米（同 city.ts） */
@@ -84,7 +86,7 @@ export function createWulinmen(o: WulinmenOpts): THREE.Group {
   const stoneParts: THREE.BufferGeometry[] = [];
 
   // ---- 城台：正面轮廓（沿墙 z × 高）挖拱形门洞，沿 x 挤出（门洞是真的通道） ----
-  {
+  if (!o.towerOnly) {
     const sh = new THREE.Shape();
     sh.moveTo(-tai.w / 2, -1); sh.lineTo(tai.w / 2, -1); sh.lineTo(tai.w / 2, tai.h); sh.lineTo(-tai.w / 2, tai.h); sh.lineTo(-tai.w / 2, -1);
     const hole = new THREE.Path();
@@ -96,7 +98,7 @@ export function createWulinmen(o: WulinmenOpts): THREE.Group {
     for (const sx of [1, -1]) { const b = new THREE.BoxGeometry(0.5, 0.7, tai.w).translate(sx * (tai.d / 2 - 0.25), tai.h + 0.35, 0).toNonIndexed(); stoneUV(b); stoneParts.push(b); }
   }
   // ---- 两侧城墙（梯形断面 + 城外一侧垛墙和垛子），沿 z 各一段 ----
-  if (o.wings !== false) {
+  if (o.wings !== false && !o.towerOnly) {
     for (const sz of [1, -1]) {
       const z0 = sz * (tai.w / 2 - 0.5), z1 = sz * (tai.w / 2 + wall.len);
       const sh = new THREE.Shape(); // 断面（x, y），城外 +x
@@ -108,10 +110,10 @@ export function createWulinmen(o: WulinmenOpts): THREE.Group {
       for (let t = 0.6; t + merlon.len < L; t += merlon.len + merlon.gap) { const zc = Math.min(z0, z1) + t + merlon.len / 2; const m = new THREE.BoxGeometry(merlon.t, merlon.h, merlon.len).translate(wall.top / 2 - 0.25 - 0.06, wall.h + wall.para + merlon.h / 2, zc).toNonIndexed(); stoneUV(m); stoneParts.push(m); }
     }
   }
-  const stone = new THREE.Mesh(mergeGeometries(stoneParts), o.wallMat); stone.name = '城台城墙'; stone.castShadow = stone.receiveShadow = true; grp.add(stone);
+  if (stoneParts.length) { const stone = new THREE.Mesh(mergeGeometries(stoneParts), o.wallMat); stone.name = '城台城墙'; stone.castShadow = stone.receiveShadow = true; grp.add(stone); }
 
   // ---- 门洞：两扇木门，白天开着，装在城外那头往里 1.2 米，门扇转到贴着门洞两侧 ----
-  {
+  if (!o.towerOnly) {
     const doorWood = new THREE.MeshStandardMaterial({ color: '#4a3424', roughness: 0.9, userData: { envScale: 0.4 } });
     const dh = arch.spring + arch.w / 2 - 0.6, leaf = arch.w / 2 - 0.05;
     const fixed = [-1, 1].map((sz) => new THREE.BoxGeometry(leaf, dh, 0.12).translate(tai.d / 2 - 1.2 - leaf / 2, dh / 2 + 0.05, sz * (arch.w / 2 - 0.14))); // 门扇顺着门洞贴侧壁

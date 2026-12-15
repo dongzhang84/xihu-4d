@@ -79,6 +79,7 @@ import { placeSanshengshi } from './landmarks/sanshengshiPlace';
 import { placeXizhaosi } from './landmarks/xizhaosiPlace';
 import { placeXiaoyoutian, prefetchXiaoyoutianGround } from './landmarks/xiaoyoutianPlace';
 import { placeJiaoshi } from './landmarks/jiaoshiPlace';
+import { createWulinmen } from './landmarks/wulinmen';
 import { placeZhijiang } from './landmarks/zhijiangPlace';
 import { placeHubinParkSliced, inHubinPark, hubinReserve } from './landmarks/hubinPlace';
 import { placeWushan, wushanReserve } from './landmarks/wushanPlace';
@@ -1996,6 +1997,17 @@ async function build() {
     scene.add(city);
     hooks?.onAdded?.(); // 城的底子放进场景了：电脑上这时才拿掉简化的城（12-11 第 7 步，第三方：等的时候东岸别空着）
     citySurfaceAt = city.userData.surfaceAt;
+    // 武林门换专门的城楼（2026-12-14 用户："我要尽快拿到 3D 的那个模型"）：通用城门的城台、门扇照用（尺寸同设计稿），只把通用城楼藏掉、换上 design/wulinmen.html 的城楼和藤草。
+    // 杭州城的底稿不动（改底稿会让全城院落重排）。门还在原来的位置，按 1937 图挪位置另做。?nowlm 用回通用城楼
+    if (!query.has('nowlm')) {
+      const g0 = city.getObjectByName('武林门'), gi = g0?.userData.gate as { y0: number; top: number; out: number } | undefined;
+      if (g0 && gi) {
+        for (const ch of g0.children) if (ch instanceof THREE.Group) ch.visible = false; // 通用城楼（createHall 的组）
+        const wl = createWulinmen({ wallMat: cityWall, towerOnly: true });
+        wl.position.y = gi.y0; wl.rotation.y = gi.out > 0 ? 0 : Math.PI; /* 设计稿 +x 是城外 */ g0.add(wl);
+        wl.traverse((o) => { if (!(o instanceof THREE.Mesh)) return; for (const m of Array.isArray(o.material) ? o.material : [o.material]) if (m instanceof THREE.MeshStandardMaterial && m.userData.envScale !== undefined) { m.envMap = scene.environment; m.envMapIntensity = scene.environmentIntensity * m.userData.envScale; } });
+      }
+    }
     (window as unknown as { __cityPlan: unknown }).__cityPlan = cityTape?.mode === 'record' ? cityTape.export(__CITY_PLAN_KEY__, cityCtx) : { used: !!cityTape && !city.userData.tapeFailed, why: !cityTape ? '没有可用的记录' : city.userData.tapeFailed || '' }; // tools/city-plan.mjs 取录好的；平时看用没用上
     // 城里各处先登记、再按顺序做（2026-12-07：?stream 时用户点了哪处，先做哪处；不加开关时照原顺序，每处之前让一帧，同原来）
     const items: { name: string; deps: string[]; run: () => Promise<void>; done: boolean }[] = [];
@@ -2895,6 +2907,8 @@ async function build() {
     // 鼓楼：御街北边上空往南看城台、门洞（1933 照片的方向，12-06 打地基）
     { name: '鼓楼', x: 1943.5, z: 2293.7, radius: 50,
       view: { position: V(1943.1, 36, 2248.3), target: V(1943.5, 14.6, 2293.7) } },
+    { name: '武林门', x: 388, z: -1229, radius: 40, // 2026-12-14 换专门城楼（还在通用城门的老位置，按 1937 图挪位置另做）
+      view: { position: V(328, 24, -1192), target: V(388, 15, -1229) } },
     { name: '胡雪岩宅', x: 2044, z: 2370, radius: 80, // 按钮名（12-06 用户："tab 胡雪岩故居改成胡雪岩宅"）
       view: { position: V(2078, 75, 2463), target: V(2040, 9, 2368) } },
     { name: '吴山', x: 1270, z: 2500, radius: 150,
