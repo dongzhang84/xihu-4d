@@ -158,6 +158,7 @@ export async function placeLiuzhuang(D: LiuData, terrain: { mesh: THREE.Mesh; me
     na.needsUpdate = true;
   };
   restoreNormals(); grp.userData.restoreNormals = restoreNormals;
+  grp.userData.shownAt = shown; // 大图里看得见的地面高（局部地面铺了的格子读局部地面，没铺的读主地形）；蕉石鸣琴在丁家山脚按它放（2026-12-14）
   { const lp = (grp.children[0] as THREE.Mesh).geometry.getAttribute('position') as THREE.BufferAttribute;
     grp.userData.surfaceAt = (x: number, z: number) => { // 相机限高用
       const fi = (x - X0) / CELL, fj = (z - Z0) / CELL; if (fi < 0 || fj < 0 || fi >= NX || fj >= NZ) return NaN;

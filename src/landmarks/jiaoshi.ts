@@ -89,11 +89,8 @@ function wildGroundTexture(R: number): THREE.CanvasTexture {
   for (let k = 0; k < 160; k++) { const x = rnd() * S, y = rnd() * S, r = 12 + rnd() * 50, gr = g.createRadialGradient(x, y, 0, x, y, r), pick = rnd(); const col = pick < 0.4 ? '74,66,42' : pick < 0.75 ? '54,64,34' : pick < 0.9 ? '96,84,56' : '40,36,26'; gr.addColorStop(0, `rgba(${col},0.55)`); gr.addColorStop(1, `rgba(${col},0)`); g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2); }
   for (let k = 0; k < 2600; k++) { const x = rnd() * S, y = rnd() * S, v = 0.6 + rnd() * 0.7; g.fillStyle = rnd() < 0.5 ? `rgba(${Math.round(128 * v)},${Math.round(98 * v)},${Math.round(58 * v)},0.6)` : `rgba(${Math.round(70 * v)},${Math.round(60 * v)},${Math.round(40 * v)},0.6)`; g.beginPath(); g.ellipse(x, y, 1.5 + rnd() * 2.5, 0.8 + rnd() * 1.2, rnd() * 3, 0, 7); g.fill(); } // 落叶
   for (let k = 0; k < 900; k++) { const x = rnd() * S, y = rnd() * S, a = rnd() * 3.14, l = 3 + rnd() * 8; g.strokeStyle = `rgba(${150 + rnd() * 40},${136 + rnd() * 30},${90 + rnd() * 20},0.45)`; g.lineWidth = 0.8; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke(); } // 枯草茎
-  g.globalCompositeOperation = 'destination-in'; // 边缘按半径淡出
-  const m = g.createRadialGradient(S / 2, S / 2, S * 0.3, S / 2, S / 2, S / 2); m.addColorStop(0, 'rgba(0,0,0,1)'); m.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = m; g.fillRect(0, 0, S, S);
-  g.globalCompositeOperation = 'source-over';
   void R;
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; // 平铺，一张 8 米；淡出交给顶点透明度
 }
 
 /** 截干老树：直、高，树干上一段段瘤节（截干后萌出的"拳头"），顶上几根细枝、稀疏的叶子 */
@@ -267,17 +264,17 @@ export function createJiaoshi(o: { ground: (x: number, z: number) => number; fou
     mesh(mergeGeometries(parts), slab, '八角亭残台基');
     L('八角亭残台基 [推测]', O.x, top + 3.5, O.z);
   }
-  // ---- 荒坡地面：贴地薄地皮（高 5 厘米），中间实、边缘透明；蕉石一块、八角亭残台基一块 ----
-  const groundTex = wildGroundTexture(0);
-  const patch = (cx: number, cz: number, R: number) => {
-    const step = 1, n = Math.round((2 * R) / step), pos: number[] = [], uv: number[] = [], idx: number[] = [];
-    for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) { const x = cx - R + i * step, z = cz - R + j * step; pos.push(x, G(x, z) + 0.05, z); uv.push(i / n, j / n); }
-    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const x = cx - R + (i + 0.5) * step, z = cz - R + (j + 0.5) * step; if (Math.hypot(x - cx, z - cz) > R || G(x, z) < 0.3) continue; const a = j * (n + 1) + i, b = a + 1, c = a + n + 1, e = c + 1; idx.push(a, c, b, b, c, e); }
-    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx); geo.computeVertexNormals();
-    const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: groundTex, transparent: true, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+  // ---- 荒坡地面：一整块贴地薄地皮（高 5 厘米），贴图 8 米一张平铺；淡出用顶点透明度，蕉石一圈、八角台一圈两个圆取大的（原来两块各自淡出，重叠处出一块亮三角） ----
+  {
+    const O = JS.octagon, R1 = JS.wildR + 6, R2 = 14, x0 = -R1, x1 = R1, z0 = Math.min(-R1, O.z - R2), z1 = R1, xs = Math.min(x0, O.x - R2), step = 1;
+    const nx = Math.round((x1 - xs) / step), nz = Math.round((z1 - z0) / step), pos: number[] = [], uv: number[] = [], col: number[] = [], idx: number[] = [], al: number[] = [];
+    const fade = (d: number, r: number) => { const t = Math.max(0, Math.min(1, (1 - d / r) / 0.45)); return t * t * (3 - 2 * t); };
+    for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) { const x = xs + i * step, z = z0 + j * step, a = Math.max(fade(Math.hypot(x, z), R1), fade(Math.hypot(x - O.x, z - O.z), R2)); pos.push(x, G(x, z) + 0.05, z); uv.push(x / 8, -z / 8); col.push(1, 1, 1, a); al.push(a); }
+    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const a = j * (nx + 1) + i, b = a + 1, c = a + nx + 1, e = c + 1; if (al[a] + al[b] + al[c] + al[e] === 0) continue; idx.push(a, c, b, b, c, e); }
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 4)); geo.setIndex(idx); geo.computeVertexNormals();
+    const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: wildGroundTexture(0), vertexColors: true, transparent: true, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
     m.name = '荒坡地面'; m.receiveShadow = true; m.renderOrder = -1; grp.add(m);
-  };
-  patch(0, 0, JS.wildR + 6); patch(JS.octagon.x, JS.octagon.z, 14);
+  }
   grp.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined; if (m && m.userData.envScale === undefined) m.userData.envScale = 0.4; }); // 叶、树皮、地皮天光都压一档，不然被天空冲成灰白
   return grp;
 }

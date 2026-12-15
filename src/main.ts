@@ -78,6 +78,7 @@ import { placeBeigaofeng } from './landmarks/beigaofengPlace';
 import { placeSanshengshi } from './landmarks/sanshengshiPlace';
 import { placeXizhaosi } from './landmarks/xizhaosiPlace';
 import { placeXiaoyoutian, prefetchXiaoyoutianGround } from './landmarks/xiaoyoutianPlace';
+import { placeJiaoshi } from './landmarks/jiaoshiPlace';
 import { placeZhijiang } from './landmarks/zhijiangPlace';
 import { placeHubinParkSliced, inHubinPark, hubinReserve } from './landmarks/hubinPlace';
 import { placeWushan, wushanReserve } from './landmarks/wushanPlace';
@@ -2771,6 +2772,15 @@ async function build() {
     const xyt = await placeXiaoyoutian(terrain, [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])], { foundation: query.has('xytfoundation') });
     xyt.traverse((o) => { if (!(o instanceof THREE.Mesh)) return; for (const m of Array.isArray(o.material) ? o.material : [o.material]) if (m instanceof THREE.MeshStandardMaterial && m.userData.envScale !== undefined && !m.envMap) { m.envMap = scene.environment; m.envMapIntensity = scene.environmentIntensity * m.userData.envScale; } }); // 天光按比例降（同 setupEnvScale：后台段加进来，赶不上那一次）
     scene.add(xyt); console.log('[小有天园] 改格点', xyt.userData.terrainChanged, '清树', xyt.userData.vegHidden);
+  });
+
+  // 蕉石鸣琴（约 1915，丁家山东北脚荒坡；12-14 用户审过 design/jiaoshi.html 设计稿 2："首先建立地基"）：jiaoshiPlace.ts。
+  // v3 地基：石壁、蕉屏、石床石几、残磴道、方亭台基、八角亭残台基、荒坡地皮；树、藤、灌木细竹、亭身后放。?jsfull 看全套，?nojs 对照
+  await seg('蕉石鸣琴', async () => {
+    if (query.has('nojs')) return;
+    const js = placeJiaoshi(terrain, [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])], { foundation: !query.has('jsfull'), shownAt: liuzhuang.userData.shownAt as ((x: number, z: number) => number) | undefined });
+    js.traverse((o) => { if (!(o instanceof THREE.Mesh)) return; for (const m of Array.isArray(o.material) ? o.material : [o.material]) if (m instanceof THREE.MeshStandardMaterial && m.userData.envScale !== undefined && !m.envMap) { m.envMap = scene.environment; m.envMapIntensity = scene.environmentIntensity * m.userData.envScale; } });
+    scene.add(js); console.log('[蕉石鸣琴] 清树', js.userData.vegHidden);
   });
 
   // 夕照山"着色为主"（2026-12-14 用户："雷峰塔下的山现在还是毛坯山"，"照宝石山的办法做"，"树写意、象征性弄弄就行了"）：

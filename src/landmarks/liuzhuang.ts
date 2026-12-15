@@ -407,14 +407,7 @@ export function* liuzhuangSteps(d: LiuData, c: LiuCtx): Generator<void, THREE.Gr
   d.bamboo.forEach(([x, z], k) => { const { trunk, leaves } = buildSpeciesTree('bamboo', 3500 + k * 13, { height: 6.5 + (k % 3) }); const t = new THREE.Group(); t.add(new THREE.Mesh(trunk, culmMat), new THREE.Mesh(leaves, bLeaf)); t.position.set(x, Y(x, z) - 0.05, z); t.traverse((o) => { if (o instanceof THREE.Mesh) o.castShadow = true; }); grp.add(t); });
 
   yield;
-  // ---- 蕉石鸣琴：丁家山东北麓一道石壁 + 立石"蕉屏"（1911 照片是荒坡老树；康有为题字 1920 年才有，不做） ----
-  { const J = d.jiaoshi, rockMat = new THREE.MeshStandardMaterial({ color: '#6b675d', roughness: 1, flatShading: true });
-    const g = new THREE.IcosahedronGeometry(1, 2), p = g.getAttribute('position');
-    for (let k = 0; k < p.count; k++) { const x = p.getX(k), y = p.getY(k), z = p.getZ(k), n = 1 + 0.18 * Math.sin(x * 5.1 + y * 3.3) * Math.cos(z * 4.7); p.setXYZ(k, x * 4 * n, y * 2.2 * n + 1.2, z * 1.6 * n); }
-    g.computeVertexNormals();
-    const wallR = new THREE.Mesh(g, rockMat); wallR.position.set(J.x, G(J.x, J.z) - 0.6, J.z); wallR.rotation.y = 0.6; add(wallR, '蕉石鸣琴石壁');
-    const screen = new THREE.Mesh(new THREE.BoxGeometry(1.6, 2.4, 0.35, 4, 6, 1), rockMat); { const q = screen.geometry.getAttribute('position'); for (let k = 0; k < q.count; k++) q.setX(k, q.getX(k) * (1 - 0.25 * Math.abs(q.getY(k)) / 1.2)); screen.geometry.computeVertexNormals(); }
-    screen.position.set(J.x + 3.2, G(J.x + 3.2, J.z + 3) + 1.1, J.z + 3); screen.rotation.y = 0.6; add(screen, '蕉屏'); }
+  // 蕉石鸣琴原来在这里放一块圆石、一块小石板；2026-12-14 起单独做成景点（landmarks/jiaoshi.ts、jiaoshiPlace.ts），这里不再放
   return grp;
 }
 
