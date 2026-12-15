@@ -13,6 +13,7 @@
 //   --blocks：打印每块（scene 直接子物件）的网格数、材质对象数、材质参数种类
 //   --thr 4：CPU 放慢几倍（普通电脑模拟，2026-12-08 Part VII），加载完以后才放慢（加载时间用 tools/loadtime.mjs 量），--thrload 从一开始就放慢
 //   --size 1366x768：窗口大小。档位用网址指定（--url '...?quality=mid'）。倒影、阴影各占多少：网址加 dbg=norefl / noshadow / none
+//   --toggle 'JS 表达式（用 v）' [--rounds 4]：每个机位在同一页面里把 v 设成 true / false 交替量 3 秒，轮数 rounds，各取平均（12-15 加：分开打开页面量，机器发热、别的程序抢显卡会把差别盖掉。例：--toggle '__wlmOut.group.visible = v'）
 //   --byblock：每个机位一帧里绘制次数按“哪一遍（主画面 / 阴影 / 倒影）× 哪一块”分，列前 12
 // 默认无头 Chrome + Metal，窗口 1728×1000、两倍像素（和用户的 Retina 笔记本一样）。
 import { spawn } from 'node:child_process';
@@ -147,6 +148,16 @@ for (const n of views) {
   const first = await ev(`new Promise((res) => { const l = __xihu.landmarks.find((x) => x.name === ${JSON.stringify(n)}); const v = l ? l.view : { position: [700, 2200, 3000], target: [-600, 0, 1300] }; const a = performance.now(); __xihu.setCam(v.position, v.target); requestAnimationFrame(() => requestAnimationFrame(() => res(Math.round(performance.now() - a)))); })`);
   if (flag('profile')) { await send('Profiler.enable'); await send('Profiler.setSamplingInterval', { interval: 200 }); await send('Profiler.start'); }
   const f = await ev(`new Promise((res) => { const d = []; let last = performance.now(); const end = last + 3000; const step = () => { __xihu.invalidate(); const n = performance.now(); d.push(n - last); last = n; if (n < end) requestAnimationFrame(step); else { d.shift(); d.sort((a, b) => a - b); res({ fps: +(1000 * d.length / 3000).toFixed(1), p50: +d[d.length >> 1].toFixed(1), max: Math.round(d[d.length - 1]) }); } }; requestAnimationFrame(step); })`);
+  if (opt('toggle')) {
+    const R = +opt('rounds', '4'), acc = { true: [], false: [] };
+    for (let k = 0; k < R; k++) for (const v of k % 2 ? [false, true] : [true, false]) {
+      await ev(`(() => { const v = ${v}; ${opt('toggle')}; __xihu.invalidate(); })()`); await sleep(800);
+      acc[v].push(await ev(`new Promise((res) => { const d = []; let last = performance.now(); const end = last + 3000; const step = () => { __xihu.invalidate(); const n = performance.now(); d.push(n - last); last = n; if (n < end) requestAnimationFrame(step); else { d.shift(); d.sort((a, b) => a - b); res({ fps: +(1000 * d.length / 3000).toFixed(1), p50: +d[d.length >> 1].toFixed(1), max: Math.round(d[d.length - 1]) }); } }; requestAnimationFrame(step); })`));
+    }
+    const avg = (a, k) => +(a.reduce((x, y) => x + y[k], 0) / a.length).toFixed(1);
+    console.log(`   开关对照 ${n}（${R} 轮，交替）：开 帧率 ${acc.true.map((x) => x.fps).join(' / ')} 平均 ${avg(acc.true, 'fps')}、中位 ${avg(acc.true, 'p50')} ms · 关 帧率 ${acc.false.map((x) => x.fps).join(' / ')} 平均 ${avg(acc.false, 'fps')}、中位 ${avg(acc.false, 'p50')} ms · 开比关 ${(100 * (avg(acc.true, 'fps') / avg(acc.false, 'fps') - 1)).toFixed(1)}%`);
+    await ev(`(() => { const v = true; ${opt('toggle')}; })()`);
+  }
   if (flag('profile')) {
     const { result } = await send('Profiler.stop'); const p = result.profile, by = new Map(p.nodes.map((x) => [x.id, x])), self = new Map(); let tot = 0;
     for (let k = 0; k < p.samples.length; k++) { const nd = by.get(p.samples[k]), dt = (p.timeDeltas[k + 1] ?? 0) / 1000; tot += dt; const key = `${nd.callFrame.functionName || '(匿名)'} ${nd.callFrame.url.split('/').pop()}:${nd.callFrame.lineNumber + 1}`; self.set(key, (self.get(key) ?? 0) + dt); }

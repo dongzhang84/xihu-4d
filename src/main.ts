@@ -1040,7 +1040,7 @@ async function build() {
     '蒋庄': '花港观鱼、玉带桥、金沙堤', '花港观鱼': '花港观鱼、玉带桥、金沙堤', '玉带桥': '花港观鱼、玉带桥、金沙堤', '钱王祠': '柳浪闻莺',
     '文澜阁': '孤山公园', '浙江图书馆': '孤山公园', '冯小青墓': '孤山路', '孤山': '孤山路', '净慈寺': '净慈寺外、清树', '张公祠': '张公祠·房子',
     '上天竺': '三天竺', '中天竺': '三天竺', '下天竺': '三天竺', '天竺香道': '三天竺', // 三座寺等香道一起放进场景，点哪座都补到香道
-    '鼓楼': '杭州城', '胡雪岩宅': '杭州城', '吴山': '杭州城', '城站': '杭州城', '铁路': '杭州城', '艮山门站': '杭州城', '南星桥站': '杭州城', '胡庆余堂': '杭州城', '湖滨公园': '杭州城',
+    '鼓楼': '杭州城', '胡雪岩宅': '杭州城', '吴山': '杭州城', '城站': '杭州城', '铁路': '杭州城', '艮山门站': '杭州城', '南星桥站': '杭州城', '胡庆余堂': '杭州城', '湖滨公园': '杭州城', '武林门': '杭州城', // 武林门 12-15 补（手机上漏了，点了只看到一段城墙）
   };
   /** 点标签时调：?stream 下那个景点还没补就插到最前面先补（第一帧以后才接上） */
   let jumpTo: (name: string) => void = () => {};
@@ -2022,9 +2022,10 @@ async function build() {
             roadMat: (city.userData.streets as { dirtMaterial?: THREE.Material } | undefined)?.dirtMaterial /* 城里巷子那份土路材质（路上给了顶点色和米制贴图坐标） */, houseWall: '#dcd7cc', houseAged: 0.45 });
           g0.remove(tmp);
           outG.rotation.y = wl.rotation.y; g0.add(outG);
-          outG.traverse((q) => { if (/^(竹排|晾的衣服|河埠头|棚柱晾竿|牌坊斗拱|草棚顶)$/.test(q.name)) { q.userData.noCastShadow = true; q.castShadow = false; } }); // 小件不投影（12-15 普通电脑帧率：每个网格要在主画面、阴影几层、护城河倒影里各画一次）
+          outG.traverse((q) => { if (/^(竹排|晾的衣服|河埠头|棚柱晾竿|牌坊斗拱|草棚顶)$/.test(q.name)) { q.userData.noCastShadow = true; q.castShadow = false; } });
+          outG.traverse((q) => { if ((q as THREE.Mesh).isMesh) q.layers.set(HOUSE_LAYER); }); // 和城里院落一样只进最近一层级联阴影（12-15 高配：四层都画时帧率掉约两成） // 小件不投影（12-15 普通电脑帧率：每个网格要在主画面、阴影几层、护城河倒影里各画一次）
           outG.traverse((q) => { if (!(q instanceof THREE.Mesh)) return; for (const m of Array.isArray(q.material) ? q.material : [q.material]) if (m instanceof THREE.MeshStandardMaterial && m.userData.envScale !== undefined) { m.envMap = scene.environment; m.envMapIntensity = scene.environmentIntensity * m.userData.envScale; } });
-          (window as unknown as { __wlmOut: unknown }).__wlmOut = { moat: mo, waterY: wy };
+          (window as unknown as { __wlmOut: unknown }).__wlmOut = { moat: mo, waterY: wy, group: outG }; // group：测帧率时同一页面里开关对照
           // 门里一小片院落转到和进城的石板路平行（12-14 用户："城墙后面至少在一个局部区域里面，它应该按照武林门通出来的这条石头路来排布，而不是跟另外一条路平行"）。
           // 不重新生成（会全城重排）：院落、小屋是 InstancedMesh，同一个院落在墙、瓦、门、院子几块里矩阵一样；在这一片里的，原地绕自己中心转到最近的"顺路"朝向
           const [dx0, dz0] = mo.dir, gx = g0.position.x, gz = g0.position.z, phi = Math.atan2(dx0, dz0), q90 = Math.PI / 2;
