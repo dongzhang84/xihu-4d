@@ -2022,6 +2022,7 @@ async function build() {
             roadMat: (city.userData.streets as { dirtMaterial?: THREE.Material } | undefined)?.dirtMaterial /* 城里巷子那份土路材质（路上给了顶点色和米制贴图坐标） */, houseWall: '#dcd7cc', houseAged: 0.45 });
           g0.remove(tmp);
           outG.rotation.y = wl.rotation.y; g0.add(outG);
+          outG.traverse((q) => { if (/^(竹排|晾的衣服|河埠头|棚柱晾竿|牌坊斗拱|草棚顶)$/.test(q.name)) { q.userData.noCastShadow = true; q.castShadow = false; } }); // 小件不投影（12-15 普通电脑帧率：每个网格要在主画面、阴影几层、护城河倒影里各画一次）
           outG.traverse((q) => { if (!(q instanceof THREE.Mesh)) return; for (const m of Array.isArray(q.material) ? q.material : [q.material]) if (m instanceof THREE.MeshStandardMaterial && m.userData.envScale !== undefined) { m.envMap = scene.environment; m.envMapIntensity = scene.environmentIntensity * m.userData.envScale; } });
           (window as unknown as { __wlmOut: unknown }).__wlmOut = { moat: mo, waterY: wy };
           // 门里一小片院落转到和进城的石板路平行（12-14 用户："城墙后面至少在一个局部区域里面，它应该按照武林门通出来的这条石头路来排布，而不是跟另外一条路平行"）。
@@ -2050,6 +2051,8 @@ async function build() {
             .filter((r) => r.pts.some(([x, z]) => Math.hypot(x - gx, z - gz) < 220));
           const segD = (x: number, z: number, ax: number, az: number, bx: number, bz: number) => { const dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L2)); return Math.hypot(ax + t * dx - x, az + t * dz - z); };
           const onRoad = (x: number, z: number) => roads.some((r) => { for (let k = 1; k < r.pts.length; k++) if (segD(x, z, r.pts[k - 1][0], r.pts[k - 1][1], r.pts[k][0], r.pts[k][1]) < r.width / 2 + 0.3) return true; return false; });
+          // 用户点名不转的（12-15：土巷边一列三个院落，靠石板路口的那个保持转正，后面两个转回原样）。城布局录在 city-plan.json，位置不变
+          const KEEP: [number, number][] = [[424.8, -1272.9], [428.3, -1293.3]];
           const newYaw = new Map<string, number>(); let kept = 0;
           for (const [key, f] of foot) {
             f.m.decompose(pp, qq, sc); eu.setFromQuaternion(qq, 'YXZ');
@@ -2057,16 +2060,17 @@ async function build() {
             const q1 = new THREE.Quaternion().setFromEuler(new THREE.Euler(eu.x, y1, eu.z, 'YXZ')), m1 = new THREE.Matrix4().compose(pp, q1, sc);
             let hit = false;
             for (let x = f.x0; x <= f.x1 + 1e-6 && !hit; x += Math.max(0.5, (f.x1 - f.x0) / Math.ceil(f.x1 - f.x0))) for (let z = f.z0; z <= f.z1 + 1e-6 && !hit; z += Math.max(0.5, (f.z1 - f.z0) / Math.ceil(f.z1 - f.z0))) { const w = new THREE.Vector3(x, 0, z).applyMatrix4(m1); if (onRoad(w.x, w.z)) hit = true; }
-            if (hit) kept++; else newYaw.set(key, y1);
+            if (hit || KEEP.some(([x, z]) => Math.hypot(x - pp.x, z - pp.z) < 3)) kept++; else newYaw.set(key, y1);
           }
           let turned = 0;
-          const turnedAt = [...newYaw.keys()].map((k) => k.split(',').map((v) => Number(v) / 10) as [number, number]);
+          const inv = [...newYaw.keys()].map((k) => { const f = foot.get(k)!; return { f, m: f.m.clone().invert() }; }), lp = new THREE.Vector3();
+          const doorTurned = (x: number, z: number) => inv.some(({ f, m }) => { lp.set(x, f.m.elements[13], z).applyMatrix4(m); return lp.x > f.x0 - 1 && lp.x < f.x1 + 1 && lp.z > f.z0 - 1 && lp.z < f.z1 + 1; }); // 小门贴在转过的院落原来的墙上才去掉
           for (const q of IM) {
             let ch = false;
             for (let k = 0; k < q.count; k++) {
               q.getMatrixAt(k, mt); mt.decompose(pp, qq, sc);
+              if (q.name === '临路小门') { if (doorTurned(pp.x, pp.z)) { mt.makeScale(0, 0, 0); q.setMatrixAt(k, mt); ch = true; } continue; } // 贴在院墙上的临街小门：院落转了它就悬空，转过的院落旁边不要
               if (!inZone(pp.x, pp.z)) continue;
-              if (q.name === '临路小门') { if (turnedAt.some(([x, z]) => Math.hypot(x - pp.x, z - pp.z) < 14)) { mt.makeScale(0, 0, 0); q.setMatrixAt(k, mt); ch = true; } continue; } // 贴在院墙上的临街小门：院落转了它就悬空，转过的院落旁边不要
               const y1 = newYaw.get(keyOf(pp)); if (y1 === undefined) continue;
               eu.setFromQuaternion(qq, 'YXZ'); eu.y = y1; qq.setFromEuler(eu); mt.compose(pp, qq, sc); q.setMatrixAt(k, mt); ch = true;
             }
