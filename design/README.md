@@ -57,7 +57,7 @@
 | 雷峰夕照寺（约 1915，塔北脚湖岸） | [xizhaosi.html](xizhaosi.html) | 共 5 版（设计页 3 轮、主地图地基、盖房子，最近 2026-12-06）；主地图 v5 | — | [雷峰夕照寺](../docs/research/雷峰夕照寺.md) |
 | 小有天园（约 1915，残园，净慈寺西） | [xiaoyoutian.html](xiaoyoutian.html) | v6 地面变清楚（2026-12-14，待审） | — | [小有天园](../docs/research/小有天园.md) |
 | 蕉石鸣琴（约 1915，丁家山东北脚荒坡） | [jiaoshi.html](jiaoshi.html) | v5 近景帧率（2026-12-14，待审） | — | [丁家山](../docs/research/丁家山.md) |
-| 武林门（约 1915，杭州城北关） | [wulinmen.html](wulinmen.html) | 设计稿 8（2026-12-14，待审） | — | [武林门](../docs/research/武林门.md) |
+| 武林门（约 1915，杭州城北关） | [wulinmen.html](wulinmen.html) | 设计稿 9（2026-12-14，待审） | — | [武林门](../docs/research/武林门.md) |
 | 浣纱河（约 1915，斜桥南） | [huansha.html](huansha.html) | 设计稿 1（2026-12-14，60 米样板，待审） | — | [浣纱河](../docs/research/浣纱河.md) |
 | 三生石（下天竺寺后，约 1915） | [sanshengshi.html](sanshengshi.html) | 共 4 版（设计页、地基、主地图逐轮算，最近 2026-12-05）；主地图 v4 | — | — |
 | 之江大学（Hangchow Christian College，约 1915） | [zhijiang.html](zhijiang.html) | **已进主场景（2026-12-06）**，设计稿 4 + 主地图地基、江岸、盖楼 3 轮 | — | [之江大学](../docs/research/之江大学.md) |
@@ -1131,8 +1131,10 @@ v4 截图见 `docs/figures/武林门-v4-*.jpg`。用户："3D 大图不要动了
 
 设计稿 8：用户："这座桥就暂时别画了……牌楼上的字如果不知道是什么的话，就暂时别写了，而且只是改成一座牌楼"。石拱桥对比图见 `docs/figures/武林门-设计稿7-石拱桥对比.jpg`（桥放错了）。
 
+设计稿 9：城里那条伸出去不接任何东西的石板路去掉，换成门里一小段土路马上分岔：一条沿城墙往南、一条往东（照 1937 图西大街、武林门直街）。不加房子、小摊、马道。1937 图门口几座桥见 `docs/figures/武林门-1937图-门口几座桥.jpg`。
+
 ![设计稿 8 牌坊](../docs/figures/武林门-设计稿8-牌坊.jpg)
-![1937 图门口几座桥](../docs/figures/武林门-1937图-门口几座桥.jpg)
+![设计稿 9 城里土路](../docs/figures/武林门-设计稿9-城里土路.jpg)
 
 ## 城站（杭州站，1910–1937）
 

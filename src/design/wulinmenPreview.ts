@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createAtmosphere, DEFAULT_ATMOSPHERE } from '../scene/atmosphere';
 import { DEFAULT_TIME, parseLocalTime, sunPosition } from '../scene/sun';
@@ -49,8 +50,18 @@ installCoplanar(gate, (o) => o.name === '墙面藤' || o.name === '墙顶荒草'
 { // 地面、石板路、护城河
   const land = new THREE.Mesh(new THREE.PlaneGeometry(400, 400).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#5f6a48', roughness: 1 }));
   land.position.y = -0.03; land.receiveShadow = true; land.name = '地面'; scene.add(land);
-  const road = new THREE.Mesh(new THREE.PlaneGeometry(90, 4.4).rotateX(-Math.PI / 2), wallMat);
-  road.position.set(-5, 0.0, 0); road.receiveShadow = true; scene.add(road);
+  // 石板路只留城外一段（城台外皮到过河）
+  const road = new THREE.Mesh(new THREE.PlaneGeometry(35.5, 4.4).rotateX(-Math.PI / 2), wallMat);
+  road.position.set(23.25, 0.0, 0); road.receiveShadow = true; road.name = '城外石板路'; scene.add(road);
+  // 城里：门洞口一小段土路，马上分岔，一条沿城墙往南（+z），一条往东（−x），照 1937 图西大街、武林门直街（设计稿 9，用户 12-14："城门背后其实可以做得稍微少一点"）。
+  // 三块平面并成一块，只多一次绘制；不加房子、小摊、马道
+  const dirt = mergeGeometries([
+    new THREE.PlaneGeometry(9, 5).rotateX(-Math.PI / 2).translate(-10, 0, 0), // 门里路口
+    new THREE.PlaneGeometry(50, 4).rotateX(-Math.PI / 2).translate(-39.5, 0, 0), // 往东
+    new THREE.PlaneGeometry(4, 42).rotateX(-Math.PI / 2).translate(-11.5, 0, 23.5), // 沿城墙往南
+  ])!;
+  const inRoad = new THREE.Mesh(dirt, new THREE.MeshStandardMaterial({ color: '#5e4a30', roughness: 1 }));
+  inRoad.position.y = 0.005; inRoad.receiveShadow = true; inRoad.name = '城里土路'; scene.add(inRoad);
 }
 const normals = await new THREE.TextureLoader().loadAsync(`${import.meta.env.BASE_URL}textures/waternormals.jpg`);
 const water = createWater({ width: 14, depth: 160, normals, sunDir: atmo.sunDir, waterColor: new THREE.Color('#3b4a42') });
