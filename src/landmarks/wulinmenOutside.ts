@@ -139,15 +139,23 @@ export function createWulinmenOutside(o: WulinmenOutsideOpts): THREE.Group {
   // ---- 牌坊：过河后出城路上，只一座、额上不写字 ----
   // （12-14 用户：字没查到就先别写。"恩纶奕世"出自一张出处不明的拆牌坊照片，形制和 2259 这座对不上；2259 里也没有第二座残框，是我读错了）
   const pl = createTieredPailou('', stone); pl.position.set(A + 9, lowAt(A + 9, 0, 1.2, 4.8), 0); pl.rotation.y = Math.PI / 2; grp.add(pl);
-  { // 出城土路：贴着地面一段段走（主地图地面有起伏）
-    const pos: number[] = [], L = 60, n = 30, hw = 2;
-    for (let k = 0; k < n; k++) {
-      const a = A + (L * k) / n, b = A + (L * (k + 1)) / n, ya = gAt(a, 0) + 0.3, yb = gAt(b, 0) + 0.3; // 主地图上高度函数比看得见的草地略低，0.04 会被草地盖住
-      pos.push(a, ya, -hw, a, ya, hw, b, yb, hw, a, ya, -hw, b, yb, hw, b, yb, -hw);
+  { // 出城土路：贴着地面一段段走（主地图地面有起伏）。用城里巷子那份土路材质：要顶点色（没有就是黑的）、贴图坐标 = (横向米, 顺路米)。
+    // 路边不齐：每段半宽随机 1.6–2.4 米；边上一条顶点色偏草绿、偏暗，和草地过渡（12-14 用户："看你那条路，没有画好吧？只是一个色块"）
+    const L = 60, n = 40, cols = [-1, -0.6, 0.6, 1];
+    let sd = 1915; const r = () => ((sd = (sd * 1664525 + 1013904223) >>> 0) / 4294967296);
+    const hw = Array.from({ length: n + 1 }, (_, k) => (k === 0 ? 2.6 : 1.6 + r() * 0.8));
+    const P: number[] = [], C: number[] = [], U: number[] = [];
+    const vtx = (k: number, c: number) => {
+      const x = A + (L * k) / n, w = hw[k] * c, y = gAt(x, w) + 0.3; // 主地图上高度函数比看得见的草地略低，贴得太低会被草地盖住
+      P.push(x, y, w); U.push(w, x);
+      const e = Math.abs(c) > 0.9 ? 1 : 0; C.push(e ? 0.72 : 1, e ? 0.78 : 0.97, e ? 0.6 : 0.92);
+    };
+    for (let k = 0; k < n; k++) for (let q = 0; q < cols.length - 1; q++) {
+      const quad: [number, number][] = [[k, cols[q]], [k, cols[q + 1]], [k + 1, cols[q + 1]], [k, cols[q]], [k + 1, cols[q + 1]], [k + 1, cols[q]]];
+      for (const [kk, cc] of quad) vtx(kk, cc);
     }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
-    const uv = new Float32Array((pos.length / 3) * 2); for (let k = 0; k < pos.length / 3; k++) { uv[k * 2] = pos[k * 3] / 4; uv[k * 2 + 1] = pos[k * 3 + 2] / 4; } g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-    const road = new THREE.Mesh(g, o.roadMat ?? new THREE.MeshStandardMaterial({ color: '#7d725e', roughness: 1 })); road.receiveShadow = true; road.name = '出城土路'; road.userData.noCastShadow = true; grp.add(road);
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.computeVertexNormals();
+    const road = new THREE.Mesh(g, o.roadMat ?? new THREE.MeshStandardMaterial({ color: '#7d725e', roughness: 1, vertexColors: true })); road.receiveShadow = true; road.name = '出城土路'; road.userData.noCastShadow = true; grp.add(road);
   }
 
   // ---- 房子 ----

@@ -2019,11 +2019,31 @@ async function build() {
           const groundAt = (x: number, z: number) => { const w = toWorld(x, z); return Math.max(terrain.heightAt(w.x, w.z), Gc ? Gc(w.x, w.z) : -Infinity); };
           const mc = toWorld((mo.wIn + mo.wOut) / 2, 0), wy = Math.max((Gc ? Gc(mc.x, mc.z) : groundAt(mo.wIn, 0)) - 1.5, 0.06); // 护城河水面：同 city.ts（G′ − 1.5，不低于 0.06）
           const outG = createWulinmenOutside({ wallMat: cityWall, berm: [mo.bot / 2 + 1, mo.wIn], across: mo.end, waterY: wy, groundAt,
-            roadMat: new THREE.MeshStandardMaterial({ color: '#7a5d44', roughness: 1 }) /* 颜色照城里的土路；城里巷子那份材质要街巷自己的顶点数据，借过来是一条黑带 */, houseWall: '#dcd7cc', houseAged: 0.45 });
+            roadMat: (city.userData.streets as { dirtMaterial?: THREE.Material } | undefined)?.dirtMaterial /* 城里巷子那份土路材质（路上给了顶点色和米制贴图坐标） */, houseWall: '#dcd7cc', houseAged: 0.45 });
           g0.remove(tmp);
           outG.rotation.y = wl.rotation.y; g0.add(outG);
           outG.traverse((q) => { if (!(q instanceof THREE.Mesh)) return; for (const m of Array.isArray(q.material) ? q.material : [q.material]) if (m instanceof THREE.MeshStandardMaterial && m.userData.envScale !== undefined) { m.envMap = scene.environment; m.envMapIntensity = scene.environmentIntensity * m.userData.envScale; } });
           (window as unknown as { __wlmOut: unknown }).__wlmOut = { moat: mo, waterY: wy };
+          // 门里一小片院落转到和进城的石板路平行（12-14 用户："城墙后面至少在一个局部区域里面，它应该按照武林门通出来的这条石头路来排布，而不是跟另外一条路平行"）。
+          // 不重新生成（会全城重排）：院落、小屋是 InstancedMesh，同一个院落在墙、瓦、门、院子几块里矩阵一样；在这一片里的，原地绕自己中心转到最近的"顺路"朝向
+          const [dx0, dz0] = mo.dir, gx = g0.position.x, gz = g0.position.z, phi = Math.atan2(dx0, dz0), q90 = Math.PI / 2;
+          const inZone = (x: number, z: number) => { const rx = x - gx, rz = z - gz, along = -(rx * dx0 + rz * dz0), lat = rx * dz0 - rz * dx0; return along > 6 && along < 75 && Math.abs(lat) < 55; };
+          const mt = new THREE.Matrix4(), pp = new THREE.Vector3(), qq = new THREE.Quaternion(), sc = new THREE.Vector3(), eu = new THREE.Euler();
+          let turned = 0;
+          city.traverse((q) => {
+            if (!(q instanceof THREE.InstancedMesh) || !/^(院落|凉棚|小庙|木板屋|临路小门)/.test(q.name)) return;
+            let ch = false;
+            for (let k = 0; k < q.count; k++) {
+              q.getMatrixAt(k, mt); mt.decompose(pp, qq, sc);
+              if (!inZone(pp.x, pp.z)) continue;
+              if (q.name === '临路小门') { mt.makeScale(0, 0, 0); q.setMatrixAt(k, mt); ch = true; continue; } // 贴在院墙上的临街小门：院落转了它就悬空，这一片里不要
+              eu.setFromQuaternion(qq, 'YXZ'); const y0r = eu.y, d = Math.round((y0r - phi) / q90), y1 = phi + d * q90;
+              if (Math.abs(y1 - y0r) < 0.01) continue;
+              eu.y = y1; qq.setFromEuler(eu); mt.compose(pp, qq, sc); q.setMatrixAt(k, mt); ch = true; if (q.name.endsWith(' wall') || !q.name.startsWith('院落')) turned++;
+            }
+            if (ch) { q.instanceMatrix.needsUpdate = true; q.computeBoundingSphere(); }
+          });
+          (window as unknown as { __wlmTurn: number }).__wlmTurn = turned;
         }
       }
     }

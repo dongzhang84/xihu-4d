@@ -125,7 +125,7 @@ export function createWulinmen(o: WulinmenOpts): THREE.Group {
   // ---- 城楼：构件库"杭州厅堂"，底层外廊一圈柱 + 披檐、中层深色墙开小窗、腰檐、上层、重檐歇山 [推测：尺寸] ----
   const hall = createHall({
     width: 18, depth: 7.6, bays: 7, storeys: 2, storey1: 3.0, storey2: 2.7, storey3: 2.7, upperInset: 0.2, upperInset3: 0.45,
-    veranda: 1.9, skirtOver: 1.6, roofOver: 1.4, roofHeight: 3.2, lift: 0.85, /* 照片里城楼横向很宽、层高矮，底下披檐盖满城台顶 */
+    veranda: 1.55, /* 12-14 用户：外廊柱子悬在城台外。1.9 时连主楼进深 7.6 共 11.4 米，城台只有 11 米；改 1.55 → 10.7 米，两边各留 15 厘米 */ skirtOver: 1.6, roofOver: 1.4, roofHeight: 3.2, lift: 0.85, /* 照片里城楼横向很宽、层高矮，底下披檐盖满城台顶 */
     front: 'window', back: 'window', sillHeight: 1.0, upperPlain: true, upperWin: { front: 'all', back: 'all' },
     plaque: '武林', woodColor: '#2f2620', wallColor: '#7b7369', aged: 0.6, agedSeed: 113, /* 12-14 用户：正面（一、二层）是深色砖墙，调淡一点和深色窗框分开（原 #615a52）；侧面做旧白墙见下；木头保持深色。设计稿 4 白墙淡木头不对，已退回 */
   });
