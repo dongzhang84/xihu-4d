@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createHall } from '../generators/hall';
+import { agedWallTexture } from '../generators/gardenWall';
 import { createLeafMaterial } from '../scene/vegetation';
 
 /**
@@ -126,6 +127,14 @@ export function createWulinmen(o: WulinmenOpts): THREE.Group {
     front: 'window', back: 'window', sillHeight: 1.0, upperPlain: true, upperWin: { front: 'all', back: 'all' },
     plaque: '武林', woodColor: '#2f2620', wallColor: '#615a52', aged: 0.6, agedSeed: 113,
   });
+  // 底层两头山墙是白墙（用户 12-14："城门楼一层侧面的两个是白色的……可以稍微做得旧一点，但得是白墙"；照片左边一层山墙也是白的）。
+  // 厅自带的山墙是深色，外面贴一层做旧白粉墙盖住：外皮比原山墙凸 8 厘米，前后缩进 5 厘米
+  {
+    const H1 = 3.0, y0 = 0.85, D = 7.6 - 0.1, t = 0.16;
+    const tex = agedWallTexture(171, 0.7, 0, 0.5); tex.wrapS = THREE.RepeatWrapping; tex.repeat.set(D / 6, 1);
+    const pl = new THREE.MeshStandardMaterial({ map: tex, color: '#ebe6da', roughness: 0.97, userData: { envScale: 0.4 } });
+    for (const s of [-1, 1]) { const m = new THREE.Mesh(new THREE.BoxGeometry(t, H1, D).translate(s * (18 / 2 + 0.08 - t / 2), y0 + H1 / 2, 0), pl); m.name = '一层白山墙'; m.castShadow = m.receiveShadow = true; hall.add(m); }
+  }
   hall.rotation.y = Math.PI / 2; // 厅的面阔（x）转到沿墙（z），正面（+z）转到城外（+x）
   hall.position.y = tai.h + 0.05;
   hall.name = '城楼';
