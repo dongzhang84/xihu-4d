@@ -2780,6 +2780,9 @@ async function build() {
     if (query.has('nojs')) return;
     const js = placeJiaoshi(terrain, [vegGroup, ...(hillDetGroup ? [hillDetGroup] : [])], { foundation: query.has('jsfoundation'), shownAt: liuzhuang.userData.shownAt as ((x: number, z: number) => number) | undefined });
     js.traverse((o) => { if (!(o instanceof THREE.Mesh)) return; for (const m of Array.isArray(o.material) ? o.material : [o.material]) if (m instanceof THREE.MeshStandardMaterial && m.userData.envScale !== undefined && !m.envMap) { m.envMap = scene.environment; m.envMapIntensity = scene.environmentIntensity * m.userData.envScale; } });
+    { const hide = (query.get('jshide') ?? '').split(',').filter(Boolean); /* 帧率排查（12-14 Codex 复测近景掉 20%）：?jshide=灌木,细竹高草 关掉某几样，?jsnoshadow 都不投影 */
+      js.traverse((o) => { if (hide.includes(o.name)) o.visible = false; if (query.has('jsnoshadow')) o.castShadow = false; }); }
+    (window as unknown as { __jsToggle: unknown }).__jsToggle = (names: string[], vis: boolean) => { js.traverse((o) => { if (names.includes(o.name)) o.visible = vis; }); idle.invalidate(); };
     scene.add(js); console.log('[蕉石鸣琴] 清树', js.userData.vegHidden);
   });
 

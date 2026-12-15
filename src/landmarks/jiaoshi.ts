@@ -63,7 +63,7 @@ function shrubTexture(): THREE.CanvasTexture {
   const S = 256, c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d')!; sd = 191;
   g.strokeStyle = 'rgba(58,48,36,0.9)'; g.lineWidth = 2;
   for (let k = 0; k < 14; k++) { const x0 = S / 2 + (rnd() - 0.5) * 40; g.beginPath(); g.moveTo(x0, S); g.lineTo(x0 + (rnd() - 0.5) * 200, 30 + rnd() * 120); g.stroke(); }
-  for (let k = 0; k < 900; k++) {
+  for (let k = 0; k < 1300; k++) {
     const a = rnd() * Math.PI, rr = Math.sqrt(rnd()), x = S / 2 + Math.cos(a) * rr * S * 0.47 * (rnd() < 0.5 ? -1 : 1), y = S - Math.sin(a) * rr * S * 0.9 - 6;
     const v = 0.6 + rnd() * 0.6, dry = rnd() < 0.25;
     g.fillStyle = dry ? `rgba(${Math.round(120 * v)},${Math.round(106 * v)},${Math.round(64 * v)},0.95)` : `rgba(${Math.round(56 * v)},${Math.round(72 * v)},${Math.round(38 * v)},0.95)`;
@@ -74,7 +74,7 @@ function shrubTexture(): THREE.CanvasTexture {
 /** 细竹、高草贴图：透明底上一丛细长的竹叶和草叶 */
 function reedTexture(): THREE.CanvasTexture {
   const W = 128, H = 256, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d')!; sd = 233;
-  for (let k = 0; k < 26; k++) {
+  for (let k = 0; k < 40; k++) {
     const x0 = W / 2 + (rnd() - 0.5) * 50, top = 10 + rnd() * 120, bend = (rnd() - 0.5) * 70, v = 0.65 + rnd() * 0.5, dry = rnd() < 0.35;
     g.strokeStyle = dry ? `rgba(${Math.round(150 * v)},${Math.round(136 * v)},${Math.round(86 * v)},0.95)` : `rgba(${Math.round(66 * v)},${Math.round(86 * v)},${Math.round(44 * v)},0.95)`;
     g.lineWidth = 1.5 + rnd() * 1.6; g.beginPath(); g.moveTo(x0, H); g.quadraticCurveTo(x0 + bend * 0.3, (H + top) / 2, x0 + bend, top); g.stroke();
@@ -121,6 +121,7 @@ export function createJiaoshi(o: { ground: (x: number, z: number) => number; fou
   const G = o.ground, FD = !!o.foundation, L = o.label ?? (() => {});
   const rock = new THREE.MeshStandardMaterial({ color: '#4a463e', roughness: 0.97, flatShading: true }); rock.userData.envScale = 0.3;
   const slab = new THREE.MeshStandardMaterial({ map: stoneSlabTexture(29), color: '#7c7870', roughness: 0.95 }); slab.userData.envScale = 0.4;
+  const rockParts: THREE.BufferGeometry[] = [], slabParts: THREE.BufferGeometry[] = []; /* 12-14 帧率：同材质的石头并成一块、磴道和八角台并成一块，少几次绘制 */
   const mesh = (geo: THREE.BufferGeometry, mat: THREE.Material, name: string) => { const m = new THREE.Mesh(geo, mat); m.name = name; m.castShadow = true; m.receiveShadow = true; grp.add(m); return m; };
   const W = JS.wall, S = JS.screen, B = JS.bed;
   const ivyPts: [THREE.Vector3, THREE.Vector3, number][] = []; // 位置、法线、大小
@@ -132,7 +133,7 @@ export function createJiaoshi(o: { ground: (x: number, z: number) => number; fou
       const x = W.x0 + (k + 0.5) * (W.x1 - W.x0) / n, z = W.z, base = Math.min(G(x - 1.5, z), G(x + 1.5, z), G(x, z - 1)), hh = W.h * (0.85 + 0.3 * ((k * 37) % 10) / 10);
       const g = stoneLump((W.x1 - W.x0) / n * 0.95, hh * 0.62, 1.2 + (k % 3) * 0.3, 401 + k); g.rotateZ((k % 2 ? 1 : -1) * 0.12).translate(x, base + hh * 0.38, z + 0.3 * Math.sin(k * 2.1)); parts.push(g); /* 几块挤在一起、互相咬进去，读成一道连着的石壁 */
     }
-    const wall = mergeGeometries(parts); mesh(wall, rock, '石壁');
+    const wall = mergeGeometries(parts); rockParts.push(wall);
     // 藤：壁面、壁顶
     const p = wall.getAttribute('position'), nn = wall.getAttribute('normal'); sd = 911;
     for (let i = 0; i < p.count; i += 3) { const y = p.getY(i) - G(p.getX(i), p.getZ(i)); if (y < 0.3 || rnd() > 0.55) continue; const nv = new THREE.Vector3(nn.getX(i), nn.getY(i), nn.getZ(i)); ivyPts.push([new THREE.Vector3(p.getX(i), p.getY(i), p.getZ(i)).addScaledVector(nv, 0.05), nv, 0.32 + rnd() * 0.2]); }
@@ -144,7 +145,7 @@ export function createJiaoshi(o: { ground: (x: number, z: number) => number; fou
     for (let i = 0; i < p.count; i++) { const y = p.getY(i) / (S.h / 2); p.setX(i, p.getX(i) * (0.8 + 0.3 * (y + 1) / 2)); p.setZ(i, p.getZ(i) - 0.25 * y * y); } // 上宽下窄、叶面往后弯
     g.computeVertexNormals();
     const base = G(S.x, S.z) - 0.5; g.rotateZ(-0.07).rotateX(-0.05).translate(S.x, base + S.h / 2, S.z);
-    mesh(g, rock, '蕉屏');
+    rockParts.push(g);
     const q = g.getAttribute('position'), nn = g.getAttribute('normal'); sd = 919;
     for (let i = 0; i < q.count; i += 2) { const y = (q.getY(i) - base) / S.h; if (y < 0.35 + rnd() * 0.25) continue; const nv = new THREE.Vector3(nn.getX(i), nn.getY(i), nn.getZ(i)); ivyPts.push([new THREE.Vector3(q.getX(i), q.getY(i), q.getZ(i)).addScaledVector(nv, 0.03), nv, 0.2 + rnd() * 0.12]); }
     // 顶上垂下来的藤帘：一串串从顶上往下挂，每一片叶子都用射线找到石面，贴着石面往外 5–25 厘米（原来挂在一个平面上，侧面看和石头分开，像一张纸）
@@ -165,7 +166,7 @@ export function createJiaoshi(o: { ground: (x: number, z: number) => number; fou
     const bedY = G(B.x, B.z), g1 = stoneLump(1.1, 0.28, 0.6, 451, 1); g1.translate(B.x, bedY + 0.22, B.z);
     const g2 = stoneLump(0.45, 0.25, 0.4, 452, 1); g2.translate(B.x + 1.9, G(B.x + 1.9, B.z - 0.4) + 0.3, B.z - 0.4);
     const legs = [stoneLump(0.3, 0.25, 0.3, 453, 1).translate(B.x - 0.7, bedY - 0.05, B.z), stoneLump(0.3, 0.25, 0.3, 454, 1).translate(B.x + 0.7, bedY - 0.05, B.z)];
-    mesh(mergeGeometries([g1, g2, ...legs]), rock, '石床石几');
+    rockParts.push(mergeGeometries([g1, g2, ...legs]));
     L('石床、石几 [推测]', B.x + 1, bedY + 2.2, B.z);
   }
   // ---- 磴道：一级级条石，从地面砌起；残缺（缺级、歪斜、沉陷）[推测] ----
@@ -182,7 +183,7 @@ export function createJiaoshi(o: { ground: (x: number, z: number) => number; fou
         parts.push(meterUV(g.toNonIndexed(), 2));
       }
     }
-    mesh(mergeGeometries(parts), slab, '磴道');
+    slabParts.push(mergeGeometries(parts));
     L('磴道（残）[推测]', -14, G(-14, -8) + 3.5, -8);
   }
   if (!FD) {
@@ -198,28 +199,28 @@ export function createJiaoshi(o: { ground: (x: number, z: number) => number; fou
     // 稀疏的叶团：小卡片
     { const geo = new THREE.PlaneGeometry(1, 1), im = new THREE.InstancedMesh(geo, leafMat, leafAt.length * 6), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(); let n = 0; sd = 811;
       for (const [x, y, z, s] of leafAt) for (let k = 0; k < 6; k++) { e.set(rnd() * 6.28, rnd() * 6.28, 0); q.setFromEuler(e); m4.compose(new THREE.Vector3(x + (rnd() - 0.5) * s * 1.6, y + (rnd() - 0.5) * s, z + (rnd() - 0.5) * s * 1.6), q, new THREE.Vector3(s, s, s)); im.setMatrixAt(n++, m4); }
-      im.count = n; im.name = '老树叶'; im.castShadow = true; grp.add(im); }
+      im.count = n; im.name = '老树叶'; grp.add(im); } /* 不投影（帧率） */
     // ---- 藤：小叶卡片贴着石面、树干 ----
     { const mat = createLeafMaterial('#9aa585', ivyTexture()); mat.side = THREE.DoubleSide;
       const im = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), mat, ivyPts.length), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), z = new THREE.Vector3(0, 0, 1), spin = new THREE.Quaternion(); sd = 821;
       ivyPts.forEach(([p, nv, s], i) => { q.setFromUnitVectors(z, nv.clone().normalize()); spin.setFromAxisAngle(z, rnd() * 6.28); q.multiply(spin); m4.compose(p, q, new THREE.Vector3(s, s, s)); im.setMatrixAt(i, m4); });
-      im.name = '藤'; im.castShadow = true; grp.add(im); }
+      im.name = '藤'; grp.add(im); } /* 贴在石面上，投影看不出，不投影（帧率：几千片卡片进阴影图） */
     // ---- 灌木、细竹、高草：交叉卡片，长满坡上；磴道两边 1 米、屏内留空 ----
     {
       const cross = (n: number) => { const parts: THREE.BufferGeometry[] = []; for (let k = 0; k < n; k++) parts.push(new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0).rotateY((k / n) * Math.PI)); const g = mergeGeometries(parts), nn = g.getAttribute('normal'); for (let i = 0; i < nn.count; i++) nn.setXYZ(i, 0, 1, 0); return g; }; /* 法线朝上（同 weeds.ts），卡片不会一面亮一面黑 */
       const near = (pts: [number, number][], x: number, z: number) => { let d = Infinity; for (let i = 0; i < pts.length - 1; i++) { const [ax, az] = pts[i], [bx, bz] = pts[i + 1], dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz))); d = Math.min(d, Math.hypot(x - ax - dx * t, z - az - dz * t)); } return d; };
       const free = (x: number, z: number) => (Math.hypot(x, z) < JS.wildR || Math.hypot(x - JS.octagon.x, z - JS.octagon.z) < 11) && near(JS.steps, x, z) > 1.3 && !(x > B.x - 2 && x < B.x + 3 && z > B.z - 1.4 && z < B.z + 1.4) && Math.hypot(x - JS.pavilion.x, z - JS.pavilion.z) > 4.5 && Math.hypot(x - JS.octagon.x, z - JS.octagon.z) > JS.octagon.r + 2 && G(x, z) > 0.6;
       const scatter = (mat: THREE.Material, n: number, hmin: number, hmax: number, wmul: number, name: string, seed: number) => {
-        const im = new THREE.InstancedMesh(cross(3), mat, n), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0); let c = 0; sd = seed;
+        const im = new THREE.InstancedMesh(cross(2), mat, n), /* 2 片交叉（原 3 片）：近景像素重复绘制少三分之一 */ m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0); let c = 0; sd = seed;
         for (let k = 0; k < n * 3 && c < n; k++) { const oct = rnd() < 0.15, R0 = oct ? 11 : JS.wildR, r = R0 * Math.sqrt(rnd()), a = rnd() * 6.28, x = (oct ? JS.octagon.x : 0) + Math.cos(a) * r, z = (oct ? JS.octagon.z : 0) + Math.sin(a) * r; if (!free(x, z) || rnd() < Math.max(0, (r / R0 - 0.6) / 0.4)) continue; /* 一成半种在八角亭残台基四周 */ /* 外圈 40% 越往外越稀，和山上的草接上 */ const h = hmin + rnd() * (hmax - hmin); q.setFromAxisAngle(up, rnd() * 6.28); m4.compose(new THREE.Vector3(x, G(x, z) - 0.08, z), q, new THREE.Vector3(h * wmul * (0.8 + rnd() * 0.4), h, h * wmul * (0.8 + rnd() * 0.4))); im.setMatrixAt(c++, m4); }
         im.count = c; im.name = name; grp.add(im);
       };
       const shrubMat = createLeafMaterial('#b4bd98', shrubTexture()); shrubMat.userData.envScale = 0.55; shrubMat.side = THREE.DoubleSide;
       const reedMat = createLeafMaterial('#b8bf98', reedTexture()); reedMat.userData.envScale = 0.55; reedMat.side = THREE.DoubleSide;
-      scatter(shrubMat, 1400, 0.7, 1.5, 1.4, '灌木', 831);
-      scatter(reedMat, 2000, 0.9, 2.1, 0.6, '细竹高草', 841);
+      scatter(shrubMat, 700, 0.8, 1.6, 1.5, '灌木', 831); /* 12-14 帧率：1400 → 700 丛（Codex 复测近景掉 20%，查出是交叉卡片植被） */
+      scatter(reedMat, 950, 0.9, 2.1, 0.7, '细竹高草', 841); /* 2000 → 950，贴图画密一些补回来 */
       // 石脚一圈矮草，贴着石头长（插进石头 10–30 厘米），石和地接上
-      { const im = new THREE.InstancedMesh(cross(4), reedMat, 230), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0); let c = 0; sd = 861;
+      { const im = new THREE.InstancedMesh(cross(2), reedMat, 230), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0); let c = 0; sd = 861;
         for (let k = 0; k < 230; k++) { let x: number, z: number;
           if (k >= 160) { const a = rnd() * 6.28, rr = JS.octagon.r + 0.1 + rnd() * 0.5; x = JS.octagon.x + Math.cos(a) * rr; z = JS.octagon.z + Math.sin(a) * rr; }
           else if (k < 50) { const a = rnd() * 6.28, rr = S.w * 0.35 + rnd() * 0.5; x = S.x + Math.cos(a) * rr; z = S.z + Math.sin(a) * (S.t * 0.4 + rnd() * 0.4); }
@@ -229,8 +230,8 @@ export function createJiaoshi(o: { ground: (x: number, z: number) => number; fou
       // 几丛真的细竹竿（照片里竹子细而直）
       const culmTex = bambooCulmTexture(); culmTex.wrapS = culmTex.wrapT = THREE.RepeatWrapping;
       const k = bambooCulm(9711, 3.2), culmMat = new THREE.MeshStandardMaterial({ map: culmTex, color: '#9aa483', roughness: 0.7 }), bl = createLeafMaterial('#c9d4b4', reedTexture());
-      const spots: [number, number][] = []; sd = 851; for (let j = 0; j < 60 && spots.length < 34; j++) { const cx = (rnd() - 0.5) * 40, cz = (rnd() - 0.5) * 40; if (free(cx, cz)) spots.push([cx, cz]); }
-      for (const [geo, mat] of [[k.culm, culmMat], [k.leaves, bl]] as const) { const im = new THREE.InstancedMesh(geo, mat, spots.length), m4 = new THREE.Matrix4(); spots.forEach(([x, z], i) => { m4.makeRotationY(i * 1.3).setPosition(x, G(x, z) - 0.1, z); im.setMatrixAt(i, m4); }); im.name = '细竹'; im.castShadow = true; grp.add(im); }
+      const spots: [number, number][] = []; sd = 851; for (let j = 0; j < 60 && spots.length < 20; /* 34 → 20 丛（帧率） */ j++) { const cx = (rnd() - 0.5) * 40, cz = (rnd() - 0.5) * 40; if (free(cx, cz)) spots.push([cx, cz]); }
+      for (const [geo, mat] of [[k.culm, culmMat], [k.leaves, bl]] as const) { const im = new THREE.InstancedMesh(geo, mat, spots.length), m4 = new THREE.Matrix4(); spots.forEach(([x, z], i) => { m4.makeRotationY(i * 1.3).setPosition(x, G(x, z) - 0.1, z); im.setMatrixAt(i, m4); }); im.name = '细竹'; grp.add(im); }
     }
   }
   // ---- 磴道口小方亭 [推测]：旧方亭，石台基低边砌高，台阶朝东（湖边小路） ----
@@ -261,7 +262,7 @@ export function createJiaoshi(o: { ground: (x: number, z: number) => number; fou
       const len = Math.hypot(x1 - x0, z1 - z0), ang = Math.atan2(x1 - x0, z1 - z0);
       parts.push(meterUV(new THREE.BoxGeometry(0.2, 0.95, 0.2).translate(x0, top + 0.47, z0).toNonIndexed(), 2));
       if (k !== 4) parts.push(meterUV(new THREE.BoxGeometry(0.1, 0.5, len - 0.25).rotateY(ang).translate((x0 + x1) / 2, top + 0.35, (z0 + z1) / 2).toNonIndexed(), 2)); }
-    mesh(mergeGeometries(parts), slab, '八角亭残台基');
+    slabParts.push(mergeGeometries(parts));
     L('八角亭残台基 [推测]', O.x, top + 3.5, O.z);
   }
   // ---- 荒坡地面：一整块贴地薄地皮（高 5 厘米），贴图 8 米一张平铺；淡出用顶点透明度，蕉石一圈、八角台一圈两个圆取大的（原来两块各自淡出，重叠处出一块亮三角） ----
@@ -275,6 +276,7 @@ export function createJiaoshi(o: { ground: (x: number, z: number) => number; fou
     const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: wildGroundTexture(0), vertexColors: true, transparent: true, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
     m.name = '荒坡地面'; m.receiveShadow = true; m.renderOrder = -1; grp.add(m);
   }
+  { const rm = mesh(mergeGeometries(rockParts.map((g) => g.index ? g.toNonIndexed() : g)), rock, '石壁蕉屏'); void rm; const sm = mesh(mergeGeometries(slabParts), slab, '磴道台基'); sm.castShadow = false; }
   grp.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined; if (m && m.userData.envScale === undefined) m.userData.envScale = 0.4; }); // 叶、树皮、地皮天光都压一档，不然被天空冲成灰白
   return grp;
 }
