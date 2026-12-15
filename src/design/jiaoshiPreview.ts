@@ -9,7 +9,7 @@ import { installCoplanar } from './coplanarCheck';
 /**
  * 蕉石鸣琴设计稿预览页（design/jiaoshi.html，2026-12-14），不进主场景。
  * 地面：主地图这一块的地形高度（2026-12-14 从主地图 __xihu.heightAt 每 5 米取一点，世界 x −1570…−1430、z 2090…2230），双线性插值。
- * ?view=photo（照 1911 二我轩：坡下往西南看立石和老树）| bird | top | steps | bed；?labels=0；?cam=x,y,z,tx,ty,tz
+ * ?view=photo（照 1911 二我轩：坡下往西南看立石和老树）| bird | top | steps | bed | rocks | side | pavilion | octagon；?labels=0；?cam=x,y,z,tx,ty,tz
  */
 const H: number[][] = [
   [21.2,19.9,18.6,17.3,16.0,14.9,13.7,12.7,11.8,10.8,10.2,9.6,9.0,8.6,8.1,7.6,7.1,6.5,5.7,5.0,3.5,2.1,0.6,-0.9,-2.5,-2.5,-2.5,-2.5,-2.5],
@@ -114,6 +114,9 @@ const VIEWS: Record<string, [THREE.Vector3, THREE.Vector3]> = {
   steps: [V(14, 6.5, -4), V(-16, 9, -9)],
   bed: [V(-4, 8, -5), V(-4, 6, 2)],
   rocks: [V(5, 9.5, -6), V(-3, 6, 2.5)],
+  side: [V(-9, 8.5, -2), V(-2.5, 8, 0.5)], // 侧面看蕉屏和藤帘贴不贴石面
+  pavilion: [V(32, 10, -10), V(14, 5, 2)],
+  octagon: [V(-16, 20, -24), V(-31, 13, -14)],
 };
 const setCam = (p: THREE.Vector3, t: THREE.Vector3) => { camera.position.copy(p); controls.target.copy(t); camera.lookAt(t); controls.update(); };
 const camArg = query.get('cam')?.split(',').map(Number);
