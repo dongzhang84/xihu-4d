@@ -5,7 +5,8 @@ import { rng } from '../generators/tree';
 import { barkMaterial, createLeafMaterial } from './vegetation';
 import { valueNoise, type Placement } from './hillPlanting';
 import { runCalc } from './calcWorker';
-import { hillColorPixels, yueMask, gushanExclude, MASKS, EXCLUDES, type HillPixelJob } from './hillColorCore';
+import { hillColorPixels, yueMask, gushanExclude, lingyinMask, MASKS, EXCLUDES, type HillPixelJob } from './hillColorCore';
+export { lingyinMask };
 
 /**
  * 近山"着色为主"（2026-12-04 用户审过宝石山效果图 design/baoshi.html ?mode=c："可以，就这么画"）。
@@ -28,7 +29,7 @@ export interface HillDetailOpts {
   /** 颜色图一个像素几米 */
   px?: number;
   /** 覆盖规则：默认宝石山（baoshiCover）；'xizhao' = 夕照山（12-14）：整座山连片林子，塔脚一圈空地 */
-  cover?: 'baoshi' | 'xizhao';
+  cover?: 'baoshi' | 'xizhao' | 'lingyin';
   /** Worker 里记的名字 */
   label?: string;
   seed?: number;
@@ -77,6 +78,35 @@ export function xizhaoCover(_H: (x: number, z: number) => number, x: number, z: 
   return { rock, scrub, mottle: fine, vl: 0, sl: 0 };
 }
 
+/** 四周 150 米八个方向的最低处 */
+function lowAround(H: (x: number, z: number) => number, x: number, z: number): number {
+  let lo = H(x, z); for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4; lo = Math.min(lo, H(x + 150 * Math.cos(a), z + 150 * Math.sin(a))); } return lo;
+}
+/** lowAround 先按 25 米一格算成小表再双线性插值（12-15 手机上"灵隐山色"一段 0.62 秒，超 0.5：逐格算要上百万次取高度） */
+export function lowMap(H: (x: number, z: number) => number, box: { x0: number; x1: number; z0: number; z1: number }): (x: number, z: number) => number {
+  const S = 25, nx = Math.ceil((box.x1 - box.x0) / S) + 2, nz = Math.ceil((box.z1 - box.z0) / S) + 2, L = new Float32Array(nx * nz);
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) L[j * nx + i] = lowAround(H, box.x0 + i * S, box.z0 + j * S);
+  return (x, z) => {
+    const fi = Math.max(0, Math.min(nx - 1.001, (x - box.x0) / S)), fj = Math.max(0, Math.min(nz - 1.001, (z - box.z0) / S)), i = Math.floor(fi), j = Math.floor(fj), u = fi - i, w = fj - j, k = j * nx + i;
+    return L[k] * (1 - u) * (1 - w) + L[k + 1] * u * (1 - w) + L[k + nx] * (1 - u) * w + L[k + nx + 1] * u * w;
+  };
+}
+
+/**
+ * 灵隐一带（2026-12-15）：谷底本身海拔 40–70 米，宝石山、夕照山按海拔分山坡的规则会把谷底也涂满，这里按"比四周最低处高出多少"分：
+ * 高出 5 米起渐变成灌丛，凹处（山沟）灌丛更密；陡处、凸的山脊露石，飞来峰（寺南，石灰岩）一圈露石多
+ */
+export function lingyinCover(H: (x: number, z: number) => number, x: number, z: number, y: number, low?: (x: number, z: number) => number, pre?: { ar: number; sl: number }) {
+  const rel = y - Math.min(y, low ? low(x, z) : lowAround(H, x, z));
+  const R = 30, ar = pre ? pre.ar : (H(x + R, z) + H(x - R, z) + H(x, z + R) + H(x, z - R)) / 4, vl = Math.max(-1, Math.min(1, (ar - y) / 8));
+  const sl = pre ? pre.sl : Math.hypot(H(x + 5, z) - H(x - 5, z), H(x, z + 5) - H(x, z - 5)) / 10;
+  const patch = valueNoise(x / 80, z / 80, 71), fine = valueNoise(x / 9, z / 9, 31);
+  const feilai = 1 - ss(Math.hypot(x + 4800, z - 2290), 90, 170);
+  const rock = Math.min(1, 0.55 * ss(sl, 0.55, 0.95) + ss(-vl, 0.15, 0.6) * ss(rel, 30, 70) * (0.25 + 0.5 * valueNoise(x / 35, z / 35, 72)) + feilai * ss(rel, 6, 20) * (0.3 + 0.5 * valueNoise(x / 18, z / 18, 73)));
+  const scrub = Math.min(1, (0.4 + 0.6 * ss(rel, 5, 18)) * (0.55 + 0.45 * patch + 0.3 * Math.max(0, vl)) * (1 - rock * 0.7)); // 谷底也铺浅一点的灌丛（12-15，原来留成一整片浅绿，像一块）
+  return { rock, scrub, mottle: fine, vl, sl };
+}
+
 /** 颜色图的粗网格：覆盖度先在 5 米一格上算（每点要取 10 次地形高），像素上插值；只有细的斑点逐像素算。原来逐像素算，主地图加载多 0.7 秒（12-04）。
  *  要读地形，只能在主线程算 */
 function hillColorJob(o: HillDetailOpts, kind: 'data' | 'color'): HillPixelJob {
@@ -84,8 +114,13 @@ function hillColorJob(o: HillDetailOpts, kind: 'data' | 'color'): HillPixelJob {
   const cw = Math.round((box.x1 - box.x0) / CP), ch = Math.round((box.z1 - box.z0) / CP);
   const GC = 5, gw = Math.ceil((box.x1 - box.x0) / GC) + 2, gh = Math.ceil((box.z1 - box.z0) / GC) + 2;
   const gRock = new Float32Array(gw * gh), gScrub = new Float32Array(gw * gh), gY = new Float32Array(gw * gh);
+  // 灵隐：先取一张外扩 6 格（30 米）的高度表，坡度（±5 米）、四周平均（±30 米）都从表里取，不再逐格读地形（手机上这一段超 0.5 秒）
+  const low = o.cover === 'lingyin' ? lowMap(H, box) : undefined, M = 6, ew = gw + 2 * M, Y = low ? new Float32Array(ew * (gh + 2 * M)) : undefined;
+  if (Y) for (let j = 0; j < gh + 2 * M; j++) for (let i = 0; i < ew; i++) Y[j * ew + i] = H(box.x0 + (i - M) * GC, box.z0 + (j - M) * GC);
+  const yA = (i: number, j: number) => Y![(j + M) * ew + i + M];
   for (let j = 0; j < gh; j++) for (let i = 0; i < gw; i++) {
-    const x = box.x0 + i * GC, z = box.z0 + j * GC, y = H(x, z), c = o.cover === 'xizhao' ? xizhaoCover(H, x, z, y, o.summit) : baoshiCover(H, x, z, y), k = j * gw + i;
+    const x = box.x0 + i * GC, z = box.z0 + j * GC, y = Y ? yA(i, j) : H(x, z), k = j * gw + i;
+    const c = o.cover === 'xizhao' ? xizhaoCover(H, x, z, y, o.summit) : o.cover === 'lingyin' ? lingyinCover(H, x, z, y, low, { ar: (yA(i + M, j) + yA(i - M, j) + yA(i, j + M) + yA(i, j - M)) / 4, sl: Math.hypot(yA(i + 1, j) - yA(i - 1, j), yA(i, j + 1) - yA(i, j - 1)) / 10 }) : baoshiCover(H, x, z, y);
     gRock[k] = c.rock; gScrub[k] = c.scrub; gY[k] = y;
   }
   return { box: { ...box }, CP, cw, ch, GC, gw, gh, gRock, gScrub, gY, kind };
@@ -214,7 +249,7 @@ export function createXizhaoTrees(H: (x: number, z: number) => number, summit: {
 }
 
 /** 山上写意树：三组摆放（苦槠 a、苦槠 b、马尾松）做成实例，叶子提亮往黄绿拉（夕照山 12-14 定的颜色，南屏山同用） */
-function instHillTrees(grp: THREE.Group, T: Placement[][]): void {
+function instHillTrees(grp: THREE.Group, T: Placement[][], bright = 1): void {
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sv = new THREE.Vector3(), pv = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), tr = rng(92);
   const inst = (geo: THREE.BufferGeometry, mat: THREE.Material, items: Placement[], tint?: () => THREE.Color) => {
     if (!items.length) return;
@@ -226,7 +261,7 @@ function instHillTrees(grp: THREE.Group, T: Placement[][]): void {
   ([['kuzhu', 0, 7101], ['kuzhu', 1, 7102], ['pine', 2, 7103]] as [Species, number, number][]).forEach(([k, i, seed]) => {
     const g = buildSpeciesTree(k, seed, { detail: 'low' });
     // 12-14 用户："山下的树是淡绿色的，山上的树是深绿色的……区别那么大"：山上五种树的叶片贴图本来深绿，这里只给夕照山这几棵提亮、往黄绿拉，接近山下景点的树，留一点深浅（宝石山那套不动）
-    inst(g.leaves, createLeafMaterial(0xffffff, speciesLeafTexture(k)), T[i], () => { const v = 0.9 + tr() * 0.2; return new THREE.Color(1.45 * v, 1.55 * v, 0.95 * v); });
+    inst(g.leaves, createLeafMaterial(0xffffff, speciesLeafTexture(k)), T[i], () => { const v = 0.9 + tr() * 0.2; return new THREE.Color(1.45 * v * bright, 1.55 * v * bright, 0.95 * v * bright); });
     inst(g.trunk, bark, T[i]);
   });
 }
@@ -254,4 +289,34 @@ export function createNanpingTrees(H: (x: number, z: number) => number, avoidBox
   }
   instHillTrees(grp, T);
   return { group: grp, count: T[0].length + T[1].length + T[2].length };
+}
+
+/** 灵隐、飞来峰、韬光、北高峰一带（2026-12-15，第一轮）：照南屏山，山脊、山头成丛；谷底、寺四周山脚成团（颜色浅一点）；坡上零星很少。
+ *  holes：寺院让开（圆）。山上的用深色，山脚的提亮一点（12-15 定：院墙里、路边浅，山上深） */
+export function createLingyinTrees(H: (x: number, z: number) => number, box: { x0: number; x1: number; z0: number; z1: number }, holes: [number, number, number][]): { group: THREE.Group; count: number } {
+  const r = rng(1917), grp = new THREE.Group(); grp.name = '灵隐山·树';
+  const hill: Placement[][] = [[], [], []], foot: Placement[][] = [[], [], []];
+  const lowAt = lowMap(H, box);
+  const free = (x: number, z: number, pad: number) => x > box.x0 + 40 && x < box.x1 - 40 && z > box.z0 + 40 && z < box.z1 - 40 && holes.every(([cx, cz, cr]) => Math.hypot(x - cx, z - cz) > cr + pad);
+  const put = (T: Placement[][], x: number, z: number, scale: number, pine: boolean) => T[pine ? 2 : r() < 0.5 ? 0 : 1].push({ x, y: H(x, z) - 0.3, z, scale, rot: r() * Math.PI * 2 });
+  const clump = (T: Placement[][], cx: number, cz: number, n: number, rad: number, pad: number, pineP: number) => { for (let i = 0; i < n; i++) { const a = r() * Math.PI * 2, d = rad * Math.sqrt(r()), x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d; if (free(x, z, pad)) put(T, x, z, 0.75 + r() * 0.5, r() < pineP); } };
+  // 山脊、山头：20 米一格找局部最高（比四周 40 米都高）、比谷底高 40 米以上的点，按噪声成丛
+  for (let x = box.x0 + 40; x < box.x1 - 40; x += 20) for (let z = box.z0 + 40; z < box.z1 - 40; z += 20) {
+    const y = H(x, z), ridge = (H(x + 40, z) < y && H(x - 40, z) < y) || (H(x, z + 40) < y && H(x, z - 40) < y);
+    if (!ridge || y - lowAt(x, z) < 40 || valueNoise(x / 70, z / 70, 81) < 0.55 || r() > 0.5) continue;
+    clump(hill, x, z, 2 + Math.floor(r() * 3), 10, 10, 0.35);
+  }
+  // 山脚、谷底成团：寺四周外圈、比谷底高 0–25 米的地方，噪声高处一团 4–8 棵
+  for (let x = box.x0 + 40; x < box.x1 - 40; x += 30) for (let z = box.z0 + 40; z < box.z1 - 40; z += 30) {
+    if (H(x, z) - lowAt(x, z) > 25 || valueNoise(x / 60, z / 60, 82) < 0.62 || r() > 0.45) continue; // 顺序别改：改了随机数序列，树就挪位置
+    clump(foot, x + (r() - 0.5) * 20, z + (r() - 0.5) * 20, 4 + Math.floor(r() * 5), 14, 15, 0.15);
+  }
+  // 坡上零星：很少（南屏山的教训）
+  for (let x = box.x0 + 40; x < box.x1 - 40; x += 16) for (let z = box.z0 + 40; z < box.z1 - 40; z += 16) {
+    const px = x + r() * 16, pz = z + r() * 16;
+    if (r() < 0.025 && H(px, pz) - lowAt(px, pz) > 25 && free(px, pz, 10)) put(hill, px, pz, 0.5 + r() * 0.35, r() < 0.3);
+  }
+  const g1 = new THREE.Group(), g2 = new THREE.Group(); instHillTrees(g1, hill); instHillTrees(g2, foot); grp.add(g1, g2);
+  const n = (T: Placement[][]) => T[0].length + T[1].length + T[2].length;
+  return { group: grp, count: n(hill) + n(foot) };
 }

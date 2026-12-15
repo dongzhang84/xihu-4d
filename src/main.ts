@@ -19,7 +19,7 @@ import { loadTerrain, createOuterGround, fetchTerrainData, setTerrainOverlay } f
 import { createCauseway, type CausewayHead } from './scene/causeway';
 import { createVegetation, createLeafMaterial, barkMaterial } from './scene/vegetation';
 import { paintFarHills } from './scene/farHills';
-import { hillColorMapAsync, createHillDetail, hillOwns, beishanOpts, createXizhaoTrees, createNanpingTrees, type HillDetailOpts } from './scene/hillDetail';
+import { hillColorMapAsync, createHillDetail, hillOwns, beishanOpts, createXizhaoTrees, createNanpingTrees, createLingyinTrees, lingyinMask, type HillDetailOpts } from './scene/hillDetail';
 import { nanpingExclude } from './scene/hillColorCore';
 import { createWeeds } from './scene/weeds';
 import { buildTree, SHAPES } from './generators/tree';
@@ -1034,7 +1034,8 @@ async function build() {
     '花港观鱼、玉带桥、金沙堤': ['等后台太湖石（花港）'], '郭庄': ['等后台太湖石（郭庄）'], '六和塔上山路': ['六和塔', '钱塘江'],
     '孤山路': ['郭庄', '俞楼', '孤山公园', '放鹤亭'], '灵隐到韬光接路': ['郭庄', '灵隐寺', '韬光寺'], '净慈寺外、清树': ['净慈寺'], '三天竺': ['下天竺', '中天竺', '上天竺'],
     '杭州城': ['柳浪闻莺'],
-    '夕照山着色': ['白云庵', '净慈寺外、清树', '小有天园'], // 12-14：颜色按改完的地形算（白云庵、净慈寺外都压过夕照山脚的地） // 杭州城最后要按岸带把柳浪闻莺的柳树、钱王祠甬道重新落地（liulangGrp），插队补城时柳浪闻莺得先有（12-07 先点鼓楼查出：不然整排柳树没了）
+    '夕照山着色': ['白云庵', '净慈寺外、清树', '小有天园'],
+    '灵隐山色': ['灵隐寺', '韬光寺', '北高峰', '灵隐到韬光接路'], // 12-14：颜色按改完的地形算（白云庵、净慈寺外都压过夕照山脚的地） // 杭州城最后要按岸带把柳浪闻莺的柳树、钱王祠甬道重新落地（liulangGrp），插队补城时柳浪闻莺得先有（12-07 先点鼓楼查出：不然整排柳树没了）
   };
   /** 标签名 → 生成它的那一段（同名的不用列） */
   const STREAM_TAB_TASK: Record<string, string> = {
@@ -2895,6 +2896,17 @@ async function build() {
     if (np) { const jf = (jingcisi as unknown as { surround: JingciSurround }).surround.forest as unknown as { x0: number; x1: number; z0: number; z1: number }; const nt = createNanpingTrees(terrain.heightAt, [[-375, 3228, -204, 3403], [-149, 3233, -85, 3289], [-505, 3160, -305, 3450], [jf.x0, jf.z0, jf.x1, jf.z1]]); scene.add(nt.group); (window as unknown as { __npTrees?: THREE.Group }).__npTrees = nt.group; console.log('[南屏山] 树', nt.count, '棵'); } // __npTrees：fps.mjs --toggle 用
     }
     // 不调 invalidate：段完 tmark 会 idle.kick() 画两帧。invalidate 算“有动静”，人不动也接着画 10 秒低频，手机上把后面的远看版拖慢约 2.5 秒（12-14 量出来）
+  });
+
+  // 灵隐、飞来峰、韬光、北高峰一带山色（2026-12-15 第一轮；用户："先做第一轮，出效果图给我看"）：地形第四张叠加图，按比谷底高多少分山坡（lingyinCover），
+  // 飞来峰石灰岩偏灰白；寺院让开（lingyinMask）。树：山脊山头成丛、山脚谷底成团、坡上很少。?nolys 关掉对照，__lyTrees 给 fps.mjs --toggle
+  await seg('灵隐山色', async () => {
+    if (query.has('nolys')) return;
+    const lo: HillDetailOpts = { box: { x0: -5750, x1: -4400, z0: 1200, z1: 2380 }, heightAt: terrain.heightAt, px: 1.5 /* 1.25 时手机这一段 0.5 秒超线，Worker 逐像素算是大头 */, cover: 'lingyin', mask: lingyinMask, maskName: 'lingyin', label: '灵隐山色图' };
+    const tex = await hillColorMapAsync(lo);
+    setTerrainOverlay(terrain.mesh, tex, [lo.box.x0, lo.box.z0, lo.box.x1, lo.box.z1], 4, { rock: [0.82, 0.8, 0.74] });
+    const lt = createLingyinTrees(terrain.heightAt, lo.box, [[-4805, 2000, 140], [-5335, 1793, 55], [-5225, 1458, 50], [-4470, 2380, 75], [-4716, 2402, 30]]);
+    scene.add(lt.group); (window as unknown as { __lyTrees?: THREE.Group }).__lyTrees = lt.group; console.log('[灵隐山] 树', lt.count, '棵');
   });
 
   // 双击导航：景点飞到预设视角，别处以点为中心拉近，天空回全景

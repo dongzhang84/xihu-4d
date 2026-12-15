@@ -21,7 +21,16 @@ export const yueMask = (x: number, z: number) => { const dx = x + 1713, dz = z -
 export const gushanExclude = (x: number, z: number) => Math.hypot(x + 889, z - 742) < 420;
 
 /** Worker 只能收数据：mask、exclude 用名字指明是哪一个 */
-export const MASKS = { yue: yueMask } as const;
+/** 灵隐一带（12-15）：灵隐寺院墙（外接圆）、韬光寺、北高峰顶、下天竺、三生石里 0，外面 30 米渐变到 1（硬边在山坡上是一道圆线） */
+const LY_HOLES: [number, number, number][] = [[-5335, 1793, 55], [-5225, 1458, 50], [-4470, 2380, 75], [-4716, 2402, 30]];
+const LY_RECTS = [[-46, 46, -34, 184], [46, 88, 86, 134], [-140, 60, -57, -33]]; // 灵隐寺院墙围起来的三块（寺自己的坐标）：主院、罗汉堂院、临溪那排墙
+const lyIn = (x: number, z: number) => { // 12-15 用户："阴影周围有个明显的矩形……稍微 smooth 一点"：按院墙实际轮廓让开（原来用外接矩形，四角多出空坡、边只 25 米过渡），外 5 米起 55 米渐变，边线加噪声起伏
+  const dx = x + 4817, dz = z - 2058, c = Math.cos(-2.8204), s = Math.sin(-2.8204), lx = dx * c - dz * s, lz = dx * s + dz * c; // rot = -2.8204，逆变换
+  let d = Infinity; for (const [x0, x1, z0, z1] of LY_RECTS) d = Math.min(d, Math.hypot(Math.max(0, x0 - lx, lx - x1), Math.max(0, z0 - lz, lz - z1)));
+  return ss(d + 24 * (fastNoise(x / 30, z / 30, 74) - 0.5), 5, 55);
+};
+export const lingyinMask = (x: number, z: number) => { let m = lyIn(x, z); for (const [cx, cz, r] of LY_HOLES) m = Math.min(m, ss(Math.hypot(x - cx, z - cz), r, r + 30)); return m; };
+export const MASKS = { yue: yueMask, lingyin: lingyinMask } as const;
 /** 南屏山（12-15）：净慈寺院墙里（footprint.ring、eastBlock 外放 3 米）不上山色 */
 export const nanpingExclude = (x: number, z: number) => (x > -371 && x < -208 && z > 3232 && z < 3399) || (x > -145 && x < -89 && z > 3237 && z < 3285);
 export const EXCLUDES = { gushan: gushanExclude, nanping: nanpingExclude } as const;
