@@ -3136,6 +3136,8 @@ async function build() {
     group(g) {
       if (!g.items.length) return goTo(g.name);
       if (!liteSkipped(g.name)) jumpTo(g.name); // 点“杭州城”这一组就开始生成城（12-11 第 7 步，城等用户去了再生成）
+      const gv = TAB_GROUPS.find((x) => x.name === g.name)?.view;
+      if (gv) { nav.flyTo(V(...gv.position), V(...gv.target), null); return; } // 手动定的组机位
       if (g.noFly) return; // 分散的组（西湖十景、名园、湖外）只展开，不飞（12-04 用户："湖外的tab指向哪里啊？有点诡异"）
       // 组总览：组里各景点的中心，往东南上空退开，看得到整组
       const pts = g.items.map((i) => { const l = landmarks.find((x) => x.name === i.key); if (l) return [l.x, l.z, l.radius] as const; const v = tabViews.get(i.key)!; return [v.target[0], v.target[2], 300] as const; });
