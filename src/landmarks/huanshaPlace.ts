@@ -115,7 +115,8 @@ export async function placeHuansha(city: THREE.Group, o: { slice?: () => Promise
   const lost = gone.map((q) => ({ ...q, hx: q.hx + 1.6, hz: q.hz + 1.6 })); // 院子没了，门前那截窄弄也收掉
   collapse(/^河道驳岸$/, (_s, u) => Math.abs(u) < W + 0.6);
   collapse(/^河道岸带（城内）$/, (_s, u) => Math.abs(u) < W + BAND);
-  collapse(/^(杭州城.*路|窄弄|菜地|荒地|工地)$/, (s, u, x, z) => Math.abs(u) < W + (u < 0 || s > eastEnd ? 1 : 3.1) || zones.some((q) => inBox(q, x, z)) || (s > 168 && lost.some((q) => inBox(q, x, z))));
+  collapse(/^(杭州城.*路|窄弄|菜地|荒地|工地)$/, (s, u, x, z) => Math.abs(u) < W + (u < 0 || s > eastEnd ? 1 : 3.1) || zones.some((q) => inBox(q, x, z)));
+  collapse(/^窄弄$/, (s, _u, x, z) => s > 168 && lost.some((q) => inBox(q, x, z)));
   await o.slice?.();
 
   mk('藏'); // 分段计时，下同

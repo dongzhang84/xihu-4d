@@ -592,6 +592,7 @@ if (c.innerWaterExternal) grp.userData.innerWaterPos = waterPos; else {     cons
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
       const pa = g.getAttribute('position'), na = g.getAttribute('normal'), uv = new Float32Array(pa.count * 2); for (let k = 0; k < pa.count; k++) { const flat = Math.abs(na.getY(k)) > 0.5; uv[k * 2] = (flat ? pa.getX(k) : pa.getX(k) + pa.getZ(k)) / 4; uv[k * 2 + 1] = (flat ? pa.getZ(k) : pa.getY(k)) / 4; } g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); // 桥面按水平铺（按竖墙算会拉成条纹）
       bridges.push(g); nb++; bridged.add(gt.name);
+      { const gg = grp.getObjectByName(gt.name); if (gg?.userData.gate) gg.userData.gate.moat = { wIn, wOut, end: s1, bot: BOT, dir: [ox, oz] }; } // 武林门城外一片按护城河摆（2026-12-14）：离城门中心沿城外方向，河的两岸、桥落地处、城墙底厚
     }
     if (bridges.length) { const bmat = c.wallMat.clone(); bmat.side = THREE.DoubleSide; const bm = new THREE.Mesh(mergeGeometries(bridges), bmat); bm.name = '城门外的桥'; bm.castShadow = true; bm.receiveShadow = true; grp.add(bm); }
     grp.userData.gateBridges = nb;
