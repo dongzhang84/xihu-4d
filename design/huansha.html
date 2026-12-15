@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>浣纱河样板 · 西湖 4D</title>
+    <style>
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #c9d3d8; }
+      canvas { display: block; }
+      #hud { position: fixed; left: 12px; bottom: 10px; font: 12px/1.5 system-ui, sans-serif; color: #f2efe6; text-shadow: 0 1px 2px #000; opacity: .85; pointer-events: none; }
+      #views { position: fixed; left: 12px; top: 10px; font: 13px system-ui, sans-serif; }
+      #views a { display: inline-block; margin-right: 6px; padding: 3px 8px; border-radius: 3px; background: rgba(30,34,36,.55); color: #f2efe6; text-decoration: none; }
+    </style>
+  </head>
+  <body>
+    <div id="views"></div>
+    <div id="hud">浣纱河（约 1915，斜桥南）60 米样板 1，待审，不进主地图 · 房子形制参考城内其他河道的老照片 [推测] · 拖动旋转，滚轮缩放 · fly 是沿河低飞，离水 3.5 米 <span id="st"></span></div>
+    <script type="module" src="./huansha/main.ts"></script>
+  </body>
+</html>

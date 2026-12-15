@@ -55,6 +55,7 @@ export default defineConfig({
         xiaoyoutian: fileURLToPath(new URL('./design/xiaoyoutian.html', import.meta.url)), // 小有天园设计稿（2026-12-14，设计稿 1 待审，1915 残园）
         jiaoshi: fileURLToPath(new URL('./design/jiaoshi.html', import.meta.url)), // 蕉石鸣琴设计稿（2026-12-14，1915 荒坡）
         wulinmen: fileURLToPath(new URL('./design/wulinmen.html', import.meta.url)), // 武林门设计稿（2026-12-14，1915 城楼）
+        huansha: fileURLToPath(new URL('./design/huansha.html', import.meta.url)), // 浣纱河 60 米样板（2026-12-14，代码在 design/huansha/）
         zhijiang: fileURLToPath(new URL('./design/zhijiang.html', import.meta.url)), // 之江大学设计稿（2026-12-05，设计稿 1 待审）
         railway: fileURLToPath(new URL('./design/railway.html', import.meta.url)), // 铁路设计稿 1（2026-12-06）
         chengzhan: fileURLToPath(new URL('./design/chengzhan.html', import.meta.url)), // 城站设计稿（2026-12-06，设计稿 1 待审）
