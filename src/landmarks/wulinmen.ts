@@ -127,7 +127,7 @@ export function createWulinmen(o: WulinmenOpts): THREE.Group {
     width: 18, depth: 7.6, bays: 7, storeys: 2, storey1: 3.0, storey2: 2.7, storey3: 2.7, upperInset: 0.2, upperInset3: 0.45,
     veranda: 1.9, skirtOver: 1.6, roofOver: 1.4, roofHeight: 3.2, lift: 0.85, /* 照片里城楼横向很宽、层高矮，底下披檐盖满城台顶 */
     front: 'window', back: 'window', sillHeight: 1.0, upperPlain: true, upperWin: { front: 'all', back: 'all' },
-    plaque: '武林', woodColor: '#2f2620', wallColor: '#615a52', aged: 0.6, agedSeed: 113,
+    plaque: '武林', woodColor: '#7a5a3f', wallColor: '#ebe6da', aged: 0.6, agedSeed: 113, /* 12-14 用户：墙是白的，木头改淡咖啡色，和深色窗子一眼分清（原来木 #2f2620、墙 #615a52，窗墙一样黑） */
   });
   // 底层两头山墙是白墙（用户 12-14："城门楼一层侧面的两个是白色的……可以稍微做得旧一点，但得是白墙"；照片左边一层山墙也是白的）。
   // 厅自带的山墙是深色，外面贴一层做旧白粉墙盖住：外皮比原山墙凸 6 厘米

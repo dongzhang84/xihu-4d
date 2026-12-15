@@ -57,7 +57,7 @@
 | 雷峰夕照寺（约 1915，塔北脚湖岸） | [xizhaosi.html](xizhaosi.html) | 共 5 版（设计页 3 轮、主地图地基、盖房子，最近 2026-12-06）；主地图 v5 | — | [雷峰夕照寺](../docs/research/雷峰夕照寺.md) |
 | 小有天园（约 1915，残园，净慈寺西） | [xiaoyoutian.html](xiaoyoutian.html) | v6 地面变清楚（2026-12-14，待审） | — | [小有天园](../docs/research/小有天园.md) |
 | 蕉石鸣琴（约 1915，丁家山东北脚荒坡） | [jiaoshi.html](jiaoshi.html) | v5 近景帧率（2026-12-14，待审） | — | [丁家山](../docs/research/丁家山.md) |
-| 武林门（约 1915，杭州城北关） | [wulinmen.html](wulinmen.html) | v4 进主地图（2026-12-14，待审） | — | [武林门](../docs/research/武林门.md) |
+| 武林门（约 1915，杭州城北关） | [wulinmen.html](wulinmen.html) | 设计稿 4（2026-12-14，待审） | — | [武林门](../docs/research/武林门.md) |
 | 三生石（下天竺寺后，约 1915） | [sanshengshi.html](sanshengshi.html) | 共 4 版（设计页、地基、主地图逐轮算，最近 2026-12-05）；主地图 v4 | — | — |
 | 之江大学（Hangchow Christian College，约 1915） | [zhijiang.html](zhijiang.html) | **已进主场景（2026-12-06）**，设计稿 4 + 主地图地基、江岸、盖楼 3 轮 | — | [之江大学](../docs/research/之江大学.md) |
 | 城站（杭州站，1910 落成、1937 炸毁） | [chengzhan.html](chengzhan.html) | v5：主地图全套（2026-12-06） | — | [城站](../docs/research/城站.md) |
@@ -1104,9 +1104,13 @@ v5 近景帧率（Codex 复测：景点机位开 30.3、关 37.7 FPS，掉 19.6%
 
 v4 进主地图：老门位上换城楼，城台、门扇用杭州城通用城门那一份，城的底稿不动。手机加载开 47.2 / 45.6、关 46.1 / 46.3 秒，景点机位帧率开关一样，绘制调用 +6%，鼓楼一带和改前逐像素差 0。
 
+v4 截图见 `docs/figures/武林门-v4-*.jpg`。用户："3D 大图不要动了，单独建模"。
+
+设计稿 4：用户："木头把颜色改淡一点，好和窗子一眼分清"、"墙当然是白色的"。墙 #ebe6da、木 #7a5a3f，窗格深色。
+
 ![设计稿 1 和照片对比](../docs/figures/武林门-设计稿1-照片对比.jpg)
-![v4 景点机位](../docs/figures/武林门-v4-景点机位.jpg)
-![v4 侧面](../docs/figures/武林门-v4-侧面.jpg)
+![设计稿 4 城外正面](../docs/figures/武林门-设计稿4-城外正面.jpg)
+![设计稿 4 匾额](../docs/figures/武林门-设计稿4-匾额.jpg)
 
 ## 城站（杭州站，1910–1937）
 
