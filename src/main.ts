@@ -19,7 +19,8 @@ import { loadTerrain, createOuterGround, fetchTerrainData, setTerrainOverlay } f
 import { createCauseway, type CausewayHead } from './scene/causeway';
 import { createVegetation, createLeafMaterial, barkMaterial } from './scene/vegetation';
 import { paintFarHills } from './scene/farHills';
-import { hillColorMapAsync, createHillDetail, hillOwns, beishanOpts, createXizhaoTrees, type HillDetailOpts } from './scene/hillDetail';
+import { hillColorMapAsync, createHillDetail, hillOwns, beishanOpts, createXizhaoTrees, createNanpingTrees, type HillDetailOpts } from './scene/hillDetail';
+import { nanpingExclude } from './scene/hillColorCore';
 import { createWeeds } from './scene/weeds';
 import { buildTree, SHAPES } from './generators/tree';
 import { leafMaterial } from './scene/vegetation';
@@ -1033,7 +1034,7 @@ async function build() {
     '花港观鱼、玉带桥、金沙堤': ['等后台太湖石（花港）'], '郭庄': ['等后台太湖石（郭庄）'], '六和塔上山路': ['六和塔', '钱塘江'],
     '孤山路': ['郭庄', '俞楼', '孤山公园', '放鹤亭'], '灵隐到韬光接路': ['郭庄', '灵隐寺', '韬光寺'], '净慈寺外、清树': ['净慈寺'], '三天竺': ['下天竺', '中天竺', '上天竺'],
     '杭州城': ['柳浪闻莺'],
-    '夕照山着色': ['白云庵', '净慈寺外、清树'], // 12-14：颜色按改完的地形算（白云庵、净慈寺外都压过夕照山脚的地） // 杭州城最后要按岸带把柳浪闻莺的柳树、钱王祠甬道重新落地（liulangGrp），插队补城时柳浪闻莺得先有（12-07 先点鼓楼查出：不然整排柳树没了）
+    '夕照山着色': ['白云庵', '净慈寺外、清树', '小有天园'], // 12-14：颜色按改完的地形算（白云庵、净慈寺外都压过夕照山脚的地） // 杭州城最后要按岸带把柳浪闻莺的柳树、钱王祠甬道重新落地（liulangGrp），插队补城时柳浪闻莺得先有（12-07 先点鼓楼查出：不然整排柳树没了）
   };
   /** 标签名 → 生成它的那一段（同名的不用列） */
   const STREAM_TAB_TASK: Record<string, string> = {
@@ -2882,13 +2883,16 @@ async function build() {
   await seg('夕照山着色', async () => {
     if (query.has('noxzs')) return;
     const lp = leifengta.placement as { x: number; z: number };
-    const xo: HillDetailOpts = { box: { x0: -600, x1: 200, z0: 2640, z1: 3200 }, heightAt: terrain.heightAt, summit: { x: lp.x, z: lp.z }, px: 1.25, cover: 'xizhao', label: '夕照山颜色图' };
+    // 12-15 南屏山并进来（用户：“山跟别的山没什么太大区别”）：框往南扩到 3950、往西到 -800，净慈寺院里让开；?nonp 回到只有夕照山
+    const np = !query.has('nonp');
+    const xo: HillDetailOpts = { box: { x0: np ? -800 : -600, x1: 200, z0: 2640, z1: np ? 3950 : 3200 }, heightAt: terrain.heightAt, summit: { x: lp.x, z: lp.z }, px: 1.25, cover: 'xizhao', label: '夕照山颜色图', ...(np ? { exclude: nanpingExclude, excludeName: 'nanping' as const } : {}) };
     const tex = await hillColorMapAsync(xo);
     setTerrainOverlay(terrain.mesh, tex, [xo.box.x0, xo.box.z0, xo.box.x1, xo.box.z1], 3);
     // 树写意几棵（12-14 用户："一棵树都没有也不行"）：山脊一排、塔东一丛、林子里零星小树，夕照寺、白云庵、南屏碑亭四周让开
     if (!query.has('noxzt')) { // ?noxzt：不种树，只着色（12-14 量性能对照）
     const xt = createXizhaoTrees(terrain.heightAt, { x: lp.x, z: lp.z }, [[-246, 2753, 45], [byP.x0, byP.z0, 55], [-254, 3163, 25]]);
     scene.add(xt.group); console.log('[夕照山] 树', xt.count, '棵');
+    if (np) { const jf = (jingcisi as unknown as { surround: JingciSurround }).surround.forest as unknown as { x0: number; x1: number; z0: number; z1: number }; const nt = createNanpingTrees(terrain.heightAt, [[-375, 3228, -204, 3403], [-149, 3233, -85, 3289], [-505, 3160, -305, 3450], [jf.x0, jf.z0, jf.x1, jf.z1]]); scene.add(nt.group); (window as unknown as { __npTrees?: THREE.Group }).__npTrees = nt.group; console.log('[南屏山] 树', nt.count, '棵'); } // __npTrees：fps.mjs --toggle 用
     }
     // 不调 invalidate：段完 tmark 会 idle.kick() 画两帧。invalidate 算“有动静”，人不动也接着画 10 秒低频，手机上把后面的远看版拖慢约 2.5 秒（12-14 量出来）
   });

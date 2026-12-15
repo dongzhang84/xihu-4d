@@ -22,7 +22,9 @@ export const gushanExclude = (x: number, z: number) => Math.hypot(x + 889, z - 7
 
 /** Worker 只能收数据：mask、exclude 用名字指明是哪一个 */
 export const MASKS = { yue: yueMask } as const;
-export const EXCLUDES = { gushan: gushanExclude } as const;
+/** 南屏山（12-15）：净慈寺院墙里（footprint.ring、eastBlock 外放 3 米）不上山色 */
+export const nanpingExclude = (x: number, z: number) => (x > -371 && x < -208 && z > 3232 && z < 3399) || (x > -145 && x < -89 && z > 3237 && z < 3285);
+export const EXCLUDES = { gushan: gushanExclude, nanping: nanpingExclude } as const;
 
 export interface HillPixelJob {
   box: { x0: number; x1: number; z0: number; z1: number };

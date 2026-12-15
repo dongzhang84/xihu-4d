@@ -209,6 +209,12 @@ export function createXizhaoTrees(H: (x: number, z: number) => number, summit: {
     const px = x + r() * 12, pz = z + r() * 12, y = H(px, pz);
     if (y > 12 && r() < 0.1) put(px, pz, 0.5 + r() * 0.35, r() < 0.25);
   }
+  instHillTrees(grp, T);
+  return { group: grp, count: T[0].length + T[1].length + T[2].length };
+}
+
+/** 山上写意树：三组摆放（苦槠 a、苦槠 b、马尾松）做成实例，叶子提亮往黄绿拉（夕照山 12-14 定的颜色，南屏山同用） */
+function instHillTrees(grp: THREE.Group, T: Placement[][]): void {
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sv = new THREE.Vector3(), pv = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), tr = rng(92);
   const inst = (geo: THREE.BufferGeometry, mat: THREE.Material, items: Placement[], tint?: () => THREE.Color) => {
     if (!items.length) return;
@@ -223,5 +229,29 @@ export function createXizhaoTrees(H: (x: number, z: number) => number, summit: {
     inst(g.leaves, createLeafMaterial(0xffffff, speciesLeafTexture(k)), T[i], () => { const v = 0.9 + tr() * 0.2; return new THREE.Color(1.45 * v, 1.55 * v, 0.95 * v); });
     inst(g.trunk, bark, T[i]);
   });
+}
+
+/** 南屏山（净慈寺背后，2026-12-15 用户：“山你可以稍微虚构一下……山跟别的山没什么太大区别”）：照夕照山，山脊一排、山头几丛、坡上零星，
+ *  净慈寺、小有天园、寺后原有那片树林（jingcisi.json surround.forest）让开 */
+export function createNanpingTrees(H: (x: number, z: number) => number, avoidBoxes: [number, number, number, number][]): { group: THREE.Group; count: number } {
+  const r = rng(1916), grp = new THREE.Group(); grp.name = '南屏山·树';
+  const T: Placement[][] = [[], [], []];
+  const ok = (x: number, z: number) => H(x, z) > 18 && avoidBoxes.every(([x0, z0, x1, z1]) => x < x0 || x > x1 || z < z0 || z > z1);
+  const put = (x: number, z: number, scale: number, pine = false) => { if (!ok(x, z)) return; T[pine ? 2 : r() < 0.5 ? 0 : 1].push({ x, y: H(x, z) - 0.3, z, scale, rot: r() * Math.PI * 2 }); };
+  // 山脊：一丛一丛，不排成一条线（第一版每列一棵，像一排篱笆）。沿山脊每 6 米看一次，噪声高的地方才种，丛里前后错开
+  for (let x = -760; x <= -40; x += 6) {
+    if (valueNoise(x / 45, 3.7, 52) < 0.58) continue;
+    let bz = 0, by = -1; for (let z = 3280; z <= 3950; z += 5) { const y = H(x, z); if (y > by) { by = y; bz = z; } }
+    if (by > 30 && r() < 0.7) put(x + (r() - 0.5) * 8, bz + (r() - 0.5) * 26, 0.75 + r() * 0.5, r() < 0.3);
+  }
+  // 山头几丛：主峰、寺东南小山头、西南山头
+  for (const [cx, cz, n] of [[-420, 3730, 9], [-110, 3420, 7], [-560, 3880, 7]] as [number, number, number][])
+    for (let i = 0; i < n; i++) { const a = r() * Math.PI * 2, d = 6 + r() * 22; put(cx + Math.cos(a) * d, cz + Math.sin(a) * d, 0.75 + r() * 0.45, r() < 0.25); }
+  // 坡上零星：14 米一格，约 4%（12-15 用户：“把山坡上的树稍微砍掉几棵”，原来 8%）
+  for (let x = -760; x < 0; x += 14) for (let z = 3300; z < 3950; z += 14) {
+    const px = x + r() * 14, pz = z + r() * 14;
+    if (H(px, pz) > 25 && r() < 0.04) put(px, pz, 0.5 + r() * 0.35, r() < 0.3);
+  }
+  instHillTrees(grp, T);
   return { group: grp, count: T[0].length + T[1].length + T[2].length };
 }

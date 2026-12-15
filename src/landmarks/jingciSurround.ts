@@ -249,6 +249,8 @@ export function createJingciSurround(S: JingciSurround, o: {
       if (!geo) continue;
       const im = new THREE.InstancedMesh(geo, mat, mats[i].length);
       mats[i].forEach((mm, k) => im.setMatrixAt(k, mm));
+      // 12-15 用户："墨绿色上面种了很多淡颜色的树，像花菜一样……把它颜色稍微改一改"：叶子压暗、往山上的树（南屏山、夕照山）那种绿靠，每棵深浅差一点；树干不染
+      if (mat === leafMat) { const tr = rng(f.seed + 101); mats[i].forEach((_, k) => { const v = 0.85 + tr() * 0.25; im.setColorAt(k, new THREE.Color(0.17 * v, 0.23 * v, 0.12 * v)); }); }
       im.castShadow = true; im.receiveShadow = true;
       im.computeBoundingSphere();
       im.name = '寺后树林';
