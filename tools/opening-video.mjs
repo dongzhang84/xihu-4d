@@ -13,7 +13,8 @@ const args = process.argv.slice(2);
 const opt = (k, d) => { const i = args.indexOf('--' + k); return i >= 0 ? args[i + 1] : d; };
 const flag = (k) => args.includes('--' + k);
 const URL0 = opt('url', 'http://localhost:4179/xihu-4d/'), [W, H] = opt('size', '2880x1200').split('x').map(Number);
-const DEG = +opt('deg', '-12'), OUTS = +opt('out-sec', '5'), HOLD = +opt('hold', '2'), SEC = 2 * OUTS + HOLD, T0 = +opt('t0', '100'), CRF = opt('crf', '32'), SCALE = opt('scale', '');
+const DEG = +opt('deg', '-12'), OUTS = +opt('out-sec', '5'), HOLD = +opt('hold', '2'), SEC = 2 * OUTS + HOLD, T0 = +opt('t0', '100'), CRF = opt('crf', '32'), X264 = opt('x264', 'aq-mode=3:aq-strength=1.3:psy-rd=1.2,0.3'), // 12-16：转动时湖面波纹、倒影最费数据，默认设置下 crf 32 把湖面抹平（用户看着诡异），aq-mode 3 + psy-rd 把数据多分给它们，3.5 MB 接近 crf 28（5.9 MB）
+  SCALE = opt('scale', '');
 const OUT = opt('out', 'public/opening.mp4'), FPS = 30, N = Math.round(SEC * FPS);
 const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const PORT = 9400 + Math.floor(Math.random() * 100);
@@ -51,7 +52,7 @@ for (let i = 0; i <= N; i++) {
 console.log(`\n截完 ${N + 1} 帧，${((Date.now() - t1) / 1000).toFixed(0)} 秒`);
 const ff = ['-loglevel', 'error', '-y', '-framerate', `${FPS}`, '-start_number', '0', '-i', join(frames, 'f%04d.jpg'),
   '-vf', `${SCALE ? `scale=${SCALE.replace('x', ':')}:flags=lanczos,` : ''}format=yuv420p`,
-  '-an', '-c:v', 'libx264', '-preset', 'veryslow', '-tune', 'film', '-crf', CRF, '-movflags', '+faststart', OUT];
+  '-an', '-c:v', 'libx264', '-preset', 'veryslow', '-tune', 'film', '-crf', CRF, '-x264-params', X264, '-movflags', '+faststart', OUT];
 execFileSync('ffmpeg', ff, { stdio: 'inherit' });
 // --also 30,32：同一批帧再压几档画质（比大小用），文件名加 -crf30 这样的后缀
 for (const c of (opt('also', '') || '').split(',').filter(Boolean)) {
