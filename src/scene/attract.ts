@@ -81,6 +81,8 @@ export function createAttract(camera: THREE.PerspectiveCamera, target: THREE.Vec
     /** 全部出齐了：摆完以后接着一直转 */
     allDone(now = performance.now()) { if (st === 'off') return; orbitWanted = true; if (st === 'dolly') { st = 'brake'; brakeT = 0; } else if (st === 'rest') startOrbit(now); },
     stop,
+    /** 开场视频交回来（12-15 试验）：镜头放回开场机位，直接接上来回慢摆。用户已经碰过就不动 */
+    orbitNow(now = performance.now()) { if (st === 'off') return; ready = true; orbitWanted = true; place(0); startOrbit(now); },
     /** 每帧在镜头更新之前调：要转就改镜头位置和注视点 */
     update(now = performance.now()) {
       const dt = now - lastNow; lastNow = now;
