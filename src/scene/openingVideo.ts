@@ -12,6 +12,8 @@ export function createOpeningVideo(src: string, meta: OpeningVideoMeta, hooks: {
   placeDeg: (deg: number) => void;
   /** 放完了：3D 停在开场机位，接着照原样（出齐以后慢转） */
   done: () => void;
+  /** 视频不在了：放完，或者用户中途一碰拿掉（还没出齐就出“加载中”） */
+  over: () => void;
 }) {
   // index.html 网页一打开就放好、开始下载了（12-16，高配电脑上 3D 画好之前就到位）。没有的话（直接调用）在这里补
   const v = (document.getElementById('opening-video') as HTMLVideoElement | null) ?? (() => {
@@ -32,6 +34,7 @@ export function createOpeningVideo(src: string, meta: OpeningVideoMeta, hooks: {
     if (gone) return;
     hooks.syncTime(meta.t0 + v.duration);
     hooks.done();
+    hooks.over();
     v.classList.remove('on'); gone = true;
     setTimeout(remove, 700);
   });
@@ -69,6 +72,7 @@ export function createOpeningVideo(src: string, meta: OpeningVideoMeta, hooks: {
       hooks.placeDeg(degAt(t));
       hooks.syncTime(meta.t0 + t);
       remove();
+      hooks.over();
     },
   };
 }

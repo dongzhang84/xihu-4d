@@ -20,6 +20,12 @@
       /* 开场视频（12-16 试验，电脑，src/scene/openingVideo.ts）：盖在 3D 上、按钮下，和开场照片一样铺满只裁左右 */
       #opening-video { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; opacity: 0; transition: opacity .6s; }
       #opening-video.on { opacity: 1; }
+      /* 12-16 用户：普通电脑开场视频放完到全部出齐中间十几秒画面不动，观众会以为卡死了。视频放完（或中途被碰掉）还没出齐，正中间淡淡地写“加载中”，出齐淡出 */
+      #loading-wait { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 20; pointer-events: none; color: rgba(242,239,230,.8); font: 22px/1.4 system-ui, sans-serif; letter-spacing: .2em; text-shadow: 0 1px 3px rgba(0,0,0,.45); opacity: 0; transition: opacity .6s; white-space: nowrap; }
+      #loading-wait.on { opacity: 1; }
+      #loading-wait i { font-style: normal; opacity: 0; animation: lw-dot 1.6s infinite; }
+      #loading-wait i:nth-child(2) { animation-delay: .25s; } #loading-wait i:nth-child(3) { animation-delay: .5s; }
+      @keyframes lw-dot { 0%, 15% { opacity: 0; } 30%, 75% { opacity: 1; } 100% { opacity: 0; } }
       /* 加载提示（12-07 用户：字太小看不清；标题一行、进度条、当前步骤，放在最下面居中，从打开到全部生成完不挪。用户选无底板：白字加淡阴影，湖面上看得清） */
       #loading-msg { position: fixed; left: 50%; bottom: 64px; transform: translateX(-50%); z-index: 51; min-width: 400px; padding: 14px 32px 12px; color: #f2efe6; text-shadow: 0 1px 2px rgba(0,0,0,.6), 0 0 14px rgba(0,0,0,.45); font-family: system-ui, sans-serif; text-align: center; transition: opacity .6s; pointer-events: none; white-space: nowrap; }
       #loading-msg .t { font-size: 24px; line-height: 1.3; letter-spacing: .12em; }
@@ -51,6 +57,7 @@
   <body class="loading">
     <div id="loading"><img src="/loading.webp" alt="" draggable="false" onload="this.classList.add('pull')" /></div>
     <div id="loading-msg"><div class="t"><b>西湖 4D</b> · 约 1915 年的杭州</div><div class="bar"><i></i></div><div class="s">正在下载地形……</div><div class="w"></div></div>
+    <div id="loading-wait">加载中<i>.</i><i>.</i><i>.</i></div>
     <script>
       // 开场视频提早下载（12-16 试验，src/scene/openingVideo.ts）：网页一打开就开始下，高配电脑 3D 画好之前就到位，照片直接淡到视频（不先露 3D 再换视频，云换两次）。
       // 只在电脑上（手机判法和 boot.ts 一样），带 ?novideo 这些对照参数、系统里关了动画的不下。main.ts 最后不用视频就把它拿掉

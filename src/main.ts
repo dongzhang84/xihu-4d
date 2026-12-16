@@ -2863,6 +2863,7 @@ async function build() {
       syncTime: (T) => { const t = clock.getElapsedTime(); animShift.w = T - t; animShift.a = T - (t - cloudPaused); idle.invalidate(); },
       placeDeg: (d) => { attract.peek(d); idle.invalidate(); },
       done: () => { attract.restNow(); idle.invalidate(); },
+      over: () => setTimeout(() => { if (!(window as unknown as { __xihuAllDone?: boolean }).__xihuAllDone) document.getElementById('loading-wait')?.classList.add('on'); }, 1500), // 等 1.5 秒还没出齐才出：高配电脑放完一两秒就出齐，不让它闪一下
     }) : null;
   if (!OV) { const e = document.getElementById('opening-video') as HTMLVideoElement | null; if (e) { e.removeAttribute('src'); e.load(); e.remove(); } } // index.html 提早放的视频，不用就拿掉、停止下载
   if (attract) onLoadingGone = OV ? () => OV.go(() => { swingGone = true; trySwing(); }) : () => { swingGone = true; trySwing(); };
@@ -4293,6 +4294,7 @@ async function build() {
   (window as unknown as { __xihuReady: boolean; __xihuAllDone: boolean }).__xihuReady = true;
   (window as unknown as { __xihuAllDone: boolean }).__xihuAllDone = true; // 自动降档从这里起也看两帧间隔
   attract?.allDone(); // 出齐以后用户还没碰过：摆完接着一直慢慢转
+  { const w = document.getElementById('loading-wait'); if (w) { w.classList.remove('on'); setTimeout(() => w.remove(), 800); } } // 12-16：开场视频放完到出齐中间那段的“加载中”，出齐就淡出
   loadingMsg(null);
 }
 
