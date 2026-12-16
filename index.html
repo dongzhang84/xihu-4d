@@ -17,7 +17,7 @@
       @keyframes xihu-pullback { from { transform: scale(1.06); } to { transform: none; } }
       @media (prefers-reduced-motion: reduce) { #loading img.pull { animation: none; } }
       #loading.gone { opacity: 0; pointer-events: none; }
-      /* 开场循环视频（12-15 试验，src/scene/openingVideo.ts）：盖在 3D 上、按钮下，和开场照片一样铺满只裁左右 */
+      /* 开场视频（12-16 试验，电脑，src/scene/openingVideo.ts）：盖在 3D 上、按钮下，和开场照片一样铺满只裁左右 */
       #opening-video { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; opacity: 0; transition: opacity .6s; }
       #opening-video.on { opacity: 1; }
       /* 加载提示（12-07 用户：字太小看不清；标题一行、进度条、当前步骤，放在最下面居中，从打开到全部生成完不挪。用户选无底板：白字加淡阴影，湖面上看得清） */

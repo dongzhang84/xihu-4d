@@ -2853,15 +2853,16 @@ async function build() {
   const SW_NEAR = query.has('swingnear'), SW_PAUSE = query.has('swingpause');
   let swingGone = false, swingNearOk = !SW_NEAR;
   const trySwing = () => { if (swingGone && swingNearOk) attract?.start(); };
-  // 12-15 试验（默认开，只在分支上）：加载期间放预先录好的开场循环视频（scene/openingVideo.ts，tools/opening-video.mjs 录），出齐以后在视频转回原位那一帧换成实时 3D 接慢摆。
-  // ?novideo 关掉（回到原来照片淡出后转一下）；?dolly、?swingnear 试验时也不放。手机精简版用手机录的那段（景点和 3D 一样，换的时候不会少东西）
+  // 12-16 试验（默认开，只在分支上，只在电脑上）：照片淡出以后原来 3D 实时转的那一下换成预先录好的高清视频（scene/openingVideo.ts，tools/opening-video.mjs 录）：
+  // 12 秒，转出去 12 度、停 2 秒、转回来，放完换回 3D 停在开场机位，其余照原样。手机照原样不动（3D 转 35 度、4 秒）。?novideo 关掉；?dolly、?swingnear 试验时也不放
   const animShift = { w: 0, a: 0 }; // 云和水的时间往前拨多少秒（视频交回来时对上视频那一帧）
-  const OV = attract && !query.has('novideo') && !query.has('dolly') && !SW_NEAR && 'requestVideoFrameCallback' in HTMLVideoElement.prototype
-    ? createOpeningVideo(`${import.meta.env.BASE_URL}${LITE ? 'opening-phone.mp4' : 'opening.mp4'}`, { swing: -35, sec: 8, t0: 100, frames: 240 }, {
+  const OV = attract && !phoneSwing && !LITE && !query.has('novideo') && !query.has('dolly') && !SW_NEAR
+    ? createOpeningVideo(`${import.meta.env.BASE_URL}opening.mp4`, { deg: -12, outSec: 5, hold: 2, t0: 100 }, {
       syncTime: (T) => { const t = clock.getElapsedTime(); animShift.w = T - t; animShift.a = T - (t - cloudPaused); idle.invalidate(); },
       placeDeg: (d) => { attract.peek(d); idle.invalidate(); },
+      done: () => { attract.restNow(); idle.invalidate(); },
     }) : null;
-  if (attract) onLoadingGone = OV ? () => {} : () => { swingGone = true; trySwing(); };
+  if (attract) onLoadingGone = OV ? () => OV.go(() => { swingGone = true; trySwing(); }) : () => { swingGone = true; trySwing(); };
   // 调试用：?cam=x,y,z,tx,ty,tz 指定机位和目标点
   const cam = query.get('cam')?.split(',').map(Number);
   if (cam && cam.length === 6 && cam.every(Number.isFinite)) {
@@ -3906,7 +3907,7 @@ async function build() {
     const t = clock.getElapsedTime();
     if (firstFrame) { // 第一帧画完（含着色器编译）再记一笔
       firstFrame = false;
-      requestAnimationFrame(() => { OV?.begin(); loadingDone(); if (!stageCity) loadingMsg(null); tmark('第一帧画完'); const rows = timing.map(([l, ms], k) => `${l} ${ms} ms（+${k ? ms - timing[k - 1][1] : ms}）`); console.log('[timing]\n' + rows.join('\n')); (window as unknown as { __timing: unknown }).__timing = timing; });
+      requestAnimationFrame(() => { OV?.prepare(); loadingDone(); if (!stageCity) loadingMsg(null); tmark('第一帧画完'); const rows = timing.map(([l, ms], k) => `${l} ${ms} ms（+${k ? ms - timing[k - 1][1] : ms}）`); console.log('[timing]\n' + rows.join('\n')); (window as unknown as { __timing: unknown }).__timing = timing; });
     }
     // 自查截图时冻住云和湖面（三张图之间云会飘，云边会被误当成屋顶像素）
     const freezeAt = (window as unknown as { __xihuFreezeAt?: number }).__xihuFreezeAt; // 回归截图：云和湖面冻在固定时间点（tools/snap.mjs），两次截图逐像素相同
@@ -4288,8 +4289,7 @@ async function build() {
   releaseCpuCopies();
   (window as unknown as { __xihuReady: boolean; __xihuAllDone: boolean }).__xihuReady = true;
   (window as unknown as { __xihuAllDone: boolean }).__xihuAllDone = true; // 自动降档从这里起也看两帧间隔
-  if (OV) OV.finish(() => attract?.orbitNow()); // 开场视频：等它转回原位换成 3D，接慢摆
-  else attract?.allDone(); // 出齐以后用户还没碰过：摆完接着一直慢慢转
+  attract?.allDone(); // 出齐以后用户还没碰过：摆完接着一直慢慢转
   loadingMsg(null);
 }
 
