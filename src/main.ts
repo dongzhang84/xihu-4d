@@ -2834,8 +2834,7 @@ async function build() {
   controls.target.set(bc.x - 60 * Math.sin(h), 4, bc.z + 60 * Math.cos(h));
   // 断桥的预设视角就是这个默认机位；要在 ?cam= 覆盖之前记下来
   const homeView = { position: camera.position.clone(), target: controls.target.clone() };
-  // 开场镜头绕断桥转（12-11，12-10 文档 Part VII，scene/attract.ts）：出齐以后用户还没碰过就在水面上来回慢慢摆，一碰就停。
-  // 12-15 起照片淡出以后不再先摆一次（用户：转得太快、一卡一卡——转的那几秒后台正一处处出景点），加载中镜头停着
+  // 开场镜头绕断桥转（12-11，12-10 文档 Part VII，scene/attract.ts）：照片淡出以后往湖心那边摆一次，出齐以后用户还没碰过就在水面上来回慢慢摆，一碰就停。
   // 网址带 ?cam=、演示、回归截图（冻住时间的）、系统里关了动画的不转。?noattract 关掉（截开场照片、对照用）。?attract=摆一次的度数,秒数,来回摆的度数,一个来回的秒数 调快慢
   const attractQ = (query.get('attract') ?? '').split(',').map(Number);
   // 手机上开场那一次只转 4 秒（电脑 8 秒）：转的时候一直在画，手机上一帧约 0.1 秒，抢后台补景点的时间。
@@ -4089,10 +4088,7 @@ async function build() {
         onItem: (name, k, n) => { cityN = n; cityFrac(0.5 + 0.5 * (k - 1) / n); citySay(`正在生成 杭州城·${name}（城里 ${k} / ${n}）`); },
         onDone: (name) => { if (name === cityWant) { cityWant = null; cityUrgent = false; } cityItemsDone++; cityFrac(0.5 + 0.5 * cityItemsDone / cityN); },
       };
-      // 开场画面里看得到的先补（12-15 用户："优先把断桥这附近的景点都做完"）：保俶塔、平湖秋月、孤山一带、北山四个别墅、湖心亭；其余按原来的先后
-      const NEAR_FIRST = ['保俶塔', '保俶塔周边', '平湖秋月', '湖心亭、阮公墩', '郭庄', '刘庄', '岳王庙', '俞楼', '西泠印社', '孤山公园', '放鹤亭', '坚匏别墅', '抱青别墅', '孤云草舍', '抱朴道院'];
-      const laterSorted = query.has('nonearfirst') ? later : [...later.filter((t) => NEAR_FIRST.includes(t.name)), ...later.filter((t) => !NEAR_FIRST.includes(t.name))]; // 近处的之间保持原来的先后
-      const queue: Task[] = [...laterSorted.map((t) => ({ ...t, done: false })),
+      const queue: Task[] = [...later.map((t) => ({ ...t, done: false })),
         { name: '杭州城', done: false, run: async () => {
           // 简化的城刷过的地面颜色先逐位还原（城生成时按原来的地面改），简化的城本身留着，等城的底子放进场景再拿掉（onAdded）：等的时候东岸不空
           if (cityGroundUndo) { restoreCityGround(terrain.mesh.geometry, cityGroundUndo); cityGroundUndo = null; }

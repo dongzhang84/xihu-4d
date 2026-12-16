@@ -31,7 +31,7 @@ export interface AttractOptions {
 }
 
 export function createAttract(camera: THREE.PerspectiveCamera, target: THREE.Vector3, o: AttractOptions) {
-  const swingRad = THREE.MathUtils.degToRad(o.swingDeg ?? 0) /* 12-15 用户：加载中转那一下一卡一卡（转的时候后台正一处处出景点），默认不摆，出齐以后直接慢慢来回摆；?attract=-35 还能看原来的 */, swingMs = (o.swingSec ?? 8) * 1000;
+  const swingRad = THREE.MathUtils.degToRad(o.swingDeg ?? -35), swingMs = (o.swingSec ?? 8) * 1000;
   const orbitRad = THREE.MathUtils.degToRad(o.orbitDeg ?? -90), orbitMs = (o.orbitSec ?? 80) * 1000, capMs = 1000 / (o.capFps ?? 30);
   type St = 'wait' | 'swing' | 'rest' | 'orbit' | 'off';
   let st: St = 'wait', t0 = 0, angle = 0, orbitWanted = false, lastDraw = -Infinity, ready = false, held = false, lastNow = 0;
@@ -68,7 +68,7 @@ export function createAttract(camera: THREE.PerspectiveCamera, target: THREE.Vec
       const dt = now - lastNow; lastNow = now;
       held = !!o.hold?.();
       if (held) { if (st === 'swing' || st === 'orbit') t0 += dt; return; } // 盖着的时候停在原处，拿掉以后接着走
-      if (st === 'wait' && ready) { if (swingRad === 0) { st = 'rest'; if (orbitWanted) startOrbit(now); } else { st = 'swing'; t0 = now; } }
+      if (st === 'wait' && ready) { st = 'swing'; t0 = now; }
       if (st === 'swing') {
         const u = Math.min(1, (now - t0) / swingMs);
         place(swingRad * (1 - Math.cos(2 * Math.PI * u)) / 2);
