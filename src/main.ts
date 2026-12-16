@@ -4113,6 +4113,8 @@ async function build() {
       const CITY_TAB_ITEM: Record<string, string> = { '胡雪岩宅': '胡雪岩故居', '艮山门站': '铁路', '南星桥站': '铁路' }; // 城里标签名 → 城里那一处（同名的不用列）
       // 出齐以后才生成城（12-11 第 7 步）：加载提示已经拿掉了，用底下那行提示说一声，城生成完再收起
       const citySay = (t: string) => { if (document.getElementById('loading-msg')) return loadingMsg(t); toast.textContent = t; toast.style.opacity = '1'; clearTimeout(toastTimer); };
+      // 城生成中新放进来的东西接影子、调天光（原来九处全做完才一起接，中间约 4 秒屋顶、路面没压天光、没影子，整片发白，12-16 录屏亮度 152 → 183）
+      const cityLook = () => { setupShadows(); setupEnvScale(); idle.invalidate(); };
       const cityHooks: CityHooks = {
         want: () => cityWant,
         onBase: () => { cityFrac(0); citySay('正在生成 杭州城：城墙、河道、街巷、院落……'); },
@@ -4120,9 +4122,10 @@ async function build() {
           if (!cityLite) return;
           const cl = cityLite; cityLite = null;
           for (const o of [cl, ...scene.children.filter((c) => c.name === '合并网格（简化的城）')]) { scene.remove(o); o.traverse((c) => (c as THREE.Mesh).geometry?.dispose()); }
+          cityLook(); // 12-16 用户：城生成时“瞬间白一白，然后又变回去”——城的底子放进来就接影子、调天光，不等九处全做完
         },
         onItem: (name, k, n) => { cityN = n; cityFrac(0.5 + 0.5 * (k - 1) / n); citySay(`正在生成 杭州城·${name}（城里 ${k} / ${n}）`); },
-        onDone: (name) => { if (name === cityWant) { cityWant = null; cityUrgent = false; } cityItemsDone++; cityFrac(0.5 + 0.5 * cityItemsDone / cityN); },
+        onDone: (name) => { cityLook(); if (name === cityWant) { cityWant = null; cityUrgent = false; } cityItemsDone++; cityFrac(0.5 + 0.5 * cityItemsDone / cityN); },
       };
       const laterSorted = query.has('nearfirst') ? [...later.filter((t) => NEAR_FIRST.includes(t.name)), ...later.filter((t) => !NEAR_FIRST.includes(t.name))] : later; // 近处的之间保持原来的先后（暗中有依赖）
       const queue: Task[] = [...laterSorted.map((t) => ({ ...t, done: false })),
