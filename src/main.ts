@@ -204,8 +204,10 @@ const DPR_Q = Number(new URLSearchParams(location.search).get('dpr'));
 renderer.setPixelRatio(DPR_Q > 0 ? DPR_Q : QUALITY !== 'high' ? 1 : Math.min(window.devicePixelRatio, window.matchMedia('(pointer: coarse)').matches ? 1.5 : 2));
 // 数据压缩（省内存第 4 项）：?compress 打开（用户 review 以前先不改默认）
 const TABLET = !!(window as unknown as { __tablet?: boolean }).__tablet;
+// 省显存那几项（几何压缩、程序贴图减到四分之一、照片贴图和阴影图减半）：平板（12-16 iPad 加载途中反复刷新）和 iPhone（同样是 Safari，模拟量出全部出齐显存 576 MB，和 iPad 崩之前一样）。安卓手机不动（S20 测过没问题）
+const SAVE_GPU = TABLET || /iPhone|iPod/.test(navigator.userAgent);
 // 12-16 平板（iPad Safari 内存额度小，精简版加载到孤山路一带就超）：默认打开压缩，程序画的贴图边长减到四分之一（下面 preUpload）。?nocompress 对照
-const COMPRESS = new URLSearchParams(location.search).has('compress') || (TABLET && !new URLSearchParams(location.search).has('nocompress'));
+const COMPRESS = new URLSearchParams(location.search).has('compress') || (SAVE_GPU && !new URLSearchParams(location.search).has('nocompress'));
 // 几何数据传上显卡时做个标记（省内存第 2 项）：全部出齐以后，已经传上去的在 JS 里那份可以放掉
 // 2026-12-10：同时记下传上去的是第几版。改过还没传的（version 比传上去的新）不能当场放，否则下一帧要传时长度对不上，每帧报错、画面停住
 (THREE.BufferAttribute.prototype as unknown as { onUploadCallback: () => void }).onUploadCallback = function (this: { __up?: boolean; __upV?: number; version: number }) { this.__up = true; this.__upV = this.version; };
@@ -324,7 +326,7 @@ function preUpload() {
         const t = (mat as unknown as Record<string, unknown>)[k] as THREE.Texture | undefined;
         if (!t?.isTexture || preUploadDone.has(t.source)) continue;
         // 平板（12-16）：照片贴图（1024 见方的地面、墙面照片，约 15 张 80 MB 显存）也画到一半大的画布上再传
-        if (TABLET && (t.image instanceof HTMLImageElement || (typeof ImageBitmap !== 'undefined' && t.image instanceof ImageBitmap)) && t.image.width >= 1024 && (renderer.properties.get(t) as { __version?: number }).__version === undefined) {
+        if (SAVE_GPU && (t.image instanceof HTMLImageElement || (typeof ImageBitmap !== 'undefined' && t.image instanceof ImageBitmap)) && t.image.width >= 1024 && (renderer.properties.get(t) as { __version?: number }).__version === undefined) {
           preUploadDone.add(t.source);
           const im = t.image as HTMLImageElement | ImageBitmap, h = document.createElement('canvas'); h.width = im.width >> 1; h.height = im.height >> 1;
           h.getContext('2d')!.drawImage(im, 0, 0, h.width, h.height); t.image = h; t.needsUpdate = true; preUploadStat.缩小画布++;
@@ -335,7 +337,7 @@ function preUpload() {
         const cv = t.image as HTMLCanvasElement;
         if ((renderer.properties.get(t) as { __version?: number }).__version !== undefined || cv.width < 256 || cv.height < 256) continue;
         let h = halfCanvas.get(cv);
-        if (!h) { h = document.createElement('canvas'); const sh = TABLET ? 2 : 1; h.width = Math.max(64, cv.width >> sh); h.height = Math.max(64, cv.height >> sh); // 平板减到四分之一（12-16）
+        if (!h) { h = document.createElement('canvas'); const sh = SAVE_GPU ? 2 : 1; h.width = Math.max(64, cv.width >> sh); h.height = Math.max(64, cv.height >> sh); // 平板减到四分之一（12-16）
           h.getContext('2d')!.drawImage(cv, 0, 0, h.width, h.height); halfCanvas.set(cv, h); preUploadStat.缩小画布++; preUploadStat.缩小MB += (cv.width * cv.height * 3) / 4 / 1048576; }
         t.image = h; t.needsUpdate = true;
       }
@@ -363,7 +365,7 @@ const csm = new CSM({
   parent: scene,
   cascades: 4,
   maxFar: 6000,
-  shadowMapSize: (window as unknown as { __tablet?: boolean }).__tablet ? 512 : QUALITY === 'low' ? 1024 : 2048, // 低档阴影图减半（省内存第 5 项）。平板再减半（12-16，iPad 显存）
+  shadowMapSize: SAVE_GPU ? 512 : QUALITY === 'low' ? 1024 : 2048, // 低档阴影图减半（省内存第 5 项）。平板、iPhone 再减半（12-16，SAVE_GPU）
   lightDirection: atmo.sunDir.clone().negate(),
   // 直射光和天光按薄雾晴天配：水平面上影子里约为阳光下的 1/3（2026-12-01 实测：直射 13 → 0.30，天光 0.11 → 0.18）
   lightIntensity: query.get('sunI') ? Number(query.get('sunI')) : 10.5, // 2026-12-01 13 → 10.5 → 7.5 → 10.5：7.5 加天空侧补光把地面、泥土路冲白（用户：整个屏幕好亮），回到 10.5
