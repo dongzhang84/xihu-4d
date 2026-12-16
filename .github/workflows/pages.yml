@@ -9,22 +9,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with: {ref: main}
       - uses: actions/setup-node@v4
         with: {node-version: 22, cache: npm}
       - run: npm ci
       - run: npm run build
-      # 试验分支预览（12-16 用户同意）：opening-camera 分支另编译一份放在 /xihu-4d/preview/，正式版不变。分支合进 main 以后删掉这两步和 README 里的预览链接
-      # 分支推了新提交不会自己重新部署（部署只跟 main 走）：gh workflow run pages.yml --ref main
-      - uses: actions/checkout@v4
-        with: {ref: opening-camera, path: preview-src}
-      - run: npm ci && npx tsc --noEmit && npx vite build --base /xihu-4d/preview/ --outDir "$GITHUB_WORKSPACE/dist/preview" --emptyOutDir
-        working-directory: preview-src
-      # iPad 预览（12-16）：ipad-lite 分支另编译一份放在 /xihu-4d/preview-ipad/。合进 main 以后删掉这两步和 README 里的链接
-      - uses: actions/checkout@v4
-        with: {ref: ipad-lite, path: preview-ipad-src}
-      - run: npm ci && npx tsc --noEmit && npx vite build --base /xihu-4d/preview-ipad/ --outDir "$GITHUB_WORKSPACE/dist/preview-ipad" --emptyOutDir
-        working-directory: preview-ipad-src
       - uses: actions/upload-pages-artifact@v3
         with: {path: dist}
   deploy:

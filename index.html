@@ -67,7 +67,7 @@
       // 开场视频提早下载（12-16 试验，src/scene/openingVideo.ts）：网页一打开就开始下，高配电脑 3D 画好之前就到位，照片直接淡到视频（不先露 3D 再换视频，云换两次）。
       // 只在电脑上（手机判法和 boot.ts 一样），带 ?novideo 这些对照参数、系统里关了动画的不下。main.ts 最后不用视频就把它拿掉
       (() => {
-        const q = new URLSearchParams(location.search), phone = (matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 600) || q.has('phone');
+        const q = new URLSearchParams(location.search), phone = matchMedia('(pointer: coarse)').matches || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1) || q.has('phone') || q.has('tablet'); // 手机和平板都不放视频（平板 12-16 起和手机一样实时转，判法同 src/boot.ts）
         if (phone || ['lite', 'novideo', 'dolly', 'swingnear', 'noattract', 'cam', 'demo'].some((k) => q.has(k)) || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
         const v = document.createElement('video');
         v.id = 'opening-video'; v.muted = true; v.playsInline = true; v.preload = 'auto';

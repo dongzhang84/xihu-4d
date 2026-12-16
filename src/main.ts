@@ -181,12 +181,15 @@ const renderer = new THREE.WebGLRenderer({ antialias: true, logarithmicDepthBuff
 // 画质分档（2026-12-07 省内存第 5 项）：?quality=high|mid|low 指定。不加就自动判断（2026-12-08 用户同意改成默认自动，Part VI）。
 // 中档：1 倍像素、倒影画布减半。低档：再加阴影图 2048 → 1024、程序画的贴图传上显卡前尺寸减半
 type Quality = 'high' | 'mid' | 'low';
+// 手机或平板（boot.ts 定，12-16 平板也走精简版）：低档、开场实时转 35 度 4 秒、太卡和掉线两次退回静帧
+const MOBILE = !!((window as unknown as { __phone?: boolean; __tablet?: boolean }).__phone || (window as unknown as { __tablet?: boolean }).__tablet);
+const DEV_NAME = (window as unknown as { __phone?: boolean }).__phone ? '手机' : '平板';
 function detectQuality(): Quality {
   const touch = window.matchMedia('(pointer: coarse)').matches, small = Math.min(screen.width, screen.height) < 600;
   const mem = (navigator as unknown as { deviceMemory?: number }).deviceMemory, cores = navigator.hardwareConcurrency || 8;
   let gpu = '';
   try { const c = document.createElement('canvas').getContext('webgl'); const e = c?.getExtension('WEBGL_debug_renderer_info'); if (c && e) gpu = String(c.getParameter(e.UNMASKED_RENDERER_WEBGL)); } catch { /* 拿不到就按别的判断 */ }
-  if ((touch && small) || (window as unknown as { __phone?: boolean }).__phone) return 'low'; // 手机（含 ?phone，boot.ts 定）
+  if ((touch && small) || MOBILE) return 'low'; // 手机、平板（含 ?phone、?tablet，boot.ts 定）
   if ((mem !== undefined && mem <= 4) || /SwiftShader|llvmpipe|Mali|Adreno|PowerVR/i.test(gpu)) return 'low'; // 小内存、手机类显卡、软件渲染
   // 内存不进中档的判断：Chrome 报的内存只有 0.25、0.5、1、2、4、8 几档，16、32 GB 的电脑也报 8（2026-12-08 第三方指出），按“≤ 8”判会让用 Chrome 的电脑全落中档。
   // 代价：Chrome 分不清 8 GB 和 16 GB，8 GB 的电脑只能靠下面显卡、核数两条区分。判断用的这块小画布没要求高性能显卡，双显卡电脑读到的是集成显卡（偏保守）
@@ -200,7 +203,9 @@ setReflectScale(QUALITY === 'high' ? 1 : 0.5);
 const DPR_Q = Number(new URLSearchParams(location.search).get('dpr'));
 renderer.setPixelRatio(DPR_Q > 0 ? DPR_Q : QUALITY !== 'high' ? 1 : Math.min(window.devicePixelRatio, window.matchMedia('(pointer: coarse)').matches ? 1.5 : 2));
 // 数据压缩（省内存第 4 项）：?compress 打开（用户 review 以前先不改默认）
-const COMPRESS = new URLSearchParams(location.search).has('compress');
+const TABLET = !!(window as unknown as { __tablet?: boolean }).__tablet;
+// 12-16 平板（iPad Safari 内存额度小，精简版加载到孤山路一带就超）：默认打开压缩，程序画的贴图边长减到四分之一（下面 preUpload）。?nocompress 对照
+const COMPRESS = new URLSearchParams(location.search).has('compress') || (TABLET && !new URLSearchParams(location.search).has('nocompress'));
 // 几何数据传上显卡时做个标记（省内存第 2 项）：全部出齐以后，已经传上去的在 JS 里那份可以放掉
 // 2026-12-10：同时记下传上去的是第几版。改过还没传的（version 比传上去的新）不能当场放，否则下一帧要传时长度对不上，每帧报错、画面停住
 (THREE.BufferAttribute.prototype as unknown as { onUploadCallback: () => void }).onUploadCallback = function (this: { __up?: boolean; __upV?: number; version: number }) { this.__up = true; this.__upV = this.version; };
@@ -233,7 +238,7 @@ renderer.domElement.addEventListener('webglcontextlost', () => {
   let last = 0;
   try { last = Number(sessionStorage.getItem('xihuCtxReload') || 0); } catch { /* 存不了就当没刷过 */ }
   const auto = Date.now() - last > 60000;
-  if (!auto && (window as unknown as { __phone?: boolean }).__phone) { phoneFallback('这台手机显卡内存不够，3D 停下了，先看静帧。'); return; } // 手机一分钟里掉线两次：退回静帧
+  if (!auto && MOBILE) { phoneFallback(`这台${DEV_NAME}显卡内存不够，3D 停下了，先看静帧。`); return; } // 手机、平板一分钟里掉线两次：退回静帧
   const el = document.createElement('div');
   Object.assign(el.style, { position: 'fixed', left: '50%', top: '50%', transform: 'translate(-50%, -50%)', zIndex: '60', color: '#f2efe6', font: '20px/1.5 system-ui, sans-serif', letterSpacing: '.08em', textAlign: 'center', textShadow: '0 1px 2px rgba(0,0,0,.6), 0 0 14px rgba(0,0,0,.45)', cursor: 'pointer' });
   el.textContent = auto ? '画面需要重新加载……' : '画面需要重新加载，点这里刷新';
@@ -317,12 +322,21 @@ function preUpload() {
       if (!mat) continue;
       for (const k in mat) {
         const t = (mat as unknown as Record<string, unknown>)[k] as THREE.Texture | undefined;
-        if (!t?.isTexture || !(t.image instanceof HTMLCanvasElement) || preUploadDone.has(t.source)) continue;
+        if (!t?.isTexture || preUploadDone.has(t.source)) continue;
+        // 平板（12-16）：照片贴图（1024 见方的地面、墙面照片，约 15 张 80 MB 显存）也画到一半大的画布上再传
+        if (TABLET && (t.image instanceof HTMLImageElement || (typeof ImageBitmap !== 'undefined' && t.image instanceof ImageBitmap)) && t.image.width >= 1024 && (renderer.properties.get(t) as { __version?: number }).__version === undefined) {
+          preUploadDone.add(t.source);
+          const im = t.image as HTMLImageElement | ImageBitmap, h = document.createElement('canvas'); h.width = im.width >> 1; h.height = im.height >> 1;
+          h.getContext('2d')!.drawImage(im, 0, 0, h.width, h.height); t.image = h; t.needsUpdate = true; preUploadStat.缩小画布++;
+          continue;
+        }
+        if (!(t.image instanceof HTMLCanvasElement)) continue;
         preUploadDone.add(t.source);
         const cv = t.image as HTMLCanvasElement;
         if ((renderer.properties.get(t) as { __version?: number }).__version !== undefined || cv.width < 256 || cv.height < 256) continue;
         let h = halfCanvas.get(cv);
-        if (!h) { h = document.createElement('canvas'); h.width = cv.width >> 1; h.height = cv.height >> 1; h.getContext('2d')!.drawImage(cv, 0, 0, h.width, h.height); halfCanvas.set(cv, h); preUploadStat.缩小画布++; preUploadStat.缩小MB += (cv.width * cv.height * 3) / 4 / 1048576; }
+        if (!h) { h = document.createElement('canvas'); const sh = TABLET ? 2 : 1; h.width = Math.max(64, cv.width >> sh); h.height = Math.max(64, cv.height >> sh); // 平板减到四分之一（12-16）
+          h.getContext('2d')!.drawImage(cv, 0, 0, h.width, h.height); halfCanvas.set(cv, h); preUploadStat.缩小画布++; preUploadStat.缩小MB += (cv.width * cv.height * 3) / 4 / 1048576; }
         t.image = h; t.needsUpdate = true;
       }
     }
@@ -349,7 +363,7 @@ const csm = new CSM({
   parent: scene,
   cascades: 4,
   maxFar: 6000,
-  shadowMapSize: QUALITY === 'low' ? 1024 : 2048, // 低档阴影图减半（省内存第 5 项）
+  shadowMapSize: (window as unknown as { __tablet?: boolean }).__tablet ? 512 : QUALITY === 'low' ? 1024 : 2048, // 低档阴影图减半（省内存第 5 项）。平板再减半（12-16，iPad 显存）
   lightDirection: atmo.sunDir.clone().negate(),
   // 直射光和天光按薄雾晴天配：水平面上影子里约为阳光下的 1/3（2026-12-01 实测：直射 13 → 0.30，天光 0.11 → 0.18）
   lightIntensity: query.get('sunI') ? Number(query.get('sunI')) : 10.5, // 2026-12-01 13 → 10.5 → 7.5 → 10.5：7.5 加天空侧补光把地面、泥土路冲白（用户：整个屏幕好亮），回到 10.5
@@ -2844,7 +2858,7 @@ async function build() {
   // 12-12 线上手机 4G、人不动，和 ?noattract 交替量 5 轮：8 秒晚 1.1–1.4 秒，超过用户定的 1 秒（第三方量到 1.0–2.2 秒），4 秒晚约 0.5 秒。电脑 8 秒没有变晚
   // 手机界面（下面 setupPhoneUi）告诉开场转动：点“确定”“退出”、第一次点画面进全屏不算碰，竖屏提醒盖着时先不转（12-12 用户在 S20 上发现点了“确定”画面就不动了）
   let phoneUiApi: PhoneUiApi | undefined;
-  const phoneSwing = (matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 600) || !!(window as unknown as { __phone?: boolean }).__phone;
+  const phoneSwing = (matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 600) || MOBILE; // 平板也是（12-16）
   const attract = query.has('cam') || query.has('noattract') || query.has('demo') || (window as unknown as { __xihuFreezeAt?: number }).__xihuFreezeAt !== undefined || matchMedia('(prefers-reduced-motion: reduce)').matches ? null
     : createAttract(camera, controls.target, { pivot: new THREE.Vector3(bc.x, 4, bc.z), home: homeView, swingDeg: attractQ[0] || undefined, swingSec: attractQ[1] || (phoneSwing ? 4 : undefined), orbitDeg: attractQ[2] || undefined, orbitSec: attractQ[3] || undefined,
       // 12-15 试过加载中沿白堤缓缓前进（断桥 → 锦带桥方向），一顿一顿的，用户否了。留着对照：?dolly=速度（米/秒）
@@ -3827,7 +3841,7 @@ async function build() {
   let firstFrame = true;
   let farTrees: { update: (c: THREE.Camera) => void } | null = null; // 精简版远处的树（scene/farTrees.ts）
   let farProxies: { update: (c: THREE.Camera) => void } | null = null; // 精简版远看版（scene/farProxy.ts），全部景点补完以后才有
-  const WATCHDOG = ((window as unknown as { __phone?: boolean }).__phone && !query.has('nowatchdog')) || query.has('watchdog');
+  const WATCHDOG = (MOBILE && !query.has('nowatchdog')) || query.has('watchdog');
   let wdLast = 0, wdSlow = -1, wdBreak = true; const wdCamM = new Float64Array(16); // 手机兜底：上一帧“活动”档的时刻、从什么时候开始一直慢
   const lastCamM = new Float64Array(16); // 上一帧镜头（精简版判断在不在拖动，见下面阴影）
   const DBG_NOREFL = query.get('dbg') === 'norefl' || query.get('dbg') === 'none', DBG_NOSHADOW = query.get('dbg') === 'noshadow' || query.get('dbg') === 'none'; // 性能调试：倒影、阴影不更新（2026-12-06，只用来量各占多少）
@@ -3975,7 +3989,7 @@ async function build() {
       // 120 Hz 的手机按 60 帧上限隔一圈画一次，也算连着
       const now = performance.now(), dt = now - wdLast, consec = !wdBreak; wdLast = now; wdBreak = false;
       const fresh = renderer.info.memory.geometries + renderer.info.memory.textures + renderer.info.programs!.length !== mem0;
-      if (!consec || dt <= 100) wdSlow = -1; else if (!fresh) { if (wdSlow < 0) wdSlow = now - dt; else if (now - wdSlow > 10000) phoneFallback('这台手机跑 3D 太吃力，先看静帧。'); }
+      if (!consec || dt <= 100) wdSlow = -1; else if (!fresh) { if (wdSlow < 0) wdSlow = now - dt; else if (now - wdSlow > 10000) phoneFallback(`这台${DEV_NAME}跑 3D 太吃力，先看静帧。`); }
     }
   });
   /**

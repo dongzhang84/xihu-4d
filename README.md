@@ -2,17 +2,13 @@
 
 **在线看：https://dongzhang84.github.io/xihu-4d/**
 
-试验预览（暂时的）：https://dongzhang84.github.io/xihu-4d/preview/ ，`opening-camera` 分支的电脑开场视频，正式版不受影响。分支合进 main 以后删掉这一行。
-
-iPad 预览（暂时的）：https://dongzhang84.github.io/xihu-4d/preview-ipad/ ，`ipad-lite` 分支，iPad 走精简版（正式版在 iPad 上内存超了会一直刷新）。合进 main 以后删掉这一行。
-
 West Lake in Hangzhou as a 4D model: 3D space plus time. v1 rebuilds the 1910s Broken Bridge and Bai Causeway in the browser, every detail sourced from old photographs and archives.
 
 做一个能在浏览器里打开的杭州西湖 4D 模型：三维空间加上时间。长远目标是能在不同年代的西湖之间切换（南宋、晚明、清末民初、今天）。
 
 **现在只做一个年代：1915 年前后。** 从断桥、白堤起步，现在已经铺到环湖一圈、孤山、湖中三岛、湖西三天竺和灵隐、南山龙井、杭州城和吴山、钱塘江边的六和塔和之江大学，共 50 多个景点。可以自由漫游，以后还要能和当年的老照片叠在一起对照。
 
-**进度（2026-12-16）**：第一版景点 12-15 全部完成，此后只修明显的问题，倒影方格这类小问题第一版不改。电脑开场镜头换成预录视频，在 `opening-camera` 分支上试，用上面的预览链接在各种设备上测，用户定了再合进 main。接下来的重点是宣传：12-16 开始录宣传视频。
+**进度（2026-12-16）**：第一版景点 12-15 全部完成，此后只修明显的问题，倒影方格这类小问题第一版不改。电脑开场换成预录视频（放完还没出齐时出“加载中”），iPad 改走精简版，12-16 在各设备上测过后上线。接下来的重点是宣传：12-16 开始录宣传视频。
 
 ## 怎么建一个景点（流程图）
 
