@@ -180,12 +180,15 @@ const renderer = new THREE.WebGLRenderer({ antialias: true, logarithmicDepthBuff
 // 画质分档（2026-12-07 省内存第 5 项）：?quality=high|mid|low 指定。不加就自动判断（2026-12-08 用户同意改成默认自动，Part VI）。
 // 中档：1 倍像素、倒影画布减半。低档：再加阴影图 2048 → 1024、程序画的贴图传上显卡前尺寸减半
 type Quality = 'high' | 'mid' | 'low';
+// 手机或平板（boot.ts 定，12-16 平板也走精简版）：低档、开场实时转 35 度 4 秒、太卡和掉线两次退回静帧
+const MOBILE = !!((window as unknown as { __phone?: boolean; __tablet?: boolean }).__phone || (window as unknown as { __tablet?: boolean }).__tablet);
+const DEV_NAME = (window as unknown as { __phone?: boolean }).__phone ? '手机' : '平板';
 function detectQuality(): Quality {
   const touch = window.matchMedia('(pointer: coarse)').matches, small = Math.min(screen.width, screen.height) < 600;
   const mem = (navigator as unknown as { deviceMemory?: number }).deviceMemory, cores = navigator.hardwareConcurrency || 8;
   let gpu = '';
   try { const c = document.createElement('canvas').getContext('webgl'); const e = c?.getExtension('WEBGL_debug_renderer_info'); if (c && e) gpu = String(c.getParameter(e.UNMASKED_RENDERER_WEBGL)); } catch { /* 拿不到就按别的判断 */ }
-  if ((touch && small) || (window as unknown as { __phone?: boolean }).__phone) return 'low'; // 手机（含 ?phone，boot.ts 定）
+  if ((touch && small) || MOBILE) return 'low'; // 手机、平板（含 ?phone、?tablet，boot.ts 定）
   if ((mem !== undefined && mem <= 4) || /SwiftShader|llvmpipe|Mali|Adreno|PowerVR/i.test(gpu)) return 'low'; // 小内存、手机类显卡、软件渲染
   // 内存不进中档的判断：Chrome 报的内存只有 0.25、0.5、1、2、4、8 几档，16、32 GB 的电脑也报 8（2026-12-08 第三方指出），按“≤ 8”判会让用 Chrome 的电脑全落中档。
   // 代价：Chrome 分不清 8 GB 和 16 GB，8 GB 的电脑只能靠下面显卡、核数两条区分。判断用的这块小画布没要求高性能显卡，双显卡电脑读到的是集成显卡（偏保守）
@@ -232,7 +235,7 @@ renderer.domElement.addEventListener('webglcontextlost', () => {
   let last = 0;
   try { last = Number(sessionStorage.getItem('xihuCtxReload') || 0); } catch { /* 存不了就当没刷过 */ }
   const auto = Date.now() - last > 60000;
-  if (!auto && (window as unknown as { __phone?: boolean }).__phone) { phoneFallback('这台手机显卡内存不够，3D 停下了，先看静帧。'); return; } // 手机一分钟里掉线两次：退回静帧
+  if (!auto && MOBILE) { phoneFallback(`这台${DEV_NAME}显卡内存不够，3D 停下了，先看静帧。`); return; } // 手机、平板一分钟里掉线两次：退回静帧
   const el = document.createElement('div');
   Object.assign(el.style, { position: 'fixed', left: '50%', top: '50%', transform: 'translate(-50%, -50%)', zIndex: '60', color: '#f2efe6', font: '20px/1.5 system-ui, sans-serif', letterSpacing: '.08em', textAlign: 'center', textShadow: '0 1px 2px rgba(0,0,0,.6), 0 0 14px rgba(0,0,0,.45)', cursor: 'pointer' });
   el.textContent = auto ? '画面需要重新加载……' : '画面需要重新加载，点这里刷新';
@@ -2841,7 +2844,7 @@ async function build() {
   // 12-12 线上手机 4G、人不动，和 ?noattract 交替量 5 轮：8 秒晚 1.1–1.4 秒，超过用户定的 1 秒（第三方量到 1.0–2.2 秒），4 秒晚约 0.5 秒。电脑 8 秒没有变晚
   // 手机界面（下面 setupPhoneUi）告诉开场转动：点“确定”“退出”、第一次点画面进全屏不算碰，竖屏提醒盖着时先不转（12-12 用户在 S20 上发现点了“确定”画面就不动了）
   let phoneUiApi: PhoneUiApi | undefined;
-  const phoneSwing = (matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 600) || !!(window as unknown as { __phone?: boolean }).__phone;
+  const phoneSwing = (matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 600) || MOBILE; // 平板也是（12-16）
   const attract = query.has('cam') || query.has('noattract') || query.has('demo') || (window as unknown as { __xihuFreezeAt?: number }).__xihuFreezeAt !== undefined || matchMedia('(prefers-reduced-motion: reduce)').matches ? null
     : createAttract(camera, controls.target, { pivot: new THREE.Vector3(bc.x, 4, bc.z), home: homeView, swingDeg: attractQ[0] || undefined, swingSec: attractQ[1] || (phoneSwing ? 4 : undefined), orbitDeg: attractQ[2] || undefined, orbitSec: attractQ[3] || undefined,
       classify: (e) => phoneUiApi?.classify(e), hold: () => !!phoneUiApi?.rotateShowing() });
@@ -3806,7 +3809,7 @@ async function build() {
   let firstFrame = true;
   let farTrees: { update: (c: THREE.Camera) => void } | null = null; // 精简版远处的树（scene/farTrees.ts）
   let farProxies: { update: (c: THREE.Camera) => void } | null = null; // 精简版远看版（scene/farProxy.ts），全部景点补完以后才有
-  const WATCHDOG = ((window as unknown as { __phone?: boolean }).__phone && !query.has('nowatchdog')) || query.has('watchdog');
+  const WATCHDOG = (MOBILE && !query.has('nowatchdog')) || query.has('watchdog');
   let wdLast = 0, wdSlow = -1, wdBreak = true; const wdCamM = new Float64Array(16); // 手机兜底：上一帧“活动”档的时刻、从什么时候开始一直慢
   const lastCamM = new Float64Array(16); // 上一帧镜头（精简版判断在不在拖动，见下面阴影）
   const DBG_NOREFL = query.get('dbg') === 'norefl' || query.get('dbg') === 'none', DBG_NOSHADOW = query.get('dbg') === 'noshadow' || query.get('dbg') === 'none'; // 性能调试：倒影、阴影不更新（2026-12-06，只用来量各占多少）
@@ -3953,7 +3956,7 @@ async function build() {
       // 120 Hz 的手机按 60 帧上限隔一圈画一次，也算连着
       const now = performance.now(), dt = now - wdLast, consec = !wdBreak; wdLast = now; wdBreak = false;
       const fresh = renderer.info.memory.geometries + renderer.info.memory.textures + renderer.info.programs!.length !== mem0;
-      if (!consec || dt <= 100) wdSlow = -1; else if (!fresh) { if (wdSlow < 0) wdSlow = now - dt; else if (now - wdSlow > 10000) phoneFallback('这台手机跑 3D 太吃力，先看静帧。'); }
+      if (!consec || dt <= 100) wdSlow = -1; else if (!fresh) { if (wdSlow < 0) wdSlow = now - dt; else if (now - wdSlow > 10000) phoneFallback(`这台${DEV_NAME}跑 3D 太吃力，先看静帧。`); }
     }
   });
   /**

@@ -55,6 +55,12 @@ export interface PhoneUiApi {
 }
 
 export function setupPhoneUi(canvas: HTMLCanvasElement, toast: (s: string, ms?: number) => void): PhoneUiApi | undefined {
+  // 平板（body.tablet，12-16）：界面照电脑，只把左下角提示里鼠标的说法换成手指的（时间留着，main.ts 按 id 更新）
+  const tip0 = document.getElementById('hud-tip');
+  if (document.body.classList.contains('tablet') && tip0) {
+    tip0.innerHTML = '西湖 4D · <span id="hud-time">' + (document.getElementById('hud-time')?.textContent ?? '约 1915 年') + '</span> · 点上方景点直接过去，点右上角指北针转到朝北 · 单指拖动转，双指缩放、平移 · 双击地点飞过去，双击天空回全景';
+    return;
+  }
   if (!document.body.classList.contains('phone')) return;
   const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
   const rot = document.createElement('div'); rot.id = 'rotate';
