@@ -21,11 +21,11 @@
       #opening-video { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; opacity: 0; transition: opacity .6s; }
       #opening-video.on { opacity: 1; }
       /* 12-16 用户：普通电脑开场视频放完到全部出齐中间十几秒画面不动，观众会以为卡死了。视频放完（或中途被碰掉）还没出齐，正中间淡淡地写“加载中”，出齐淡出 */
-      #loading-wait { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 20; pointer-events: none; display: flex; align-items: center; gap: 18px;
-        padding: 18px 44px 18px 40px; border-radius: 40px; background: rgba(20,24,26,.55); box-shadow: 0 4px 24px rgba(0,0,0,.25);
-        color: #fff; font: 600 30px/1.4 system-ui, sans-serif; letter-spacing: .25em; opacity: 0; transition: opacity .6s; white-space: nowrap; }
-      /* 12-16 用户：原来的字太小、不醒目。挑了 B：深色底板、大字、左边转圈，三个点紧挨着（照 A） */
-      #loading-wait::before { content: ''; flex: none; width: 30px; height: 30px; box-sizing: border-box; border-radius: 50%; border: 4px solid rgba(255,255,255,.3); border-top-color: #fff; animation: lw-spin 1s linear infinite; }
+      #loading-wait { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 20; pointer-events: none; display: flex; align-items: center; gap: 14px;
+        padding: 14px 36px 14px 32px; border-radius: 34px; background: rgba(20,24,26,.55); box-shadow: 0 4px 24px rgba(0,0,0,.25);
+        color: #fff; font: 400 24px/1.4 system-ui, sans-serif; letter-spacing: .22em; opacity: 0; transition: opacity .6s; white-space: nowrap; }
+      /* 12-16 用户：原来的字太小、不醒目。挑了 B：深色底板、大字、左边转圈，三个点紧挨着（照 A）。用户再看：字太粗太大，有底板就够醒目，改成 24 像素常规粗细 */
+      #loading-wait::before { content: ''; flex: none; width: 24px; height: 24px; box-sizing: border-box; border-radius: 50%; border: 3px solid rgba(255,255,255,.3); border-top-color: #fff; animation: lw-spin 1s linear infinite; }
       @keyframes lw-spin { to { transform: rotate(360deg); } }
       #loading-wait.on { opacity: 1; }
       #loading-wait i { font-style: normal; letter-spacing: .06em; opacity: 0; animation: lw-dot 1.6s infinite; }
