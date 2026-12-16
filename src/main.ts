@@ -412,9 +412,11 @@ function loadingFrac(frac: number) {
 /** 开场照片淡出完、拿掉以后调（开场镜头绕断桥摆一次从这里开始，12-11） */
 let onLoadingGone: (() => void) | null = null;
 /** 西湖第一帧画出来后，静帧淡出 */
-function loadingDone() {
+function loadingDone(straight = false) {
   const el = document.getElementById('loading');
   if (!el) return;
+  // straight：开场视频已经垫在下面、接着照片的往后拉（12-16 试验），照片直接淡出
+  if (straight) { el.classList.add('gone'); setTimeout(() => { el.remove(); onLoadingGone?.(); }, 900); return; }
   // 静帧还没拉远到原样（3D 比 10 秒早好，电脑上常见）：停在当前大小，半秒退完再淡出，不在半路切（切过去画面会跳）（12-11）
   const img = el.querySelector('img');
   const m = img ? getComputedStyle(img).transform : 'none';
@@ -2862,6 +2864,7 @@ async function build() {
       placeDeg: (d) => { attract.peek(d); idle.invalidate(); },
       done: () => { attract.restNow(); idle.invalidate(); },
     }) : null;
+  if (!OV) { const e = document.getElementById('opening-video') as HTMLVideoElement | null; if (e) { e.removeAttribute('src'); e.load(); e.remove(); } } // index.html 提早放的视频，不用就拿掉、停止下载
   if (attract) onLoadingGone = OV ? () => OV.go(() => { swingGone = true; trySwing(); }) : () => { swingGone = true; trySwing(); };
   // 调试用：?cam=x,y,z,tx,ty,tz 指定机位和目标点
   const cam = query.get('cam')?.split(',').map(Number);
@@ -3907,7 +3910,7 @@ async function build() {
     const t = clock.getElapsedTime();
     if (firstFrame) { // 第一帧画完（含着色器编译）再记一笔
       firstFrame = false;
-      requestAnimationFrame(() => { OV?.prepare(); loadingDone(); if (!stageCity) loadingMsg(null); tmark('第一帧画完'); const rows = timing.map(([l, ms], k) => `${l} ${ms} ms（+${k ? ms - timing[k - 1][1] : ms}）`); console.log('[timing]\n' + rows.join('\n')); (window as unknown as { __timing: unknown }).__timing = timing; });
+      requestAnimationFrame(() => { loadingDone(OV?.prepare() ?? false); if (!stageCity) loadingMsg(null); tmark('第一帧画完'); const rows = timing.map(([l, ms], k) => `${l} ${ms} ms（+${k ? ms - timing[k - 1][1] : ms}）`); console.log('[timing]\n' + rows.join('\n')); (window as unknown as { __timing: unknown }).__timing = timing; });
     }
     // 自查截图时冻住云和湖面（三张图之间云会飘，云边会被误当成屋顶像素）
     const freezeAt = (window as unknown as { __xihuFreezeAt?: number }).__xihuFreezeAt; // 回归截图：云和湖面冻在固定时间点（tools/snap.mjs），两次截图逐像素相同

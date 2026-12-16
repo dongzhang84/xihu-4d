@@ -13,12 +13,16 @@ export function createOpeningVideo(src: string, meta: OpeningVideoMeta, hooks: {
   /** 放完了：3D 停在开场机位，接着照原样（出齐以后慢转） */
   done: () => void;
 }) {
-  const v = document.createElement('video');
-  v.id = 'opening-video';
-  v.muted = true; v.playsInline = true; v.preload = 'auto';
-  v.setAttribute('muted', ''); v.setAttribute('playsinline', ''); v.disablePictureInPicture = true;
-  v.src = src;
-  document.body.prepend(v); // 放在最前面：画布没定位，视频盖得住它；后面的按钮、出处小字、加载提示都压在视频上面
+  // index.html 网页一打开就放好、开始下载了（12-16，高配电脑上 3D 画好之前就到位）。没有的话（直接调用）在这里补
+  const v = (document.getElementById('opening-video') as HTMLVideoElement | null) ?? (() => {
+    const e = document.createElement('video');
+    e.id = 'opening-video';
+    e.muted = true; e.playsInline = true; e.preload = 'auto';
+    e.setAttribute('muted', ''); e.setAttribute('playsinline', ''); e.disablePictureInPicture = true;
+    e.src = src;
+    document.body.prepend(e);
+    return e;
+  })();
   let gone = false, started = false;
   const ease = (u: number) => (1 - Math.cos(Math.PI * Math.min(1, Math.max(0, u)))) / 2;
   const degAt = (t: number) => { const { deg, outSec: o, hold: h } = meta; return t <= o ? deg * ease(t / o) : t <= o + h ? deg : deg * (1 - ease((t - o - h) / o)); };
@@ -33,7 +37,21 @@ export function createOpeningVideo(src: string, meta: OpeningVideoMeta, hooks: {
   });
   return {
     /** 第一帧画出来：视频第一帧已经有了就垫在照片下面（照片淡出直接露出它） */
-    prepare() { if (v.readyState >= 2) show(); },
+    /**
+     * 第一帧画出来（照片还盖着）：视频第一帧已经到了，就垫在照片下面，大小和照片这时一样，接着照片没做完的往后拉（同样的动画、同一时刻，浏览器自己做，后台忙也不卡）。
+     * 返回 true：照片直接淡出，不用先半秒缩回去（12-16 用户：高配电脑开头"啪"一下，就是 3D 画好得早、照片剩下的 5% 挤在半秒里缩完）
+     */
+    prepare(): boolean {
+      if (gone || v.readyState < 2) return false;
+      const img = document.querySelector('#loading img') as HTMLElement | null;
+      const a = img?.getAnimations?.()[0];
+      if (a && a.currentTime !== null) {
+        const pull = v.animate([{ transform: 'scale(1.06)' }, { transform: 'none' }], { duration: 10000, easing: 'cubic-bezier(.3, .1, .3, 1)', fill: 'both' });
+        pull.currentTime = Number(a.currentTime);
+      }
+      v.style.transition = 'none'; show(); void v.offsetWidth; v.style.transition = ''; // 一下子就不透明：照片淡出时底下直接是视频，不露 3D
+      return true;
+    },
     /** 照片淡出完：放得了就放；1.5 秒内还放不了就不用视频，fallback()（照原来 3D 转） */
     go(fallback: () => void) {
       if (gone) return;

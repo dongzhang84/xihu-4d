@@ -51,6 +51,19 @@
   <body class="loading">
     <div id="loading"><img src="/loading.webp" alt="" draggable="false" onload="this.classList.add('pull')" /></div>
     <div id="loading-msg"><div class="t"><b>西湖 4D</b> · 约 1915 年的杭州</div><div class="bar"><i></i></div><div class="s">正在下载地形……</div><div class="w"></div></div>
+    <script>
+      // 开场视频提早下载（12-16 试验，src/scene/openingVideo.ts）：网页一打开就开始下，高配电脑 3D 画好之前就到位，照片直接淡到视频（不先露 3D 再换视频，云换两次）。
+      // 只在电脑上（手机判法和 boot.ts 一样），带 ?novideo 这些对照参数、系统里关了动画的不下。main.ts 最后不用视频就把它拿掉
+      (() => {
+        const q = new URLSearchParams(location.search), phone = (matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 600) || q.has('phone');
+        if (phone || ['lite', 'novideo', 'dolly', 'swingnear', 'noattract', 'cam', 'demo'].some((k) => q.has(k)) || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+        const v = document.createElement('video');
+        v.id = 'opening-video'; v.muted = true; v.playsInline = true; v.preload = 'auto';
+        v.setAttribute('muted', ''); v.setAttribute('playsinline', ''); v.disablePictureInPicture = true;
+        v.src = document.querySelector('#loading img').src.replace(/loading\.webp.*$/, 'opening.mp4');
+        document.body.prepend(v); // 放在最前面：画布没定位，视频盖得住它；按钮、出处小字、加载提示都压在视频上面
+      })();
+    </script>
     <div id="toast"></div>
     <div id="hud"><div id="hud-tip">西湖 4D · <span id="hud-time">约 1915 年</span> · 点上方景点直接过去，点右上角指北针转到朝北 · 拖动旋转，滚轮缩放，右键平移 · 双击地点飞过去，双击天空回全景</div><div id="hud-credit">地图数据 © OpenStreetMap contributors · 地形 Copernicus DEM（© DLR e.V., © Airbus，欧盟哥白尼计划）· 土地覆盖 © ESA WorldCover</div></div>
     <script>
