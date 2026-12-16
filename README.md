@@ -2,6 +2,8 @@
 
 **在线看：https://dongzhang84.github.io/xihu-4d/**
 
+试验预览（暂时的）：https://dongzhang84.github.io/xihu-4d/preview/ ，`opening-camera` 分支的电脑开场视频，正式版不受影响。分支合进 main 以后删掉这一行。
+
 West Lake in Hangzhou as a 4D model: 3D space plus time. v1 rebuilds the 1910s Broken Bridge and Bai Causeway in the browser, every detail sourced from old photographs and archives.
 
 做一个能在浏览器里打开的杭州西湖 4D 模型：三维空间加上时间。长远目标是能在不同年代的西湖之间切换（南宋、晚明、清末民初、今天）。
