@@ -2,8 +2,8 @@
 // 用户定的转法：12 秒，转出去 12 度（5 秒，缓起缓停）、停 2 秒、转回来（5 秒），最后一帧回到开场机位，接回 3D。
 // 全部出齐以后再录：镜头一帧一帧放好，云和湖面的时间也一帧一帧往前推（__xihuFreezeAt），每帧画完再截，所以视频是完全匀速的。
 // 和开场照片一样按 2.4:1 截（铺满屏幕时只裁左右，和 3D 一样），按钮、提示都藏起来只留 3D 画面。
-//   node tools/opening-video.mjs [--url http://localhost:4179/xihu-4d/] [--size 1920x800] [--deg -12] [--out-sec 5] [--hold 2]
-//        [--t0 100] [--crf 28] [--out public/opening.mp4]
+//   node tools/opening-video.mjs [--url http://localhost:4179/xihu-4d/] [--size 2880x1200] [--deg -12] [--out-sec 5] [--hold 2]
+//        [--t0 100] [--crf 32] [--also 30,32] [--out public/opening.mp4]
 import { spawn, execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -12,8 +12,8 @@ import { join } from 'node:path';
 const args = process.argv.slice(2);
 const opt = (k, d) => { const i = args.indexOf('--' + k); return i >= 0 ? args[i + 1] : d; };
 const flag = (k) => args.includes('--' + k);
-const URL0 = opt('url', 'http://localhost:4179/xihu-4d/'), [W, H] = opt('size', '1920x800').split('x').map(Number);
-const DEG = +opt('deg', '-12'), OUTS = +opt('out-sec', '5'), HOLD = +opt('hold', '2'), SEC = 2 * OUTS + HOLD, T0 = +opt('t0', '100'), CRF = opt('crf', '28'), SCALE = opt('scale', '');
+const URL0 = opt('url', 'http://localhost:4179/xihu-4d/'), [W, H] = opt('size', '2880x1200').split('x').map(Number);
+const DEG = +opt('deg', '-12'), OUTS = +opt('out-sec', '5'), HOLD = +opt('hold', '2'), SEC = 2 * OUTS + HOLD, T0 = +opt('t0', '100'), CRF = opt('crf', '32'), SCALE = opt('scale', '');
 const OUT = opt('out', 'public/opening.mp4'), FPS = 30, N = Math.round(SEC * FPS);
 const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const PORT = 9400 + Math.floor(Math.random() * 100);
@@ -53,6 +53,11 @@ const ff = ['-loglevel', 'error', '-y', '-framerate', `${FPS}`, '-start_number',
   '-vf', `${SCALE ? `scale=${SCALE.replace('x', ':')}:flags=lanczos,` : ''}format=yuv420p`,
   '-an', '-c:v', 'libx264', '-preset', 'veryslow', '-tune', 'film', '-crf', CRF, '-movflags', '+faststart', OUT];
 execFileSync('ffmpeg', ff, { stdio: 'inherit' });
+// --also 30,32：同一批帧再压几档画质（比大小用），文件名加 -crf30 这样的后缀
+for (const c of (opt('also', '') || '').split(',').filter(Boolean)) {
+  const o2 = OUT.replace(/\.mp4$/, `-crf${c}.mp4`), f2 = [...ff]; f2[f2.indexOf(CRF, f2.indexOf('-crf'))] = c; f2[f2.length - 1] = o2;
+  execFileSync('ffmpeg', f2, { stdio: 'inherit' }); console.log(`  crf ${c} → ${o2}（${Math.round(statSync(o2).size / 1024)} KB）`);
+}
 console.log(`开场视频 ${W}×${H}，${SEC} 秒（转出 ${DEG} 度 ${OUTS} 秒、停 ${HOLD} 秒、转回 ${OUTS} 秒）→ ${OUT}（${Math.round(statSync(OUT).size / 1024)} KB）`);
 writeFileSync(OUT.replace(/\.mp4$/, '.json'), JSON.stringify({ deg: DEG, outSec: OUTS, hold: HOLD, sec: SEC, t0: T0, frames: N }));
 done(0);
