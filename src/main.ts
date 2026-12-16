@@ -2844,6 +2844,8 @@ async function build() {
   const phoneSwing = (matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 600) || !!(window as unknown as { __phone?: boolean }).__phone;
   const attract = query.has('cam') || query.has('noattract') || query.has('demo') || (window as unknown as { __xihuFreezeAt?: number }).__xihuFreezeAt !== undefined || matchMedia('(prefers-reduced-motion: reduce)').matches ? null
     : createAttract(camera, controls.target, { pivot: new THREE.Vector3(bc.x, 4, bc.z), home: homeView, swingDeg: attractQ[0] || undefined, swingSec: attractQ[1] || (phoneSwing ? 4 : undefined), orbitDeg: attractQ[2] || undefined, orbitSec: attractQ[3] || undefined,
+      // 12-15 加载中沿白堤缓缓前进（断桥 → 锦带桥方向），出齐后减速接慢摆；?swing 回到原来的摆一次；?dolly=速度（米/秒）调快慢
+      dolly: query.has('swing') ? undefined : { dir: new THREE.Vector3(jd.x - bc.x, 0, jd.z - bc.z).normalize(), speed: +(query.get('dolly') || 2) },
       classify: (e) => phoneUiApi?.classify(e), hold: () => !!phoneUiApi?.rotateShowing() });
   // 12-15 试验（录对照视频，默认不开）：?nearfirst 开场看得到的景点先补；?swingnear 等它们补完才摆；?swingpause 摆的时候后台暂停
   const NEAR_FIRST = ['保俶塔', '保俶塔周边', '平湖秋月', '湖心亭、阮公墩', '郭庄', '刘庄', '岳王庙', '俞楼', '西泠印社', '孤山公园', '放鹤亭', '坚匏别墅', '抱青别墅', '孤云草舍', '抱朴道院'];
