@@ -23,7 +23,7 @@ import { join } from 'node:path';
 const args = process.argv.slice(2);
 const flag = (k) => args.includes('--' + k);
 const opt = (k) => { const i = args.indexOf('--' + k); return i >= 0 ? args[i + 1] : undefined; };
-const URL0 = opt('url') ? opt('url') : flag('live') ? `https://dongzhang84.github.io/xihu-4d/?nc=${Date.now()}` : flag('prof') ? 'http://localhost:4181/xihu-4d/' : 'http://localhost:4179/xihu-4d/';
+const URL0 = opt('url') ? opt('url') : flag('live') ? `https://dongzhang84.github.io/xihu-4d/?nc=${Date.now()}` : flag('prof') ? 'http://localhost:4181/xihu-4d/' : 'http://localhost:4179/';
 const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const PORT = 9800 + Math.floor(Math.random() * 150);
 const profile = mkdtempSync(join(tmpdir(), 'xihu-perf-chrome-'));

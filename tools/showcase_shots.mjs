@@ -14,7 +14,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
 const flag = (k) => args.includes('--' + k);
 const W = 1600, H = 1000;
-const URL0 = process.env.URL0 || 'http://localhost:4179/xihu-4d/design/houses.html';
+const URL0 = process.env.URL0 || 'http://localhost:4179/design/houses.html';
 const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const PORT = 9400 + Math.floor(Math.random() * 400);
 const OUT = join(ROOT, 'checks', 'showcase');

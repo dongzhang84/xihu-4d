@@ -1,7 +1,7 @@
 // 模拟手机量内存（2026-12-09 手机精简 3D 和加载 Part IV 第 1 步）。按用户的三星 Galaxy S20：Chrome 里横屏 800×360（12-13 起，原来竖屏 360×800）、3 倍像素、触屏、安卓 UA，CPU 放慢 6 倍。
 // 内存按系统实际计费（footprint，含显卡），分页面进程（renderer）和显卡进程（gpu），在画面出来、西湖出齐、全部出齐三个时刻各记一次。
 // 再加 keepcpu 开一次，读程序自己的估算（__xihu.memStats）：几何体、贴图、倒影、阴影、画布，各块几何体。
-//   node tools/phone.mjs [--url http://localhost:4179/xihu-4d/] [--q force3d] [--thr 6] [--nostats]
+//   node tools/phone.mjs [--url http://localhost:4179/] [--q force3d] [--thr 6] [--nostats]
 //   --core：只量画面出来时（网址配 coreonly，不补别的景点），8 秒后回收垃圾再量。做开关实验用：--q 'force3d&coreonly&dbg=none'
 //   --tour：全部出齐以后每个景点飞过去看几帧再量（看过的才传上显卡，这才是逛完以后的内存）
 //   --tourskip 正则：逛的时候跳过名字对得上的景点（12-11 第 7 步：电脑上不进城，--tourskip '杭州城|鼓楼|吴山|城站|湖滨|铁路|胡|钱王祠|柳浪|昭庆'）。
@@ -18,7 +18,7 @@ const opt = (k, d) => { const i = args.indexOf('--' + k); return i >= 0 ? args[i
 const flag = (k) => args.includes('--' + k);
 // --pc：普通电脑（12-11，12-10 文档第 11 节第 6 条）：1366×768、1 倍像素、不是触屏、电脑 UA，CPU 慢 4 倍，网址不加 force3d（走完整版）
 const PC = flag('pc');
-const BASE = opt('url', 'http://localhost:4179/xihu-4d/'), Q = opt('q', PC ? '' : 'force3d'), THR = +opt('thr', PC ? '4' : '6');
+const BASE = opt('url', 'http://localhost:4179/'), Q = opt('q', PC ? '' : 'force3d'), THR = +opt('thr', PC ? '4' : '6');
 const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const MB = (b) => Math.round(b / 1048576);

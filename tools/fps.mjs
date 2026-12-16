@@ -4,7 +4,7 @@
 //   - 逐个机位：__xihu.setCam 切过去，第一帧耗时，然后每帧 invalidate() 满档画 3 秒：帧率、帧时间中位数、最长一帧；每帧绘制调用、三角形
 //
 // 用法：
-//   node tools/fps.mjs [--url http://localhost:4179/xihu-4d/] [--dpr 2] [--views 断桥,吴山|all|key] [--json out.json] [--blocks]
+//   node tools/fps.mjs [--url http://localhost:4179/] [--dpr 2] [--views 断桥,吴山|all|key] [--json out.json] [--blocks]
 //   --views key（默认）：全景 + 9 个代表机位；all：全部景点
 //   --hash [--hashout f.json] [--hashonly]：几何指纹（每块一个哈希），只改速度的步骤前后必须相同
 //   --gocity：出齐以后先把镜头飞到湖滨公园（电脑上杭州城等用户去了再生成，12-11），等城生成完再往下量
@@ -24,7 +24,7 @@ import { join } from 'node:path';
 const args = process.argv.slice(2);
 const opt = (k, d) => { const i = args.indexOf('--' + k); return i >= 0 ? args[i + 1] : d; };
 const flag = (k) => args.includes('--' + k);
-const URL0 = opt('url', 'http://localhost:4179/xihu-4d/');
+const URL0 = opt('url', 'http://localhost:4179/');
 const DPR = opt('dpr', '2');
 const THR = +opt('thr', '1'), [WW, WH] = opt('size', '1728x1000').split('x');
 const KEY = ['断桥', '三潭印月', '杭州城', '吴山', '北高峰', '郭庄', '龙井', '灵隐寺', '城站'];

@@ -1,7 +1,7 @@
 // 加载时间和加载时卡不卡（2026-12-08 Part VII 第 1、2 步）。口径按 Part VII 第 2 节：画面出来（第一帧真画完）、西湖出齐、全部出齐，
 // 都从开始打开网址算（含下载）。加载过程中每帧都请程序重画（像用户一直在拖），记帧间隔：中位数、超过 0.2 / 0.5 秒的停顿，
 // 每次停顿对到当时正在做的那一步（__timing 里停顿开始以后的第一笔；杭州城里面按 __cityTiming 再细分）。
-//   node tools/loadtime.mjs [--url http://localhost:4179/xihu-4d/ | --online] [--thr 4] [--size 1366x768] [--dpr 1] [--quality mid] [--runs 2] [--stalls] [--mobile] [--net 4g|3g]
+//   node tools/loadtime.mjs [--url http://localhost:4179/ | --online] [--thr 4] [--size 1366x768] [--dpr 1] [--quality mid] [--runs 2] [--stalls] [--mobile] [--net 4g|3g]
 //   --online：从线上 https://dongzhang84.github.io/xihu-4d/ 打开
 //   --stalls：列出每次超过 0.2 秒的停顿和对到的那一步
 //   --phone：统一的手机模拟（S20 横屏 800×360、3 倍、触屏、安卓 UA、CPU 慢 6 倍、4G），并确认真走了手机精简版（12-13 SOP 定稿）
@@ -15,7 +15,7 @@ import { join } from 'node:path';
 const args = process.argv.slice(2);
 const opt = (k, d) => { const i = args.indexOf('--' + k); return i >= 0 ? args[i + 1] : d; };
 const flag = (k) => args.includes('--' + k);
-let URL0 = flag('online') ? 'https://dongzhang84.github.io/xihu-4d/' : opt('url', 'http://localhost:4179/xihu-4d/');
+let URL0 = flag('online') ? 'https://dongzhang84.github.io/xihu-4d/' : opt('url', 'http://localhost:4179/');
 if (opt('quality')) URL0 += (URL0.includes('?') ? '&' : '?') + 'quality=' + opt('quality');
 // --phone（12-13 性能验收 SOP 定稿）：统一的手机模拟，按用户的 S20 横屏：800×360、3 倍像素、触屏、安卓 UA、CPU 慢 6 倍、4G。
 //   打开以后确认 __phone、__xihuLite（12-13 以前的版本是网址里的 ?lite）都是真的（真走了手机精简版），不是就算测试无效、退出码 2

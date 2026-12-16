@@ -8,6 +8,22 @@
 
 ---
 
+## 2026-12-16 接上自己的域名 xihu4d.com：网站改放根目录
+
+用户在 Namecheap 买了 xihu4d.com，在 GitHub Pages 设置里填了自定义域名。之后 github.io 的地址一律 301 跳到 http://xihu4d.com/，新域名首页能开（四个 A 记录指向 GitHub），但网页里的程序、图片、数据都按原来的 /xihu-4d/ 路径取，新域名下这些路径全是 404，网页加载不出来（复查 iPhone 时测线上 Mac 电脑，等 150 秒什么都没加载，查出来的）。两个地址当时都打不开。
+改：vite.config.ts 的 base 从 /xihu-4d/ 改成 /。本机工具（tools/*.mjs、videos/code/render_demo.mjs）里的 localhost:4179/xihu-4d/ 改成 localhost:4179/，本机预览服务器按新路径重启。代码里别处没有写死这个路径（开场视频按 BASE_URL 和加载图的地址取）。README 在线地址换成 https://xihu4d.com/。
+测（本机根目录）：电脑、iPhone、安卓、iPad 都能全部出齐，普通电脑开场视频和“加载中”照旧。HTTPS 还没打开（GitHub 给新域名发证书要一会儿，证书好了再在 Pages 设置里勾上强制 HTTPS）。www.xihu4d.com 现在还指向 Namecheap 的停放页，要在 Namecheap 改成 CNAME 到 dongzhang84.github.io。
+
+---
+
+## 2026-12-16 iPhone 桌面模式也省显存（Codex 复查）
+
+请 Codex 复查上一条（iPhone 省显存）。四处都改到，iPhone、iPad、安卓、Mac 电脑都判对。漏一种：iPhone 点了“请求桌面网站”，Safari 自称 Mac，浏览器标识里没有 iPhone，SAVE_GPU 不成立，四项都没打开（Codex 线上复现：几何压缩 0 个，阴影图 4 MB 回到 16 MB）。界面、精简版不受影响（判手机看触屏和屏幕大小）。
+改：SAVE_GPU 再加“自称 Mac 又能多指触摸”，判法同 boot.ts 认 iPad。普通 Mac 电脑不能多指触摸，不会误认。
+测（模拟）：iPhone 桌面模式出齐时显存 405 MB（和正常 iPhone 一样），正常 iPhone 405 MB，安卓 581 MB（不变），Mac 电脑判成完整版高档。
+
+---
+
 ## 2026-12-16 iPhone 也省显存（和 iPad 同一套）
 
 上线前待办第 2 项。用户没有 iPhone 真机。模拟 iPhone（Safari 浏览器标识、844×390、3 倍像素；gpu.mjs 同 iPad 那次）：判成手机、精简版、低档，全部出齐时显存 576 MB，和 iPad 加省显存之前（568 MB，加载到约 437 MB 就反复刷新）一样，iPhone 的 Safari 额度一般更低，多半也会反复刷新。屏幕小省不下来：手机、平板都按 1 倍像素画，大头是模型和贴图。

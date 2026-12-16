@@ -2,9 +2,9 @@ import { defineConfig } from 'vite';
 import { fileURLToPath } from 'node:url';
 import { cityPlanKey } from './tools/city-plan-key.mjs';
 
-// GitHub Pages 上的地址是 /xihu-4d/
+// 网站在 xihu4d.com 根目录（2026-12-16 用户接上自己的域名；原来 GitHub Pages 上的地址是 /xihu-4d/，现在 github.io 会跳到新域名）
 export default defineConfig({
-  base: '/xihu-4d/',
+  base: '/',
   // 每次构建一个版本号，拼在数据文件地址后面：terrain.bin 等文件名不变，GitHub Pages 让浏览器缓存 10 分钟，
   // 改了地形后会出现“程序是新的、地形是旧的”（2026-12-01 用户看到的就是这样）
   // 杭州城布局记录的代码和数据指纹（2026-12-08，tools/city-plan-key.mjs）：和 public/data/city-plan.json 里记的不一样，程序就不用记录、现算

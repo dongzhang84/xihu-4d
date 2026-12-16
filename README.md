@@ -1,6 +1,6 @@
 # xihu-4d：杭州西湖 4D 模型
 
-**在线看：https://dongzhang84.github.io/xihu-4d/**
+**在线看：https://xihu4d.com/**（原来的 https://dongzhang84.github.io/xihu-4d/ 会自动跳过去）
 
 West Lake in Hangzhou as a 4D model: 3D space plus time. v1 rebuilds the 1910s Broken Bridge and Bai Causeway in the browser, every detail sourced from old photographs and archives.
 

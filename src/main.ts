@@ -205,7 +205,7 @@ renderer.setPixelRatio(DPR_Q > 0 ? DPR_Q : QUALITY !== 'high' ? 1 : Math.min(win
 // 数据压缩（省内存第 4 项）：?compress 打开（用户 review 以前先不改默认）
 const TABLET = !!(window as unknown as { __tablet?: boolean }).__tablet;
 // 省显存那几项（几何压缩、程序贴图减到四分之一、照片贴图和阴影图减半）：平板（12-16 iPad 加载途中反复刷新）和 iPhone（同样是 Safari，模拟量出全部出齐显存 576 MB，和 iPad 崩之前一样）。安卓手机不动（S20 测过没问题）
-const SAVE_GPU = TABLET || /iPhone|iPod/.test(navigator.userAgent);
+const SAVE_GPU = TABLET || /iPhone|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1); // 最后一条：iPhone、iPad 点了“请求桌面网站”自称 Mac（Codex 12-16 复查查出），判法同 boot.ts
 // 12-16 平板（iPad Safari 内存额度小，精简版加载到孤山路一带就超）：默认打开压缩，程序画的贴图边长减到四分之一（下面 preUpload）。?nocompress 对照
 const COMPRESS = new URLSearchParams(location.search).has('compress') || (SAVE_GPU && !new URLSearchParams(location.search).has('nocompress'));
 // 几何数据传上显卡时做个标记（省内存第 2 项）：全部出齐以后，已经传上去的在 JS 里那份可以放掉

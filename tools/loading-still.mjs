@@ -2,7 +2,7 @@
 // 照片和 3D 要一样大，换的时候才看不出来。3D 在宽屏上是上下看到的范围不变、左右多看一些。照片铺满屏幕（object-fit: cover）时，
 // 只要照片比屏幕宽，就只裁左右，和 3D 一样。所以按 2.4:1 截（原来 1.6:1，手机横屏 2.2:1 时照片被放大约 39%，切换时跳一下）。
 // 全部出齐以后截，开场机位，不让镜头自己转（?noattract），按钮、提示都藏起来只留 3D 画面。
-//   node tools/loading-still.mjs [--url http://localhost:4179/xihu-4d/] [--size 2400x1000] [--q 80] [--out public/loading.webp]
+//   node tools/loading-still.mjs [--url http://localhost:4179/] [--size 2400x1000] [--q 80] [--out public/loading.webp]
 import { spawn } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -10,7 +10,7 @@ import { join } from 'node:path';
 
 const args = process.argv.slice(2);
 const opt = (k, d) => { const i = args.indexOf('--' + k); return i >= 0 ? args[i + 1] : d; };
-const URL0 = opt('url', 'http://localhost:4179/xihu-4d/'), [W, H] = opt('size', '2400x1000').split('x').map(Number), Q = +opt('q', '80'), OUT = opt('out', 'public/loading.webp');
+const URL0 = opt('url', 'http://localhost:4179/'), [W, H] = opt('size', '2400x1000').split('x').map(Number), Q = +opt('q', '80'), OUT = opt('out', 'public/loading.webp');
 const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const PORT = 9300 + Math.floor(Math.random() * 100);
 const profile = mkdtempSync(join(tmpdir(), 'xihu-still-'));
