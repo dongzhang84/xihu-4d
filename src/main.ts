@@ -2845,7 +2845,12 @@ async function build() {
   const attract = query.has('cam') || query.has('noattract') || query.has('demo') || (window as unknown as { __xihuFreezeAt?: number }).__xihuFreezeAt !== undefined || matchMedia('(prefers-reduced-motion: reduce)').matches ? null
     : createAttract(camera, controls.target, { pivot: new THREE.Vector3(bc.x, 4, bc.z), home: homeView, swingDeg: attractQ[0] || undefined, swingSec: attractQ[1] || (phoneSwing ? 4 : undefined), orbitDeg: attractQ[2] || undefined, orbitSec: attractQ[3] || undefined,
       classify: (e) => phoneUiApi?.classify(e), hold: () => !!phoneUiApi?.rotateShowing() });
-  if (attract) onLoadingGone = () => attract.start();
+  // 12-15 试验（录对照视频，默认不开）：?nearfirst 开场看得到的景点先补；?swingnear 等它们补完才摆；?swingpause 摆的时候后台暂停
+  const NEAR_FIRST = ['保俶塔', '保俶塔周边', '平湖秋月', '湖心亭、阮公墩', '郭庄', '刘庄', '岳王庙', '俞楼', '西泠印社', '孤山公园', '放鹤亭', '坚匏别墅', '抱青别墅', '孤云草舍', '抱朴道院'];
+  const SW_NEAR = query.has('swingnear'), SW_PAUSE = query.has('swingpause');
+  let swingGone = false, swingNearOk = !SW_NEAR;
+  const trySwing = () => { if (swingGone && swingNearOk) attract?.start(); };
+  if (attract) onLoadingGone = () => { swingGone = true; trySwing(); };
   // 调试用：?cam=x,y,z,tx,ty,tz 指定机位和目标点
   const cam = query.get('cam')?.split(',').map(Number);
   if (cam && cam.length === 6 && cam.every(Number.isFinite)) {
@@ -4088,7 +4093,8 @@ async function build() {
         onItem: (name, k, n) => { cityN = n; cityFrac(0.5 + 0.5 * (k - 1) / n); citySay(`正在生成 杭州城·${name}（城里 ${k} / ${n}）`); },
         onDone: (name) => { if (name === cityWant) { cityWant = null; cityUrgent = false; } cityItemsDone++; cityFrac(0.5 + 0.5 * cityItemsDone / cityN); },
       };
-      const queue: Task[] = [...later.map((t) => ({ ...t, done: false })),
+      const laterSorted = query.has('nearfirst') ? [...later.filter((t) => NEAR_FIRST.includes(t.name)), ...later.filter((t) => !NEAR_FIRST.includes(t.name))] : later; // 近处的之间保持原来的先后（暗中有依赖）
+      const queue: Task[] = [...laterSorted.map((t) => ({ ...t, done: false })),
         { name: '杭州城', done: false, run: async () => {
           // 简化的城刷过的地面颜色先逐位还原（城生成时按原来的地面改），简化的城本身留着，等城的底子放进场景再拿掉（onAdded）：等的时候东岸不空
           if (cityGroundUndo) { restoreCityGround(terrain.mesh.geometry, cityGroundUndo); cityGroundUndo = null; }
@@ -4224,8 +4230,9 @@ async function build() {
       for (const t of queue) {
         if (t.done) continue;
         if (DEFER_CITY && t.name === '杭州城') continue; // 等用户去了再生成（jumpTo）
-        while (busy()) await nextFrame();
+        while (busy() || (SW_PAUSE && attract?.state() === 'swing')) await nextFrame();
         await exclusive(() => runOne(t));
+        if (!swingNearOk && NEAR_FIRST.every((n) => !byName.get(n) || byName.get(n)!.done)) { swingNearOk = true; tmark('开场景点补完'); trySwing(); }
         await nextFrame();
       }
       await chain;
