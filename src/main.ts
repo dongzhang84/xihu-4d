@@ -156,6 +156,7 @@ import { createPerfTier, TIER_FX, fxWithQuery, LAKE_BASIC_LAYER } from './scene/
 import cityData from '../data/geo/city-1915.json';
 import { mergeScene } from './scene/mergeScene';
 import { createAttract } from './scene/attract';
+import { createOpeningVideo } from './scene/openingVideo';
 
 const BASE = import.meta.env.BASE_URL;
 
@@ -411,9 +412,11 @@ function loadingFrac(frac: number) {
 /** 开场照片淡出完、拿掉以后调（开场镜头绕断桥摆一次从这里开始，12-11） */
 let onLoadingGone: (() => void) | null = null;
 /** 西湖第一帧画出来后，静帧淡出 */
-function loadingDone() {
+function loadingDone(straight = false) {
   const el = document.getElementById('loading');
   if (!el) return;
+  // straight：开场视频已经垫在下面、接着照片的往后拉（12-16 试验），照片直接淡出
+  if (straight) { el.classList.add('gone'); setTimeout(() => { el.remove(); onLoadingGone?.(); }, 900); return; }
   // 静帧还没拉远到原样（3D 比 10 秒早好，电脑上常见）：停在当前大小，半秒退完再淡出，不在半路切（切过去画面会跳）（12-11）
   const img = el.querySelector('img');
   const m = img ? getComputedStyle(img).transform : 'none';
@@ -2844,8 +2847,26 @@ async function build() {
   const phoneSwing = (matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 600) || !!(window as unknown as { __phone?: boolean }).__phone;
   const attract = query.has('cam') || query.has('noattract') || query.has('demo') || (window as unknown as { __xihuFreezeAt?: number }).__xihuFreezeAt !== undefined || matchMedia('(prefers-reduced-motion: reduce)').matches ? null
     : createAttract(camera, controls.target, { pivot: new THREE.Vector3(bc.x, 4, bc.z), home: homeView, swingDeg: attractQ[0] || undefined, swingSec: attractQ[1] || (phoneSwing ? 4 : undefined), orbitDeg: attractQ[2] || undefined, orbitSec: attractQ[3] || undefined,
+      // 12-15 试过加载中沿白堤缓缓前进（断桥 → 锦带桥方向），一顿一顿的，用户否了。留着对照：?dolly=速度（米/秒）
+      dolly: query.has('dolly') ? { dir: new THREE.Vector3(jd.x - bc.x, 0, jd.z - bc.z).normalize(), speed: +(query.get('dolly') || 2) } : undefined,
       classify: (e) => phoneUiApi?.classify(e), hold: () => !!phoneUiApi?.rotateShowing() });
-  if (attract) onLoadingGone = () => attract.start();
+  // 12-15 试验（录对照视频，默认不开）：?nearfirst 开场看得到的景点先补；?swingnear 等它们补完才摆；?swingpause 摆的时候后台暂停
+  const NEAR_FIRST = ['保俶塔', '保俶塔周边', '平湖秋月', '湖心亭、阮公墩', '郭庄', '刘庄', '岳王庙', '俞楼', '西泠印社', '孤山公园', '放鹤亭', '坚匏别墅', '抱青别墅', '孤云草舍', '抱朴道院'];
+  const SW_NEAR = query.has('swingnear'), SW_PAUSE = query.has('swingpause');
+  let swingGone = false, swingNearOk = !SW_NEAR;
+  const trySwing = () => { if (swingGone && swingNearOk) attract?.start(); };
+  // 12-16 试验（默认开，只在分支上，只在电脑上）：照片淡出以后原来 3D 实时转的那一下换成预先录好的高清视频（scene/openingVideo.ts，tools/opening-video.mjs 录）：
+  // 12 秒，转出去 12 度、停 2 秒、转回来，放完换回 3D 停在开场机位，其余照原样。手机照原样不动（3D 转 35 度、4 秒）。?novideo 关掉；?dolly、?swingnear 试验时也不放
+  const animShift = { w: 0, a: 0 }; // 云和水的时间往前拨多少秒（视频交回来时对上视频那一帧）
+  const OV = attract && !phoneSwing && !LITE && !query.has('novideo') && !query.has('dolly') && !SW_NEAR
+    ? createOpeningVideo(`${import.meta.env.BASE_URL}opening.mp4`, { deg: -12, outSec: 5, hold: 2, t0: 100 }, {
+      syncTime: (T) => { const t = clock.getElapsedTime(); animShift.w = T - t; animShift.a = T - (t - cloudPaused); idle.invalidate(); },
+      placeDeg: (d) => { attract.peek(d); idle.invalidate(); },
+      done: () => { attract.restNow(); idle.invalidate(); },
+      over: () => setTimeout(() => { if (!(window as unknown as { __xihuAllDone?: boolean }).__xihuAllDone) document.getElementById('loading-wait')?.classList.add('on'); }, 1500), // 等 1.5 秒还没出齐才出：高配电脑放完一两秒就出齐，不让它闪一下
+    }) : null;
+  if (!OV) { const e = document.getElementById('opening-video') as HTMLVideoElement | null; if (e) { e.removeAttribute('src'); e.load(); e.remove(); } } // index.html 提早放的视频，不用就拿掉、停止下载
+  if (attract) onLoadingGone = OV ? () => OV.go(() => { swingGone = true; trySwing(); }) : () => { swingGone = true; trySwing(); };
   // 调试用：?cam=x,y,z,tx,ty,tz 指定机位和目标点
   const cam = query.get('cam')?.split(',').map(Number);
   if (cam && cam.length === 6 && cam.every(Number.isFinite)) {
@@ -3890,7 +3911,7 @@ async function build() {
     const t = clock.getElapsedTime();
     if (firstFrame) { // 第一帧画完（含着色器编译）再记一笔
       firstFrame = false;
-      requestAnimationFrame(() => { loadingDone(); if (!stageCity) loadingMsg(null); tmark('第一帧画完'); const rows = timing.map(([l, ms], k) => `${l} ${ms} ms（+${k ? ms - timing[k - 1][1] : ms}）`); console.log('[timing]\n' + rows.join('\n')); (window as unknown as { __timing: unknown }).__timing = timing; });
+      requestAnimationFrame(() => { loadingDone(OV?.prepare() ?? false); if (!stageCity) loadingMsg(null); tmark('第一帧画完'); const rows = timing.map(([l, ms], k) => `${l} ${ms} ms（+${k ? ms - timing[k - 1][1] : ms}）`); console.log('[timing]\n' + rows.join('\n')); (window as unknown as { __timing: unknown }).__timing = timing; });
     }
     // 自查截图时冻住云和湖面（三张图之间云会飘，云边会被误当成屋顶像素）
     const freezeAt = (window as unknown as { __xihuFreezeAt?: number }).__xihuFreezeAt; // 回归截图：云和湖面冻在固定时间点（tools/snap.mjs），两次截图逐像素相同
@@ -3911,6 +3932,7 @@ async function build() {
     const loading = !(window as unknown as { __xihuReady?: boolean }).__xihuReady;
     const legacy = IDLE_OFF || freezeAt !== undefined || frozen || (loading && (firstFrame || !STREAM || BG_FULL || !autoTier.settled())) || !!demo;
     // 镜头自己转的时候每秒最多画 30 帧（加载时少抢后台补景点的时间）。下面 WATCHDOG 手机兜底也不算这些帧：只看用户拖的时候卡不卡
+    if (OV?.showing() && attract?.state() === 'off') OV.takeover(); // 开场视频放着的时候用户碰了：换成实时 3D 交给用户
     if (attract?.moving()) idle.invalidate(); // 摆到两头很慢，一帧挪不到 1 像素，按需渲染会当成没动、一帧都不画（12-11 手机模拟上来回摆时画面定住）
     if (!legacy && attract?.shouldSkipFrame()) return;
     const mode = idle.tick(legacy);
@@ -3920,8 +3942,8 @@ async function build() {
     if (full && pauseStart >= 0) { cloudPaused += t - pauseStart; pauseStart = -1; }
     else if (!full && pauseStart < 0) pauseStart = t;
     if (freezeAt !== undefined) { water.update(freezeAt); atmo.update(freezeAt); } else if (!frozen) {
-      water.update(t); // 水波低频档也动
-      if (full) atmo.update(t - cloudPaused);
+      water.update(t + animShift.w); // 水波低频档也动
+      if (full) atmo.update(t - cloudPaused + animShift.a);
     }
     // 低频档：倒影（所有水面）、阴影都不重算——镜头没动，上一帧的倒影图、阴影图仍然对
     if (full && renderCount % 60 === 0) perf.tag(scene); // 不分批、杭州城等别的路径加进来的东西也挂上图层（挂过的跳过）
@@ -4088,7 +4110,8 @@ async function build() {
         onItem: (name, k, n) => { cityN = n; cityFrac(0.5 + 0.5 * (k - 1) / n); citySay(`正在生成 杭州城·${name}（城里 ${k} / ${n}）`); },
         onDone: (name) => { if (name === cityWant) { cityWant = null; cityUrgent = false; } cityItemsDone++; cityFrac(0.5 + 0.5 * cityItemsDone / cityN); },
       };
-      const queue: Task[] = [...later.map((t) => ({ ...t, done: false })),
+      const laterSorted = query.has('nearfirst') ? [...later.filter((t) => NEAR_FIRST.includes(t.name)), ...later.filter((t) => !NEAR_FIRST.includes(t.name))] : later; // 近处的之间保持原来的先后（暗中有依赖）
+      const queue: Task[] = [...laterSorted.map((t) => ({ ...t, done: false })),
         { name: '杭州城', done: false, run: async () => {
           // 简化的城刷过的地面颜色先逐位还原（城生成时按原来的地面改），简化的城本身留着，等城的底子放进场景再拿掉（onAdded）：等的时候东岸不空
           if (cityGroundUndo) { restoreCityGround(terrain.mesh.geometry, cityGroundUndo); cityGroundUndo = null; }
@@ -4224,8 +4247,9 @@ async function build() {
       for (const t of queue) {
         if (t.done) continue;
         if (DEFER_CITY && t.name === '杭州城') continue; // 等用户去了再生成（jumpTo）
-        while (busy()) await nextFrame();
+        while (busy() || (SW_PAUSE && attract?.state() === 'swing')) await nextFrame();
         await exclusive(() => runOne(t));
+        if (!swingNearOk && NEAR_FIRST.every((n) => !byName.get(n) || byName.get(n)!.done)) { swingNearOk = true; tmark('开场景点补完'); trySwing(); }
         await nextFrame();
       }
       await chain;
@@ -4270,6 +4294,7 @@ async function build() {
   (window as unknown as { __xihuReady: boolean; __xihuAllDone: boolean }).__xihuReady = true;
   (window as unknown as { __xihuAllDone: boolean }).__xihuAllDone = true; // 自动降档从这里起也看两帧间隔
   attract?.allDone(); // 出齐以后用户还没碰过：摆完接着一直慢慢转
+  { const w = document.getElementById('loading-wait'); if (w) { w.classList.remove('on'); setTimeout(() => w.remove(), 800); } } // 12-16：开场视频放完到出齐中间那段的“加载中”，出齐就淡出
   loadingMsg(null);
 }
 
