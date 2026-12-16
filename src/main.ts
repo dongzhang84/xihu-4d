@@ -4119,10 +4119,10 @@ async function build() {
         want: () => cityWant,
         onBase: () => { cityFrac(0); citySay('正在生成 杭州城：城墙、河道、街巷、院落……'); },
         onAdded: () => {
+          cityLook(); // 12-16 用户：城生成时“瞬间白一白，然后又变回去”——城的底子放进来就接影子、调天光，不等九处全做完。放在下面的判断前面：西湖没出齐就点城时简化的城可能还没放，原来会跳过（Codex 复查查出）
           if (!cityLite) return;
           const cl = cityLite; cityLite = null;
           for (const o of [cl, ...scene.children.filter((c) => c.name === '合并网格（简化的城）')]) { scene.remove(o); o.traverse((c) => (c as THREE.Mesh).geometry?.dispose()); }
-          cityLook(); // 12-16 用户：城生成时“瞬间白一白，然后又变回去”——城的底子放进来就接影子、调天光，不等九处全做完
         },
         onItem: (name, k, n) => { cityN = n; cityFrac(0.5 + 0.5 * (k - 1) / n); citySay(`正在生成 杭州城·${name}（城里 ${k} / ${n}）`); },
         onDone: (name) => { cityLook(); if (name === cityWant) { cityWant = null; cityUrgent = false; } cityItemsDone++; cityFrac(0.5 + 0.5 * cityItemsDone / cityN); },
