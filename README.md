@@ -1,14 +1,14 @@
-# xihu-4d：杭州西湖 4D 模型
+# 西湖 4D：1915 年的杭州西湖
 
-**在线看：https://xihu4d.com/**（原来的 https://dongzhang84.github.io/xihu-4d/ 会自动跳过去）
+### [xihu4d.com](https://xihu4d.com/)
 
-West Lake in Hangzhou as a 4D model: 3D space plus time. v1 rebuilds the 1910s Broken Bridge and Bai Causeway in the browser, every detail sourced from old photographs and archives.
+在浏览器里漫游一百多年前的西湖。断桥、白堤、孤山、三潭印月、雷峰塔、灵隐、杭州城和吴山，50 多个景点照老照片、老地图一处处重建。电脑、手机都能打开，不用装任何东西。
 
-做一个能在浏览器里打开的杭州西湖 4D 模型：三维空间加上时间。长远目标是能在不同年代的西湖之间切换（南宋、晚明、清末民初、今天）。
+*Walk through West Lake, Hangzhou, as it looked around 1915, rebuilt in the browser from old photographs and maps.*
 
-**现在只做一个年代：1915 年前后。** 从断桥、白堤起步，现在已经铺到环湖一圈、孤山、湖中三岛、湖西三天竺和灵隐、南山龙井、杭州城和吴山、钱塘江边的六和塔和之江大学，共 50 多个景点。可以自由漫游，以后还要能和当年的老照片叠在一起对照。
+"4D" 是三维空间加上时间。现在只做 1915 年前后这一个年代，以后要能在南宋、晚明、清末民初和今天之间切换，也要能把当年的老照片叠在模型上对照。
 
-**进度（2026-12-16）**：第一版景点 12-15 全部完成，此后只修明显的问题，倒影方格这类小问题第一版不改。电脑开场换成预录视频（放完还没出齐时出“加载中”），iPad 改走精简版，12-16 在各设备上测过后上线。接下来的重点是宣传：12-16 开始录宣传视频。
+**现状（2026-12-17）**：第一版的景点已全部完成，之后只修明显的问题。宣传片和三集视频（西湖十景、西湖名园、杭州城）已经做好。
 
 ## 怎么建一个景点（流程图）
 
