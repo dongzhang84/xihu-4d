@@ -19,6 +19,12 @@ export interface DemoCaption {
   style?: 'title';
   /** 竖排地名字号（画面高度的百分比，默认 10）；宣传片用 7，比横排广告语小（12-17 用户：“竖着的字打这么大是否合理”） */
   size?: number;
+  /** 标在景物旁边（12-17 宣传片，用户：“宝石流霞就写在宝石塔边上”）：世界坐标，字竖排小字，顶端对着这一点、在它右边，跟着景物在画面里走；出了画面就不显示 */
+  at?: THREE.Vector3;
+  /** 景物半径（米）：标注放在景物外侧，离开它在画面上的轮廓（12-17 用户：“写在边上……不要碰到整个建筑”） */
+  r?: number;
+  /** 字体（默认宋体）；宣传片用楷体，和广告语一致 */
+  font?: string;
 }
 
 export interface Demo {
@@ -32,10 +38,12 @@ export interface Demo {
 /** fadeIn：开头黑屏淡入的秒数（默认 0.8；十景一集开头 0.9 秒俯冲，用 0.25，不然俯冲被黑屏吃掉） */
 /** fadeOut：结尾淡出的秒数（默认 1.2；杭州城结尾吴山推向西湖边推边隐去，用 2.5） */
 /** tail：画面隐去以后再留几秒黑场（宣传片结尾在黑底上出广告语和网址） */
-export function createDemo(keys: DemoKey[], captions: DemoCaption[], fadeIn = 0.8, fadeOut = 1.2, tail = 0): Demo {
+/** project：世界坐标 → 屏幕像素（在画面后面返回 null），给 at 标注用 */
+export function createDemo(keys: DemoKey[], captions: DemoCaption[], fadeIn = 0.8, fadeOut = 1.2, tail = 0, project?: (p: THREE.Vector3) => { x: number; y: number } | null): Demo {
   const P = new THREE.CatmullRomCurve3(keys.map((k) => k.pos), false, 'centripetal');
   const T = new THREE.CatmullRomCurve3(keys.map((k) => k.target), false, 'centripetal');
   const n = keys.length, lastKey = keys[n - 1].t, duration = lastKey + tail;
+  const uAt = (t: number) => { t = THREE.MathUtils.clamp(t, 0, lastKey); let i = 0; while (i < n - 2 && t > keys[i + 1].t) i++; const f = (t - keys[i].t) / (keys[i + 1].t - keys[i].t); return (i + THREE.MathUtils.clamp(f, 0, 1)) / (n - 1); };
 
   const cap = document.createElement('div');
   // 地名：画面最右边，竖排从上往下，大字；白字、笔画外描一圈黑边，没有框和底板
@@ -54,6 +62,22 @@ export function createDemo(keys: DemoKey[], captions: DemoCaption[], fadeIn = 0.
     // 12-17 用户：“字……有时候轮廓不太对……是不是要渲染一下边缘轮廓”：加深色描边，外面一层柔光，压在亮水面、天空上也分得开
     'text-shadow:0 0 1.6vh rgba(0,0,0,.6),0 0 .5vh rgba(0,0,0,.7);opacity:0;pointer-events:none;z-index:11;white-space:nowrap';
   document.body.append(cap, fade, ttl);
+  // 景物旁的竖排小标注：每条一个元素
+  const tags = captions.filter((c) => c.at).map((c) => {
+    const el = document.createElement('div');
+    el.textContent = c.text;
+    el.style.cssText = 'position:fixed;left:0;top:0;writing-mode:vertical-rl;text-orientation:upright;color:#f2c14e;font:700 4.2vh/1 "Kaiti SC","STKaiti",serif;letter-spacing:.15em;' +
+      // 用户：“得让大家看清楚是什么字”“稍微渲染一点”：描边加粗，外面两层深色柔光
+      '-webkit-text-stroke:.8vh #000;paint-order:stroke fill;text-shadow:0 0 1vh rgba(0,0,0,.85),0 0 2.2vh rgba(0,0,0,.5);opacity:0;pointer-events:none;z-index:9;white-space:nowrap';
+    if (c.size) el.style.fontSize = c.size + 'vh'; // 标注字号（默认 4.2vh；武林门大一点）
+    document.body.append(el);
+    // 字钉在世界里的一个固定点上：景物中心往右挪 r 米（“右”按这条字出现中途那一刻镜头的朝向定），之后跟着这个点走，不再按远近重算间距
+    // （12-17 用户：“老是飘啊飘的……能固定尽量固定，跟景点在一起”）
+    const u = uAt((c.t0 + c.t1) / 2), cp = P.getPoint(u), ct = T.getPoint(u);
+    const fwd = ct.clone().sub(cp).setY(0).normalize(), right = new THREE.Vector3(-fwd.z, 0, fwd.x);
+    const pin = c.at!.clone().add(right.multiplyScalar(c.r ?? 8));
+    return { c, el, pin };
+  });
   const smooth = (x: number) => x * x * (3 - 2 * x);
 
   return {
@@ -70,9 +94,16 @@ export function createDemo(keys: DemoKey[], captions: DemoCaption[], fadeIn = 0.
       fade.style.opacity = String(Math.max(1 - t / fadeIn, 0, (t - (lastKey - fadeOut)) / fadeOut));
       const tc = captions.find((x) => x.style === 'title' && t >= x.t0 && t <= x.t1);
       if (tc) { if (ttl.dataset.t !== tc.text) { ttl.dataset.t = tc.text; const [a, b] = tc.text.split('\n'); ttl.textContent = a; if (b) { const sm = document.createElement('div'); sm.textContent = b; sm.style.cssText = 'font-size:.5em;letter-spacing:.18em;margin-top:1.2vh;-webkit-text-stroke:0'; ttl.append(sm); } } ttl.style.opacity = String(smooth(Math.min(1, (t - tc.t0) / 1.2, (tc.t1 - t) / 1.2))); } else ttl.style.opacity = '0';
-      const c = captions.find((x) => x.style !== 'title' && t >= x.t0 && t <= x.t1);
+      for (const { c: g, el, pin } of tags) {
+        const on = t >= g.t0 && t <= g.t1, q = on && project ? project(pin) : null;
+        if (!q || q.x < 0 || q.x > innerWidth * 0.95 || q.y < innerHeight * 0.03 || q.y > innerHeight * 0.9) { el.style.opacity = '0'; continue; }
+        const h = el.offsetHeight, lx = q.x + innerHeight * 0.006;
+        el.style.transform = `translate(${lx.toFixed(1)}px, ${(q.y - h / 2).toFixed(1)}px)`;
+        el.style.opacity = String(smooth(Math.min(1, (t - g.t0) / 0.5, (g.t1 - t) / 0.5)));
+      }
+      const c = captions.find((x) => x.style !== 'title' && !x.at && t >= x.t0 && t <= x.t1);
       if (c) {
-        cap.textContent = c.text; const sz = c.size ?? 10; cap.style.fontSize = sz + 'vh'; cap.style.webkitTextStroke = (1.1 * sz / 10).toFixed(2) + 'vh #000';
+        cap.textContent = c.text; cap.style.fontFamily = c.font ?? '"Songti SC","STSong","Noto Serif CJK SC",serif'; const sz = c.size ?? 10; cap.style.fontSize = sz + 'vh'; cap.style.webkitTextStroke = (1.1 * sz / 10).toFixed(2) + 'vh #000';
         cap.style.opacity = String(smooth(Math.min(1, (t - c.t0) / 0.6, (c.t1 - t) / 0.6)));
       } else cap.style.opacity = '0';
     },

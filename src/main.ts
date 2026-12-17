@@ -3498,7 +3498,8 @@ async function build() {
       // 净慈寺院里近景（黑屏渐入，横排楷体“1915年的西湖”）→ 升起越过殿脊露出老雷峰塔 → 从塔身侧面掠过，西湖展开 → 顺夕照山下降掠过夕照寺 →
       // 贴水飞向三潭印月（字“每一座亭，每一道桥，按老照片重建”）→ 湖心亭 → 越过白堤升向宝石山保俶塔 → 绕塔右转，全城展开 → 武林门 → 浣纱河低飞 → 边飞边隐去。
       // 只有这两处字（用户：“不要其他字幕”）。配乐《清波门》（另定）
-      const caps: { text: string; t0: number; t1: number; style?: 'title'; size?: number }[] = [];
+      const caps: { text: string; t0: number; t1: number; style?: 'title'; size?: number; at?: THREE.Vector3; r?: number; font?: string }[] = [];
+      const KAI = '"Kaiti SC","STKaiti",serif'; // 全片统一楷体（12-17 用户：“你已经是从仿宋体半开体了”）
       const J = view('净慈寺').target, L = view('雷峰塔').target.clone().add(V(0, -18, 0)), X = view('夕照寺').target, S = view('三潭印月').target;
       const H = view('湖心亭').target, B = view('保俶塔').target.clone().add(V(0, -20, 0)), W = view('武林门').target;
       const hs = (window as unknown as { __hsPath?: [number, number, number][] }).__hsPath;
@@ -3543,17 +3544,25 @@ async function build() {
       // 竖排地名出、收的时刻对着景点在画面里出现、离开的时刻（按镜头朝向和距离算过，12-17）
       // 字（12-17 用户定）：横排大字是广告语，右边竖排是地名（和三部片子一样）；两种字不同时出。净慈寺、夕照寺、湖心亭不打
       caps.push({ text: '1915年的西湖', t0: 0.4, t1: 4.8, style: 'title' });
-      caps.push({ text: '雷峰夕照', t0: 6.8, t1: 9.6, size: 7 }); // 12-17 用户：“雷峰夕照飞走之后你要赶紧把字弄掉”——镜头 9.5 秒掠过塔身
-      caps.push({ text: '三潭印月', t0: 18.5, t1: 23, size: 7 });
+      // 12-17 样图：地名改成竖排小字标在景物旁边（用户：“宝石流霞就写在宝石塔边上”“雷峰夕照就写在雷峰塔边上”）
+      caps.push({ text: '雷峰夕照', t0: 5.5, t1: 9.4, at: V(L.x, L.y + 22, L.z), r: 12 }); // 标在塔外侧，不碰塔身
+      caps.push({ text: '夕照寺', t0: 10, t1: 12.6, at: V(X.x, X.y + 6, X.z), r: 26 });
+      { const by = view('白云庵').target; caps.push({ text: '白云庵', t0: 6, t1: 10.5, at: V(by.x + 11, by.y + 4, by.z + 7), r: 24 }); } // 用户：“白云庵都路过了还不给标出来”——过雷峰塔时在画面左边湖岸
+      caps.push({ text: '三潭印月', t0: 16.5, t1: 21.8, at: V(S.x, S.y + 8, S.z), r: 60 });
       caps.push({ text: '每一座亭，每一道桥，按老照片重建', t0: 24, t1: 30, style: 'title' });
-      caps.push({ text: '平湖秋月', t0: 34.6, t1: 36.6, size: 7 }); // 用户：“一闪而过……让这个字也跟着去掉”——36 秒从旁边掠过，字只留 2 秒
-      caps.push({ text: '宝石流霞', t0: 39.5, t1: 43.5, size: 7 });
+      caps.push({ text: '湖心亭', t0: 27.3, t1: 31, at: V(H.x, H.y + 8, H.z), r: 30 }); // 27 秒前湖心亭还被三潭岛上的树挡着
+      caps.push({ text: '孤山', t0: 27.3, t1: 32, at: V(-1080, 30, 800), r: 20 }); // 从南边看孤山正好在湖心亭后面，标在孤山西半边（湖心亭左边），两条字不挤在一起
+      { const ph = view('平湖秋月').target; caps.push({ text: '平湖秋月', t0: 34.6, t1: 36.6, at: V(ph.x, ph.y + 6, ph.z), r: 18 }); } // 用户：“一闪而过……让这个字也跟着去掉”——36 秒从旁边掠过，字只留 2 秒
+      caps.push({ text: '宝石流霞', t0: 38.5, t1: 43.3, at: V(B.x, B.y + 26, B.z), r: 14 });
+      caps.push({ text: '昭庆寺', t0: 42.5, t1: 47.5, at: V(250, 8, -390), r: 115 });
+      // 清波门（配乐唱的是清波门）：进城那一刻点名，城楼在镜头右后方、不在画面里，用老办法右边竖排（12-17 用户选 A）
+      caps.push({ text: '清波门', t0: 45, t1: 49, size: 4.2, font: KAI }); // 用户：“要写得和昭庆寺一样大”
       caps.push({ text: '还有整座杭州城', t0: 44.6, t1: 50, style: 'title' });
-      caps.push({ text: '武林门', t0: 50.8, t1: 53.4, size: 7 });
-      caps.push({ text: '浣纱河', t0: 56, t1: 61.2, size: 7 });
+      caps.push({ text: '武林门', t0: 50.8, t1: 53.4, at: V(W.x, W.y + 8, W.z), r: 18, size: 6 }); // 用户：“武林门直接写到城门边上去……写得再大一点”
+      caps.push({ text: '浣纱河', t0: 56, t1: 61.2, size: 10, font: KAI }); // 用户：“浣纱河可以写大一点，最大就跟老的一样大”
       // 结尾：浣纱河画面隐去变黑以后，黑底上出广告语和网址（用户：“是淡出之后写这个东西”“带网址”）
       caps.push({ text: '浏览器打开，随处可去\nxihu4d.com', t0: 64.2, t1: 69.5, style: 'title' });
-      demo = createDemo(keys, caps, 3, 2.5, 5.5); // 开场 3 秒黑屏渐入（字先出来），浣纱河 2.5 秒隐去，之后 5.5 秒黑场出广告语
+      demo = createDemo(keys, caps, 3, 2.5, 5.5, (p) => { const v = p.clone().project(camera); return v.z > 1 ? null : { x: (v.x + 1) / 2 * innerWidth, y: (1 - v.y) / 2 * innerHeight }; }); // 开场 3 秒黑屏渐入（字先出来），浣纱河 2.5 秒隐去，之后 5.5 秒黑场出广告语
     } else if (film === 'shijing') {
       // ---- 视频系列第一集：西湖十景（2026-12-05 用户定）----
       // 顺序（用户："从断桥开始……到双峰插云的北高峰视角结束"，按总飞行距离最短排）：断桥 → 平湖秋月 → 柳浪闻莺 → 雷峰夕照 → 南屏晚钟 →
@@ -3686,6 +3695,7 @@ async function build() {
     camera.position.copy(p.pos);
     controls.target.copy(p.target);
     camera.lookAt(p.target);
+    camera.updateMatrixWorld(); // 景物旁标注要用这一帧的镜头算屏幕位置
     demo!.overlay(t);
   };
   // 逐帧出片：外部按时间调用，画面完全由 t 决定（湖面、云、镜头）
