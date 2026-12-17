@@ -169,7 +169,7 @@ def build():
     src = lambda m: {"n21": "1921 印《杭州城近旁图》杭州城北部（1913 实测）", "m2": "杭州老地图_2（约 1913–1914）",
                      "j15": "1915 日本铁道院 Hangchow 图"}[m]
     out = {"notes": "1915 年杭州城骨架。本地坐标（米，断桥原点，x 东 z 南）。内容只取 1910 年代老图，坐标按今天还在的实物对齐，"
-                    "见 docs/调研/杭州城.md 第 8 节、tools/city_1915.py。原始描图（老图像素）在 data/geo/city-1915-trace.json。"
+                    "见 docs/research/杭州城_调研.md 第 8 节、tools/city_1915.py。原始描图（老图像素）在 data/geo/city-1915-trace.json。"
                     "confidence：高 = 实测图且和今天实物对得上；中 = 老图清楚、位置误差约 30–60 米；低 = 老图看不清或只是示意、误差可达 100 米。",
            "generated_by": "tools/city_1915.py build"}
     # 城墙

@@ -174,10 +174,10 @@ interface Geo {
 }
 
 // 对数深度缓冲：近 0.5 米、远 60 公里，普通深度缓冲在 5 公里外分不清 3 米以内的前后，拉远时山、堤、建筑来回闪（用户 2026-12-01）
-// 要高性能显卡（2026-12-08，docs/普通电脑和手机优化-2026-12-07.md Part VI）：双显卡的电脑（Intel 集成 + AMD/NVIDIA 独立，比如 2019 款 16 寸 MacBook Pro）
+// 要高性能显卡（2026-12-08，docs/performance/普通电脑和手机优化-2026-12-07.md Part VI）：双显卡的电脑（Intel 集成 + AMD/NVIDIA 独立，比如 2019 款 16 寸 MacBook Pro）
 // 不要求的话 Chrome 默认用省电的集成显卡画 3D
 const renderer = new THREE.WebGLRenderer({ antialias: true, logarithmicDepthBuffer: true, powerPreference: 'high-performance' });
-// 像素倍数（2026-12-07 省内存第 3 项，docs/普通电脑和手机优化-2026-12-07.md）：电脑最高 2 倍不变。手机、平板（手指操作）最高 1.5 倍，
+// 像素倍数（2026-12-07 省内存第 3 项，docs/performance/普通电脑和手机优化-2026-12-07.md）：电脑最高 2 倍不变。手机、平板（手指操作）最高 1.5 倍，
 // 2 倍比 1 倍多占显卡内存约 0.5–0.65 GB（画面缓冲、倒影）。?dpr=1.5 之类可以手动指定（测试用）
 // 画质分档（2026-12-07 省内存第 5 项）：?quality=high|mid|low 指定。不加就自动判断（2026-12-08 用户同意改成默认自动，Part VI）。
 // 中档：1 倍像素、倒影画布减半。低档：再加阴影图 2048 → 1024、程序画的贴图传上显卡前尺寸减半
@@ -1020,7 +1020,7 @@ async function build() {
   const LITE_SKIP = new Set(['杭州城', '灵隐寺', '韬光寺', '北高峰', '灵隐到韬光接路', '下天竺', '中天竺', '上天竺', '三天竺', '龙井', '六和塔上山路', '之江大学', '三生石', '昭庆寺', '于谦墓']);
   // 张公祠也进核心（2026-12-07 第二方测：它补上来时削低北岸、断桥碑亭在开场画面前面往下沉约一米。用户：“只修碑亭”）
   const STREAM_CORE = new Set(['平湖秋月', '等后台太湖石', '三潭印月', '湖心亭、阮公墩', '保俶塔', '保俶塔周边', '雷峰塔、南屏碑亭', '张公祠']);
-  // 手机精简版先出湖（12-10 S20 试用，docs/手机平板和加载-2026-12-10.md 第 4 节）：这几处挪到第一帧以后，排在后台补景点的最前面（按原来的先后）。
+  // 手机精简版先出湖（12-10 S20 试用，docs/performance/手机平板和加载-2026-12-10.md 第 4 节）：这几处挪到第一帧以后，排在后台补景点的最前面（按原来的先后）。
   // 张公祠（削岸、断桥碑亭落地，开场画面正对着）和等后台太湖石（张公祠要用）照旧在前面。点别的标签插队时，先把这几处补完（它们后面的景点可能读它们的结果）
   const LITE_LATE = new Set(LITE ? ['平湖秋月', '三潭印月', '湖心亭、阮公墩', '保俶塔', '保俶塔周边', '雷峰塔、南屏碑亭'] : []);
   for (const n of LITE_LATE) STREAM_CORE.delete(n);
@@ -1067,7 +1067,7 @@ async function build() {
   };
   /** 点标签时调：?stream 下那个景点还没补就插到最前面先补（第一帧以后才接上） */
   let jumpTo: (name: string) => void = () => {};
-  // 生成任务（2026-12-06 性能 Part IV 小步 2，docs/性能诊断和优化-2026-12-06.md 第 20 节）：每个景点一段，现在仍按原顺序立刻做完，以后改成先出核心、后台补、插队
+  // 生成任务（2026-12-06 性能 Part IV 小步 2，docs/performance/性能诊断和优化-2026-12-06.md 第 20 节）：每个景点一段，现在仍按原顺序立刻做完，以后改成先出核心、后台补、插队
   const seg = async <T,>(name: string, run: () => Promise<T> | T, assign?: (r: T) => void): Promise<T> => {
     if (STREAM && !STREAM_CORE.has(name)) { later.push({ name, run: async () => { const r = await run(); assign?.(r); tmark(name); } }); return {} as T; } // ?stream：非核心的先排队，第一帧以后在后台补（小步 5）
     await loadingPaint(`正在生成 ${name}（${segNow + 1} / ${STREAM ? STREAM_CORE.size : 41}）`);
@@ -2355,7 +2355,7 @@ async function build() {
   const leifeng = createLeifengRuin(leifengta.states[0].params as LeifengParams);
   leifeng.position.set(leifengta.placement.x, terrain.heightAt(leifengta.placement.x, leifengta.placement.z), leifengta.placement.z);
   scene.add(leifeng);
-  // 塔四周（docs/调研/雷峰塔.md）：夕照山南脚、净慈寺对面的南屏晚钟御碑亭（六角）和旁边的石刻白墙。位置 [推测]
+  // 塔四周（docs/research/雷峰塔_调研.md）：夕照山南脚、净慈寺对面的南屏晚钟御碑亭（六角）和旁边的石刻白墙。位置 [推测]
   const lfGrp = new THREE.Group();
   lfGrp.name = '雷峰塔四周';
   {
@@ -2766,7 +2766,7 @@ async function build() {
 
   });
   // 所有 PBR 材质接上级联阴影；桥、塔、亭、堤都投影和受影
-  // 静态网格按材质合并（2026-12-06 性能第 2 步，docs/性能诊断和优化-2026-12-06.md；scene/mergeScene.ts）。要在接阴影材质之前：接过 CSM 的材质各带自己的 onBeforeCompile，就按对象分不能按参数合了。
+  // 静态网格按材质合并（2026-12-06 性能第 2 步，docs/performance/性能诊断和优化-2026-12-06.md；scene/mergeScene.ts）。要在接阴影材质之前：接过 CSM 的材质各带自己的 onBeforeCompile，就按对象分不能按参数合了。
   // ?nomerge 不合（主地图自查按一栋栋房子找，check.mjs、__xihu.coplanar 用它）
   /** 能点的、单独合并的景点（?stream 时后台还没补上的先不在里面：读的时候才取，补上一个就有一个） */
   const pickList = () => [bridge, jdb, xlb, tomb, pagoda, leifeng, jingci, quyuan, yuewang, yulou, gushanPark, guozhuang, baiyunan, qianwangci, sudiBridges, hall, santanGrp, huagangGrp, yudaiGrp, ...(pav ? [pav] : [])].filter((o): o is THREE.Object3D => !!o);
@@ -3237,7 +3237,7 @@ async function build() {
   }
 
   const clock = new THREE.Clock();
-  // 按需渲染（2026-12-04，docs/proposal-gpu-2026-12-04.md）：停下 1 秒降到每秒 10 帧（只画主画面），10 秒后定格；?idle=off 回到原来每帧全套画
+  // 按需渲染（2026-12-04，docs/proposals/proposal-gpu-2026-12-04.md）：停下 1 秒降到每秒 10 帧（只画主画面），10 秒后定格；?idle=off 回到原来每帧全套画
   const qn = (k: string, d: number) => (query.get(k) !== null && Number.isFinite(Number(query.get(k))) ? Number(query.get(k)) : d);
   const IDLE_OFF = query.get('idle') === 'off';
   const BG_FULL = query.has('bgfull');
@@ -4171,7 +4171,7 @@ async function build() {
     }
   });
   /**
-   * 全部出齐以后放掉 JS 里用不到的那份（2026-12-07 省内存第 1、2 项，docs/普通电脑和手机优化-2026-12-07.md Part II）：
+   * 全部出齐以后放掉 JS 里用不到的那份（2026-12-07 省内存第 1、2 项，docs/performance/普通电脑和手机优化-2026-12-07.md Part II）：
    * - 程序画的贴图背后的画布：传上显卡以后就用不到了（实测约 0.9 GB，网页和显卡那边各一份）。同一张画布被几张贴图用，要几张都传完才放。
    * - 几何数据：传上显卡以后 JS 里那份只剩打射线、读高度用（实测约 0.9 GB）。留下：能点的景点（双击飞过去打射线）、
    *   灵隐刘庄局部地面（镜头不钻地每帧读）、主地形、实例网格、积云、会变的。放之前先算好包围球、包围盒（判断在不在画面里要用）。

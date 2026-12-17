@@ -1,4 +1,4 @@
-// 景点自查（新景点标准流程第 ④ 步，docs/proposal-scaleup.md 第 5 节）：固定机位截图；自动检查屋顶颜色、屋面戳出、叠面闪烁、树穿房子、
+// 景点自查（新景点标准流程第 ④ 步，docs/proposals/proposal-scaleup.md 第 5 节）：固定机位截图；自动检查屋顶颜色、屋面戳出、叠面闪烁、树穿房子、
 // 相机离地；按景点里有哪几类构件，从 docs/踩坑清单.md 挑出要人看的条目，配好截图；全局亮度参照点。
 //
 // 先 npm run build && npx vite preview --port 4179，然后：
@@ -27,7 +27,7 @@ if (!name && !flag('global')) { console.log('用法：node tools/check.mjs <景�
 const profile = mkdtempSync(join(tmpdir(), 'xihu-check-chrome-'));
 const gpuArgs = flag('gpu') ? ['--use-angle=metal', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling'] : ['--headless=new', '--enable-unsafe-swiftshader', '--use-angle=swiftshader'];
 const chrome = spawn(CHROME, [...gpuArgs, `--remote-debugging-port=${PORT}`, `--user-data-dir=${profile}`, `--window-size=${W},${H}`, '--hide-scrollbars', '--no-first-run', 'about:blank'], { stdio: 'ignore' });
-// 不留没人管的 Chrome（2026-12-04，docs/proposal-gpu-2026-12-04.md 3.8）：进程退出、被中断时都关掉；总超时 20 分钟，卡住自动关掉退出
+// 不留没人管的 Chrome（2026-12-04，docs/proposals/proposal-gpu-2026-12-04.md 3.8）：进程退出、被中断时都关掉；总超时 20 分钟，卡住自动关掉退出
 const killChrome = () => { try { chrome.kill('SIGKILL'); } catch {} };
 process.on('exit', killChrome);
 for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { killChrome(); process.exit(130); });

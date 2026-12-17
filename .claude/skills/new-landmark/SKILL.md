@@ -94,7 +94,7 @@ description: 按现在的流程新建（或重做）一个景点：调研卡 →
 | 在哪做 | 就在 `xihu-4d` 里，不开工作目录（CLAUDE.md 规矩 17） |
 | 规矩全文 | `CLAUDE.md`（规矩 11 版本、13 design/README 最多三张图、14 景点栏分组、15 性能测试和加载、16 禁止挖山） |
 | 性能测试 | `docs/景点与渲染性能验收SOP.md`（第 ⑤ 步的做法、门槛、基线），工具 `tools/loadtime.mjs --phone`、`tools/fps.mjs`、`tools/phone.mjs` |
-| 调研卡 | `docs/research/景点名.md`（早期景点在 `docs/调研/`） |
+| 调研卡 | `docs/research/景点名.md`（早期景点在 `docs/research/`） |
 | 照片库 | `pictures/景点名/`，登记 `pictures/index.csv`、`pictures/README.md`（照片库不进 git） |
 | 1915 年地名对照 | `docs/research/徐珂指南1915_地名.md`、`docs/research/待做景点.md` |
 | 坐标 | 原点断桥（30.2609005 N, 120.1470305 E），x 东、z 南，米；换算见 `tools/build_geo.py` 的 `to_local` |

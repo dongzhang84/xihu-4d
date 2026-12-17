@@ -9,7 +9,7 @@ import { leafMaterial, barkMaterial } from '../scene/vegetation';
 
 /**
  * 曲院风荷（1915）设计稿（2026-12-03，待审）：跨虹桥西头湖边的御碑亭；岳湖北岸一排白墙房子、临水白色矮栏、两层格窗楼、翘角小亭、驳岸、树。
- * 世界坐标；groundAt 给地面高度（预览页是平地）。参数 data/features/quyuan.json，调研 docs/调研/曲院风荷.md。
+ * 世界坐标；groundAt 给地面高度（预览页是平地）。参数 data/features/quyuan.json，调研 docs/research/曲院风荷_调研.md。
  */
 export interface QuyuanData {
   shore: { line: [number, number][] };
