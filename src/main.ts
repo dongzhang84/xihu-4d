@@ -3317,23 +3317,60 @@ async function build() {
       // 后 3.5 秒原地升起、中距离转 60°。方向取各园按钮视角的方向。全片约 57 秒。字幕右边竖排园名，漪园写"漪园"。
       const caps: { text: string; t0: number; t1: number }[] = [];
       const gardens: [string, string][] = [['郭庄', '郭庄'], ['刘庄', '刘庄'], ['蒋庄', '蒋庄'], ['白云庵', '漪园'], ['坚匏别墅', '坚匏别墅'], ['抱青别墅', '抱青别墅'], ['孤云草舍', '孤云草舍']];
-      const transit = [2, 2, 2.5, 4, 1.5, 1.5];
+      const transit = [6, 7, 2.5, 4, 1.5, 1.5]; // 郭庄→刘庄 2 → 6 秒、刘庄→蒋庄 2 → 7 秒（经花港观鱼）：要从侧面湖上绕到正面（12-16 用户：两处“迅速飞过”）
       let t = 3;
       gardens.forEach(([name, text], gi) => {
         const L = landmarks.find((x) => x.name === name)!, v = view(name), R = L.radius;
         const c = V(L.x, v.target.y, L.z), d = v.position.clone().sub(v.target).setY(0).normalize();
+        // 刘庄、蒋庄：正面（按钮视角）在东南湖上，上一园在西北。原来直线转场横穿园子上空飞到正面再掉头 180°（12-16 用户：“迅速飞过去，转了一下，拉远再靠近”）。
+        // 从背面进场用户也不要（“为什么都是从背后望过去的”）。改成：转场不穿园子，从侧面湖上绕一段弧到正面，一路看着园子，再照常推进、升起、转
+        const arcIn = name === '刘庄';
         const at = (r: number, y: number) => V(c.x + d.x * r, y, c.z + d.z * r);
         if (gi === 0) { const far = at(R * 8, 0).add(V(120, 0, 160)).setY(220); key(0, far, c); }
         else { // 转场半路：飞高一点，看着这一园（不然横穿湖面时镜头对着水面发黑）
           const a = keys[keys.length - 1], nx = at(R * 1.6, c.y + 6), dd = Math.hypot(nx.x - a.pos.x, nx.z - a.pos.z);
           // 半路只比两头高一点（原来最多高 120 米，刘庄到蒋庄先蹿高再一头扎下去，用户："蒋庄的转镜太凶了，像一下子俯冲下去"）
+          if (name === '蒋庄') {
+            // 刘庄 → 蒋庄：飞过西里湖、从花港观鱼上空经过、沿蒋庄东边湖面绕到正面（12-16 用户：“为什么不从花港观鱼那边绕过去？……假草地那边一点景色都没有”；不打字幕）。
+            // 刘庄转完镜头朝北，要转到朝东南看花港、再一路看着蒋庄绕到正面，转得多，这段给 7 秒
+            const H = landmarks.find((x) => x.name === '花港观鱼')!, T = transit[gi - 1], t0 = t - T, hc = V(H.x, c.y, H.z);
+            const hy2 = (q: THREE.Vector3, h: number) => { q.y = Math.max(q.y, terrainExact(q.x, q.z) + h); return q; };
+            // 离开刘庄先升高、视线放平，2.4 秒里均匀转向花港（直接把目标点从刘庄换到花港，半秒转 90°）
+            const pt = keys[keys.length - 1].target, y0 = Math.atan2(pt.z - a.pos.z, pt.x - a.pos.x);
+            const p24 = hy2(a.pos.clone().lerp(V(H.x, 0, H.z), 0.38).setY(45), 35), y1 = Math.atan2(H.z - p24.z, H.x - p24.x);
+            let dyw = y1 - y0; while (dyw > Math.PI) dyw -= 2 * Math.PI; while (dyw < -Math.PI) dyw += 2 * Math.PI;
+            for (const f of [1 / 3, 2 / 3]) {
+              const q = hy2(a.pos.clone().lerp(V(H.x, 0, H.z), 0.38 * f * f).setY(a.pos.y + 15 * f), 30), yw = y0 + dyw * f;
+              key(t0 + 2.4 * f, q, V(q.x + 300 * Math.cos(yw), q.y - 25, q.z + 300 * Math.sin(yw)));
+            }
+            key(t0 + 2.4, p24, hc); // 西里湖上空，看着花港
+            key(t0 + 3.6, hy2(V(H.x + 5, 32, H.z - 45), 25), c); // 花港观鱼上空（北边一点），往南看蒋庄
+            const ae = Math.atan2(d.z, d.x) - THREE.MathUtils.degToRad(42);
+            key(t0 + 5.3, hy2(V(c.x + R * 2 * Math.cos(ae), 28, c.z + R * 2 * Math.sin(ae)), 20), c); // 蒋庄东边湖上
+          } else if (arcIn) {
+            // 绕弧：从上一园那一侧的方位角转到正面，取较短的方向；半径 2.2 倍园子半径，离地 30 米以上（刘庄半路有丁家山）
+            const ap = Math.atan2(a.pos.z - c.z, a.pos.x - c.x), af = Math.atan2(d.z, d.x);
+            let da = af - ap; while (da > Math.PI) da -= 2 * Math.PI; while (da < -Math.PI) da += 2 * Math.PI;
+            const r2 = R * 2.2, n = 3, T = transit[gi - 1], t0 = t - T;
+            // 镜头朝向：上一园转完的朝向 → 到正面时看园子的朝向，往近的一边转（郭庄→刘庄只差十几度）。侧着飞绕过去，园子从画面一侧滑进来
+            // （12-16 用户：“镜头突然往水里晃了一下”。先试过一路盯着园子：从郭庄背对刘庄掉头加绕弧，一共转了近 340°）
+            const pt = keys[keys.length - 1].target, yaw0 = Math.atan2(pt.z - a.pos.z, pt.x - a.pos.x), yawF = Math.atan2(-d.z, -d.x);
+            let dy = yawF - yaw0; while (dy > Math.PI) dy -= 2 * Math.PI; while (dy < -Math.PI) dy += 2 * Math.PI;
+            for (let k = 1; k <= n; k++) {
+              const f = k / (n + 1), ang = ap + da * f, q = V(c.x + r2 * Math.cos(ang), 0, c.z + r2 * Math.sin(ang));
+              q.y = Math.max(c.y + 35, terrainExact(q.x, q.z) + 30);
+              const yw = yaw0 + dy * f, L2 = Math.hypot(q.x - c.x, q.z - c.z);
+              key(t0 + T * f, q, V(q.x + L2 * Math.cos(yw), c.y, q.z + L2 * Math.sin(yw)));
+            }
+          } else {
           const m = a.pos.clone().lerp(nx, 0.5); key(t - transit[gi - 1] / 2, V(m.x, Math.max(a.pos.y, nx.y) + Math.min(40, 10 + dd * 0.012), m.z), c);
+          }
         }
         // 第二版（用户："拉远景拉得非常远，而且转的秒数太少……看得我都头晕了，转要转得慢一点"）：
         // 推进 3 秒 → 原地慢慢升 1.5 秒（不往外退）→ 贴近园子（0.7 倍半径、高 15–30 米）5.5 秒转 45°（每秒约 8°）。每园 10 秒
+        const a0 = Math.atan2(d.z, d.x), rr = R * 0.7, hy = c.y + THREE.MathUtils.clamp(R * 0.25, 15, 30);
         key(t, at(R * 1.6, c.y + 6), c); // 湖上低空（北山是路边）
         key(t + 3, at(R * 0.75, c.y + 3), V(c.x, c.y + 2, c.z)); // 推进到园子边上，人眼高度（推到 0.35 倍半径时郭庄钻进房子、漪园被墙和树挡住）
-        const a0 = Math.atan2(d.z, d.x), rr = R * 0.7, hy = c.y + THREE.MathUtils.clamp(R * 0.25, 15, 30);
         key(t + 4.5, V(c.x + rr * Math.cos(a0), hy, c.z + rr * Math.sin(a0)), c); // 慢慢升起
         for (let k = 1; k <= 4; k++) { const a = a0 + THREE.MathUtils.degToRad(45) * (k / 4); key(t + 4.5 + 1.375 * k, V(c.x + rr * Math.cos(a), hy, c.z + rr * Math.sin(a)), c); }
         caps.push({ text, t0: t + 0.2, t1: t + 9.8 });
