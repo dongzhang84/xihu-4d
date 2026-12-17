@@ -3409,7 +3409,7 @@ async function build() {
       // ---- 视频系列第一集：西湖十景（2026-12-05 用户定）----
       // 顺序（用户："从断桥开始……到双峰插云的北高峰视角结束"，按总飞行距离最短排）：断桥 → 平湖秋月 → 柳浪闻莺 → 雷峰夕照 → 南屏晚钟 →
       // 花港观鱼 → 三潭印月 → 苏堤春晓 → 曲院风荷 → 双峰插云。每景从按钮视角出发转一段弧（不转满），苏堤贴堤往北低飞，最后从北高峰拉高拉远淡出。
-      // 字幕：右边竖排，断桥只写"断桥"（用户：没有下雪，不说残雪）。全片约 73 秒（用户："不要太长否则没人看"）
+      // 字幕：右边竖排。断桥写"断桥残雪"（12-16 用户改：没有雪也用正式名字；12-05 定的只写"断桥"作废）。全片约 73 秒（用户："不要太长否则没人看"）
       // 按钮视角在实时模式里会被 OrbitControls 的俯仰限制和"不钻地"改一下（雷峰夕照：机位 y 6 → 27.9，目标 y 5 → 25.4），
       // 用户审过的是改过以后的样子。这里照实时模式走两遍，拿到实际机位再用（2026-12-05 出片：不这样雷峰夕照钻到石板地上）
       const eff = (v: { position: THREE.Vector3; target: THREE.Vector3 }) => {
@@ -3435,20 +3435,31 @@ async function build() {
       const first = (v: { position: THREE.Vector3; target: THREE.Vector3 }) => v.position;
       const vDq = lv('断桥'), vPh = lv('平湖秋月'), vLl = lv('柳浪闻莺'), vLf = tv('雷峰夕照'), vJc = lv('净慈寺'),
         vHg = lv('花港观鱼'), vSt = lv('小瀛洲'), vQy = lv('曲院风荷'), vBg = tv('双峰插云');
-      stop('断桥', vDq, 40, 0, 6);
+      stop('断桥残雪', vDq, 40, 0, 6);
       fly(first(vPh), vPh.target, 6, 8.5); stop('平湖秋月', vPh, -90, 8.5, 6, 5);
       fly(first(vLl), vLl.target, 14.5, 17.5); stop('柳浪闻莺', vLl, 40, 17.5, 4);
       fly(first(vLf), vLf.target, 21.5, 25); stop('雷峰夕照', vLf, 25, 25, 4, 2);
       fly(first(vJc), vJc.target, 29, 30.5); stop('南屏晚钟', vJc, 40, 30.5, 4);
       fly(first(vHg), vHg.target, 34.5, 37); stop('花港观鱼', vHg, -40, 37, 4);
-      fly(first(vSt), vSt.target, 41, 43.5); stop('三潭印月', vSt, 60, 43.5, 5, 4);
+      // 三潭印月：低空飞进小瀛洲（12-16 用户："小瀛洲……你没有进去，要稍微低空飞过去一下"；原来停在岛西南 70 米高转弧，vSt 不再用）。
+      // 从南边湖面贴水（离水约 4 米）擦过近处那座石塔（−714, 2416），过三塔中间，抬高飞过我心相印亭、御碑亭，沿中轴到亭亭亭上空看九曲桥。
+      // 比原来长 4 秒，后面整体往后挪 4 秒（全片 76 → 80 秒）
+      void vSt;
+      fly(V(-730, 5, 2452), V(-702, 2.5, 2392), 41, 43.5);
+      key(43.5, V(-730, 5, 2452), V(-702, 2.5, 2392));
+      key(45.5, V(-705, 3.8, 2402), V(-678, 3, 2345));
+      key(47.2, V(-680, 8, 2350), V(-648, 5, 2296));
+      key(49, V(-652, 17, 2302), V(-622, 4, 2244));
+      key(50.8, V(-618, 18, 2232), V(-590, 3, 2168));
+      key(52.5, V(-590, 19, 2172), V(-596, 2, 2098));
+      caps.push({ text: '三潭印月', t0: 43.7, t1: 52.3 });
       // 苏堤春晓：停在压堤桥（桥和桥头的房子），按钮视角出发环绕（12-05 用户看了第一版："苏堤要在一条桥和房子那里停留，而不是草草走过整个苏堤"）
       const vSd = lv('苏堤');
-      fly(first(vSd), vSd.target, 48.5, 50); stop('苏堤春晓', vSd, 45, 50, 4.5, 3);
-      fly(first(vQy), vQy.target, 54.5, 56.5); stop('曲院风荷', vQy, 40, 56.5, 4);
-      fly(first(vBg), vBg.target, 60.5, 65); stop('双峰插云', vBg, -25, 65, 5, 2);
+      fly(first(vSd), vSd.target, 52.5, 54); stop('苏堤春晓', vSd, 45, 54, 4.5, 3);
+      fly(first(vQy), vQy.target, 58.5, 60.5); stop('曲院风荷', vQy, 40, 60.5, 4);
+      fly(first(vBg), vBg.target, 64.5, 69); stop('双峰插云', vBg, -25, 69, 5, 2);
       // 收尾：从北高峰慢慢拉高拉远，全湖入画，淡出
-      { const l = keys[keys.length - 1]; key(73, l.pos.clone().add(l.pos.clone().sub(l.target).setY(0).multiplyScalar(1.2)).add(V(0, 160, 0)), l.target.clone().lerp(V(-500, 0, 1700), 0.5)); }
+      { const l = keys[keys.length - 1]; key(77, l.pos.clone().add(l.pos.clone().sub(l.target).setY(0).multiplyScalar(1.2)).add(V(0, 160, 0)), l.target.clone().lerp(V(-500, 0, 1700), 0.5)); }
       // 开头补一个俯冲（照老演示片：从断桥东南半空 220 米降到断桥视角；12-05 用户："从西湖远的地方 zoom in 到断桥……"，"老视频用了 4 秒，那你这里也用 3 秒也行"）：
       // 整片往后挪 3 秒
       const ZOOM = 3;
