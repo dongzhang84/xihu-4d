@@ -24,7 +24,8 @@ const toW = (lx: number, lz: number): [number, number] => [OX + lx * C + lz * S,
 const toL = (x: number, z: number): [number, number] => { const dx = x - OX, dz = z - OZ; return [dx * C - dz * S, dx * S + dz * C]; };
 
 /** 土路：寺西头驳岸边起，沿院墙西边往山里，斜上到雷峰塔北脚（本地坐标定，走向 [推测]） */
-const PATH_L: [number, number][] = [[-29, 9], [-31, 26], [-36, 46], [-52, 78], [-74, 112], [-98, 150], [-118, 184], [-128, 206]];
+const PATH_L: [number, number][] = [[-26.9, 3.5], [-28.5, 10], [-31, 26], // 起点贴着驳岸西头收头（12-17 Codex：原来起点在草地里齐头截断、和驳岸隔一截）
+   [-36, 46], [-52, 78], [-74, 112], [-98, 150], [-118, 184], [-128, 206]];
 export const XZS_PATH: [number, number][] = PATH_L.map(([a, b]) => toW(a, b));
 
 /** 范围：岬上（世界坐标框）；白云庵在 x < −450，不进 */
@@ -39,9 +40,11 @@ export function createXizhaosiSurround(o: { mesh: THREE.Mesh; meta: Meta; inLake
   const shoreDist = (x: number, z: number) => { for (let d = 1; d <= 30; d += 1.5) for (let k = 0; k < 8; k++) { const a = (k * Math.PI) / 4; if (o.inLake(x + Math.cos(a) * d, z + Math.sin(a) * d)) return d; } return 31; };
   const inTemple = (x: number, z: number, m: number) => { const [lx, lz] = toL(x, z); return Math.abs(lx) < XZ.wall.x + m && lz > -3 - m && lz < XZ.wall.z1 + m; };
   const nearTower = (x: number, z: number) => Math.hypot(x - TOWER[0], z - TOWER[1]) < 30;
-  const free = (x: number, z: number, m = 6) => x > BOX.x0 && x < BOX.x1 && z > BOX.z0 && z < BOX.z1 && !o.inLake(x, z) && !inTemple(x, z, m) && !nearTower(x, z) && distToPolyline(XZS_PATH, x, z) > 3.5;
+  // 干地：湖岸多边形和地形网格的岸线对不齐（12-17 Codex 复测：1 棵柳、4 丛灌木地面在水面下），落点再查一次实际地面高，四周 1.5 米也要高出水面
+  const dry = (x: number, z: number) => !o.inLake(x, z) && h(x, z) > 0.3 && [0, 1, 2, 3].every((k) => h(x + Math.cos(k * 1.571) * 1.5, z + Math.sin(k * 1.571) * 1.5) > 0.1);
+  const free = (x: number, z: number, m = 6) => x > BOX.x0 && x < BOX.x1 && z > BOX.z0 && z < BOX.z1 && dry(x, z) && !inTemple(x, z, m) && !nearTower(x, z) && distToPolyline(XZS_PATH, x, z) > 3.5;
 
-  // ---- 树：先撒树团中心，往塔（山）那边多；每团 4–9 棵，团内高斯散开；再撒零星几棵 ----
+  // ---- 树：先撒树团中心，往塔（山）那边多；每团 7–15 棵，团内高斯散开；再撒零星几棵 ----
   const shapes = ['big', 'mid', 'mid', 'broad', 'tall', 'mid'] as const;
   const variants = shapes.map((s, i) => buildTree(SHAPES[s], 1700 + i * 37));
   const spots: { x: number; z: number; v: number; s: number }[] = [];
@@ -86,8 +89,8 @@ export function createXizhaosiSurround(o: { mesh: THREE.Mesh; meta: Meta; inLake
     const wl: { x: number; y: number; z: number; a: number; s: number }[] = [];
     for (let lx = -110; lx <= 110; lx += 9 + r() * 8) {
       if (Math.abs(lx) < 34) continue;
-      for (let lz = -6; lz < 40; lz += 1) { const [x, z] = toW(lx, lz); if (o.inLake(x, z)) continue; const sd = shoreDist(x, z); if (sd < 2) continue; if (sd > 6) break;
-        if (free(x, z, 4) && ok(x, z, 6) && r() < 0.8) { wl.push({ x, y: h(x, z) - 0.2, z, a: r() * 6.28, s: 0.75 + r() * 0.4 }); spots.push({ x, z, v: -1, s: 1 }); } break; }
+      for (let lz = -6; lz < 40; lz += 1) { const [x, z] = toW(lx, lz); if (!dry(x, z)) continue; const sd = shoreDist(x, z); if (sd < 2) continue; if (sd > 7) break; // 往岸里找到第一块干地
+        if (free(x, z, 4) && ok(x, z, 6) && r() < 0.8) { const s = 0.75 + r() * 0.4; wl.push({ x, y: h(x, z) - 0.2, z, a: r() * 6.28, s }); spots.push({ x, z, v: -1, s }); } break; }
     }
     if (wl.length) { const w = buildTree(SHAPES.willow, 1791); inst(w.leaves, createLeafMaterial('#b9c98f'), wl, '湖边柳'); if (w.trunk) inst(w.trunk, bark, wl, '湖边柳'); }
   }
@@ -99,7 +102,7 @@ export function createXizhaosiSurround(o: { mesh: THREE.Mesh; meta: Meta; inLake
     const lists: { x: number; y: number; z: number; a: number; s: number }[][] = kinds.map(() => []);
     for (const [cx, cz, rr] of [[31, 30, 6], [-33, 36, 5]] as const) for (let k = 0; k < rr * rr * 0.4; k++) {
       const a = r() * 6.28, d = Math.sqrt(r()) * rr, [x, z] = toW(cx + Math.cos(a) * d, cz + Math.sin(a) * d);
-      if (o.inLake(x, z) || inTemple(x, z, 1.5) || distToPolyline(XZS_PATH, x, z) < 2.5) continue;
+      if (!dry(x, z) || inTemple(x, z, 1.5) || distToPolyline(XZS_PATH, x, z) < 2.5) continue;
       lists[k % kinds.length].push({ x, y: h(x, z) - 0.2, z, a: r() * 6.28, s: 0.85 + r() * 0.3 });
     }
     kinds.forEach((kd, i) => { if (!lists[i].length) return; inst(kd.culm, culmMat, lists[i], '寺外竹'); inst(kd.leaves, bLeaf, lists[i], '寺外竹'); });
@@ -111,7 +114,7 @@ export function createXizhaosiSurround(o: { mesh: THREE.Mesh; meta: Meta; inLake
     for (let k = 0; k < 26; k++) { // 院墙根（东、南、西三面墙外 1–3 米）
       const side = Math.floor(r() * 3), t = r(), off = 1.2 + r() * 1.8;
       const [lx, lz] = side === 0 ? [XZ.wall.x + off, 6 + t * 34] : side === 1 ? [-XZ.wall.x - off, 6 + t * 34] : [-XZ.wall.x + t * 2 * XZ.wall.x, XZ.wall.z1 + off];
-      const [x, z] = toW(lx, lz); if (!o.inLake(x, z) && distToPolyline(XZS_PATH, x, z) > 2.2) list.push({ x, y: h(x, z) - 0.1, z, a: r() * 6.28, s: 0.6 + r() * 0.5 });
+      const [x, z] = toW(lx, lz); if (dry(x, z) && distToPolyline(XZS_PATH, x, z) > 2.2) list.push({ x, y: h(x, z) - 0.1, z, a: r() * 6.28, s: 0.6 + r() * 0.5 });
     }
     for (let k = 0; k < 160; k++) { // 空地上零星的灌木、长草丛（三五丛一窝），草坪不再一色到底
       const cx = BOX.x0 + r() * (BOX.x1 - BOX.x0), cz = BOX.z0 + r() * (BOX.z1 - BOX.z0); if (!free(cx, cz, 4) || shoreDist(cx, cz) < 4) continue;
@@ -124,7 +127,7 @@ export function createXizhaosiSurround(o: { mesh: THREE.Mesh; meta: Meta; inLake
   // ---- 土路：宽 1.6 米的泥路，贴地（离地 5 厘米），白堤泥路贴图 ----
   {
     const dirt = o.dirt.clone(); dirt.wrapS = dirt.wrapT = THREE.RepeatWrapping; dirt.needsUpdate = true;
-    const g = ribbon(XZS_PATH, 1.6, h, 0.05, 3);
+    const g = ribbon(XZS_PATH, 1.6, h, 0.05, 3); // 转角共用截面（12-17 Codex：逐段取法向，转角外侧裂开约 17 厘米的草缝）
     const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: dirt, color: '#8b8a7a', roughness: 1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
     m.receiveShadow = true; m.name = '上塔土路'; grp.add(m);
   }
@@ -138,7 +141,14 @@ export function createXizhaosiSurround(o: { mesh: THREE.Mesh; meta: Meta; inLake
       { col: '#6f6048', op: 0.55, name: '土色（踩秃的地）' },
     ];
     const geos: THREE.BufferGeometry[][] = kinds.map(() => []);
-    const add = (k: number, x: number, z: number, R: number) => { if (o.inLake(x, z) || inTemple(x, z, 1)) return; geos[k].push(disc(x, z, R, h, 0.03, r() * 6.28, 0.6 + r() * 0.5)); };
+    // 斑块半径：不伸出范围（西边是白云庵），陡坡上缩小（12-17 Codex：大斑块跨陡坡，最远高出地面 9 米）——圆周上 8 点高差超过半径的 15% 就缩
+    const add = (k: number, x: number, z: number, R: number) => {
+      if (!dry(x, z) || inTemple(x, z, 1)) return;
+      R = Math.min(R, x - BOX.x0, BOX.x1 - x, z - BOX.z0 + 20, BOX.z1 - z + 20);
+      for (let it = 0; it < 6 && R > 3; it++) { const hs = [0, 1, 2, 3, 4, 5, 6, 7].map((j) => h(x + Math.cos(j * 0.785) * R, z + Math.sin(j * 0.785) * R)); if (Math.max(...hs) - Math.min(...hs) <= 0.15 * R) break; R *= 0.65; }
+      if (R < 3) return;
+      geos[k].push(disc(x, z, R, h, 0.03, r() * 6.28, 0.6 + r() * 0.5));
+    };
     for (const p of spots) if (p.v >= 0 && r() < 0.55) add(0, p.x + (r() - 0.5) * 4, p.z + (r() - 0.5) * 4, 8 + r() * 8); // 树团下深一块
     for (let k = 0; k < 34; k++) { const x = BOX.x0 + r() * (BOX.x1 - BOX.x0), z = BOX.z0 + r() * (BOX.z1 - BOX.z0); if (!o.inLake(x, z) && !nearTower(x, z)) add(1, x, z, 10 + r() * 16); }
     for (let k = 0; k < XZS_PATH.length - 1; k += 1) { const [ax, az] = XZS_PATH[k], [bx, bz] = XZS_PATH[k + 1]; if (r() < 0.7) add(2, (ax + bx) / 2 + (r() - 0.5) * 3, (az + bz) / 2 + (r() - 0.5) * 3, 3 + r() * 3); }
@@ -154,18 +164,23 @@ export function createXizhaosiSurround(o: { mesh: THREE.Mesh; meta: Meta; inLake
   return grp;
 }
 
-/** 顺地面的带子：沿折线每 1 米一段，横向 3 段，离地 off；uv 按米（一张 tile 米） */
+/** 顺地面的带子：折线先按约 1 米重采样，每个采样点用前后两点定一个截面（相邻两段共用，转角不裂缝），横向 3 段，离地 off；uv 按米（一张 tile 米） */
 function ribbon(pts: [number, number][], W: number, h: (x: number, z: number) => number, off: number, tile: number): THREE.BufferGeometry {
-  const pos: number[] = [], uv: number[] = []; let s0 = 0;
-  for (let k = 0; k < pts.length - 1; k++) {
-    const [ax, az] = pts[k], [bx, bz] = pts[k + 1], L = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.ceil(L)), nx = -(bz - az) / L, nz = (bx - ax) / L, nc = 3;
-    const P = (t: number, l: number) => { const x = ax + (bx - ax) * t + nx * l, z = az + (bz - az) * t + nz * l; return [x, h(x, z) + off, z]; };
-    for (let i = 0; i < n; i++) for (let c = 0; c < nc; c++) {
-      const t0 = i / n, t1 = (i + 1) / n, l0 = -W / 2 + (c * W) / nc, l1 = -W / 2 + ((c + 1) * W) / nc;
-      const qd = [P(t0, l0), P(t1, l0), P(t0, l1), P(t1, l1)], u = [[s0 + t0 * L, l0], [s0 + t1 * L, l0], [s0 + t0 * L, l1], [s0 + t1 * L, l1]];
-      for (const idx of [0, 2, 1, 1, 2, 3]) { pos.push(...qd[idx]); uv.push(u[idx][0] / tile, u[idx][1] / tile); }
-    }
-    s0 += L;
+  const P: [number, number][] = [];
+  for (let k = 0; k < pts.length - 1; k++) { const [ax, az] = pts[k], [bx, bz] = pts[k + 1], n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az))); for (let i = 0; i < n; i++) P.push([ax + ((bx - ax) * i) / n, az + ((bz - az) * i) / n]); }
+  P.push(pts[pts.length - 1]);
+  const nc = 3, rows: { p: number[]; u: number[] }[][] = []; let s = 0;
+  for (let i = 0; i < P.length; i++) {
+    if (i > 0) s += Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]);
+    const a = P[Math.max(0, i - 1)], b = P[Math.min(P.length - 1, i + 1)], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / L, nz = (b[0] - a[0]) / L;
+    const row: { p: number[]; u: number[] }[] = [];
+    for (let c = 0; c <= nc; c++) { const l = -W / 2 + (c * W) / nc, x = P[i][0] + nx * l, z = P[i][1] + nz * l; row.push({ p: [x, h(x, z) + off, z], u: [s / tile, l / tile] }); }
+    rows.push(row);
+  }
+  const pos: number[] = [], uv: number[] = [];
+  for (let i = 0; i < rows.length - 1; i++) for (let c = 0; c < nc; c++) {
+    const q = [rows[i][c], rows[i + 1][c], rows[i][c + 1], rows[i + 1][c + 1]];
+    for (const idx of [0, 2, 1, 1, 2, 3]) { pos.push(...q[idx].p); uv.push(...q[idx].u); }
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.computeVertexNormals();
@@ -179,7 +194,7 @@ function disc(cx: number, cz: number, R: number, h: (x: number, z: number) => nu
     const x = cx + ex * Math.cos(rot) - ez * Math.sin(rot), z = cz + ex * Math.sin(rot) + ez * Math.cos(rot); return { p: [x, h(x, z) + off, z], u: [0.5 + (Math.cos(a) * ri) / NR / 2, 0.5 + (Math.sin(a) * ri) / NR / 2] }; };
   for (let ri = 0; ri < NR; ri++) for (let ai = 0; ai < NA; ai++) {
     const a = P(ri, ai), b = P(ri + 1, ai), c = P(ri + 1, ai + 1), d = P(ri, ai + 1);
-    for (const v of [a, c, b, a, d, c]) { pos.push(...v.p); uv.push(...v.u); }
+    for (const v of ri === 0 ? [a, c, b] : [a, c, b, a, d, c]) { pos.push(...v.p); uv.push(...v.u); } // 最里一圈 a = d，只出一个三角形（Codex：原来多 20 个零面积三角形）
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.computeVertexNormals();

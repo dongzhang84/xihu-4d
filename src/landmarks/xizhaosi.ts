@@ -27,11 +27,11 @@ export const XZ = {
 
 export function createXizhaosi(o: { stone: THREE.Material; ground?: (x: number, z: number) => number; Y?: number; foundation?: boolean }): THREE.Group {
   const grp = new THREE.Group(); grp.name = '夕照寺';
-  // 主地图（2026-12-06 "去 3D 的大图上先打个地基"）：Y 给寺址整平后的地面高；foundation 只放驳岸、石埠头、条石路、台基、踏步、后楼台、碎石院和甬道，房子、院墙、树后放
+  // 主地图（2026-12-06 "去 3D 的大图上先打个地基"）：Y 给寺址整平后的地面高；foundation 只放驳岸、石埠头、条石路、台基、踏步、后楼台、院子铺地（12-17 起青砖，原碎石）和甬道，房子、院墙、树后放
   const Y = o.Y ?? XZ.Y, FD = !!o.foundation, ground = o.ground ?? (() => Y), WHITE = '#d6d1c5';
   const shadow = (obj: THREE.Object3D) => obj.traverse((m) => { if (m instanceof THREE.Mesh) { m.castShadow = true; m.receiveShadow = true; } });
   // 石头质感（12-06 用户："甬道和房子的基座，应该是石头质感的，你现在完全是灰色的色块"）：台基、台壁、驳岸用条石错缝台壁（张公祠同一张），
-  // 踏步、甬道、石埠头面用长条石铺面，院子满铺浅灰细碎石（"院子里怎么还是有外面的草地……要么铺砖，要么是那种碎石的"）
+  // 踏步、甬道、石埠头面用长条石铺面，院子满铺（12-06 用户："院子里怎么还是有外面的草地……要么铺砖，要么是那种碎石的"，先做碎石，12-17 改青砖，见下）
   const ashlar = new THREE.MeshStandardMaterial({ map: ashlarTexture(41), color: '#8d8a83', roughness: 0.95 });
   const slab = new THREE.MeshStandardMaterial({ map: stoneSlabTexture(17), color: '#8e8a83', roughness: 0.93 });
   // 院子青砖（12-17 用户："地面画成青砖的地面"——原来的浅灰碎石逆光看一片白，宣传片 12 秒那个角度尤其明显）：
