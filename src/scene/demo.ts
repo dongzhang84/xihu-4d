@@ -93,7 +93,8 @@ export function createDemo(keys: DemoKey[], captions: DemoCaption[], fadeIn = 0.
     overlay(t) {
       fade.style.opacity = String(Math.max(1 - t / fadeIn, 0, (t - (lastKey - fadeOut)) / fadeOut));
       const tc = captions.find((x) => x.style === 'title' && t >= x.t0 && t <= x.t1);
-      if (tc) { if (ttl.dataset.t !== tc.text) { ttl.dataset.t = tc.text; const [a, b] = tc.text.split('\n'); ttl.textContent = a; if (b) { const sm = document.createElement('div'); sm.textContent = b; sm.style.cssText = 'font-size:.5em;letter-spacing:.18em;margin-top:1.2vh;-webkit-text-stroke:0'; ttl.append(sm); } } ttl.style.opacity = String(smooth(Math.min(1, (t - tc.t0) / 1.2, (tc.t1 - t) / 1.2))); } else ttl.style.opacity = '0';
+      if (tc) { if (ttl.dataset.t !== tc.text) { ttl.dataset.t = tc.text; const [a, b] = tc.text.split('\n'); ttl.textContent = a; if (b) { const sm = document.createElement('div'); sm.textContent = b; sm.style.cssText = 'font-size:.5em;letter-spacing:.18em;margin-top:1.2vh;-webkit-text-stroke:0'; ttl.append(sm); } // 黑场后的结尾字放画面正中（12-17 用户：“打开黑了以后那个广告要居中……太偏下了”），画面上的广告语仍在 62%
+        const blk = tc.t0 >= lastKey - 0.5; ttl.style.top = blk ? '50%' : '62%'; ttl.style.transform = blk ? 'translateY(-50%)' : ''; } ttl.style.opacity = String(smooth(Math.min(1, (t - tc.t0) / 1.2, (tc.t1 - t) / 1.2))); } else ttl.style.opacity = '0';
       for (const { c: g, el, pin } of tags) {
         const on = t >= g.t0 && t <= g.t1, q = on && project ? project(pin) : null;
         if (!q || q.x < 0 || q.x > innerWidth * 0.95 || q.y < innerHeight * 0.03 || q.y > innerHeight * 0.9) { el.style.opacity = '0'; continue; }
