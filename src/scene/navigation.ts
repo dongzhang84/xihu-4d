@@ -42,7 +42,30 @@ export class Navigator {
   private raycaster = new THREE.Raycaster();
 
   constructor(private o: NavigatorOptions) {
-    o.dom.addEventListener('dblclick', (e) => this.onDblClick(e));
+    // 12-17 用户：手机、平板手指点两下没反应。只认 dblclick 时，要浏览器自己把两下轻点翻译成 dblclick，
+    // 三星浏览器、iPhone Safari 这类多半不翻译（页面关了手势缩放）。手指自己认：两次轻点（按下到抬起 < 300 毫秒、移动 < 10 像素、
+    // 只有一根手指），间隔 < 300 毫秒、相距 < 25 像素，就算双击。鼠标照旧走 dblclick；浏览器要是也发了 dblclick，0.6 秒内不再飞第二次
+    let touchAt = 0, down: { x: number; y: number; t: number; id: number } | null = null, last: { x: number; y: number; t: number } | null = null, fingers = 0;
+    o.dom.addEventListener('dblclick', (e) => { if (performance.now() - touchAt > 600) this.onDblClick(e); });
+    o.dom.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse') return;
+      fingers++;
+      down = fingers === 1 ? { x: e.clientX, y: e.clientY, t: performance.now(), id: e.pointerId } : null; // 两根手指（缩放）不算点
+      if (fingers > 1) last = null;
+    });
+    const lift = (e: PointerEvent) => { if (e.pointerType !== 'mouse') fingers = Math.max(0, fingers - 1); };
+    o.dom.addEventListener('pointercancel', (e) => { lift(e); down = null; last = null; });
+    o.dom.addEventListener('pointerup', (e) => {
+      if (e.pointerType === 'mouse') return;
+      lift(e);
+      const d = down; down = null;
+      const now = performance.now();
+      if (!d || d.id !== e.pointerId || now - d.t > 300 || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 10) { last = null; return; } // 拖动、长按不算点
+      if (last && now - last.t < 300 && Math.hypot(e.clientX - last.x, e.clientY - last.y) < 25) {
+        last = null; touchAt = now;
+        this.onDblClick(e);
+      } else last = { x: e.clientX, y: e.clientY, t: now };
+    });
   }
 
   /** 正在飞（?stream 后台补景点时，飞行中先不补，2026-12-07） */
