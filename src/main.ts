@@ -2797,6 +2797,9 @@ async function build() {
         if (own !== THREE.Material.prototype.onBeforeCompile) {
           m.onBeforeCompile = (sh, r) => { csmHook.call(m, sh, r); own.call(m, sh, r); };
         }
+        // 12-17：后加进来的景点（夕照寺在第一次接阴影之后才生成）材质可能已经按没接阴影的样子编好了。换了 onBeforeCompile 程序不会自己重编，
+        // 旧程序把 4 层级联的太阳光全叠上，整座寺亮几倍（瓦发灰、青砖发白）；哪天别的原因触发重编又变回正常，看着"一会儿白一会儿黑"。标一下让它重编
+        m.needsUpdate = true;
         done.add(m);
       }
     }

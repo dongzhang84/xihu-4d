@@ -52,8 +52,11 @@ export function placeXizhaosi(terrain: { mesh: THREE.Mesh; meta: { nx: number; x
   });
   const g = createXizhaosi({ stone, Y, foundation: opt.foundation });
   {
-    const pg = new THREE.PlaneGeometry(2 * PAD_X, PAD_Z - 0.4).rotateX(-Math.PI / 2).translate(0, Y, (PAD_Z + 0.4) / 2);
-    const uv = pg.getAttribute('uv') as THREE.BufferAttribute; for (let k = 0; k < uv.count; k++) uv.setXY(k, (uv.getX(k) * 2 * PAD_X) / 6, (uv.getY(k) * (PAD_Z - 0.4)) / 6);
+    // 12-17 门前湖边一条闪（用户："前面湖边……还在闪"）：草地原来从 z=0.4、整宽 2·PAD_X 铺，和临湖驳岸（z 0–0.8）、两头收头（宽 0.8）的顶面同在 Y，叠面。
+    // 改成从驳岸后沿 z=0.8 起、两边让开收头，草地和条石顶面接缝不重叠
+    const PW = 2 * (PAD_X - 0.8), PD = PAD_Z - 0.8;
+    const pg = new THREE.PlaneGeometry(PW, PD).rotateX(-Math.PI / 2).translate(0, Y, (PAD_Z + 0.8) / 2);
+    const uv = pg.getAttribute('uv') as THREE.BufferAttribute; for (let k = 0; k < uv.count; k++) uv.setXY(k, (uv.getX(k) * PW) / 6, (uv.getY(k) * PD) / 6);
     const pad = new THREE.Mesh(pg, opt.grass); pad.receiveShadow = true; pad.name = '驳岸里侧草地'; g.add(pad); // 青砖院（12-17 前碎石）在 Y+0.06，高 6 厘米，不叠面
     // 驳岸两头往岸里拐的条石收头（白云庵平台三面驳岸同法）：草地平台两侧边砌到水下，不悬在两头外面斜下去的岸上（12-06 盖房子时看到草地边一道直坎）
     const T = 0.8, ends = [-1, 1].map((sx) => meterUV(new THREE.BoxGeometry(T, Y + 1.5, PAD_Z).translate(sx * (PAD_X - T / 2 + 0.0), (Y - 1.5) / 2, PAD_Z / 2).toNonIndexed(), 1));

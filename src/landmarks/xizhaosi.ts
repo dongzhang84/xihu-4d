@@ -36,7 +36,7 @@ export function createXizhaosi(o: { stone: THREE.Material; ground?: (x: number, 
   const slab = new THREE.MeshStandardMaterial({ map: stoneSlabTexture(17), color: '#8e8a83', roughness: 0.93 });
   // 院子青砖（12-17 用户："地面画成青砖的地面"——原来的浅灰碎石逆光看一片白，宣传片 12 秒那个角度尤其明显）：
   // 方砖墁地（张公祠同一张贴图），颜色压得比张公祠深，反光压低，逆光也是灰的
-  const brick = new THREE.MeshStandardMaterial({ map: squareTileTexture(), color: '#8a8984', roughness: 0.97, userData: { envScale: 0.3 } });
+  const brick = new THREE.MeshStandardMaterial({ map: squareTileTexture(), color: '#aeaca6', roughness: 0.97, userData: { envScale: 0.3 } });
   const box = (w: number, h: number, d: number, x: number, y: number, z: number, scale = 1) => meterUV(new THREE.BoxGeometry(w, h, d).translate(x, y, z).toNonIndexed(), scale);
   const mesh = (parts: THREE.BufferGeometry[], mat: THREE.Material, name: string) => { const m = new THREE.Mesh(mergeGeometries(parts), mat); m.name = name; shadow(m); grp.add(m); return m; };
 

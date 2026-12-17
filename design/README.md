@@ -54,7 +54,7 @@
 | 胡庆余堂（约 1915，河坊街大井巷） | [huqingyu.html](huqingyu.html) | 共 5 版（设计页、地基、主地图逐轮算，最近 2026-12-06）；主地图 v5 | — | [胡庆余堂](../docs/research/胡庆余堂.md) |
 | 胡雪岩故居（约 1915，元宝街） | [huxueyan.html](huxueyan.html) | 共 11 版（每条意见一版：设计页 7 版、地基、盖房子、转正、种树，最近 2026-12-06）；主地图 v11 | — | [胡雪岩故居](../docs/research/胡雪岩故居.md) |
 | 鼓楼（镇海楼，约 1915，御街上） | [gulou.html](gulou.html) | 主地图 v6（共 6 版：v1–v3 设计页，v4 地基，v5 盖全套，v6 补垛墙；2026-12-06） | — | [鼓楼](../docs/research/鼓楼.md) |
-| 雷峰夕照寺（约 1915，塔北脚湖岸） | [xizhaosi.html](xizhaosi.html) | 共 6 版（设计页 3 轮、主地图地基、盖房子、院子青砖和寺外树林，最近 2026-12-17）；主地图 v6 | — | [雷峰夕照寺](../docs/research/雷峰夕照寺.md) |
+| 雷峰夕照寺（约 1915，塔北脚湖岸） | [xizhaosi.html](xizhaosi.html) | 共 7 版（设计页 3 轮、主地图地基、盖房子、院子青砖和寺外树林、修发灰和闪烁，最近 2026-12-17）；主地图 v7 | — | [雷峰夕照寺](../docs/research/雷峰夕照寺.md) |
 | 小有天园（约 1915，残园，净慈寺西） | [xiaoyoutian.html](xiaoyoutian.html) | v6 地面变清楚（2026-12-14，待审） | — | [小有天园](../docs/research/小有天园.md) |
 | 蕉石鸣琴（约 1915，丁家山东北脚荒坡） | [jiaoshi.html](jiaoshi.html) | v5 近景帧率（2026-12-14，待审） | — | [丁家山](../docs/research/丁家山.md) |
 | 武林门（约 1915，杭州城北关） | [wulinmen.html](wulinmen.html) | v15 定稿（2026-12-15） | — | [武林门](../docs/research/武林门.md) |
