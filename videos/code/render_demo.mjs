@@ -6,7 +6,7 @@
 //   node videos/code/render_demo.mjs                                  → 全片，输出 videos/00-初步演示/xihu-demo.mp4（1920×1080、30 帧/秒）
 //   --gpu      用本机显卡、开窗口渲染（快很多；无头模式只能软件渲染，每帧几秒）
 //   --hgpu     无窗口、用本机显卡（--gpu 开不出页面时用）
-//   --url http://localhost:4179/xihu-4d/   --w 1920 --h 1080 --fps 30 --dir 帧目录
+//   --url http://localhost:4179/   --w 1920 --h 1080 --fps 30 --dir 帧目录
 //   --part 0/4 … 3/4   只渲染第 i 份（帧号 % n == i），几个进程并行分摊（软件渲染时用）；帧存 --dir
 //   --encode           不渲染，只把 --dir 里的帧合成 MP4（--dur 片长秒数）
 //   --film shijing     视频系列第一集西湖十景（2026-12-05），输出默认 videos/01-西湖十景/xihu-shijing.mp4；mingyuan → 02-西湖名园，hangzhou → 03-杭州城；不给 = 12-01 的老演示片（00-初步演示）
@@ -19,7 +19,7 @@ import { join, dirname } from 'node:path';
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 ? process.argv[i + 1] : d; };
 const flag = (k) => process.argv.includes('--' + k);
 const W = +arg('w', 1920), H = +arg('h', 1080), FPS = +arg('fps', 30);
-const URL0 = arg('url', 'http://localhost:4179/xihu-4d/');
+const URL0 = arg('url', 'http://localhost:4179/');
 const FILM = arg('film', null);
 // 成片按集放（2026-12-06 用户定：videos 下按集分文件夹，00-初步演示、01-西湖十景、02-西湖名园、03-杭州城）
 const EP = { shijing: '01-西湖十景', mingyuan: '02-西湖名园', hangzhou: '03-杭州城' };
@@ -66,6 +66,9 @@ try {
   for (let i = 0; i < 600 && !dur; i++) { await sleep(500); try { dur = await ev('window.DURATION || 0'); } catch {} }
   if (!dur) throw new Error('页面没有准备好（window.DURATION 一直是 0）');
   console.log(`片长 ${dur} 秒`);
+  // ?demo 不分批，拿到片长时已经一口气生成完（12-16 查过：演示模式不会标 __xihuAllDone，这里最多等 10 秒）
+  for (let i = 0; i < 20; i++) { if (await ev('!!window.__xihuAllDone')) break; await sleep(500); }
+  console.log('全部出齐，画质', await ev('window.__quality || ""'));
   const shot = async (t, file) => {
     await ev(`window.renderAt(${t}); new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))`);
     const d = await send('Page.captureScreenshot', { format: 'png' });
@@ -73,7 +76,16 @@ try {
   };
   // 预热：第一帧要编译着色器、建阴影
   await shot(0, join(tmpdir(), 'xihu-warm.png'));
-  if (stills) {
+  const from = arg('from', null), to = arg('to', null);
+  if (from !== null) {
+    // --from 秒 --to 秒：只渲染这一段出小片子（12-16：改镜头先给用户看改动那一段，认可了再录整片）。可以给几段：--from 0,40 --to 8,54
+    const dir = arg('dir', mkdtempSync(join(tmpdir(), 'xihu-seg-')));
+    mkdirSync(dir, { recursive: true });
+    const fs = from.split(',').map(Number), ts = to.split(',').map(Number);
+    let k = 0;
+    for (let j = 0; j < fs.length; j++) for (let f = Math.round(fs[j] * FPS); f <= Math.round(ts[j] * FPS); f++) await shot(f / FPS, join(dir, `f${String(k++).padStart(5, '0')}.png`));
+    encode(dir, (k - 1) / FPS);
+  } else if (stills) {
     const dir = arg('dir', 'demo-stills');
     mkdirSync(dir, { recursive: true });
     for (const s of stills.split(',').map(Number)) {
