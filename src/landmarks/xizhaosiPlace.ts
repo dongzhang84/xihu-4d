@@ -54,7 +54,7 @@ export function placeXizhaosi(terrain: { mesh: THREE.Mesh; meta: { nx: number; x
   {
     const pg = new THREE.PlaneGeometry(2 * PAD_X, PAD_Z - 0.4).rotateX(-Math.PI / 2).translate(0, Y, (PAD_Z + 0.4) / 2);
     const uv = pg.getAttribute('uv') as THREE.BufferAttribute; for (let k = 0; k < uv.count; k++) uv.setXY(k, (uv.getX(k) * 2 * PAD_X) / 6, (uv.getY(k) * (PAD_Z - 0.4)) / 6);
-    const pad = new THREE.Mesh(pg, opt.grass); pad.receiveShadow = true; pad.name = '驳岸里侧草地'; g.add(pad); // 碎石院在 Y+0.06，高 6 厘米，不叠面
+    const pad = new THREE.Mesh(pg, opt.grass); pad.receiveShadow = true; pad.name = '驳岸里侧草地'; g.add(pad); // 青砖院（12-17 前碎石）在 Y+0.06，高 6 厘米，不叠面
     // 驳岸两头往岸里拐的条石收头（白云庵平台三面驳岸同法）：草地平台两侧边砌到水下，不悬在两头外面斜下去的岸上（12-06 盖房子时看到草地边一道直坎）
     const T = 0.8, ends = [-1, 1].map((sx) => meterUV(new THREE.BoxGeometry(T, Y + 1.5, PAD_Z).translate(sx * (PAD_X - T / 2 + 0.0), (Y - 1.5) / 2, PAD_Z / 2).toNonIndexed(), 1));
     const rw = new THREE.Mesh(mergeGeometries(ends), new THREE.MeshStandardMaterial({ map: ashlarTexture(43), color: '#8d8a83', roughness: 0.95 }));

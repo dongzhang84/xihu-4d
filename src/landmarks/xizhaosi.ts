@@ -6,7 +6,8 @@ import { createGardenWall } from '../generators/gardenWall';
 import { buildTree, SHAPES } from '../generators/tree';
 import { leafMaterial, barkMaterial } from '../scene/vegetation';
 import { stoneSlabTexture, meterUV } from './siteKit';
-import { gravelTexture, ashlarTexture } from './zhanggongci';
+import { ashlarTexture } from './zhanggongci';
+import { squareTileTexture } from '../generators/paving';
 
 /**
  * 雷峰夕照寺（约 1915）设计稿 1（2026-12-06，用户："你这个夕照寺只能靠想象力了。我们来建个模吧。注意啊，它是个寺庙，可能就是一个小的寺庙，是白墙的，不是那种黄颜色的大寺庙"）。
@@ -33,7 +34,9 @@ export function createXizhaosi(o: { stone: THREE.Material; ground?: (x: number, 
   // 踏步、甬道、石埠头面用长条石铺面，院子满铺浅灰细碎石（"院子里怎么还是有外面的草地……要么铺砖，要么是那种碎石的"）
   const ashlar = new THREE.MeshStandardMaterial({ map: ashlarTexture(41), color: '#8d8a83', roughness: 0.95 });
   const slab = new THREE.MeshStandardMaterial({ map: stoneSlabTexture(17), color: '#8e8a83', roughness: 0.93 });
-  const gravel = new THREE.MeshStandardMaterial({ map: gravelTexture(), color: '#aaa69d', roughness: 0.97 });
+  // 院子青砖（12-17 用户："地面画成青砖的地面"——原来的浅灰碎石逆光看一片白，宣传片 12 秒那个角度尤其明显）：
+  // 方砖墁地（张公祠同一张贴图），颜色压得比张公祠深，反光压低，逆光也是灰的
+  const brick = new THREE.MeshStandardMaterial({ map: squareTileTexture(), color: '#8a8984', roughness: 0.97, userData: { envScale: 0.3 } });
   const box = (w: number, h: number, d: number, x: number, y: number, z: number, scale = 1) => meterUV(new THREE.BoxGeometry(w, h, d).translate(x, y, z).toNonIndexed(), scale);
   const mesh = (parts: THREE.BufferGeometry[], mat: THREE.Material, name: string) => { const m = new THREE.Mesh(mergeGeometries(parts), mat); m.name = name; shadow(m); grp.add(m); return m; };
 
@@ -58,11 +61,11 @@ export function createXizhaosi(o: { stone: THREE.Material; ground?: (x: number, 
     const W = XZ.wall, gx = XZ.gate.width / 2 - 0.1;
     if (!FD) grp.add(createGardenWall({ path: [[gx, W.z0], [W.x, W.z0], [W.x, W.z1], [-W.x, W.z1], [-W.x, W.z0], [-gx, W.z0]], height: W.h, thick: 0.45, seed: 61, aged: 0.6 }, ground));
   }
-  // 院子：院墙里面满铺浅灰细碎石（比地面高 6 厘米），中轴条石甬道（山门到大殿踏步，比碎石高 8 厘米）
+  // 院子：院墙里面满铺青砖（比地面高 6 厘米；12-17 前是浅灰细碎石），中轴条石甬道（山门到大殿踏步，比砖面高 8 厘米）
   {
     const W = XZ.wall, t = 0.225, x0 = -W.x + t, x1 = W.x - t, z0 = W.z0 + t, z1 = W.z1 - t;
     const g = meterUV(new THREE.PlaneGeometry(x1 - x0, z1 - z0).rotateX(-Math.PI / 2).translate(0, Y + 0.06, (z0 + z1) / 2), 1);
-    const fl = new THREE.Mesh(g, gravel); fl.receiveShadow = true; fl.name = '碎石铺地'; grp.add(fl);
+    const fl = new THREE.Mesh(g, brick); fl.receiveShadow = true; fl.name = '青砖铺地'; grp.add(fl);
     const a = XZ.gate.z + XZ.gate.depth / 2 + 0.9, b = XZ.hall.z - XZ.hall.depth / 2 - 1.4;
     mesh([box(2.2, 0.2, b - a, 0, Y + 0.04, (a + b) / 2, 4)], slab, '甬道');
   }
