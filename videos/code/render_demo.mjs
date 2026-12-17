@@ -22,7 +22,7 @@ const W = +arg('w', 1920), H = +arg('h', 1080), FPS = +arg('fps', 30);
 const URL0 = arg('url', 'http://localhost:4179/');
 const FILM = arg('film', null);
 // 成片按集放（2026-12-06 用户定：videos 下按集分文件夹，00-初步演示、01-西湖十景、02-西湖名园、03-杭州城）
-const EP = { shijing: '01-西湖十景', mingyuan: '02-西湖名园', hangzhou: '03-杭州城' };
+const EP = { shijing: '01-西湖十景', mingyuan: '02-西湖名园', hangzhou: '03-杭州城', trailer: '04-宣传片' };
 const out = arg('out', FILM ? `videos/${EP[FILM] ?? FILM}/xihu-${FILM}.mp4` : 'videos/00-初步演示/xihu-demo.mp4'), stills = arg('stills', null);
 const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const PORT = 9400 + Math.floor(Math.random() * 400);
