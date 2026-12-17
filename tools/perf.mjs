@@ -12,7 +12,7 @@
 //   node tools/perf.mjs --cpu            加 CPU 采样（本地未压缩版：先 npx vite build --minify false --outDir dist-prof，再 npx vite preview --outDir dist-prof --port 4181，用 --prof）
 //   node tools/perf.mjs --slow           模拟一般网速（20 Mbps 下行、40 毫秒延迟，关缓存），看下载的影响
 //   node tools/perf.mjs --json out.json  结果另存一份 JSON（docs/加载优化-2026-12-03.md 记数字用）
-//   node tools/perf.mjs --url http://localhost:4182/xihu-4d/   量任意地址（2026-12-06 加）
+//   node tools/perf.mjs --url http://localhost:4182/   量任意地址（2026-12-06 加）
 //   node tools/perf.mjs --cpu --cpuprofile p.cpuprofile  另存原始 CPU 采样（开发者工具 Performance 面板能打开）
 // 默认无头 Chrome + Metal（和用户的机器接近）；--soft 用软件渲染。
 import { spawn } from 'node:child_process';
@@ -23,7 +23,7 @@ import { join } from 'node:path';
 const args = process.argv.slice(2);
 const flag = (k) => args.includes('--' + k);
 const opt = (k) => { const i = args.indexOf('--' + k); return i >= 0 ? args[i + 1] : undefined; };
-const URL0 = opt('url') ? opt('url') : flag('live') ? `https://dongzhang84.github.io/xihu-4d/?nc=${Date.now()}` : flag('prof') ? 'http://localhost:4181/xihu-4d/' : 'http://localhost:4179/';
+const URL0 = opt('url') ? opt('url') : flag('live') ? `https://xihu4d.com/?nc=${Date.now()}` : flag('prof') ? 'http://localhost:4181/xihu-4d/' : 'http://localhost:4179/';
 const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const PORT = 9800 + Math.floor(Math.random() * 150);
 const profile = mkdtempSync(join(tmpdir(), 'xihu-perf-chrome-'));

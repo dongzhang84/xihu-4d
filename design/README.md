@@ -2,8 +2,8 @@
 
 新景点先在这里做成单独的设计稿页面给用户审，审过才放进主场景（`index.html`）。每个设计稿一个页面，审阅截图按景点放在子文件夹里，每一轮的图都留着。
 
-- 本地：`npm run dev` 以后打开 `http://localhost:5173/xihu-4d/design/<页面>.html`
-- 线上：`https://dongzhang84.github.io/xihu-4d/design/<页面>.html`（合进 main 以后）
+- 本地：`npm run dev` 以后打开 `http://localhost:5173/design/<页面>.html`
+- 线上：`https://xihu4d.com/design/<页面>.html`（合进 main 以后）
 - 页面脚本在 `src/design/`；构造函数在 `src/landmarks/`，主场景和设计稿用的是同一个，参数在 `data/features/`
 
 每个景点只在这里放**最新一版**的图，**最多三张**：最新一版图多的挑最有代表性的三张，其余写成链接；最新一轮只改了局部的，三张里要有一张全貌图。旧版本只留文字（表格里的链接仍能点开旧图）。

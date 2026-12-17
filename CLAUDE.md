@@ -4,7 +4,7 @@
 
 ## 1. 项目和现状
 
-浏览器里的杭州西湖 4D 模型（三维 + 时间），v1 做约 1915 年的西湖。在线：https://dongzhang84.github.io/xihu-4d/ （repo 公开：dongzhang84/xihu-4d，GitHub Pages 自动部署）。
+浏览器里的杭州西湖 4D 模型（三维 + 时间），v1 做约 1915 年的西湖。在线：https://xihu4d.com/ （原 github.io 地址自动跳转，repo 公开：dongzhang84/xihu-4d，GitHub Pages 自动部署）。
 
 **第一阶段已完成**：断桥（含碑亭）、白堤、锦带桥、西泠桥、苏小小墓、苏堤（六桥、苏堤春晓碑亭）、平湖秋月、老雷峰塔、旧保俶塔；底图（湖岸按 1937 图、山形 Copernicus）；景点标签栏、指北针；演示片（`?demo`，出片代码 `videos/code/`）。
 

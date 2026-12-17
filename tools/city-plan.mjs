@@ -32,13 +32,13 @@ const done = (c) => { try { ch.kill('SIGKILL'); } catch {} try { pv.kill(); } ca
 setTimeout(() => { console.error('[杭州城布局记录] 10 分钟没录完，放弃'); done(AUTO ? 0 : 1); }, 600_000).unref();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let tg; for (let i = 0; i < 80 && !tg; i++) { await sleep(250); try { tg = await (await fetch(`http://localhost:${CDP}/json`)).json(); } catch {} }
-let up = false; for (let i = 0; i < 80 && !up; i++) { await sleep(250); try { up = (await fetch(`http://localhost:${PORT}/xihu-4d/`)).ok; } catch {} }
+let up = false; for (let i = 0; i < 80 && !up; i++) { await sleep(250); try { up = (await fetch(`http://localhost:${PORT}/`)).ok; } catch {} }
 if (!up) { console.error('[杭州城布局记录] 预览服务器没起来'); done(AUTO ? 0 : 1); }
 const ws = new WebSocket(tg.find((t) => t.type === 'page').webSocketDebuggerUrl); await new Promise((r) => (ws.onopen = r));
 let id = 0; const pend = {}; ws.onmessage = (m) => { const d = JSON.parse(m.data); if (pend[d.id]) { pend[d.id](d); delete pend[d.id]; } };
 const send = (method, params = {}) => new Promise((r) => { const i = ++id; pend[i] = r; ws.send(JSON.stringify({ id: i, method, params })); });
 const ev = async (e) => (await send('Runtime.evaluate', { expression: e, returnByValue: true })).result?.result?.value;
-await send('Page.navigate', { url: `http://localhost:${PORT}/xihu-4d/?cityplan=record` });
+await send('Page.navigate', { url: `http://localhost:${PORT}/?cityplan=record` });
 let plan = null;
 for (let i = 0; i < 1100 && !plan; i++) { await sleep(500); const v = await ev('window.__cityPlan && window.__cityPlan.key ? JSON.stringify(window.__cityPlan) : ""'); if (v) plan = JSON.parse(v); }
 if (!plan || plan.key !== key) { console.error('[杭州城布局记录] 没录到', plan?.key); done(AUTO ? 0 : 1); }

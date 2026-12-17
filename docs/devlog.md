@@ -13,6 +13,8 @@
 用户在 Namecheap 买了 xihu4d.com，在 GitHub Pages 设置里填了自定义域名。之后 github.io 的地址一律 301 跳到 http://xihu4d.com/，新域名首页能开（四个 A 记录指向 GitHub），但网页里的程序、图片、数据都按原来的 /xihu-4d/ 路径取，新域名下这些路径全是 404，网页加载不出来（复查 iPhone 时测线上 Mac 电脑，等 150 秒什么都没加载，查出来的）。两个地址当时都打不开。
 改：vite.config.ts 的 base 从 /xihu-4d/ 改成 /。本机工具（tools/*.mjs、videos/code/render_demo.mjs）里的 localhost:4179/xihu-4d/ 改成 localhost:4179/，本机预览服务器按新路径重启。代码里别处没有写死这个路径（开场视频按 BASE_URL 和加载图的地址取）。README 在线地址换成 https://xihu4d.com/。
 测（本机根目录）：电脑、iPhone、安卓、iPad 都能全部出齐，普通电脑开场视频和“加载中”照旧。HTTPS 还没打开（GitHub 给新域名发证书要一会儿，证书好了再在 Pages 设置里勾上强制 HTTPS）。www.xihu4d.com 现在还指向 Namecheap 的停放页，要在 Namecheap 改成 CNAME 到 dongzhang84.github.io。
+同日补查：证书已发（Let's Encrypt，CN=xihu4d.com），强制 HTTPS 已开。跳转：http、www（http 和 https）、旧 github.io 地址（带参数、带 design/ 子页）都 301 到 https://xihu4d.com/ 对应路径。漏改一处补上：tools/city-plan.mjs（npm run build 每次跑）还在开 localhost/xihu-4d/，预览服务器把它当首页返回，所以没录错（重跑：是最新的）。CLAUDE.md、design/README.md、tools/loadtime.mjs --online、tools/perf.mjs --live 的线上地址改成 xihu4d.com。有日期的旧文档（研究笔记、优化方案）里的 github.io 链接当历史留着，点了也会跳过去。网页里没有写死的地址，也还没有分享卡片（用户自己写）。
+线上 https://xihu4d.com/ 测：电脑 11.5 秒全部出齐（本机 11.0），iPhone 9.1、安卓 9.0、iPad 8.9 秒。显存 iPhone 405 MB、iPad 397 MB，和改域名前一样。普通电脑开场：视频后 20.7 秒出“加载中”，35.8 秒出齐后收掉，和之前一样。
 
 ---
 
