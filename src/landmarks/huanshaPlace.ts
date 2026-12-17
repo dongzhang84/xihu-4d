@@ -58,6 +58,8 @@ export async function placeHuansha(city: THREE.Group, o: { slice?: () => Promise
   const toLocal = (x: number, z: number): [number, number] => { let k = 0, bd = Infinity; for (let i = 0; i < S.length; i++) { const d = (P[i0 + i][0] - x) ** 2 + (P[i0 + i][1] - z) ** 2; if (d < bd) { bd = d; k = i; } } const f = frame(S[k]), dx = x - P[i0 + k][0], dz = z - P[i0 + k][1]; return [S[k] + dx * f.tx + dz * f.tz, dx * f.tz - dz * f.tx]; };
 
   const O = frame(END / 2); out.position.set(O.x, 0, O.z);
+  // 巡览视频沿河低飞用：中线每 5 米一点 [x, 水面高, z]，s 从斜桥（北）到狮虎桥（南）（12-16）
+  { const path: [number, number, number][] = []; for (let s = 0; s <= END; s += 5) { const f = frame(s); path.push([f.x, f.y, f.z]); } out.userData.path = path; (window as unknown as { __hsPath?: typeof path }).__hsPath = path; } // 合并网格以后这个组就没了，巡览视频从 window 读
   const b = new Bins(), gb = new Bins(), r = rnd(77); // gb：土地，用城里地面的材质单独一个网格
   /** 后面的零件都放到这个位置（局部坐标同样板：x 横向、y 离水面、z 沿河往南） */
   const put = (s: number, u = 0, y = 0, ry = 0, sy = 1) => { const f = frame(s), [x, z] = toWorld(s, u); for (const q of [b, gb]) q.at(x - O.x, f.y + y, z - O.z, f.ry + ry, sy); };

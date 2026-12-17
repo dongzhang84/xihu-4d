@@ -3405,15 +3405,37 @@ async function build() {
       key(0, V(-500, 330, 900), V(1500, 0, -500));
       key(3.5, V(0, 200, -150), V(700, 0, -900));
       // 6–13 武林门：在城墙外（护城河上空）贴墙往北低飞，过城楼
-      key(6, at(452, 16, -860), at(W.x, 12, W.z));
-      key(9.5, at(366, 17, -1140), at(W.x, 12, W.z));
-      caps.push({ text: '武林门', t0: 6.5, t1: 12.5 });
-      key(12, at(330, 19, -1330), at(560, 10, -1330));
-      // 13–19 翻过城墙，贴浣纱河往南
+      // 12-16 用户：“武林门飞得太快了……要稍微在武林门停顿一下，也不用飞走那么远”“沿着护城河走了太久……快速走到武林门停顿一下就行”
+      // 改成：从南边护城河上空快速贴过来（2 秒），城楼西南前停 3 秒（只微微挪），然后直接翻城墙去浣纱河，不再往北飞
+      key(6, at(420, 18, -1040), at(W.x, 12, W.z));
+      key(8, at(352, 16, -1170), at(W.x, 13, W.z));
+      key(11, at(346, 16, -1182), at(W.x, 13, W.z));
+      caps.push({ text: '武林门', t0: 6.5, t1: 11.3 });
+      // 13–19 翻过城墙，贴浣纱河往南。12-16 用户：“我们不是已经有块地方做过了吗？……要让他看到做精细的地方”——原来 18 米高、3 秒、看着狮虎桥以南没做的那片。
+      // 改成：翻过城墙到斜桥南边，离水 4.5 米沿中线（huanshaPlace 的 userData.path）往南慢飞 12 秒，看前面 40 米的河道和两岸，到狮虎桥前升起越过桥。后面整体往后挪 HS 秒
+      const hsPath = (window as unknown as { __hsPath?: [number, number, number][] }).__hsPath; // huanshaPlace 存的（组会被合并网格收走）
+      let HS = 0;
+      if (hsPath && hsPath.length > 20) {
+        // 超出狮虎桥那头：顺着最后一段的方向往外推（不然取到的点都是终点，升起时镜头朝正下方）
+        const P = (s: number) => { const n = hsPath.length - 1, k = Math.round(s / 5); if (k < 0) { const a = hsPath[2], b = hsPath[0], l = Math.hypot(b[0] - a[0], b[2] - a[2]); return [b[0] + (b[0] - a[0]) / l * -s, b[1], b[2] + (b[2] - a[2]) / l * -s] as [number, number, number]; } if (k <= n) return hsPath[k]; const a = hsPath[n - 2], b = hsPath[n], l = Math.hypot(b[0] - a[0], b[2] - a[2]), e = s - n * 5; return [b[0] + (b[0] - a[0]) / l * e, b[1], b[2] + (b[2] - a[2]) / l * e] as [number, number, number]; };
+        const pv = (s: number, dy: number) => { const q = P(s); return V(q[0], q[1] + dy, q[2]); };
+        // 12-16 用户：“浣纱河的时间太长了，可以短一点，没说要把整个走过的地方都走一遍”——只飞北段河房最密的约 150 米（6 秒），然后升起往南
+        const s0 = 20, s1 = 170, T0 = 13.5, T1 = 19.5;
+        // 12-16 用户：“从武林门穿到浣纱河的时候，是不是穿到几个房子中间去了”——原来从房顶斜着降到河面，13.4 秒切进河边房子。
+        // 改成翻过城墙先飞到河道北头正上方（离水 28 米），再顺着河中线往下降到水面
+        key(12.4, pv(s0 - 70, 28), pv(s0 + 10, 2));
+        key(13, pv(s0 - 30, 13), pv(s0 + 30, 2));
+        for (let k = 0; k <= 4; k++) { const ss = s0 + (s1 - s0) * (k / 4); key(T0 + (T1 - T0) * (k / 4), pv(ss, 4.5), pv(ss + 40, 2.5)); }
+        key(T1 + 2, pv(s1 + 70, 22), pv(s1 + 160, 4));
+        caps.push({ text: '浣纱河', t0: T0 + 0.3, t1: T1 + 0.8 });
+        HS = T1 + 2 + 2 - 19; // 升起后留 4 秒飞到原来 21 秒那一点（院落屋顶上空）
+      } else {
       key(14, at(620, 26, -1250), at(845, 8, -1100));
       key(16, at(842, 18, -1060), at(860, 6, -820)); // 18 米：12 米擦到河房山墙（试拍 17.5 秒）
       key(19, at(875, 18, -720), at(900, 6, -480));
       caps.push({ text: '浣纱河', t0: 16, t1: 19.5 });
+      }
+      const kHS = keys.length, cHS = caps.length;
       // 19–26 升高，在院落屋顶上空往南横移，镜头朝东往下看
       key(21, at(930, 45, -520), at(1130, 4, -470));
       key(26, at(965, 45, -230), at(1165, 4, -180));
@@ -3428,7 +3450,7 @@ async function build() {
       key(38.5, V(1250, 75, 1980), V(1632, 8, 2084));
       // 38.5–44.5 胡庆余堂；46–52 胡雪岩宅；53–59 鼓楼；61.5–68 城站
       visit('胡庆余堂', '胡庆余堂', 40, 6, 45);
-      visit('胡雪岩宅', '胡雪岩故居', 47.5, 6, 45);
+      visit('胡雪岩宅', '胡雪岩宅', 47.5, 6, 45); // 12-16 用户：字幕“胡雪岩故居”改“胡雪岩宅”（同按钮名）
       // 鼓楼：从按钮视角（御街北边上空）斜着往下推到城台拱门前（试拍：贴御街低飞钻进了路边房子），再升起绕着白楼转 40°，镜头一直对着白楼
       { const G = eff(view('鼓楼')), c = G.target, top = V(c.x, c.y + 6, c.z);
         key(54.5, G.position, c);
@@ -3437,11 +3459,40 @@ async function build() {
         for (let k = 0; k <= 3; k++) { const a = a0 + THREE.MathUtils.degToRad(40) * (k / 3); key(58.3 + 0.8 * k, V(top.x + r * Math.cos(a), top.y + 14, top.z + r * Math.sin(a)), top); }
         caps.push({ text: '鼓楼', t0: 54.8, t1: 60.6 }); }
       key(63, V(2550, 90, 1950), V(3154, 2, 1555));
-      visit('城站', '城站火车站', 64.5, 7, 45); // 12-06 用户："将城站改成城站火车站"
-      // 71.5–77 从城站拉高，往西转，越过全城看西湖，停一会儿淡出
-      key(74.5, V(3300, 260, 1250), V(1500, 0, 1400));
-      key(78, V(3350, 330, 1150), V(-300, 0, 1500));
-      demo = createDemo(keys, caps);
+      // 城站火车站（12-06 用户："将城站改成城站火车站"）。12-16 用户：“再低空飞一下，现在太高了，全是鸟瞰俯视”——
+      // 原来按钮视角 50 米高往下 18°。改成从站前广场西北贴地（离地 12 → 7 米）推向站房，再低空转 40°，镜头平视站房
+      { const v = eff(view('城站')), c = v.target, d = V(v.position.x - c.x, 0, v.position.z - c.z).normalize(), cy = gy(c.x, c.z);
+        const tg = V(c.x, cy + 5, c.z), lo = (r: number, h: number, a = 0) => { const ca = Math.cos(a), sa = Math.sin(a), x = c.x + r * (d.x * ca - d.z * sa), z = c.z + r * (d.z * ca + d.x * sa); return V(x, Math.max(gy(x, z), cy) + h, z); };
+        key(64.5, lo(180, 12), tg);
+        key(67, lo(80, 7), tg);
+        for (let k = 1; k <= 3; k++) key(67 + 1.5 * k, lo(80, 8, THREE.MathUtils.degToRad(40) * (k / 3)), tg);
+        caps.push({ text: '城站火车站', t0: 64.8, t1: 71.2 }); }
+      // 吴山天风（12-16 用户：“最后拉到吴山，从吴山上去看西湖远景”“从吴山顶上十二生肖石那里”，字幕“吴山天风”）。代替原来“从城站拉高看西湖”的结尾。
+      // 12-16 第三版（用户：“在整个城里旋转绕得有点晕，在吴山上面差不多角度转好，镜头逐渐拉向西湖就行了”）：
+      // 城站往西飞上吴山的路上，朝向按角度匀匀地从城站转到西湖（72–76 秒，smoothstep，每 0.5 秒一个关键帧），到山顶小庙、十二生肖石后上空时已经朝着西湖；
+      // 之后不再转，镜头朝西湖方向慢慢往前推 10 秒，停住淡出
+      { const lake = V(-350, 10, 1750), p0 = keys[keys.length - 1].pos.clone(), q0 = keys[keys.length - 1].target.clone();
+        // 12-16 用户：“山顶在哪里？假山和那个地方，你知道吗？”——原来停在生肖石南边 50 米、高 20 多米，石头在画面下面看不见。
+        // 改成落到山顶：十二生肖石那片石峰（小庙 WS_TEMPLE 东边 11–22 米）东南 22 米、离地 8 米，朝西湖看；石峰、小庙在前景，后面是满城屋顶和西湖
+        const RK = V(1270 + 16, 0, 2694) /* WS_TEMPLE + 东 16 米（wushan.ts 是按需加载的，不 import） */, fl = lake.clone().sub(RK).setY(0).normalize(), ax = RK.x - fl.x * 30 - fl.z * 8, az = RK.z - fl.z * 30 + fl.x * 8; // 再往右挪 8 米，避开左边近处那棵树
+        // 试拍：22 米、离地 8 米时石峰小庙挡住西湖，正前方还有棵树；改 30 米、离地 15 米，镜头往下压 12°，石峰在画面下部前景，上部是城和西湖
+        const A = V(ax, Math.max(gy(ax, az), gy(RK.x, RK.z)) + 15, az);
+        const dir = (p: THREE.Vector3, q: THREE.Vector3) => { const d = q.clone().sub(p); return { yaw: Math.atan2(d.z, d.x), pit: Math.atan2(d.y, Math.hypot(d.x, d.z)) }; };
+        const D0 = dir(p0, q0), D1 = { yaw: dir(A, lake).yaw, pit: THREE.MathUtils.degToRad(-12) }; let dy = D1.yaw - D0.yaw; while (dy > Math.PI) dy -= 2 * Math.PI; while (dy < -Math.PI) dy += 2 * Math.PI;
+        const LL = A.distanceTo(lake), t0 = 71.5, n = 9;
+        for (let k = 1; k <= n; k++) { const u = k / n, e = u * u * (3 - 2 * u), p = p0.clone().lerp(A, e); p.y += Math.sin(Math.PI * u) * 60; // 中途抬高越过城里房顶
+          const yw = D0.yaw + dy * e, pt = D0.pit + (D1.pit - D0.pit) * e;
+          key(t0 + 0.5 * k, p, p.clone().add(V(Math.cos(yw) * Math.cos(pt) * LL, Math.sin(pt) * LL, Math.sin(yw) * Math.cos(pt) * LL))); }
+        const f = lake.clone().sub(A).setY(0).normalize();
+        // 12-16 用户：“出（吴山天风字幕）的时候，已经从山顶飞走了”——到山顶先停 4 秒（只往前挪 6 米），字幕在停的时候出、停完收，然后再往西湖推
+        const dn = V(Math.cos(D1.yaw) * Math.cos(D1.pit) * LL, Math.sin(D1.pit) * LL, Math.sin(D1.yaw) * Math.cos(D1.pit) * LL);
+        key(80, A.clone().add(f.clone().multiplyScalar(6)), A.clone().add(f.clone().multiplyScalar(6)).add(dn)); // 停的时候一直往下压着看石峰；往前推时再抬到西湖
+        // 12-16 用户：“吴山天风之后，镜头慢慢拉到西湖，渐渐隐去……或者 5 秒吧”——字幕收掉后只推 5 秒（约 110 米，镜头抬到西湖），后 2.5 秒边推边隐去，不停住
+        key(85, A.clone().add(f.clone().multiplyScalar(110)).add(V(0, 5, 0)), lake);
+        caps.push({ text: '吴山天风', t0: 76.2, t1: 80.2 }); }
+      for (let i = kHS; i < keys.length; i++) keys[i].t += HS;
+      for (let i = cHS; i < caps.length; i++) { caps[i].t0 += HS; caps[i].t1 += HS; }
+      demo = createDemo(keys, caps, 0.8, 2.5); // 结尾 2.5 秒淡出（边推边隐去）
     } else if (film === 'shijing') {
       // ---- 视频系列第一集：西湖十景（2026-12-05 用户定）----
       // 顺序（用户："从断桥开始……到双峰插云的北高峰视角结束"，按总飞行距离最短排）：断桥 → 平湖秋月 → 柳浪闻莺 → 雷峰夕照 → 南屏晚钟 →

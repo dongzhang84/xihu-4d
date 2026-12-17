@@ -26,7 +26,8 @@ export interface Demo {
 }
 
 /** fadeIn：开头黑屏淡入的秒数（默认 0.8；十景一集开头 0.9 秒俯冲，用 0.25，不然俯冲被黑屏吃掉） */
-export function createDemo(keys: DemoKey[], captions: DemoCaption[], fadeIn = 0.8): Demo {
+/** fadeOut：结尾淡出的秒数（默认 1.2；杭州城结尾吴山推向西湖边推边隐去，用 2.5） */
+export function createDemo(keys: DemoKey[], captions: DemoCaption[], fadeIn = 0.8, fadeOut = 1.2): Demo {
   const P = new THREE.CatmullRomCurve3(keys.map((k) => k.pos), false, 'centripetal');
   const T = new THREE.CatmullRomCurve3(keys.map((k) => k.target), false, 'centripetal');
   const n = keys.length, duration = keys[n - 1].t;
@@ -55,7 +56,7 @@ export function createDemo(keys: DemoKey[], captions: DemoCaption[], fadeIn = 0.
       return { pos: P.getPoint(u), target: T.getPoint(u) };
     },
     overlay(t) {
-      fade.style.opacity = String(Math.max(1 - t / fadeIn, 0, (t - (duration - 1.2)) / 1.2));
+      fade.style.opacity = String(Math.max(1 - t / fadeIn, 0, (t - (duration - fadeOut)) / fadeOut));
       const c = captions.find((x) => t >= x.t0 && t <= x.t1);
       if (c) {
         cap.textContent = c.text;
