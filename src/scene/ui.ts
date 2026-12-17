@@ -12,14 +12,15 @@ export interface TabEntry {
 
 const CSS = `
 #tabs { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 210px);
-  display: flex; flex-direction: column; align-items: center; gap: 6px; font: 14px/1 system-ui, sans-serif; z-index: 5; }
-#tabs .row { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; overflow-x: auto; max-width: 100%; padding: 2px; scrollbar-width: none; }
+  display: flex; flex-direction: column; align-items: center; gap: .43em; font: 14px/1 system-ui, sans-serif; font-size: clamp(12px, 1.1vw, 18px); z-index: 5; }
+/* 12-17 用户：笔记本上按钮太小、平板上太大（景点那排折成三行）。字号跟窗口宽走（约 1.1%，12–18px），内边距、间距用 em 跟着缩。手机（body.phone）在 phoneUi.ts 里另有一套，不受影响 */
+#tabs .row { display: flex; flex-wrap: wrap; justify-content: center; gap: .43em; overflow-x: auto; max-width: 100%; padding: 2px; scrollbar-width: none; }
 #tabs .row::-webkit-scrollbar { display: none; }
-#tabs button { flex: none; border: 0; border-radius: 15px; padding: 7px 13px; background: rgba(250,248,242,.72); color: #2b3338;
+#tabs button { flex: none; border: 0; border-radius: 1.1em; padding: .5em .93em; background: rgba(250,248,242,.72); color: #2b3338;
   font: inherit; letter-spacing: .06em; cursor: pointer; box-shadow: 0 1px 3px rgba(0,0,0,.12); transition: background .2s, color .2s; }
 #tabs button:hover { background: rgba(255,255,255,.92); }
 #tabs button.on { background: rgba(40,46,50,.82); color: #f6f2e8; }
-#tabs .sub button { padding: 6px 12px; font-size: 13px; background: rgba(250,248,242,.6); }
+#tabs .sub button { padding: .46em .92em; font-size: .93em; background: rgba(250,248,242,.6); }
 #tabs .sub button.on { background: rgba(40,46,50,.82); color: #f6f2e8; }
 #tabs .sub:empty { display: none; }
 #tabs .row.grp button.open:not(.on) { background: rgba(255,255,255,.95); box-shadow: inset 0 0 0 1.5px rgba(40,46,50,.55); }
