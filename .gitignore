@@ -11,5 +11,6 @@ dist-prof
 # 成片、音乐只放本机（文件太大、音乐有版权）；路线和说明进 git（2026-12-17）
 videos/**/*.mp4
 videos/**/*.wav
+videos/**/*.gif
 videos/**/frames/
 videos/music/
