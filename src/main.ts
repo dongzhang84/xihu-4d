@@ -158,6 +158,7 @@ import cityData from '../data/geo/city-1915.json';
 import { mergeScene } from './scene/mergeScene';
 import { createAttract } from './scene/attract';
 import { createOpeningVideo } from './scene/openingVideo';
+import { stat } from './stats';
 
 const BASE = import.meta.env.BASE_URL;
 
@@ -3208,6 +3209,7 @@ async function build() {
   const tabViews = new Map(TAB_GROUPS.flatMap((g) => g.items.filter((i) => i.view).map((i) => [i.label, i.view!] as const)));
   const tabs = createGroupedTabBar(tabGroups, {
     group(g) {
+      stat('标签/' + g.name); // 访问统计：点了哪个标签（12-17）
       if (!g.items.length) return goTo(g.name);
       if (!liteSkipped(g.name)) jumpTo(g.name); // 点“杭州城”这一组就开始生成城（12-11 第 7 步，城等用户去了再生成）
       const gv = TAB_GROUPS.find((x) => x.name === g.name)?.view;
@@ -3220,6 +3222,7 @@ async function build() {
       nav.flyTo(V(cx + span * 0.5, span * 0.42, cz + span * 1.1), V(cx, 0, cz), null);
     },
     item(_g, key, label) {
+      stat('标签/' + label);
       if (liteSkipped(key) || liteSkipped(label)) return liteSay(label);
       jumpTo(key); if (label !== key) jumpTo(label);
       const v = tabViews.get(key);
@@ -4106,6 +4109,7 @@ async function build() {
     const t = clock.getElapsedTime();
     if (firstFrame) { // 第一帧画完（含着色器编译）再记一笔
       firstFrame = false;
+      if (!demo) stat('加载/画面出来'); // 访问统计：3D 第一帧画完（12-17）
       requestAnimationFrame(() => { loadingDone(OV?.prepare() ?? false); if (!stageCity) loadingMsg(null); tmark('第一帧画完'); const rows = timing.map(([l, ms], k) => `${l} ${ms} ms（+${k ? ms - timing[k - 1][1] : ms}）`); console.log('[timing]\n' + rows.join('\n')); (window as unknown as { __timing: unknown }).__timing = timing; });
     }
     // 自查截图时冻住云和湖面（三张图之间云会飘，云边会被误当成屋顶像素）
@@ -4490,6 +4494,7 @@ async function build() {
   perf.tag(scene);
   releaseCpuCopies();
   (window as unknown as { __xihuReady: boolean; __xihuAllDone: boolean }).__xihuReady = true;
+  if (!demo) stat('加载/全部出齐'); // 访问统计（12-17）
   (window as unknown as { __xihuAllDone: boolean }).__xihuAllDone = true; // 自动降档从这里起也看两帧间隔
   attract?.allDone(); // 出齐以后用户还没碰过：摆完接着一直慢慢转
   { const w = document.getElementById('loading-wait'); if (w) { w.classList.remove('on'); setTimeout(() => w.remove(), 800); } } // 12-16：开场视频放完到出齐中间那段的“加载中”，出齐就淡出
