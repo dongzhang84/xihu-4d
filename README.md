@@ -180,6 +180,75 @@ flowchart TD
 - **底图**：湖面轮廓来自 OpenStreetMap，地形来自 Copernicus GLO-30 高程，按 ESA WorldCover 扣掉城区房屋高度（`tools/build_geo.py` 处理）。下一步按 `docs/proposals/proposal-basemap.md` 把湖岸改回 1910 年代（按 1937 年实测地图去掉西湖西进等后来的变化）。
 - **技术**：TypeScript、Vite、three.js，GitHub Pages 自动部署。代码由 AI 写，考据和“像不像”由人把关。
 
+### 程序结构
+
+按“数据从哪来 → 打开网页后怎么跑 → 周边工具”画：
+
+```
+══════════════════ ① 离线准备（在本机跑，结果存成文件）══════════════════
+
+  老照片、老地图、文献            真实地理数据
+  pictures/（不入库）             OpenStreetMap、哥白尼高程、ESA 土地覆盖
+  docs/research/ 考据卡                     │
+        │                        tools/*.py（build_geo、city_1915、railway_1915、shore_1937…）
+        │                                   │  对老地图配准，改成1915年的湖岸、城墙、铁路
+        ▼                                   ▼
+  data/features/*.json            public/data/terrain.bin   地形高度
+  每个景点的参数                  public/data/geo.json      湖、堤、河、城的形状
+  （尺寸、年代、依据）            public/data/city-plan.json 杭州城布局（npm run build 时自动重录）
+
+══════════════════ ② 打开网页以后（浏览器里跑）════════════════════════════
+
+ index.html ─ 加载画面（loading.webp 静帧，从近拉远）、开场视频、统计脚本
+     │
+ boot.ts ─ 判设备
+     ├─ 手机 / 平板 ──→ 精简版（LITE）  ……太卡两次 → phoneStatic.ts 退回静帧
+     └─ 电脑 ────────→ 完整版
+     │
+ main.ts  build()   ←── 总装配
+     │
+     ├─ 1. 选档位（perfTier）、建渲染器、相机
+     │
+     ├─ 2. 底子  scene/
+     │      terrain 地形 ─ water 湖面倒影 ─ atmosphere 天空 ─ sun 光照阴影
+     │      causeway 堤 ─ vegetation 树 ─ weeds 草 ─ hillColor 山上色
+     │      farHills 远山 ─ farProxy / farTrees 远看简化版（手机用）
+     │
+     ├─ 3. 景点，一段一段生成  seg('名字', …)
+     │      ┌─ 核心段 STREAM_CORE（平湖秋月、三潭、雷峰塔…）── 先做，第一帧前必须好
+     │      └─ 其余段 ── 第一帧以后后台慢慢补，每段让一帧，不卡
+     │           │       手机上 LITE_SKIP 里的跳过（杭州城、灵隐…）
+     │           ▼
+     │      landmarks/*.ts   每个景点一份：xxx.ts（盖什么）+ xxxPlace.ts（放哪、压平地面）
+     │           │ 调用
+     │           ▼
+     │      generators/*.ts  构件库：hall 厅堂、pavilion 亭、archBridge 拱桥、
+     │                      brickPagoda 塔、gardenWall 园墙、taihuStone 太湖石、tree 树…
+     │
+     │      重活放到后台线程（Worker）：太湖石、做旧墙、地形计算、山的颜色图
+     │
+     ├─ 4. 收尾优化
+     │      mergeScene    全场按材质合并网格
+     │      compressGeometry / texMemo  压缩几何、同一张贴图只画一次
+     │      releaseCpuCopies  出齐后放掉内存里的副本
+     │      idleRender    不动的时候不重画，省电
+     │
+     └─ 5. 交互
+            navigation  拖动、缩放、双击飞过去（鼠标 + 手指）
+            ui / tabGroups  顶上景点标签栏（分组在 tabGroups.ts）
+            phoneUi  手机界面 ─ attract 没人动时自动慢转 ─ stats 访问统计
+            demo  视频模式：按路线 JSON 逐帧出片
+
+══════════════════ ③ 周边：设计、测试、出片 ═════════════════════════════
+
+  设计稿   design/景点名/*.html + src/design/*Preview.ts
+           新景点先单独做页面审，过了才进主地图
+  自查     tools/check.mjs   固定机位截图、屋顶颜色、亮度
+  性能     tools/fps.mjs（帧率、预算）  loadtime.mjs（加载每一步多久）  phone.mjs（手机内存）
+  出片     videos/code/render_demo.mjs  按路线逐帧渲染 → ffmpeg 合成视频
+  文档     CLAUDE.md 规矩 ─ docs/devlog 日志 ─ 踩坑清单 ─ 构件库 ─ 性能验收SOP
+```
+
 ## 文档
 
 | 文件 | 内容 |
