@@ -8,6 +8,12 @@
 
 ---
 
+## 2026-12-20：链接预览卡片
+
+- 用户把 xihu4d.com 贴出去，预览卡片只有网址，没有图和标题：首页没有 Open Graph / Twitter Card 标签。
+- 图用标签页上的老雷峰塔（用户选的），把 public/icon.svg 放大到 1200×630、深蓝底铺满，存为 public/og-image.png（无头 Chrome 渲染）。index.html 加 description、og:*、twitter:*（summary_large_image），图片用绝对地址。
+- 各平台会缓存旧的预览，已经贴过的链接可能要过一阵才换；Twitter 可以重新贴一次。
+
 ## 2026-12-18：README 加程序结构图
 
 - 用户要看 3D 程序的结构，以后做别的项目也要用。画了两版（按运行过程的一版、分层架构的一版），用户选第一版，放在根目录 README“怎么做的”下面，小节叫“程序结构”。去掉了 main.ts 的行数和“太大”的说法（README 对外）。
